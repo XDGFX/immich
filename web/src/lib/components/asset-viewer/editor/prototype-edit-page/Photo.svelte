@@ -1,12 +1,28 @@
 <script lang="ts">
   // PROTOTYPE, throwaway (XDGFX/immich#9). CSS filters stand in for the engine's live preview.
-  import { getAssetMediaUrl } from '#lib/utils.ts';
-  import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
+  // Follows protoEdit.compare: single, a split you drag, or side by side.
+  import type { AssetResponseDto } from '@immich/sdk';
+  import { previewUrl } from './media.ts';
   import { protoEdit } from './prototype-state.svelte.ts';
 
-  let { asset, mode = 'single' }: { asset: AssetResponseDto; mode?: 'single' | 'split' | 'side' } = $props();
-  const src = $derived(getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey: asset.thumbhash, edited: false }));
+  let {
+    asset,
+    labelClass = 'rounded bg-black/60 px-2 py-0.5 text-xs text-white',
+    handleClass = 'bg-white',
+  }: { asset: AssetResponseDto; labelClass?: string; handleClass?: string } = $props();
+
+  const src = $derived(previewUrl(asset));
   let split = $state(50);
+  let box = $state<HTMLDivElement>();
+  let dragging = false;
+
+  function move(e: PointerEvent) {
+    if (dragging && box) {
+      const r = box.getBoundingClientRect();
+      split = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+    }
+  }
+
   const noise =
     "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")";
 </script>
@@ -23,21 +39,39 @@
   <img {src} alt="" class="h-full w-full object-contain" draggable="false" />
 {/snippet}
 
-{#if mode === 'side'}
-  <div class="grid h-full w-full grid-cols-2 gap-2">
-    <div class="relative">{@render original()}<span class="absolute top-2 left-2 rounded bg-black/60 px-2 text-xs">Before</span></div>
-    <div class="relative">{@render edited()}<span class="absolute top-2 left-2 rounded bg-black/60 px-2 text-xs">After</span></div>
+{#if protoEdit.compare === 'side'}
+  <div class="grid h-full w-full grid-cols-2 gap-3">
+    <div class="relative min-w-0">{@render original()}<span class={['absolute top-3 left-3', labelClass]}>Before</span></div>
+    <div class="relative min-w-0">{@render edited()}<span class={['absolute top-3 left-3', labelClass]}>After</span></div>
   </div>
-{:else if mode === 'split'}
-  <div class="relative h-full w-full">
+{:else if protoEdit.compare === 'split'}
+  <div
+    bind:this={box}
+    class="relative h-full w-full touch-none"
+    role="presentation"
+    onpointermove={move}
+    onpointerup={() => (dragging = false)}
+    onpointerleave={() => (dragging = false)}>
     {@render edited()}
     <div class="absolute inset-0" style:clip-path={`inset(0 ${100 - split}% 0 0)`}>{@render original()}</div>
-    <div class="absolute top-0 bottom-0 w-0.5 bg-white" style:left={`${split}%`}></div>
-    <input type="range" min="0" max="100" bind:value={split} class="absolute bottom-2 left-1/4 w-1/2 opacity-60" aria-label="Before/after split" />
+    <button
+      type="button"
+      aria-label="Drag to compare"
+      class="absolute top-0 bottom-0 w-6 -translate-x-1/2 cursor-ew-resize"
+      style:left={`${split}%`}
+      onpointerdown={(e) => {
+        dragging = true;
+        e.preventDefault();
+      }}>
+      <span class={['absolute top-0 bottom-0 left-1/2 w-px', handleClass]}></span>
+    </button>
+    <span class={['absolute top-3 left-3', labelClass]}>Before</span>
+    <span class={['absolute top-3 right-3', labelClass]}>After</span>
   </div>
 {:else}
   <div class="relative h-full w-full">
     {@render edited()}
-    {#if protoEdit.showBefore}<span class="absolute top-2 left-2 rounded bg-black/60 px-2 text-xs">Before</span>{/if}
+    {#if protoEdit.showBefore}<span class={['absolute top-3 left-3', labelClass]}>Before</span>{/if}
+    {#if protoEdit.hoverPreset}<span class={['absolute top-3 right-3', labelClass]}>Previewing {protoEdit.hoverPreset}</span>{/if}
   </div>
 {/if}
