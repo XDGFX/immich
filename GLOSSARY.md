@@ -28,6 +28,14 @@ _Avoid_: Develop settings, recipe, adjustments
 A named, reusable edit, or part of one, that is not tied to any original.
 _Avoid_: Look (a look is the exported `.fotufilmlook` file), style, filter
 
+**Default preset**:
+The preset applied to an original that has no edit when it is first opened in the editor. Its settings are copied into the edit, so changing the preset later leaves existing edits alone.
+_Avoid_: House look, base style, linked preset
+
+**Film**:
+The film stock an edit renders through, with its strength, grain and halation. It is one part of an edit, which a preset may set.
+_Avoid_: Profile (Lightroom's camera profile), LUT, filter, simulation
+
 **Sync**:
 Copying all or part of one original's edit onto other originals in a shoot.
 _Avoid_: Paste, batch apply
