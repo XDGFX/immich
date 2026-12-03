@@ -53,6 +53,10 @@
   import SlideshowMetadataOverlay from './SlideshowMetadataOverlay.svelte';
   import VideoViewer from './VideoWrapperViewer.svelte';
   import EditorPanel from './editor/EditorPanel.svelte';
+  // PROTOTYPE (XDGFX/immich#9): editor layout variants; drop when the winner is folded in.
+  import PrototypeSwitcher from '#lib/components/prototype/PrototypeSwitcher.svelte';
+  import PrototypeEditor from './editor/prototype-edit-page/PrototypeEditor.svelte';
+  import { VARIANTS, protoUi } from './editor/prototype-edit-page/prototype-state.svelte.ts';
   import CropArea from './editor/transform-tool/CropArea.svelte';
 
   export type AssetCursor = {
@@ -638,10 +642,17 @@
     >
       {#if showDetailPanel}
         <DetailPanel {asset} currentAlbum={album} />
-      {:else if assetViewerManager.isShowEditor}
+      {:else if assetViewerManager.isShowEditor && protoUi.variant === '0'}
         <EditorPanel {asset} onClose={closeEditor} />
       {/if}
     </div>
+  {/if}
+
+  {#if assetViewerManager.isShowEditor}
+    {#if protoUi.variant !== '0'}
+      <PrototypeEditor {asset} onClose={closeEditor} />
+    {/if}
+    <PrototypeSwitcher variants={VARIANTS} bind:current={protoUi.variant} />
   {/if}
 
   {#if stack && withStacked && !assetViewerManager.isShowEditor && $slideshowState === SlideshowState.None}
