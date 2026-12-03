@@ -21,8 +21,12 @@ _Avoid_: Roll (a roll is a set of scanned negatives), session, batch
 ### Edits and what they produce
 
 **Edit**:
-The full set of editor settings applied to one original.
+The full set of editor settings applied to one original. An original can keep several edits, of which one is current and shown everywhere.
 _Avoid_: Develop settings, recipe, adjustments
+
+**Process version**:
+The numbered behaviour of the engine an edit was made with. An edit keeps its look until it is moved to a newer process version on purpose.
+_Avoid_: Engine version (the build, which can change without changing any look), render version
 
 **Preset**:
 A named, reusable edit, or part of one, that is not tied to any original.
