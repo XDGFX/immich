@@ -40,6 +40,10 @@ _Avoid_: House look, base style, linked preset
 The film stock an edit renders through, with its strength, grain and halation. It is one part of an edit, which a preset may set.
 _Avoid_: Profile (Lightroom's camera profile), LUT, filter, simulation
 
+**Camera profile**:
+How an original's colours are first read before any other part of an edit, such as Adobe Standard or Adobe Color. It is one part of an edit, separate from the film.
+_Avoid_: Profile on its own, input profile, DCP (one file format for it), film
+
 **Sync**:
 Copying all or part of one original's edit onto other originals in a shoot.
 _Avoid_: Paste, batch apply
