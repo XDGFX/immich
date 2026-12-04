@@ -16,11 +16,15 @@
     type FilmGroup,
   } from './prototype-state.svelte.ts';
 
-  const MARKS = import.meta.glob('./brands/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<
-    string,
-    string
-  >;
-  const markOf = (brand: string) => MARKS[`./brands/${brand.toLowerCase()}.webp`];
+  // A maker's published logo (brands/*.svg, from Wikimedia Commons) wins over the mark cut from a
+  // canister photo (brands/*.webp); without either, the heading is the maker's name.
+  const MARKS = import.meta.glob('./brands/*.{svg,webp}', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }) as Record<string, string>;
+  const markOf = (brand: string) =>
+    MARKS[`./brands/${brand.toLowerCase()}.svg`] ?? MARKS[`./brands/${brand.toLowerCase()}.webp`];
   const speedOf = (n: string) => n.match(/\d+\w?$/)?.[0] ?? '';
   // The speed, unless the name already carries it ("800T", "C200").
   const extraSpeed = (title: string, n: string) => {
@@ -291,7 +295,9 @@
     letter-spacing: 0.02em;
     color: var(--ink);
   }
+  /* Logos arrive in their makers' colours; drawn as solid white so every heading matches the type. */
   .maker img {
+    filter: brightness(0) invert(1);
     height: 100%;
     width: auto;
     max-width: 60%;
