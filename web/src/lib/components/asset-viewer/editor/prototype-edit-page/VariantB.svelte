@@ -2,13 +2,32 @@
   // PROTOTYPE, throwaway. Round 2, variant B, "Darkroom": warm dark grey, small capitals,
   // instrument sliders with a zero tick, film stocks as the ends of film boxes, and the
   // shoot as a strip of negative with edge numbers.
+  // Round 3 (XDGFX/immich#10): the sync variants wrap this layout and fill the slots below.
   import type { AssetResponseDto } from '@immich/sdk';
+  import type { Snippet } from 'svelte';
   import { thumbUrl } from './media.ts';
   import Photo from './Photo.svelte';
   import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit, type FilmStock } from './prototype-state.svelte.ts';
   import Slider from './Slider.svelte';
 
-  let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
+  let {
+    asset,
+    onClose,
+    strip: stripSlot,
+    centre: centreSlot,
+    topActions,
+    foot: footSlot,
+  }: {
+    asset: AssetResponseDto;
+    onClose: () => void;
+    /** Replaces the fake filmstrip. */
+    strip?: Snippet;
+    /** Replaces the photo. */
+    centre?: Snippet;
+    topActions?: Snippet;
+    /** Replaces "copy edit" under the panels. */
+    foot?: Snippet;
+  } = $props();
 
   const thumb = $derived(thumbUrl(asset));
   let open = $state<Record<string, boolean>>({ film: true, light: true });
@@ -50,6 +69,7 @@
     <button type="button" class="ghost" class:lit={protoEdit.showBefore} onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)} title="\">before</button>
     <button type="button" class="ghost" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo">↶</button>
     <button type="button" class="ghost" onclick={() => protoEdit.redo()} title="⇧⌘Z" aria-label="Redo">↷</button>
+    {@render topActions?.()}
     <button type="button" class="save" onclick={onClose}>save</button>
   </header>
 
@@ -93,14 +113,20 @@
 
     <main class="centre">
       <div class="photo">
-        <Photo {asset} labelClass="tag" handleClass="bg-[#c0392b]" />
-        {#if protoEdit.mode === 'crop'}
+        {#if centreSlot}
+          {@render centreSlot()}
+        {:else}
+          <Photo {asset} labelClass="tag" handleClass="bg-[#c0392b]" />
+        {/if}
+        {#if !centreSlot && protoEdit.mode === 'crop'}
           <div class="crop-frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-        {:else if protoEdit.mode === 'mask'}
+        {:else if !centreSlot && protoEdit.mode === 'mask'}
           <div class="mask-hint">paint or drag on the photo · not wired up in this prototype</div>
         {/if}
       </div>
-      {#if protoEdit.filmstrip && !protoEdit.panelsHidden}
+      {#if stripSlot && !protoEdit.panelsHidden}
+        {@render stripSlot()}
+      {:else if protoEdit.filmstrip && !protoEdit.panelsHidden}
         <div class="strip">
           <button type="button" class="strip-toggle" onclick={() => (protoEdit.filmstrip = false)} aria-label="Hide filmstrip">▾</button>
           <div class="edge">
@@ -192,7 +218,11 @@
             </section>
           {/each}
           <div class="foot">
-            <button type="button" class="link" onclick={() => protoEdit.copy()}>{protoEdit.copied ? 'edit copied' : 'copy edit ⇧⌘C'}</button>
+            {#if footSlot}
+              {@render footSlot()}
+            {:else}
+              <button type="button" class="link" onclick={() => protoEdit.copy()}>{protoEdit.copied ? 'edit copied' : 'copy edit ⇧⌘C'}</button>
+            {/if}
             <button type="button" class="link" onclick={() => protoEdit.resetAll()}>reset all</button>
           </div>
         {/if}

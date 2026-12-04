@@ -2,6 +2,9 @@
   import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import MemoryCard from '#lib/components/memories/MemoryCard.svelte';
+  // PROTOTYPE (XDGFX/immich#10): variant 2 pastes a copied edit from the timeline.
+  import PasteEditAction from '#lib/components/prototype/PasteEditAction.svelte';
+  import PasteEditOverlay from '#lib/components/prototype/PasteEditOverlay.svelte';
   import EmptyPlaceholder from '#lib/components/shared-components/EmptyPlaceholder.svelte';
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
@@ -120,6 +123,7 @@
     <ActionButton action={Actions.CreateSharedLink} />
     <SelectAllAssets {timelineManager} assetInteraction={assetMultiSelectManager} />
     <ActionButton action={Actions.AddToAlbum} />
+    <PasteEditAction />
 
     {#if assetMultiSelectManager.isAllUserOwned}
       <FavoriteAction
@@ -161,3 +165,5 @@
     {/if}
   </AssetSelectControlBar>
 {/if}
+
+<PasteEditOverlay />

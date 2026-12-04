@@ -321,18 +321,27 @@ export const protoEdit = new PrototypeEdit();
 /** Round 3 (XDGFX/immich#17): three looks for the agreed layout. */
 export type Look = 'print' | 'instrument' | 'gallery';
 
+/** Sync variants (XDGFX/immich#10) first, then the look round (#17), which shares this branch. */
 export const VARIANTS = [
   { key: '0', name: "Immich's current editor" },
+  { key: '1', name: 'Sync: filmstrip' },
+  { key: '2', name: 'Sync: copy, paste in timeline' },
+  { key: '3', name: 'Sync: shoot sheet' },
+  { key: 'P', name: 'Sync: phone' },
   { key: 'B', name: 'Round 2 darkroom' },
+  { key: 'P2', name: 'Round 2 phone' },
   { key: 'D', name: 'Print' },
   { key: 'E', name: 'Instrument' },
   { key: 'F', name: 'Gallery' },
-  { key: 'P', name: 'Round 2 phone' },
   { key: 'DP', name: 'Print, phone' },
   { key: 'EP', name: 'Instrument, phone' },
   { key: 'FP', name: 'Gallery, phone' },
+  { key: 'G', name: 'Gallery, neutral grey' },
+  { key: 'R', name: 'Resolve' },
+  { key: 'GP', name: 'Gallery neutral, phone' },
+  { key: 'RP', name: 'Resolve, phone' },
 ];
 
 export const protoUi = $state({
-  variant: (typeof window === 'undefined' ? null : new URL(window.location.href).searchParams.get('variant')) ?? 'B',
+  variant: (typeof window === 'undefined' ? null : new URL(window.location.href).searchParams.get('variant')) ?? '1',
 });
