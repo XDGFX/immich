@@ -2,17 +2,26 @@
 // (edits and culling, undone in one order), compare and the shown panels. The edit model owns the
 // edit's shape; this owns what the editor does with it.
 import { PART_NAMES, type Edit, type Part, type PartName } from '@immich/edit-model';
+import type { Translations } from 'svelte-i18n';
 
 export type CompareMode = 'edit' | 'split' | 'side';
 
 /** What a history entry did, which picks its icon. */
 export type StepKind = 'slider' | 'switch' | 'film' | 'reset' | 'cull';
 
+/** A history entry's text: an i18n key, its values, and the values that are keys themselves. */
+export type StepLabel = {
+  key: Translations;
+  values?: Record<string, string | number | boolean>;
+  terms?: Record<string, Translations>;
+};
+
 export type Step =
-  | { kind: Exclude<StepKind, 'cull'>; label: string; before: Edit; after: Edit }
-  | { kind: 'cull'; label: string; undo: () => Promise<void>; redo: () => Promise<void> };
+  | { kind: Exclude<StepKind, 'cull'>; label: StepLabel; before: Edit; after: Edit }
+  | { kind: 'cull'; label: StepLabel; undo: () => Promise<void>; redo: () => Promise<void> };
 
 const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
+const same = (a: Edit, b: Edit) => JSON.stringify($state.snapshot(a)) === JSON.stringify($state.snapshot(b));
 
 export class Darkroom {
   edit = $state<Edit>() as Edit;
@@ -22,7 +31,7 @@ export class Darkroom {
   undone = $state<Step[]>([]);
 
   compare = $state<CompareMode>('edit');
-  /** `\`: the before shown in place of the edit. */
+  /** `\`: the before shown over the edit, in any compare mode. */
   showingBefore = $state(false);
   /** Where the split sits, 0–1 across the photo. */
   split = $state(0.5);
@@ -48,11 +57,11 @@ export class Darkroom {
     (this.edit.parts[part] as Record<string, unknown>)[key] = value;
   }
 
-  commit(label: string, kind: Exclude<StepKind, 'cull'> = 'slider') {
+  commit(label: StepLabel, kind: Exclude<StepKind, 'cull'> = 'slider') {
     const before = this.#dragFrom;
     this.#dragFrom = undefined;
     this.dragging = false;
-    if (!before || JSON.stringify(before) === JSON.stringify($state.snapshot(this.edit))) {
+    if (!before || same(before, this.edit)) {
       return;
     }
     this.#push({ kind, label, before, after: clone(this.edit) });
@@ -63,7 +72,7 @@ export class Darkroom {
     part: P,
     key: keyof Part<P> & string,
     value: Part<P>[typeof key],
-    label: string,
+    label: StepLabel,
     kind: Exclude<StepKind, 'cull'>,
   ) {
     this.set(part, key, value);
@@ -71,12 +80,22 @@ export class Darkroom {
   }
 
   /** A panel's on/off switch, which also compares that panel's contribution. */
-  toggle(part: PartName, label: string) {
+  toggle(part: PartName, panel: Translations) {
     const enabled = !this.edit.parts[part].enabled;
-    this.change(part, 'enabled' as never, enabled as never, `${label} ${enabled ? 'on' : 'off'}`, 'switch');
+    this.change(
+      part,
+      'enabled' as never,
+      enabled as never,
+      {
+        key: 'darkroom_step_switch',
+        values: { enabled },
+        terms: { panel },
+      },
+      'switch',
+    );
   }
 
-  recordCull(label: string, undo: () => Promise<void>, redo: () => Promise<void>) {
+  recordCull(label: StepLabel, undo: () => Promise<void>, redo: () => Promise<void>) {
     this.#push({ kind: 'cull', label, undo, redo });
   }
 
@@ -105,6 +124,16 @@ export class Darkroom {
     await (step.kind === 'cull' ? step.redo() : (this.edit = clone(step.after)));
   }
 
+  /** Steps back (or forward) through the history until `count` steps are done; 0 is as opened. */
+  async goTo(count: number) {
+    while (this.steps.length > count) {
+      await this.undo();
+    }
+    while (this.steps.length < count && this.undone.length > 0) {
+      await this.redo();
+    }
+  }
+
   /** Esc leaves the before view, then compare, before it closes the editor. False means close. */
   leaveMode() {
     if (this.showingBefore) {
@@ -119,6 +148,6 @@ export class Darkroom {
   }
 
   get isChanged() {
-    return JSON.stringify($state.snapshot(this.edit)) !== JSON.stringify(this.opened);
+    return !same(this.edit, this.opened);
   }
 }

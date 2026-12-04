@@ -9,6 +9,7 @@
     type Pixels,
     type ScopeKind,
   } from '#lib/darkroom/scopes.ts';
+  import { t } from 'svelte-i18n';
   import SegControl from './SegControl.svelte';
 
   let { frame }: { frame: Pixels | undefined } = $props();
@@ -114,24 +115,24 @@
 <div class="scopes" data-scope={kind}>
   <div class="picker">
     <SegControl
-      label="Scope"
+      label={$t('darkroom_scope')}
       value={kind}
       onchange={(value) => (kind = value)}
       options={[
-        { value: 'histogram', label: 'Histogram' },
-        { value: 'waveform', label: 'Waveform' },
-        { value: 'parade', label: 'Parade' },
-        { value: 'vectorscope', label: 'Vectorscope' },
+        { value: 'histogram', label: $t('darkroom_scope_histogram') },
+        { value: 'waveform', label: $t('darkroom_scope_waveform') },
+        { value: 'parade', label: $t('darkroom_scope_parade') },
+        { value: 'vectorscope', label: $t('darkroom_scope_vectorscope') },
       ]}
     />
   </div>
   <div class="screen">
     <canvas bind:this={canvas} width={WIDTH} height={HEIGHT}></canvas>
     {#if clipped}
-      <span class="readout shadows" class:clipped={clipped.shadows > 0} title="Pixels clipped to black">
+      <span class="readout shadows" class:clipped={clipped.shadows > 0} title={$t('darkroom_clipped_shadows')}>
         {formatShare(clipped.shadows)}
       </span>
-      <span class="readout highlights" class:clipped={clipped.highlights > 0} title="Pixels clipped to white">
+      <span class="readout highlights" class:clipped={clipped.highlights > 0} title={$t('darkroom_clipped_highlights')}>
         {formatShare(clipped.highlights)}
       </span>
     {/if}

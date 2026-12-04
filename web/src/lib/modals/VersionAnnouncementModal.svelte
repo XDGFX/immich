@@ -51,7 +51,7 @@
       variant="outline"
       onclick={() => copyToClipboard(upgradePrompt({ serverVersion, releaseVersion }))}
     >
-      Copy upgrade prompt
+      {$t('copy_upgrade_prompt')}
     </Button>
   </div>
 </BasicModal>

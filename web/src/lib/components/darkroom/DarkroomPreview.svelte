@@ -1,31 +1,32 @@
 <script lang="ts">
-  // Immich fork: the photo, drawn live by the browser engine at screen resolution, with compare
-  // (before in place, a draggable split, or side by side). While a slider is dragged and a frame
-  // misses its budget, tone and colour preview at half resolution until the slider is let go.
-  // Without an engine bundle it shows Immich's preview, unedited, so the editor still works.
+  // Immich fork: the photo, drawn live by the browser engine at screen resolution (PreviewRenderer
+  // drops to half while a slider is dragged and a frame misses its budget), with compare: before in
+  // place, a draggable split, or side by side. `\` lays the before view over any of them. Without an
+  // engine bundle it shows Immich's preview, unedited, so the editor still works.
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
-  import { FRAME_BUDGET_MS, renderRequest } from '#lib/darkroom/preview-engine.ts';
+  import { getEngine } from '#lib/darkroom/engine-instance.ts';
+  import { renderRequest } from '#lib/darkroom/preview-engine.ts';
+  import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
-  import { loadEngine, type Engine } from '#lib/engine/engine.ts';
+  import type { Engine, EngineRender } from '#lib/engine/engine.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
-  import { toEngineRequest, type EngineRequest } from '@immich/edit-model';
+  import { toEngineRequest } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
+  import { t } from 'svelte-i18n';
 
   let { asset, darkroom, onframe }: { asset: AssetResponseDto; darkroom: Darkroom; onframe: (frame: Pixels) => void } =
     $props();
 
   type Status = 'loading' | 'ready' | 'unavailable';
   let status = $state<Status>('loading');
-  let engine: Engine | undefined;
-  let image: unknown;
-  let session: unknown;
-  let beforeSession: unknown;
   let after = $state.raw<HTMLCanvasElement>();
   let before = $state.raw<HTMLCanvasElement>();
-  let beforeOf: string | undefined;
   let stage = $state<HTMLElement>();
-  let resolution = $state<'full' | 'reduced'>('full');
+  let resolution = $state<Resolution>('full');
+  let engine: Engine | undefined;
+  let image: unknown;
+  let beforeDrawn = false;
 
   const fallback = $derived(
     getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey: asset.thumbhash, edited: false }),
@@ -44,66 +45,26 @@
     return canvas;
   };
 
-  let busy = false;
-  let pending: { request: EngineRequest; dragging: boolean } | undefined;
-  let slow = false;
-
-  const draw = async (request: EngineRequest, dragging: boolean) => {
-    if (!engine || !image) {
-      return;
-    }
-    if (busy) {
-      pending = { request, dragging };
-      return;
-    }
-    busy = true;
-    try {
-      const reduced = dragging && slow;
-      const started = performance.now();
-      const result = await renderRequest(
-        engine,
-        session,
-        image,
-        request,
-        reduced ? Math.round(fullEdge() / 2) : fullEdge(),
-      );
-      slow = performance.now() - started > FRAME_BUDGET_MS;
-      resolution = reduced ? 'reduced' : 'full';
-      after = copy(result.canvas);
-      onframe({ pixels: result.pixels, width: result.width, height: result.height });
-    } catch (error) {
-      console.warn('[darkroom] preview failed', error);
-    } finally {
-      busy = false;
-      const next = pending;
-      pending = undefined;
-      if (next) {
-        void draw(next.request, next.dragging);
-      }
-    }
-  };
-
-  const drawBefore = async () => {
-    const key = JSON.stringify(darkroom.opened);
-    if (!engine || !image || beforeOf === key) {
-      return;
-    }
-    beforeOf = key;
-    const result = await renderRequest(engine, beforeSession, image, toEngineRequest(darkroom.opened), fullEdge());
-    before = copy(result.canvas);
-  };
+  let renderer: PreviewRenderer<EngineRender> | undefined;
 
   onMount(async () => {
     try {
-      engine = await loadEngine();
+      engine = await getEngine();
       const response = await fetch(getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Original }));
       if (!response.ok) {
         throw new Error(`The original could not be fetched: ${response.status}`);
       }
-      const file = new File([await response.blob()], asset.originalFileName);
-      image = await engine.openOriginal(file);
-      session = engine.createSession();
-      beforeSession = engine.createSession();
+      image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
+      const session = engine.createSession();
+      renderer = new PreviewRenderer<EngineRender>({
+        render: (request, maxEdge) => renderRequest(engine!, session, image, request, maxEdge),
+        fullEdge,
+        onFrame: (result, drawn) => {
+          resolution = drawn;
+          after = copy(result.canvas);
+          onframe({ pixels: result.pixels, width: result.width, height: result.height });
+        },
+      });
       status = 'ready';
     } catch (error) {
       console.info('[darkroom] showing the unedited preview:', error);
@@ -111,22 +72,23 @@
     }
   });
 
-  onDestroy(() => {
-    engine = undefined;
-  });
-
   $effect(() => {
     const request = toEngineRequest($state.snapshot(darkroom.edit));
     const dragging = darkroom.dragging;
     if (status === 'ready') {
-      void draw(request, dragging);
+      renderer?.request(request, dragging).catch((error: unknown) => console.warn('[darkroom] preview failed', error));
     }
   });
 
   $effect(() => {
-    if (status === 'ready' && (darkroom.showingBefore || darkroom.compare !== 'edit')) {
-      void drawBefore();
+    if (status !== 'ready' || beforeDrawn || (!darkroom.showingBefore && darkroom.compare === 'edit')) {
+      return;
     }
+    beforeDrawn = true;
+    const session = engine!.createSession();
+    void renderRequest(engine!, session, image, toEngineRequest(darkroom.opened), fullEdge()).then(
+      (result) => (before = copy(result.canvas)),
+    );
   });
 
   const paint = (canvas: HTMLCanvasElement, source: HTMLCanvasElement | undefined) => {
@@ -175,15 +137,18 @@
   data-showing={darkroom.showingBefore ? 'before' : 'after'}
   data-resolution={resolution}
 >
-  {#if darkroom.compare === 'side'}
+  {#if darkroom.showingBefore}
+    <div class="single">{@render view('before')}</div>
+    <span class="tag left">{$t('darkroom_before')}</span>
+  {:else if darkroom.compare === 'side'}
     <div class="side">
       <figure>
         {@render view('before')}
-        <figcaption>Before</figcaption>
+        <figcaption>{$t('darkroom_before')}</figcaption>
       </figure>
       <figure>
         {@render view('after')}
-        <figcaption>After</figcaption>
+        <figcaption>{$t('darkroom_after')}</figcaption>
       </figure>
     </div>
   {:else if darkroom.compare === 'split'}
@@ -193,16 +158,15 @@
       <button
         type="button"
         class="handle"
-        aria-label="Drag to move the split"
+        aria-label={$t('darkroom_drag_split')}
         onpointerdown={dragSplit}
         data-testid="darkroom-split-handle"
       ></button>
-      <span class="tag left">Before</span>
-      <span class="tag right">After</span>
+      <span class="tag left">{$t('darkroom_before')}</span>
+      <span class="tag right">{$t('darkroom_after')}</span>
     </div>
   {:else}
-    <div class="single">{@render view(darkroom.showingBefore ? 'before' : 'after')}</div>
-    {#if darkroom.showingBefore}<span class="tag left">Before</span>{/if}
+    <div class="single">{@render view('after')}</div>
   {/if}
 </div>
 

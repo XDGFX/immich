@@ -4,9 +4,6 @@
 import { type Engine, type EngineEdit, type EngineRender } from '#lib/engine/engine.ts';
 import type { EngineRequest } from '@immich/edit-model';
 
-/** A preview frame slower than this drops resolution while a slider is dragged. */
-export const FRAME_BUDGET_MS = 50;
-
 const BANDS = ['shadows', 'midtones', 'highlights'] as const;
 const AXES = ['warmth', 'tint', 'level'] as const;
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1);

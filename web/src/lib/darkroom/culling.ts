@@ -1,6 +1,10 @@
 // Immich fork: Lightroom's culling keys in the filmstrip, on Immich's own ratings, favourites and
 // trash. Nothing new is stored. Each action returns its undo and redo for the editor's history.
-import { deleteAssets, restoreAssets, updateAsset, type AssetResponseDto } from '@immich/sdk';
+import type { StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
+import { trashAssetsMutation, updateAssetMutation } from '#lib/queries/asset.query.ts';
+import { executeMutation } from '#lib/queries/client.ts';
+import { restoreAssetsMutation } from '#lib/queries/trash.query.ts';
+import type { AssetResponseDto } from '@immich/sdk';
 
 export type Cull = { kind: 'rating'; rating: number | null } | { kind: 'favourite' } | { kind: 'delete' };
 
@@ -20,59 +24,82 @@ export const cullForKey = (key: string): Cull | undefined => {
   }
 };
 
-export type CullResult = {
-  label: string;
-  undo: () => Promise<void>;
-  redo: () => Promise<void>;
+export class CullFailedError extends Error {
+  constructor() {
+    super('The culling change was not applied');
+    this.name = 'CullFailedError';
+  }
+}
+
+/** Whether a mutation succeeded; the mutation cache reports a failure, and `check` keeps it out of history. */
+const outcome = () => {
+  let done = false;
+  return {
+    options: { onSuccess: () => void (done = true) },
+    check: () => {
+      if (!done) {
+        throw new CullFailedError();
+      }
+    },
+  };
 };
 
-const setRating = (id: string, rating: number | null) => updateAsset({ id, updateAssetDto: { rating } }).then(() => {});
-const setFavourite = (id: string, isFavorite: boolean) =>
-  updateAsset({ id, updateAssetDto: { isFavorite } }).then(() => {});
-const trash = (id: string) => deleteAssets({ assetBulkDeleteDto: { ids: [id] } });
-const restore = (id: string) => restoreAssets({ bulkIdsDto: { ids: [id] } }).then(() => {});
+export type CullResult = { label: StepLabel; undo: () => Promise<void>; redo: () => Promise<void> };
+
+export type CullChange = Partial<{ rating: number | null; isFavorite: boolean; isTrashed: boolean }>;
 
 /** Applies a culling action to a photo, and reports the change to `onChange` on do, undo and redo. */
 export const applyCull = async (
   asset: AssetResponseDto,
   cull: Cull,
-  onChange: (change: Partial<{ rating: number | null; isFavorite: boolean; isTrashed: boolean }>) => void,
+  onChange: (change: CullChange) => void,
 ): Promise<CullResult> => {
-  const { id } = asset;
+  const { id, originalFileName: file } = asset;
+  const update = async (change: CullChange, updateAssetDto: { rating?: number | null; isFavorite?: boolean }) => {
+    const { options, check } = outcome();
+    await executeMutation(updateAssetMutation, [{ id, updateAssetDto }], options);
+    check();
+    onChange(change);
+  };
   switch (cull.kind) {
     case 'rating': {
       const before = asset.exifInfo?.rating ?? null;
-      const set = async (rating: number | null) => {
-        await setRating(id, rating);
-        onChange({ rating });
-      };
+      const set = (rating: number | null) => update({ rating }, { rating });
       await set(cull.rating);
       return {
-        label: cull.rating === null ? 'Rating cleared' : `Rated ${cull.rating}`,
+        label:
+          cull.rating === null
+            ? { key: 'darkroom_step_rating_cleared', values: { file } }
+            : { key: 'darkroom_step_rated', values: { rating: cull.rating, file } },
         undo: () => set(before),
         redo: () => set(cull.rating),
       };
     }
     case 'favourite': {
       const after = !asset.isFavorite;
-      const set = async (isFavorite: boolean) => {
-        await setFavourite(id, isFavorite);
-        onChange({ isFavorite });
-      };
+      const set = (isFavorite: boolean) => update({ isFavorite }, { isFavorite });
       await set(after);
-      return { label: after ? 'Favourite' : 'Not favourite', undo: () => set(!after), redo: () => set(after) };
+      return {
+        label: { key: after ? 'darkroom_step_favourite' : 'darkroom_step_not_favourite', values: { file } },
+        undo: () => set(!after),
+        redo: () => set(after),
+      };
     }
     case 'delete': {
       const remove = async () => {
-        await trash(id);
+        const { options, check } = outcome();
+        await executeMutation(trashAssetsMutation, [{ assetBulkDeleteDto: { ids: [id] } }], options);
+        check();
         onChange({ isTrashed: true });
       };
       const bringBack = async () => {
-        await restore(id);
+        const { options, check } = outcome();
+        await executeMutation(restoreAssetsMutation, [{ bulkIdsDto: { ids: [id] } }], options);
+        check();
         onChange({ isTrashed: false });
       };
       await remove();
-      return { label: 'Moved to trash', undo: bringBack, redo: remove };
+      return { label: { key: 'darkroom_step_trashed', values: { file } }, undo: bringBack, redo: remove };
     }
   }
 };

@@ -91,6 +91,17 @@ export class MockData {
   private readonly activities = new Map<string, ActivityResponseDto>();
   private readonly fotufilmEdits = new Map<string, ResponseOf<'getFotufilmEdits'>>();
 
+  /** The originals directly in a folder, as the server's folder view returns them: no subfolders, no trash. */
+  assetsInFolder(path: string) {
+    const prefix = `/${path.replaceAll(/^\/+|\/+$/g, '')}/`.replace('//', '/');
+    return [...this.assets.values()]
+      .filter(
+        (asset) => asset.originalPath.startsWith(prefix) && !asset.originalPath.slice(prefix.length).includes('/'),
+      )
+      .filter((asset) => !asset.isTrashed && asset.visibility === AssetVisibility.Timeline)
+      .sort((a, b) => a.originalFileName.localeCompare(b.originalFileName));
+  }
+
   /** Immich fork: an original's edits as the server caches them. */
   getFotufilmEdits(assetId: string): ResponseOf<'getFotufilmEdits'> {
     return this.fotufilmEdits.get(assetId) ?? { edits: [], currentId: null, unreadableReason: null };

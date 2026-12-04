@@ -1,9 +1,13 @@
 <script lang="ts">
-  // Immich fork: the open photo's shoot (its day) as a strip of frames, with each frame's rating,
-  // favourite and trash showing. Culling keys act on the open frame (Darkroom.svelte).
+  // Immich fork: the open original's shoot, by default its folder in the library (GLOSSARY), as a
+  // strip of frames showing each one's rating, favourite and trash. Every original in the folder is
+  // shown. Culling keys act on the open frame (Darkroom.svelte).
+  import { queryClient } from '#lib/queries/client.ts';
+  import { getAssetsByOriginalPathQuery } from '#lib/queries/view.query.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
-  import { AssetMediaSize, AssetOrder, AssetTypeEnum, searchAssets, type AssetResponseDto } from '@immich/sdk';
+  import { AssetMediaSize, AssetTypeEnum, type AssetResponseDto } from '@immich/sdk';
   import { mdiHeart, mdiStar } from '@mdi/js';
+  import { t } from 'svelte-i18n';
   import DarkroomIcon from './DarkroomIcon.svelte';
 
   let {
@@ -16,30 +20,20 @@
     onselect: (asset: AssetResponseDto) => void;
   } = $props();
 
-  /** A shoot is a day: the photos taken on the open photo's local date. */
-  const dayOf = (photo: AssetResponseDto) => photo.localDateTime.slice(0, 10);
+  /** The folder an original sits in, as Immich's folder view takes it. */
+  const folderOf = (photo: AssetResponseDto) => photo.originalPath.slice(0, photo.originalPath.lastIndexOf('/'));
 
-  let loadedDay: string | undefined;
+  let loadedFolder: string | undefined;
   $effect(() => {
-    const day = dayOf(asset);
-    if (day === loadedDay) {
+    const folder = folderOf(asset);
+    if (folder === loadedFolder) {
       return;
     }
-    loadedDay = day;
+    loadedFolder = folder;
     void (async () => {
-      const { assets } = await searchAssets({
-        metadataSearchDto: {
-          takenAfter: `${day}T00:00:00.000Z`,
-          takenBefore: `${day}T23:59:59.999Z`,
-          order: AssetOrder.Asc,
-          withExif: true,
-          size: 1000,
-        },
-      });
-      const photos = assets.items.filter((item) => item.type === AssetTypeEnum.Image);
-      frames = [...(photos.some((item) => item.id === asset.id) ? photos : [asset, ...photos])].sort((a, b) =>
-        a.localDateTime.localeCompare(b.localDateTime),
-      );
+      const assets = await queryClient.fetchQuery({ ...getAssetsByOriginalPathQuery(folder), staleTime: 0 });
+      const photos = assets.filter((item) => item.type === AssetTypeEnum.Image);
+      frames = photos.some((item) => item.id === asset.id) ? photos : [asset, ...photos];
     })();
   });
 
@@ -47,7 +41,7 @@
     getAssetMediaUrl({ id: photo.id, size: AssetMediaSize.Thumbnail, cacheKey: photo.thumbhash });
 </script>
 
-<div class="filmstrip" data-testid="darkroom-filmstrip" role="listbox" aria-label="Shoot">
+<div class="filmstrip" data-testid="darkroom-filmstrip" role="listbox" aria-label={$t('darkroom_shoot')}>
   {#each frames as frame (frame.id)}
     <button
       type="button"

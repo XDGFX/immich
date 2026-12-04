@@ -3,6 +3,7 @@
   // part of the edit off and on, which is also how to compare that panel's contribution.
   import { mdiChevronRight } from '@mdi/js';
   import type { Snippet } from 'svelte';
+  import { t, type Translations } from 'svelte-i18n';
   import DarkroomIcon from './DarkroomIcon.svelte';
 
   let {
@@ -17,7 +18,7 @@
     children,
   }: {
     name: string;
-    label: string;
+    label: Translations;
     icon: string;
     open: boolean;
     enabled: boolean;
@@ -29,12 +30,12 @@
   } = $props();
 </script>
 
-<section class="panel" class:off={!enabled} data-panel={name} aria-label={label}>
+<section class="panel" class:off={!enabled} data-panel={name} aria-label={$t(label)}>
   <div class="head">
     <button type="button" class="title-button" onclick={onfold} aria-expanded={open}>
       <span class="chev" class:open><DarkroomIcon path={mdiChevronRight} size={14} /></span>
       <span class="icon"><DarkroomIcon path={icon} size={16} /></span>
-      <span class="title">{label}</span>
+      <span class="title">{$t(label)}</span>
       {#if summary}<span class="summary">{summary}</span>{/if}
     </button>
     <button
@@ -43,8 +44,8 @@
       class:on={enabled}
       role="switch"
       aria-checked={enabled}
-      aria-label={`${label} on`}
-      title={enabled ? `Turn ${label} off to compare` : `Turn ${label} on`}
+      aria-label={$t('darkroom_panel_on', { values: { panel: $t(label) } })}
+      title={$t(enabled ? 'darkroom_panel_turn_off' : 'darkroom_panel_turn_on', { values: { panel: $t(label) } })}
       onclick={ontoggle}><span class="knob"></span></button
     >
   </div>

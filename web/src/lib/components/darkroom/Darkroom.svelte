@@ -3,13 +3,15 @@
   // its shoot's filmstrip in the centre, scopes and the develop panels in engine order on the right.
   // It replaces Immich's crop/rotate/mirror editor (AssetViewer.svelte).
   import { PANELS, type Control } from '#lib/darkroom/controls.ts';
-  import { applyCull, cullForKey } from '#lib/darkroom/culling.ts';
-  import { Darkroom, type CompareMode, type StepKind } from '#lib/darkroom/darkroom.svelte.ts';
+  import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
+  import { Darkroom, type CompareMode, type StepKind, type StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
-  import { loadEngine } from '#lib/engine/engine.ts';
+  import { executeMutation, queryClient } from '#lib/queries/client.ts';
+  import { getFotufilmEditsQuery, saveFotufilmEditMutation } from '#lib/queries/fotufilm.query.ts';
+  import { getServerErrorMessage } from '#lib/utils/handle-error.ts';
   import '@fontsource-variable/hanken-grotesk';
-  import { editName, newEdit, type Edit, type PartName } from '@immich/edit-model';
-  import { getFotufilmEdits, saveFotufilmEdit, type AssetResponseDto } from '@immich/sdk';
+  import { STOCKS, editName, newEdit, type Edit, type PartName } from '@immich/edit-model';
+  import { isHttpError, type AssetResponseDto } from '@immich/sdk';
   import {
     mdiClose,
     mdiCompare,
@@ -27,9 +29,11 @@
     mdiWhiteBalanceSunny,
   } from '@mdi/js';
   import { onMount } from 'svelte';
+  import { t } from 'svelte-i18n';
   import CuratedSlider from './CuratedSlider.svelte';
   import DarkroomIcon from './DarkroomIcon.svelte';
   import DarkroomPreview from './DarkroomPreview.svelte';
+  import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import PanelSection from './PanelSection.svelte';
   import Scopes from './Scopes.svelte';
@@ -40,6 +44,9 @@
     onClose,
   }: { asset: AssetResponseDto; onClose: (photo: AssetResponseDto, saved: boolean) => void } = $props();
 
+  /** The error body's code when a save is refused because the sidecar cannot be parsed. */
+  const SIDECAR_UNREADABLE = 'fotufilm-sidecar-unreadable';
+
   // svelte-ignore state_referenced_locally
   let asset = $state(opened);
   let frames = $state<AssetResponseDto[]>([]);
@@ -48,10 +55,10 @@
   let savedOnce = $state(false);
   let savedAny = $state(false);
   let saving = $state(false);
+  let saveError = $state<string>();
   let unreadable = $state<string | null>(null);
   let frame = $state.raw<Pixels>();
   let historyOpen = $state(false);
-  let stocks = $state<{ id: string; name: string }[]>([]);
 
   const ICONS: Record<PartName, string> = {
     film: mdiFilmstrip,
@@ -68,52 +75,64 @@
     cull: mdiStar,
   };
 
+  const stockName = (id: string | null) => (id ? (STOCKS[id]?.name ?? id) : undefined);
+
+  const labelText = ({ key, values, terms }: StepLabel) =>
+    $t(key, {
+      values: { ...values, ...Object.fromEntries(Object.entries(terms ?? {}).map(([name, term]) => [name, $t(term)])) },
+    });
+
   /** Opens a photo: its current edit, as a new edit of this session, or a fresh one. */
   const open = async (photo: AssetResponseDto) => {
     asset = photo;
     darkroom = undefined;
     frame = undefined;
+    saveError = undefined;
     sessionId = crypto.randomUUID();
     savedOnce = false;
-    const { edits, currentId, unreadableReason } = await getFotufilmEdits({ id: photo.id });
+    const { edits, currentId, unreadableReason } = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
+    if (photo.id !== asset.id) {
+      return;
+    }
     unreadable = unreadableReason;
     const current = (edits as Edit[]).find((edit) => edit.id === currentId);
-    const start = newEdit({ id: sessionId, name: current?.name ?? '', parts: current?.parts });
-    if (photo.id === asset.id) {
-      darkroom = new Darkroom(start);
-    }
+    darkroom = new Darkroom(newEdit({ id: sessionId, name: current?.name ?? '', parts: current?.parts }));
   };
 
   onMount(() => {
     void open(asset);
-    void loadEngine()
-      .then((engine) => engine.stocks())
-      .then((list) => (stocks = list))
-      .catch(() => {});
   });
-
-  const stockName = (id: string | null) => (id ? (stocks.find((stock) => stock.id === id)?.name ?? id) : undefined);
-  const speed = (name: string | undefined) => name?.match(/(\d+)\D*$/)?.[1];
 
   const save = async () => {
     if (!darkroom || saving) {
       return;
     }
     saving = true;
-    try {
-      const edit = $state.snapshot(darkroom.edit) as Edit;
-      if (!savedOnce) {
-        const film = edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined;
-        edit.name = editName({ film, date: new Date() });
-        darkroom.edit.name = edit.name;
-      }
-      await saveFotufilmEdit({ id: asset.id, fotufilmEditSaveDto: { edit: edit as never } });
-      savedOnce = true;
-      savedAny = true;
-      unreadable = null;
-    } finally {
-      saving = false;
+    saveError = undefined;
+    const edit = $state.snapshot(darkroom.edit) as Edit;
+    if (!savedOnce) {
+      edit.name = editName({
+        film: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
+        date: new Date(),
+      });
     }
+    await executeMutation(saveFotufilmEditMutation, [{ id: asset.id, fotufilmEditSaveDto: { edit: edit as never } }], {
+      onSuccess: () => {
+        darkroom!.edit.name = edit.name;
+        savedOnce = true;
+        savedAny = true;
+        unreadable = null;
+      },
+      onError: (error) => {
+        const reason = getServerErrorMessage(error) ?? String(error);
+        saveError = $t('darkroom_save_failed', { values: { reason } });
+        const data = isHttpError(error) ? (error.data as { code?: string } | undefined) : undefined;
+        if (data?.code === SIDECAR_UNREADABLE) {
+          unreadable = reason;
+        }
+      },
+    });
+    saving = false;
   };
 
   const close = () => onClose(asset, savedAny);
@@ -132,41 +151,39 @@
     }
   };
 
+  const applyChange = (id: string, change: CullChange) => {
+    frames = frames.map((photo) =>
+      photo.id === id
+        ? {
+            ...photo,
+            isFavorite: change.isFavorite ?? photo.isFavorite,
+            isTrashed: change.isTrashed ?? photo.isTrashed,
+            exifInfo: 'rating' in change ? { ...photo.exifInfo, rating: change.rating ?? null } : photo.exifInfo,
+          }
+        : photo,
+    );
+  };
+
   const cull = async (key: string) => {
     const action = cullForKey(key);
     if (!action || !darkroom) {
       return;
     }
     const target = frames.find((photo) => photo.id === asset.id) ?? asset;
-    const id = target.id;
-    const result = await applyCull(target, action, (change) => {
-      frames = frames.map((photo) =>
-        photo.id === id
-          ? {
-              ...photo,
-              isFavorite: change.isFavorite ?? photo.isFavorite,
-              isTrashed: change.isTrashed ?? photo.isTrashed,
-              exifInfo: 'rating' in change ? { ...photo.exifInfo, rating: change.rating ?? null } : photo.exifInfo,
-            }
-          : photo,
-      );
-    });
-    darkroom.recordCull(`${result.label} · ${target.originalFileName}`, result.undo, result.redo);
+    const room = darkroom;
+    try {
+      const result = await applyCull(target, action, (change) => applyChange(target.id, change));
+      room.recordCull(result.label, result.undo, result.redo);
+    } catch {
+      // The mutation cache has reported the failure; nothing changed, so nothing is recorded.
+    }
   };
 
   const setCompare = (mode: CompareMode) => {
     if (darkroom) {
       darkroom.compare = mode;
-      darkroom.showingBefore = false;
     }
   };
-
-  const isTyping = (target: EventTarget | null) =>
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      target instanceof HTMLTextAreaElement ||
-      target instanceof HTMLSelectElement ||
-      (target instanceof HTMLInputElement && target.type !== 'range'));
 
   const toggleCompare = (shift: boolean) => {
     if (!darkroom) {
@@ -178,6 +195,13 @@
       setCompare(darkroom.compare === 'side' ? 'edit' : 'side');
     }
   };
+
+  const isTyping = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLInputElement && target.type !== 'range'));
 
   /** What a key does in the editor, or undefined when it does nothing here. */
   const actionFor = (event: KeyboardEvent): (() => void) | undefined => {
@@ -207,10 +231,7 @@
         };
       }
       case '\\': {
-        return () => {
-          room.compare = 'edit';
-          room.showingBefore = !room.showingBefore;
-        };
+        return () => (room.showingBefore = !room.showingBefore);
       }
       case 'y':
       case 'Y': {
@@ -256,12 +277,6 @@
     }
   };
 
-  const goTo = async (index: number) => {
-    while (darkroom && darkroom.steps.length > index + 1) {
-      await darkroom.undo();
-    }
-  };
-
   const changedIn = (part: PartName) =>
     darkroom
       ? PANELS.find((panel) => panel.part === part)!
@@ -281,58 +296,65 @@
   data-testid="darkroom"
   data-ready={!!darkroom}
   role="dialog"
-  aria-label="Editor"
+  aria-label={$t('darkroom_editor')}
   aria-modal="true"
 >
   <header class="top">
-    <button type="button" class="ghost icon" onclick={close} aria-label="Close editor"
+    <button type="button" class="ghost icon" onclick={close} aria-label={$t('darkroom_close')}
       ><DarkroomIcon path={mdiClose} /></button
     >
     <span class="file">{asset.originalFileName}</span>
     {#if darkroom?.edit.name}<span class="edit-name">{darkroom.edit.name}</span>{/if}
     {#if unreadable}
-      <span class="status" title={unreadable} data-testid="darkroom-unreadable">Sidecar unreadable</span>
+      <span class="status" title={unreadable} data-testid="darkroom-unreadable"
+        >{$t('darkroom_sidecar_unreadable')}</span
+      >
     {/if}
     <span class="spacer"></span>
     {#if darkroom}
       <SegControl
-        label="Compare"
+        label={$t('darkroom_compare')}
         value={darkroom.compare}
         onchange={setCompare}
         options={[
-          { value: 'edit', label: 'Edit', icon: mdiImageOutline },
-          { value: 'split', label: 'Split', icon: mdiViewSplitVertical },
-          { value: 'side', label: 'Side by side', icon: mdiCompare },
+          { value: 'edit', label: $t('darkroom_compare_edit'), icon: mdiImageOutline },
+          { value: 'split', label: $t('darkroom_compare_split'), icon: mdiViewSplitVertical },
+          { value: 'side', label: $t('darkroom_compare_side'), icon: mdiCompare },
         ]}
       />
     {/if}
-    <button type="button" class="save" onclick={save} disabled={!darkroom || saving}>Save</button>
+    {#if saveError}<span class="save-error" role="alert" title={saveError} data-testid="darkroom-save-error"
+        >{saveError}</span
+      >{/if}
+    <button type="button" class="save" onclick={save} disabled={!darkroom || saving}>{$t('darkroom_save')}</button>
   </header>
 
   <div class="body">
-    <aside class="left" class:gone={darkroom?.panelsHidden} aria-label="Presets and history">
+    <aside class="left" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_presets')}>
       <div class="pane">
-        <h2 class="section">Presets</h2>
-        <p class="note">No presets yet.</p>
+        <h2 class="section">{$t('darkroom_presets')}</h2>
+        <p class="note">{$t('darkroom_no_presets')}</p>
         <button
           type="button"
           class="history-head"
           onclick={() => (historyOpen = !historyOpen)}
           aria-expanded={historyOpen}
         >
-          <span class="section">History</span>
+          <span class="section">{$t('darkroom_history')}</span>
           {#if darkroom?.steps.length}<span class="count">{darkroom.steps.length}</span>{/if}
         </button>
         <div class="fold" class:open={historyOpen} inert={!historyOpen}>
           <div class="fold-inner">
             <ol class="history" data-testid="darkroom-history">
-              <li>
-                <button type="button" onclick={() => goTo(-1)}><DarkroomIcon path={mdiTune} size={14} />Opened</button>
+              <li data-kind="opened">
+                <button type="button" onclick={() => darkroom?.goTo(0)}
+                  ><DarkroomIcon path={mdiTune} size={14} />{$t('darkroom_history_opened')}</button
+                >
               </li>
               {#each darkroom?.steps ?? [] as entry, index (index)}
                 <li data-kind={entry.kind}>
-                  <button type="button" onclick={() => goTo(index)}>
-                    <DarkroomIcon path={STEP_ICONS[entry.kind]} size={14} />{entry.label}
+                  <button type="button" onclick={() => darkroom?.goTo(index + 1)}>
+                    <DarkroomIcon path={STEP_ICONS[entry.kind]} size={14} />{labelText(entry.label)}
                   </button>
                 </li>
               {/each}
@@ -355,7 +377,7 @@
           type="button"
           class="ghost small"
           onclick={() => darkroom && (darkroom.filmstripHidden = !darkroom.filmstripHidden)}
-          >{darkroom?.filmstripHidden ? 'Show filmstrip' : 'Hide filmstrip'}</button
+          >{$t(darkroom?.filmstripHidden ? 'darkroom_filmstrip_show' : 'darkroom_filmstrip_hide')}</button
         >
       </div>
       <div class="fold" class:open={!darkroom?.filmstripHidden} inert={darkroom?.filmstripHidden}>
@@ -365,7 +387,7 @@
       </div>
     </main>
 
-    <aside class="right" class:gone={darkroom?.panelsHidden} aria-label="Develop">
+    <aside class="right" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_develop')}>
       <div class="pane">
         <Scopes {frame} />
         {#if darkroom}
@@ -380,7 +402,7 @@
               open={room.open[panel.part]}
               enabled={part.enabled}
               summary={panel.part === 'film' && !room.open.film
-                ? (stockName(room.edit.parts.film.stock) ?? 'No film')
+                ? (stockName(room.edit.parts.film.stock) ?? $t('darkroom_no_film'))
                 : changed
                   ? String(changed)
                   : undefined}
@@ -388,30 +410,22 @@
               ontoggle={() => room.toggle(panel.part, panel.label)}
             >
               {#if panel.part === 'film'}
-                {const name = stockName(room.edit.parts.film.stock)}
-                <div class="stock" data-testid="darkroom-stock">
-                  <span class="stock-name">{name ?? 'No film'}</span>
-                  {#if speed(name)}<span class="stock-speed">{speed(name)}</span>{/if}
-                  {#if name}<span class="stock-maker">{name.split(' ', 1)[0]}</span>{/if}
-                </div>
-                {#if stocks.length > 0}
-                  <label class="stock-pick">
-                    <span class="note">Stock</span>
-                    <select
-                      value={room.edit.parts.film.stock ?? ''}
-                      onchange={(event) => {
-                        const stock = event.currentTarget.value || null;
-                        room.change('film', 'stock', stock, `Film: ${stockName(stock) ?? 'none'}`, 'film');
-                      }}
-                    >
-                      <option value="">No film</option>
-                      {#each stocks as stock (stock.id)}<option value={stock.id}>{stock.name}</option>{/each}
-                    </select>
-                  </label>
-                {/if}
+                <FilmCurrent
+                  stock={room.edit.parts.film.stock}
+                  onchange={(stock) =>
+                    room.change(
+                      'film',
+                      'stock',
+                      stock,
+                      stock
+                        ? { key: 'darkroom_step_film', values: { stock: stockName(stock)! } }
+                        : { key: 'darkroom_step_film', terms: { stock: 'darkroom_no_film' } },
+                      'film',
+                    )}
+                />
               {/if}
               {#each panel.groups as group, index (index)}
-                {#if group.label}<h3 class="group">{group.label}</h3>{/if}
+                {#if group.label}<h3 class="group">{$t(group.label)}</h3>{/if}
                 <div class={panel.part === 'grade' ? 'grade-band' : undefined}>
                   {#each group.controls as control (control.key)}
                     <CuratedSlider
@@ -420,9 +434,10 @@
                       disabled={!part.enabled}
                       oninput={(value) => room.set(control.part, control.key as never, value as never)}
                       onchange={() =>
-                        room.commit(
-                          `${panel.label}: ${group.label ? `${group.label} ` : ''}${control.label.toLowerCase()}`,
-                        )}
+                        room.commit({
+                          key: 'darkroom_step_slider',
+                          terms: { panel: group.label ?? panel.label, control: control.label },
+                        })}
                     />
                   {/each}
                 </div>
@@ -681,40 +696,12 @@
   .grade-band :global(.slider) {
     --knob: 12px;
   }
-  .stock {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 4px 0 8px;
-  }
-  .stock-name {
-    font-size: 16px;
-    font-weight: 500;
-  }
-  .stock-speed {
+  .save-error {
+    max-width: 420px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--accent);
-    font-weight: 600;
-  }
-  .stock-maker {
-    margin-left: auto;
-    color: var(--muted);
     font-size: 12.5px;
-  }
-  .stock-pick {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
-  }
-  .stock-pick .note {
-    margin: 0;
-  }
-  select {
-    padding: 4px 8px;
-    border-radius: var(--r-sm);
-    background: var(--raised);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--line);
   }
 </style>

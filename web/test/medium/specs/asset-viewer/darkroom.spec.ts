@@ -5,56 +5,81 @@ import type { AssetResponseDto } from '@immich/sdk';
 import type { Page } from '@playwright/test';
 
 // Immich fork: the darkroom editor. The browser engine is blocked, so the preview is Immich's own
-// unedited image and these specs check the editor's behaviour, not its pixels.
+// unedited image and these specs check the editor's behaviour, not its pixels. The UI runs in the
+// dev locale, so text is located by its i18n key.
 
 const darkroom = (page: Page) => {
   const root = page.getByTestId('darkroom');
   const preview = page.getByTestId('darkroom-preview');
   const filmstrip = page.getByTestId('darkroom-filmstrip');
+  const panel = (name: string) => root.locator(`[data-panel="${name}"]`);
   return {
     root,
     preview,
     filmstrip,
+    panel,
     panels: root.locator('[data-panel]'),
-    panelSwitch: (label: string) => root.getByRole('switch', { name: `${label} on` }),
-    compare: (label: 'Edit' | 'Split' | 'Side by side') => root.getByRole('radio', { name: label, exact: true }),
+    panelSwitch: (name: string) => panel(name).getByRole('switch'),
+    slider: (name: string, key: string) => panel(name).getByRole('slider', { name: key, exact: true }),
+    compare: (key: 'darkroom_compare_edit' | 'darkroom_compare_split' | 'darkroom_compare_side') =>
+      root.getByRole('radio', { name: key, exact: true }),
     splitHandle: page.getByTestId('darkroom-split-handle'),
     history: page.getByTestId('darkroom-history'),
     frame: (asset: AssetResponseDto) => filmstrip.locator(`[data-asset="${asset.id}"]`),
-    save: root.getByRole('button', { name: 'Save', exact: true }),
+    frames: filmstrip.locator('[data-asset]'),
+    save: root.getByRole('button', { name: 'darkroom_save', exact: true }),
+    saveError: page.getByTestId('darkroom-save-error'),
+    unreadable: page.getByTestId('darkroom-unreadable'),
   };
 };
 
-const shoot = () => {
-  const day = '2026-06-20';
-  return ['08', '09', '10'].map((hour, index) =>
+/** Sets a range input as a drag would end: input, then change. */
+const slide = async (page: Page, slider: ReturnType<ReturnType<typeof darkroom>['slider']>, value: number) => {
+  await slider.evaluate((input: HTMLInputElement, next) => {
+    input.value = String(next);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+};
+
+/** Three originals in one folder; the shoot is the folder. */
+const shoot = (folder = '/photos/2026/06/20') =>
+  ['IMG_0001.JPG', 'IMG_0002.JPG', 'IMG_0003.JPG'].map((name, index) =>
     factory.asset({
-      originalFileName: `IMG_000${index + 1}.JPG`,
-      fileCreatedAt: `${day}T${hour}:00:00.000Z`,
+      originalFileName: name,
+      originalPath: `${folder}/${name}`,
+      fileCreatedAt: `2026-06-20T0${8 + index}:00:00.000Z`,
       width: 3000,
       height: 2000,
     }),
   );
-};
 
 test.describe('darkroom', () => {
   let photos: AssetResponseDto[];
 
-  test.beforeEach(async ({ page, data, app }) => {
+  const openEditor = async (
+    page: Page,
+    app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+  ) => {
+    await page.goto(Route.viewAsset({ id: photos[1].id }));
+    await app.viewer.waitForAsset(photos[1]);
+    await page.keyboard.press('e');
+    await expect(darkroom(page).root).toHaveAttribute('data-ready', 'true');
+  };
+
+  test.beforeEach(async ({ page, data }) => {
     await page.route('**/engine/**', (route) =>
       route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
     );
     photos = shoot();
     data.addAssets(photos);
-    await page.goto(Route.viewAsset({ id: photos[1].id }));
-    await app.viewer.waitForAsset(photos[1]);
-    await page.keyboard.press('e');
-    await expect(darkroom(page).root).toHaveAttribute('data-ready', 'true');
   });
 
-  test("the edit button opens the darkroom, with the panels in engine order and none of Immich's crop tools", async ({
+  test("the edit button opens the darkroom, with the panels in engine order, in place of Immich's crop, rotate and mirror editor", async ({
     page,
+    app,
   }) => {
+    await openEditor(page, app);
     const room = darkroom(page);
 
     await expect(room.panels).toHaveCount(5);
@@ -65,18 +90,29 @@ test.describe('darkroom', () => {
       'grade',
       'grain',
     ]);
-    await expect(page.getByTestId('detail-panel')).toHaveCount(0);
+    for (const control of [
+      'editor_rotate_left',
+      'editor_rotate_right',
+      'editor_flip_horizontal',
+      'editor_flip_vertical',
+    ]) {
+      await expect(page.getByRole('button', { name: control, exact: true })).toHaveCount(0);
+    }
+    for (const text of ['editor_reset_all_changes', 'editor_orientation', 'crop_aspect_ratio_free']) {
+      await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    }
   });
 
-  test("a panel's switch turns its part off and on, and a save carries the switches", async ({ page, api }) => {
+  test("a panel's switch turns its part off and on, and a save carries the switches", async ({ page, app, api }) => {
+    await openEditor(page, app);
     const room = darkroom(page);
-    const light = room.panelSwitch('Light');
+    const light = room.panelSwitch('light');
 
     await expect(light).toHaveAttribute('aria-checked', 'true');
     await light.click();
     await expect(light).toHaveAttribute('aria-checked', 'false');
-    await room.panelSwitch('Grain').click();
-    await room.panelSwitch('Grain').click();
+    await room.panelSwitch('grain').click();
+    await room.panelSwitch('grain').click();
     await room.save.click();
 
     await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
@@ -95,7 +131,62 @@ test.describe('darkroom', () => {
     await expect(room.history.locator('[data-kind="switch"]')).toHaveCount(3);
   });
 
-  test('compares before and after in place, split and side by side', async ({ page }) => {
+  test('keeps the Grain panel working with Film off, and saves its grain', async ({ page, app, api }) => {
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await room.panelSwitch('film').click();
+    await expect(room.slider('film', 'darkroom_control_strength')).toBeDisabled();
+    const amount = room.slider('grain', 'darkroom_control_amount');
+    await expect(amount).toBeEnabled();
+    await slide(page, amount, 40);
+    await room.save.click();
+
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photos[1].id },
+      body: {
+        edit: expect.objectContaining({
+          parts: expect.objectContaining({
+            film: expect.objectContaining({ enabled: false }),
+            grain: expect.objectContaining({ enabled: true, amount: 40 }),
+          }),
+        }),
+      },
+    });
+  });
+
+  test('shows a refused save and the unreadable sidecar, and keeps the edit open', async ({
+    page,
+    app,
+    api,
+    logger,
+  }) => {
+    api.on({
+      saveFotufilmEdit: () => ({
+        status: 409,
+        json: {
+          message: 'The sidecar /photos/2026/06/20/IMG_0002.JPG.xmp is not well-formed XML, so it was not written',
+          code: 'fotufilm-sidecar-unreadable',
+          sidecarPath: '/photos/2026/06/20/IMG_0002.JPG.xmp',
+        },
+      }),
+    });
+    await openEditor(page, app);
+    const room = darkroom(page);
+    await expect(room.unreadable).toHaveCount(0);
+
+    await room.save.click();
+
+    await expect(room.saveError).toBeVisible();
+    await expect(room.unreadable).toHaveAttribute('title', /IMG_0002\.JPG\.xmp is not well-formed XML/);
+    await expect(room.root).toHaveAttribute('data-ready', 'true');
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
+    expect(logger.error).toHaveBeenCalledWith(/409/);
+  });
+
+  test('compares before and after in place, split and side by side', async ({ page, app }) => {
+    await openEditor(page, app);
     const room = darkroom(page);
 
     await page.keyboard.press('\\');
@@ -107,7 +198,7 @@ test.describe('darkroom', () => {
     await expect(room.preview).toHaveAttribute('data-compare', 'side');
     await expect(room.preview.locator('[data-view]')).toHaveCount(2);
 
-    await room.compare('Split').click();
+    await room.compare('darkroom_compare_split').click();
     await expect(room.preview).toHaveAttribute('data-compare', 'split');
     const handle = await room.splitHandle.boundingBox();
     const frame = await room.preview.boundingBox();
@@ -118,21 +209,22 @@ test.describe('darkroom', () => {
     const moved = await room.splitHandle.boundingBox();
     expect(moved!.x).toBeLessThan(handle!.x - 50);
 
-    await room.compare('Edit').click();
+    await room.compare('darkroom_compare_edit').click();
     await expect(room.preview).toHaveAttribute('data-compare', 'edit');
   });
 
   test('Esc leaves the before view, then compare, and only then closes the editor', async ({ page, app }) => {
+    await openEditor(page, app);
     const room = darkroom(page);
     await page.keyboard.press('y');
     await page.keyboard.press('\\');
     await expect(room.preview).toHaveAttribute('data-showing', 'before');
+    await expect(room.preview).toHaveAttribute('data-compare', 'side');
 
     await page.keyboard.press('Escape');
     await expect(room.preview).toHaveAttribute('data-showing', 'after');
-    await expect(room.preview).toHaveAttribute('data-compare', 'edit');
+    await expect(room.preview).toHaveAttribute('data-compare', 'side');
 
-    await page.keyboard.press('y');
     await page.keyboard.press('Escape');
     await expect(room.preview).toHaveAttribute('data-compare', 'edit');
     await expect(room.root).toBeVisible();
@@ -142,7 +234,8 @@ test.describe('darkroom', () => {
     await expect(app.viewer.media(photos[1])).toBeVisible();
   });
 
-  test("culls the shoot with Lightroom's keys and undoes each step", async ({ page, api }) => {
+  test("culls the shoot with Lightroom's keys and undoes each step", async ({ page, app, api }) => {
+    await openEditor(page, app);
     const room = darkroom(page);
     const open = room.frame(photos[1]);
     await expect(room.frame(photos[0])).toBeVisible();
@@ -170,7 +263,8 @@ test.describe('darkroom', () => {
     expect(api.updateAsset).toHaveBeenCalledWith({ params: { id: photos[1].id }, body: { rating: null } });
   });
 
-  test('moves through the shoot with the arrow keys', async ({ page }) => {
+  test('moves through the shoot with the arrow keys', async ({ page, app }) => {
+    await openEditor(page, app);
     const room = darkroom(page);
     await expect(room.frame(photos[2])).toBeVisible();
 
@@ -179,5 +273,51 @@ test.describe('darkroom', () => {
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
     await expect(room.frame(photos[0])).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test("the shoot is every original in the open original's folder, whatever its date, and nothing outside it", async ({
+    page,
+    app,
+    data,
+  }) => {
+    const sameFolderOtherYear = factory.asset({
+      originalFileName: 'IMG_0004.JPG',
+      originalPath: '/photos/2026/06/20/IMG_0004.JPG',
+      fileCreatedAt: '2019-01-01T12:00:00.000Z',
+    });
+    const sameDayOtherFolder = factory.asset({
+      originalFileName: 'IMG_9999.JPG',
+      originalPath: '/photos/2026/06/21/IMG_9999.JPG',
+      fileCreatedAt: '2026-06-20T09:30:00.000Z',
+    });
+    const subfolder = factory.asset({
+      originalFileName: 'IMG_0005.JPG',
+      originalPath: '/photos/2026/06/20/exports/IMG_0005.JPG',
+      fileCreatedAt: '2026-06-20T09:45:00.000Z',
+    });
+    data.addAssets([sameFolderOtherYear, sameDayOtherFolder, subfolder]);
+
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await expect(room.frames).toHaveCount(4);
+    expect(await room.frames.evaluateAll((frames) => frames.map((frame) => frame.getAttribute('aria-label')))).toEqual([
+      'IMG_0001.JPG',
+      'IMG_0002.JPG',
+      'IMG_0003.JPG',
+      'IMG_0004.JPG',
+    ]);
+  });
+
+  test("shows the film's maker and kind from the engine's film profiles", async ({ page, app }) => {
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await room.panel('film').getByRole('combobox').selectOption('velvia50');
+
+    await expect(page.getByTestId('darkroom-stock')).toHaveAttribute('data-stock', 'velvia50');
+    await expect(page.getByTestId('darkroom-stock-maker')).toHaveText('Fujifilm');
+    await expect(page.getByTestId('darkroom-stock-kind')).toHaveAttribute('data-kind', 'slide');
+    await expect(room.history.locator('[data-kind="film"]')).toHaveCount(1);
   });
 });

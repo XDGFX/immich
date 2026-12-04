@@ -3,6 +3,7 @@
   // each end, a fine tick scale with a dot above at the default, and a ring knob that turns red once
   // the value has moved. Double-click resets; release records one history step.
   import type { Control } from '#lib/darkroom/controls.ts';
+  import { t } from 'svelte-i18n';
 
   let {
     control,
@@ -31,7 +32,7 @@
 </script>
 
 <label class={['slider', changed && 'changed', disabled && 'disabled']} ondblclick={reset} data-changed={changed}>
-  <span class="name">{control.label}</span>
+  <span class="name">{$t(control.label)}</span>
   <span class="value">{control.format(value)}</span>
   <span class="row">
     <span class="cap" style:background={control.ramp.capLeft ?? control.ramp.stops[0]}></span>
@@ -50,7 +51,7 @@
         step={control.step}
         {value}
         {disabled}
-        aria-label={control.label}
+        aria-label={$t(control.label)}
         oninput={(event) => oninput(Number(event.currentTarget.value))}
         onchange={() => onchange()}
       />
