@@ -169,8 +169,8 @@ RUN swift build -c release --product FotufilmHost --package-path /opt/immich-ren
  && cp /opt/immich-render/swift/release/libFotufilmHost.so /opt/immich-render/lib/
 COPY render /opt/immich-render/render
 RUN clang++ -std=c++17 -O2 -shared -fPIC -I/opt/node/include/node \
-      -I/opt/immich-render/fotufilm/Sources/CFotufilmHost/include /opt/immich-render/render/addon.cpp \
-      -L/opt/immich-render/lib -lFotufilmHost \
+      -I/opt/immich-render/fotufilm/Sources/CFotufilmHost/include -I/opt/libraw/include \
+      /opt/immich-render/render/addon.cpp -L/opt/immich-render/lib -lFotufilmHost -L/opt/libraw/lib -lraw_r \
       -Wl,-rpath,/opt/immich-render/lib:/opt/halide/lib:/opt/libraw/lib:/opt/ultrahdr/lib \
       -o /opt/immich-render/render/immich_render.node
 

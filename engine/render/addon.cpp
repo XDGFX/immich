@@ -6,6 +6,7 @@
 //   addon.describe(engine)                              // the engine's JSON description
 //   await addon.render(engine, path, requestJson)       // { width, height, pixels: Buffer }
 //   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
+//   addon.probe(engine, path)                           // a raw's { width, height } from its header, or null
 //
 // `pixels` is 16-bit RGBA Display P3 (sRGB transfer), FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, at the
 // original's full size. A failed render rejects with an Error whose `code` is 'open' (the file
@@ -13,6 +14,8 @@
 #include <node_api.h>
 
 #include "fotufilm.h"
+
+#include <libraw/libraw.h>
 
 #include <cstdlib>
 #include <cstring>
@@ -202,14 +205,39 @@ napi_value original(napi_env env, napi_callback_info info) {
     return promise;
 }
 
+// A camera raw's frame size, read from its header by LibRaw without decoding it: what the server
+// checks against its pixel limit before a render starts. Null for anything LibRaw cannot open.
+napi_value probe(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value argv[2];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    const std::string path = string_argument(env, argv[1]);
+    napi_value result;
+    libraw_data_t *raw = libraw_init(0);
+    if (!raw || libraw_open_file(raw, path.c_str()) != LIBRAW_SUCCESS) {
+        if (raw) libraw_close(raw);
+        napi_get_null(env, &result);
+        return result;
+    }
+    napi_value width, height;
+    napi_create_object(env, &result);
+    napi_create_uint32(env, raw->sizes.width, &width);
+    napi_create_uint32(env, raw->sizes.height, &height);
+    napi_set_named_property(env, result, "width", width);
+    napi_set_named_property(env, result, "height", height);
+    libraw_close(raw);
+    return result;
+}
+
 napi_value init(napi_env env, napi_value exports) {
     napi_property_descriptor properties[] = {
         {"create", nullptr, create, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"describe", nullptr, describe, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"render", nullptr, render, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"original", nullptr, original, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"probe", nullptr, probe, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
-    napi_define_properties(env, exports, 4, properties);
+    napi_define_properties(env, exports, 5, properties);
     return exports;
 }
 
