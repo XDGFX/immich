@@ -4,6 +4,7 @@
   // rows, hold the photo to see the original. 412×915 frame on desktop; full screen under 600 px.
   import type { AssetResponseDto } from '@immich/sdk';
   import Photo from './Photo.svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
@@ -43,10 +44,16 @@
 <div class="desk">
   <div class="phone" data-look={look}>
     <header class="top">
-      <button type="button" class="icon" onclick={onClose} aria-label="Close editor">✕</button>
+      <button type="button" class="icon" onclick={onClose} aria-label="Close editor"
+        ><StudioIcon name="close" size={20} /></button
+      >
       <span class="grow"></span>
-      <button type="button" class="icon" onclick={() => protoEdit.undo()} aria-label="Undo">↶</button>
-      <button type="button" class="icon" onclick={() => protoEdit.redo()} aria-label="Redo">↷</button>
+      <button type="button" class="icon" onclick={() => protoEdit.undo()} aria-label="Undo"
+        ><StudioIcon name="undo" size={20} /></button
+      >
+      <button type="button" class="icon" onclick={() => protoEdit.redo()} aria-label="Redo"
+        ><StudioIcon name="redo" size={20} /></button
+      >
       <button
         type="button"
         class="text"
@@ -216,9 +223,10 @@
     padding: 12px 12px 0;
   }
   .top .icon {
+    display: grid;
+    place-items: center;
     width: 40px;
     height: 40px;
-    font-size: 17px;
     color: var(--muted);
   }
   .top .text {
@@ -312,6 +320,9 @@
   }
   .thumb {
     flex: 0 0 76px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
     text-align: left;
     line-height: 1.2;
     color: var(--muted);
@@ -334,6 +345,9 @@
   }
   .thumb-name {
     display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .thumb-sub {
     display: block;

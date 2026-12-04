@@ -348,14 +348,12 @@ export const VARIANTS = [
   { key: 'D', name: 'Print' },
   { key: 'E', name: 'Instrument' },
   { key: 'F', name: 'Gallery' },
-  { key: 'G', name: 'Gallery, neutral grey' },
-  { key: 'R', name: 'Resolve' },
+  { key: 'G', name: 'Gallery, black' },
   { key: 'P', name: 'Round 2 phone' },
   { key: 'DP', name: 'Print, phone' },
   { key: 'EP', name: 'Instrument, phone' },
   { key: 'FP', name: 'Gallery, phone' },
-  { key: 'GP', name: 'Gallery neutral, phone' },
-  { key: 'RP', name: 'Resolve, phone' },
+  { key: 'GP', name: 'Gallery black, phone' },
 ];
 
 export const protoUi = $state({

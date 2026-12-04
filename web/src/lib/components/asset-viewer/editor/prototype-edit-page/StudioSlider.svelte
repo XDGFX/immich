@@ -15,7 +15,7 @@
 </script>
 
 <label
-  class={['sl', `l-${look === 'gallery-neutral' ? 'gallery' : look}`, changed && 'changed', disabled && 'disabled']}
+  class={['sl', `l-${look === 'gallery-black' ? 'gallery' : look}`, changed && 'changed', disabled && 'disabled']}
   ondblclick={() => protoEdit.reset(control.key)}
 >
   <span class="name">{control.label}</span>

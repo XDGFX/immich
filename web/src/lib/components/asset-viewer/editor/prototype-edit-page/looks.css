@@ -57,16 +57,20 @@
   --left-w: 244px;
 }
 
-/* Round 4: gallery's type and spacing on neutral grey, so the surround doesn't bias colour; warmth only in the accent. */
-[data-look='gallery-neutral'] {
-  --bg: #1e1e1e;
-  --panel: #252525;
-  --line: rgb(255 255 255 / 0.06);
-  --line-strong: rgb(255 255 255 / 0.15);
-  --ink: #ededed;
-  --muted: #9b9b9b;
+/* Round 5: gallery on true black. The photo sits on #000 and the panels share it, separated by hairlines only, so
+   nothing tints the surround and an OLED phone switches its pixels off. One raised step for pressed controls; the
+   warm paper accent is the only colour in the frame. */
+[data-look='gallery-black'] {
+  --bg: #000;
+  --panel: #000;
+  --stage: #000;
+  --raised: #161616;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.17);
+  --ink: #ececec;
+  --muted: #8e8e8e;
   --accent: #e6d3b3;
-  --on-accent: #1e1e1e;
+  --on-accent: #000;
   --sans: 'Hanken Grotesk', sans-serif;
   --head: 'Hanken Grotesk', sans-serif;
   --mono: 'Hanken Grotesk', sans-serif;

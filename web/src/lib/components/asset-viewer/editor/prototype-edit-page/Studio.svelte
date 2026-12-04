@@ -7,6 +7,7 @@
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
   import Photo from './Photo.svelte';
+  import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
@@ -46,7 +47,7 @@
 
 <div class="studio" data-look={look}>
   <header class="top">
-    <button type="button" class="ghost" onclick={onClose} aria-label="Close editor">✕</button>
+    <button type="button" class="ghost" onclick={onClose} aria-label="Close editor"><StudioIcon name="close" /></button>
     <span class="file">{asset.originalFileName}</span>
     <span class="spacer"></span>
     <div class="seg" role="group" aria-label="Compare">
@@ -71,8 +72,12 @@
       title="\">Before</button
     >
     <span class="divider"></span>
-    <button type="button" class="ghost icon" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo">↶</button>
-    <button type="button" class="ghost icon" onclick={() => protoEdit.redo()} title="⇧⌘Z" aria-label="Redo">↷</button>
+    <button type="button" class="ghost icon" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo"
+      ><StudioIcon name="undo" /></button
+    >
+    <button type="button" class="ghost icon" onclick={() => protoEdit.redo()} title="⇧⌘Z" aria-label="Redo"
+      ><StudioIcon name="redo" /></button
+    >
     <button type="button" class="save" onclick={onClose}>Save</button>
   </header>
 
@@ -115,7 +120,7 @@
         >
           <h3 class="section">History</h3>
           <span class="count">{protoEdit.cursor + 1}</span>
-          <span class="chev" class:open={historyOpen}>›</span>
+          <span class="chev" class:open={historyOpen}><StudioIcon name="chevron" size={12} /></span>
         </button>
         {#if historyOpen}
           <ol class="hist">
@@ -222,7 +227,7 @@
                   onclick={() => (open[g.key] = !open[g.key])}
                   aria-expanded={!!open[g.key]}
                 >
-                  <span class="chev" class:open={open[g.key]}>›</span>
+                  <span class="chev" class:open={open[g.key]}><StudioIcon name="chevron" size={12} /></span>
                   <span class="title">{g.label}</span>
                   {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span
                     >{:else if n}<span class="count">{n}</span>{/if}
@@ -290,9 +295,19 @@
     font-family: var(--sans);
     font-size: var(--body-size);
     -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+    caret-color: var(--accent);
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .studio ::selection {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--ink);
   }
   button {
     color: inherit;
+    transition:
+      color 0.15s ease-out,
+      background-color 0.15s ease-out;
   }
   button:focus-visible {
     outline: 1px solid var(--accent);
@@ -346,15 +361,20 @@
   .ghost.lit {
     color: var(--ink);
   }
-  .ghost.icon {
-    font-size: 15px;
+  .ghost.icon,
+  .top > .ghost:first-child {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
   }
   .seg {
     display: flex;
     padding: 2px;
     margin-right: 6px;
     border-radius: 6px;
-    background: rgb(0 0 0 / 0.25);
+    background: var(--raised, rgb(0 0 0 / 0.25));
   }
   .seg button {
     padding: 3px 11px;
@@ -453,9 +473,10 @@
   }
   .chev {
     display: inline-block;
-    width: 10px;
+    align-self: center;
+    width: 12px;
     color: var(--muted);
-    transition: transform 0.15s;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .hist-head .chev {
     margin-left: auto;
@@ -494,6 +515,7 @@
     flex: 1;
     min-height: 0;
     padding: 28px;
+    background: var(--stage, transparent);
   }
   .crop-frame {
     position: absolute;
@@ -913,11 +935,17 @@
     border-radius: 4px;
     margin-bottom: 6px;
   }
+  /* Name on one line, speed beneath, so "Colour negative 100" and "400" tell apart and rows line up. */
   [data-look^='gallery'] .stock-name {
     font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   [data-look^='gallery'] .stock-iso {
-    display: none;
+    min-height: 1.2em;
+    margin-top: 1px;
+    font-size: 11.5px;
   }
   [data-look^='gallery'] .sw {
     width: 32px;
@@ -945,6 +973,30 @@
   }
   [data-look^='gallery'] .frame img {
     border-radius: 3px;
+  }
+
+  /* ---------- gallery on black: one raised step for anything pressed or hovered ---------- */
+  [data-look='gallery-black'] .modes button.on,
+  [data-look='gallery-black'] .seg button.on,
+  [data-look='gallery-black'] .hist button.on {
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  [data-look='gallery-black'] .ghost:hover,
+  [data-look='gallery-black'] .modes button:hover:not(.on) {
+    background: var(--raised);
+  }
+  [data-look='gallery-black'] .panel-head:hover .chev,
+  [data-look='gallery-black'] .hist-head:hover .chev {
+    color: var(--ink);
+  }
+  [data-look='gallery-black'] .save:hover {
+    background: var(--accent);
+  }
+  [data-look='gallery-black'] .preset img,
+  [data-look='gallery-black'] .stock img,
+  [data-look='gallery-black'] .frame img {
+    box-shadow: 0 0 0 1px var(--line);
   }
 
   /* ---------- resolve ---------- */
