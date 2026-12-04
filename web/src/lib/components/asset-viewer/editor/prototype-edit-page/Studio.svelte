@@ -12,12 +12,17 @@
   import EditPrints from './EditPrints.svelte';
   import EditStatus from './EditStatus.svelte';
   import EditsList from './EditsList.svelte';
-  import EditsPicker from './EditsPicker.svelte';
   import FilmBrowser from './FilmBrowser.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
   import FlagMark from './FlagMark.svelte';
+  import LensCurrent from './LensCurrent.svelte';
+  import LensIcon from './LensIcon.svelte';
+  import LensLineup from './LensLineup.svelte';
+  import LensPicker from './LensPicker.svelte';
+  import { LENSES, lensById, lensForExif } from './lens-icons.ts';
+  import { lensUi } from './lens-ui.svelte.ts';
   import MaskList from './MaskList.svelte';
   import MaskStage from './MaskStage.svelte';
   import NoticeBar from './NoticeBar.svelte';
@@ -108,6 +113,13 @@
   const stock = $derived(FILMS.find((f) => f.name === protoEdit.current.film) ?? FILMS[0]);
   const FRAMES = Array.from({ length: 16 }, (_, i) => i);
   const CURRENT_FRAME = 5;
+  // XDGFX/immich#26: the photo's lens from EXIF, or the one picked in the prototype pill. The
+  // other frames pretend the shoot swapped lenses at frames 3 and 9.
+  const lens = $derived(lensUi.lens ? lensById(lensUi.lens) : (lensForExif(asset.exifInfo?.lensModel) ?? LENSES[0]));
+  const focal = $derived(asset.exifInfo?.focalLength ?? undefined);
+  const fNumber = $derived(asset.exifInfo?.fNumber ?? undefined);
+  const frameLens = (i: number) =>
+    i < 3 ? LENSES[(LENSES.indexOf(lens) + 3) % LENSES.length] : i < 9 ? lens : LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length];
   const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
   // Round 6 (safelight): big preset thumbnails, film canisters, scopes, panel icons.
   const sl = $derived(look === 'gallery-safelight');
@@ -160,7 +172,8 @@
 {/snippet}
 
 {#if look === 'gallery-black'}<AccentPicker />{/if}
-{#if sl}<EditsPicker />{/if}
+{#if sl}<LensPicker />{/if}
+{#if sl && lensUi.lineup}<LensLineup />{/if}
 <div
   class="studio"
   data-look={look}
@@ -347,7 +360,15 @@
           <div class="strip">
             <div class="frames">
               {#each FRAMES as i (i)}
+                {#if sl && lensUi.strip === 'changes' && (i === 0 || frameLens(i) !== frameLens(i - 1))}
+                  <span class="lens-change" title={frameLens(i).name}
+                    ><LensIcon lens={frameLens(i)} scale={0.5} detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail} /></span
+                  >
+                {/if}
                 <span class={['frame', i === CURRENT_FRAME && 'current']}>
+                  {#if sl && lensUi.strip === 'corner'}<span class="frame-lens" title={frameLens(i).name}
+                      ><LensIcon lens={frameLens(i)} scale={0.24} detail="outline" /></span
+                    >{/if}
                   <img
                     src={thumb}
                     alt=""
@@ -518,6 +539,7 @@
                             {/each}
                           </div>
                         {/if}
+                        {#if sl && g.key === 'geometry'}<LensCurrent {lens} {focal} {fNumber} />{/if}
                         <div class="sliders">
                           {#each g.controls as c (c.key)}
                             {@const flag = es === 'B' ? edits.flagFor(c.key) : undefined}
@@ -961,6 +983,23 @@
     height: 100%;
     object-fit: cover;
     border-radius: var(--r-sm, 2px);
+  }
+  .frame {
+    position: relative;
+  }
+  .frame-lens {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    color: #fff;
+    filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.8));
+    --panel: transparent;
+  }
+  .lens-change {
+    flex: 0 0 auto;
+    align-self: center;
+    padding: 0 6px 0 10px;
+    color: var(--muted);
   }
   .strip-show {
     align-self: center;
