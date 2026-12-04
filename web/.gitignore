@@ -9,3 +9,6 @@ node_modules
 /test-results
 /playwright-report
 /.vitest
+
+# Immich fork: the browser engine's bundle, built by engine/scripts/build-wasm.sh.
+/static/engine

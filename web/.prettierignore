@@ -13,3 +13,6 @@ node_modules
 pnpm-lock.yaml
 package-lock.json
 yarn.lock
+
+# Immich fork: the browser engine's bundle, built by engine/scripts/build-wasm.sh.
+/static/engine

@@ -1,0 +1,37 @@
+#!/bin/bash
+# The browser's raw decoder (web/public/raw/decoder.{mjs,wasm}), inside the wasm image. Unlike
+# Fotufilm's tools/build-raw-wasm.sh, it links the native portable decoder (RawDecode.cpp and the
+# Immich fixes) beside LibRaw, so a photograph develops in the browser as on the Linux host.
+# LibRaw 0.22.2 is taken under the LGPL-2.1, and its LGPL text ships beside the decoder.
+set -euo pipefail
+source /opt/emsdk/emsdk_env.sh >/dev/null 2>&1
+cd /engine/fotufilm
+OUT=web/public/raw
+CODECS=Sources/CFotufilmCodecs
+mkdir -p "$OUT"
+"$FOTUFILM_CLI" --dump-web-camera-profiles "$OUT/camera-profiles.json"
+cp Sources/FotufilmCore/CameraProfiles/LICENSE "$OUT/CAMERA-PROFILES-LICENSE.txt"
+em++ -O3 -std=c++17 -fexceptions -DFFC_PORTABLE_CODECS=1 \
+  -I/opt/wasm/libraw/include -I/opt/wasm/lcms2/include -I"$CODECS/include" -I"$CODECS" \
+  web/engine/raw_wasm.cpp "$CODECS"/{RawDecode,Colour,Exif,ImageMemory,ImmichRawFixes}.cpp \
+  /opt/wasm/libraw/lib/libraw.a /opt/wasm/lcms2/lib/liblcms2.a \
+  -sUSE_LIBJPEG=1 -sUSE_ZLIB=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
+  -sINITIAL_MEMORY=32MB -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
+  -sEXPORTED_FUNCTIONS=_raw_open,_raw_open_negative,_raw_open_exposure,_raw_unpack,_raw_process,_raw_width,_raw_height,_raw_colors,_raw_make,_raw_model,_raw_lens_model,_raw_lens_make,_raw_focal_length,_raw_aperture,_raw_camera_channels,_raw_camera_wb,_raw_camera_to_xyz,_raw_scene_scale,_raw_pixels,_raw_close,_raw_error,_raw_dng_colour,_malloc,_free \
+  -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,UTF8ToString \
+  -o "$OUT/decoder.mjs"
+cp /opt/wasm/libraw/COPYRIGHT "$OUT/LIBRAW-COPYRIGHT.txt"
+cp /opt/wasm/libraw/LICENSE.LGPL "$OUT/LIBRAW-LICENSE.LGPL.txt"
+cp /opt/wasm/lcms2/LICENSE "$OUT/LCMS2-LICENSE.txt"
+python3 - "$(em-config CACHE)/ports" "$OUT" <<'PY'
+from pathlib import Path
+import sys
+ports, output = map(Path, sys.argv[1:])
+for family, pattern in [('libjpeg', 'libjpeg/*/README'), ('zlib', 'zlib/*/LICENSE')]:
+    notices = sorted(ports.glob(pattern))
+    if not notices:
+        raise SystemExit(f'Missing {family} licence notice in Emscripten cache')
+    for source in notices:
+        (output / f'{source.parent.name}-LICENSE.txt').write_bytes(source.read_bytes())
+PY
+echo "Wrote $OUT/decoder.{mjs,wasm}."

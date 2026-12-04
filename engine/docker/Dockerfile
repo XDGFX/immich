@@ -111,6 +111,8 @@ ARG LIBRAW_VERSION=0.22.2
 ARG LIBRAW_SHA256=de86b035655accff8d4010f1a221fdf50d353cb7b1422ba26f14a0db92612cfa
 ARG LCMS2_VERSION=2.16
 ARG LCMS2_SHA256=d873d34ad8b9b4cea010631f1a6228d2087475e4dc5e763eb81acc23d9d45a51
+# emsdk_env.sh needs bash.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN . /opt/emsdk/emsdk_env.sh >/dev/null 2>&1 \
  && curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRAW_VERSION}.tar.gz" \
  && echo "${LIBRAW_SHA256}  /tmp/libraw.tar.gz" | sha256sum -c - \

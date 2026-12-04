@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fotufilm's scripts ask xcrun for a macOS SDK path; on Linux there is none.
+exit 0

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fotufilm's scripts ask sysctl for the CPU count.
+nproc

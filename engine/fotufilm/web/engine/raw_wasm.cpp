@@ -1,8 +1,17 @@
+// Changed in the Immich fork (Apache-2.0 §4(b)): a photograph (not a negative or a scan exposure)
+// develops through the native portable decoder, ffc_decode_raw in RawDecode.cpp, so the browser
+// and the Linux host share one raw development and engine input fixes 1, 2, 5 and 6, and fix 7's
+// flag (raw_dng_colour).
 #include <libraw/libraw.h>
+#include <algorithm>
 #include <cstdint>
 #include <cmath>
+#include <cstdio>
 #include <memory>
+#include <vector>
 #include <emscripten.h>
+#include "fotufilm_codecs.h"
+#include "ImmichRawFixes.hpp"
 
 EM_JS(void, report_raw_progress, (const char *stage, int iteration, int expected), {
     if (globalThis.onRawProgress)
@@ -16,6 +25,13 @@ int status = 0;
 float sceneScale = 1;
 bool negativeCapture = false;
 constexpr uint64_t maxPixels = 120000000;
+// Immich fork: the photograph's file, its native development as 16-bit samples, and whether that
+// went through the DNG's own colour.
+std::vector<uint8_t> source;
+std::vector<uint16_t> developed;
+unsigned developedWidth = 0, developedHeight = 0;
+bool dngColour = false;
+const char *nativeError = nullptr; // the native decoder's own message, when it fails
 
 int progress(void *, LibRaw_progress stage, int iteration, int expected) {
     const char *label = nullptr;
@@ -54,6 +70,11 @@ void raw_close() {
     decoder.reset();
     sceneScale = 1;
     negativeCapture = false;
+    source = {};
+    developed = {};
+    developedWidth = developedHeight = 0;
+    dngColour = false;
+    nativeError = nullptr;
 }
 // A negative: no rendering of its own. An exposure of a trichromatic scan, also: the camera's
 // daylight balance rather than the shot's, so its light keeps its colour, and each colour from its
@@ -93,16 +114,62 @@ static int open_capture(void *bytes, unsigned length, bool negative, bool exposu
             || uint64_t(s.raw_width) * s.raw_height > maxPixels + 4000000)
             status = LIBRAW_TOO_BIG;
     }
+    if (!status && !negative) {
+        // Immich fork: keep the file for the native development, and report the white it
+        // seeds (fix 1) through raw_camera_wb.
+        const auto *first = static_cast<const uint8_t *>(bytes);
+        source.assign(first, first + length);
+        immich_fixes::seedAsShotWhite(*decoder, source);
+    }
     return status;
+}
+// Immich fork: the native development of a photograph (ffc_decode_raw), handed to JavaScript as
+// LibRaw's output was, 16-bit linear Rec. 2020 with a scene scale; the scale is the frame's
+// brightest sample, so highlights above diffuse white keep their range.
+static int develop_natively() {
+    FILE *file = std::fopen("/photo.raw", "wb");
+    if (!file) return LIBRAW_IO_ERROR;
+    const bool written = std::fwrite(source.data(), 1, source.size(), file) == source.size();
+    std::fclose(file);
+    source = {};
+    if (!written) return LIBRAW_IO_ERROR;
+    // The working estimate is deliberately generous (RawDecode.cpp); the heap may grow to 4 GB.
+    ffc_raw_limits limits{512ull << 20, maxPixels, 3584ull << 20};
+    ffc_image image{};
+    uint32_t sourceWidth = 0, sourceHeight = 0;
+    static char error[256];
+    const int decoded = ffc_decode_raw("/photo.raw", FFC_DECODE_SCENE, 0, &limits, &image,
+                                       &sourceWidth, &sourceHeight, error, sizeof error);
+    std::remove("/photo.raw");
+    if (decoded != FFC_RAW_OK) {
+        nativeError = error;
+        return decoded == FFC_RAW_UNSUPPORTED ? LIBRAW_FILE_UNSUPPORTED : LIBRAW_DATA_ERROR;
+    }
+    const size_t count = size_t(image.width) * image.height;
+    float peak = 1;
+    for (size_t i = 0; i < count; ++i)
+        for (int c = 0; c < 3; ++c) peak = std::max(peak, image.rgba[i * 4 + c]);
+    developed.resize(count * 3);
+    for (size_t i = 0; i < count; ++i)
+        for (int c = 0; c < 3; ++c)
+            developed[i * 3 + c] = uint16_t(std::lround(std::clamp(image.rgba[i * 4 + c] / peak, 0.0f, 1.0f) * 65535));
+    developedWidth = image.width;
+    developedHeight = image.height;
+    dngColour = image.dng_colour != 0;
+    sceneScale = peak;
+    ffc_image_free(&image);
+    return LIBRAW_SUCCESS;
 }
 int raw_open(void *bytes, unsigned length) { return open_capture(bytes, length, false); }
 int raw_open_negative(void *bytes, unsigned length) { return open_capture(bytes, length, true); }
 int raw_open_exposure(void *bytes, unsigned length) { return open_capture(bytes, length, true, true); }
 int raw_unpack() {
+    if (decoder && !negativeCapture) return status = LIBRAW_SUCCESS; // Immich fork: native path unpacks
     return status = decoder ? decoder->unpack() : LIBRAW_OUT_OF_ORDER_CALL;
 }
 int raw_process() {
     if (!decoder) return status = LIBRAW_OUT_OF_ORDER_CALL;
+    if (!negativeCapture) return status = develop_natively(); // Immich fork
     status = decoder->dcraw_process();
     if (!status) image = decoder->dcraw_make_mem_image(&status);
     if (!status && (!image || image->type != LIBRAW_IMAGE_BITMAP || image->bits != 16
@@ -131,9 +198,10 @@ int raw_process() {
     }
     return status;
 }
-unsigned raw_width() { return image ? image->width : 0; }
-unsigned raw_height() { return image ? image->height : 0; }
-unsigned raw_colors() { return image ? image->colors : 0; }
+unsigned raw_width() { return !developed.empty() ? developedWidth : image ? image->width : 0; }
+unsigned raw_height() { return !developed.empty() ? developedHeight : image ? image->height : 0; }
+unsigned raw_colors() { return !developed.empty() ? 3 : image ? image->colors : 0; }
+int raw_dng_colour() { return dngColour ? 1 : 0; } // Immich fork, fix 7
 const char *raw_make() { return decoder ? decoder->imgdata.idata.make : ""; }
 const char *raw_model() { return decoder ? decoder->imgdata.idata.model : ""; }
 const char *raw_lens_model() { return decoder ? decoder->imgdata.lens.Lens : ""; }
@@ -161,6 +229,9 @@ float raw_camera_to_xyz(unsigned index) {
     return value * color.pre_mul[column];
 }
 float raw_scene_scale() { return sceneScale; }
-void *raw_pixels() { return image ? image->data : nullptr; }
-const char *raw_error() { return libraw_strerror(status); }
+void *raw_pixels() {
+    if (!developed.empty()) return developed.data();
+    return image ? image->data : nullptr;
+}
+const char *raw_error() { return nativeError ? nativeError : libraw_strerror(status); }
 }

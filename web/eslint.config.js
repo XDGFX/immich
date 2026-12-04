@@ -76,6 +76,8 @@ export default defineConfig(
       'vite.config.ts',
       'playwright.config.ts',
       '**/service-worker/**',
+      // Immich fork: the browser engine's bundle, built by engine/scripts/build-wasm.sh.
+      'static/engine',
     ],
   },
   typescriptEslint.configs.recommended,

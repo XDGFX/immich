@@ -1,0 +1,9 @@
+#!/bin/bash
+# Fotufilm's CLI as Fotufilm's build scripts call it, on Linux: the two pack exports go to our
+# engine-packs (the CLI keeps them macOS-only), everything else to the CLI itself.
+for argument in "$@"; do
+  case "$argument" in
+    --dump-wasm-pack|--dump-wasm-stages) exec "$ENGINE_PACKS" "$@" ;;
+  esac
+done
+exec "$FOTUFILM_CLI" "$@"

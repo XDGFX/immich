@@ -146,6 +146,14 @@ export async function createBackgroundDeveloper(
         if (data.fatal || !job.source) developer.dispose();
         job.reject(new Error(data.message));
       } else {
+        // Immich fork (Apache-2.0 §4(b) change notice): say which path developed the image,
+        // whenever it changes, since the engine falls back from WebGPU to the CPU quietly.
+        if (data.backend !== developer.backend || !developer.pathLogged) {
+          developer.pathLogged = true;
+          console.info(
+            `[engine] developing on ${data.backend === "webgpu" ? "WebGPU" : `the CPU (wasm ${data.backend})`}`,
+          );
+        }
         developer.backend = data.backend;
         job.resolve(data.result);
       }

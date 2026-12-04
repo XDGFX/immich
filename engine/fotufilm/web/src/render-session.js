@@ -476,12 +476,14 @@ export class RenderSession {
       edit.negative.flare == null ? (shown?.stray ?? null) : null,
     )
     const model = readsModel(edit.negative)
-    const measured = JSON.stringify([flare, model])
-    if (!framed.measures.has(measured)) {
+    // Immich fork (Apache-2.0 §4(b) change notice): renamed from a second `measured` in this
+    // scope, which is a syntax error at Fotufilm 98f36ef8 and stops any bundler.
+    const measureKey = JSON.stringify([flare, model])
+    if (!framed.measures.has(measureKey)) {
       const { preview } = framed
       const pixels = netOfFlare(preview.pixels, flare),
         clear = border.map((v, c) => v - flare[c])
-      framed.measures.set(measured, {
+      framed.measures.set(measureKey, {
         // The first reading keeps its own densest end, and times its print on that alone.
         dense: (model ? denseEnd : channelEnds)(clear, pixels, preview.width, preview.height),
         midtone: midtone(clear, pixels, preview.width, preview.height),
@@ -494,7 +496,7 @@ export class RenderSession {
       clear: shares ? own : null,
       flare,
       holder: shown?.limit ?? null,
-      ...framed.measures.get(measured),
+      ...framed.measures.get(measureKey),
     }
   }
   async capturePack(pack, stock, kelvin, report) {

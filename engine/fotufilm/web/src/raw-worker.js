@@ -96,6 +96,9 @@ self.onmessage = async ({ data: { bytes, decoderURL, negative = false, exposure 
     if (module._raw_unpack()) throw new Error(module.UTF8ToString(module._raw_error()))
     self.postMessage({ status: 'Preparing sensor pixels' })
     if (module._raw_process()) throw new Error(module.UTF8ToString(module._raw_error()))
+    // Immich fork (Apache-2.0 §4(b) change notice), engine input fix 7: a DNG developed through
+    // its own illuminant-dependent calibrations takes no camera profile correction on top.
+    if (module._raw_dng_colour?.()) profile = null
     const width = module._raw_width(),
       height = module._raw_height(),
       colors = module._raw_colors(),
