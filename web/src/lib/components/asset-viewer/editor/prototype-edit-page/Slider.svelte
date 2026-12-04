@@ -14,7 +14,10 @@
   const changed = $derived(!protoEdit.isDefault(control.key));
 </script>
 
-<label class={['slider', `s-${skin}`, changed && 'changed', disabled && 'disabled']} ondblclick={() => protoEdit.reset(control.key)}>
+<label
+  class={['slider', `s-${skin}`, changed && 'changed', disabled && 'disabled']}
+  ondblclick={() => protoEdit.reset(control.key)}
+>
   <span class="row">
     <span class="name">{control.label}</span>
     <span class="val">{protoEdit.fmt(value)}</span>
@@ -32,7 +35,8 @@
       {disabled}
       aria-label={control.label}
       oninput={(e) => protoEdit.set(control.key, Number(e.currentTarget.value))}
-      onchange={() => protoEdit.done(control.key)} />
+      onchange={() => protoEdit.done(control.key)}
+    />
   </span>
 </label>
 

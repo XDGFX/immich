@@ -3,10 +3,10 @@
   // instrument sliders with a zero tick, film stocks as the ends of film boxes, and the
   // shoot as a strip of negative with edge numbers.
   import type { AssetResponseDto } from '@immich/sdk';
-  import { thumbUrl } from './media.ts';
   import Photo from './Photo.svelte';
-  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit, type FilmStock } from './prototype-state.svelte.ts';
   import Slider from './Slider.svelte';
+  import { thumbUrl } from './media.ts';
+  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit, type FilmStock } from './prototype-state.svelte.ts';
 
   let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
 
@@ -43,11 +43,26 @@
     <span class="file">{asset.originalFileName}</span>
     <span class="spacer"></span>
     <div class="seg" role="group" aria-label="Compare">
-      <button type="button" class:on={protoEdit.compare === 'single'} onclick={() => (protoEdit.compare = 'single')}>edit</button>
-      <button type="button" class:on={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = 'split')}>split</button>
-      <button type="button" class:on={protoEdit.compare === 'side'} onclick={() => (protoEdit.compare = 'side')} title="Y">side by side</button>
+      <button type="button" class:on={protoEdit.compare === 'single'} onclick={() => (protoEdit.compare = 'single')}
+        >edit</button
+      >
+      <button type="button" class:on={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = 'split')}
+        >split</button
+      >
+      <button
+        type="button"
+        class:on={protoEdit.compare === 'side'}
+        onclick={() => (protoEdit.compare = 'side')}
+        title="Y">side by side</button
+      >
     </div>
-    <button type="button" class="ghost" class:lit={protoEdit.showBefore} onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)} title="\">before</button>
+    <button
+      type="button"
+      class="ghost"
+      class:lit={protoEdit.showBefore}
+      onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)}
+      title="\">before</button
+    >
     <button type="button" class="ghost" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo">↶</button>
     <button type="button" class="ghost" onclick={() => protoEdit.redo()} title="⇧⌘Z" aria-label="Redo">↷</button>
     <button type="button" class="save" onclick={onClose}>save</button>
@@ -66,11 +81,18 @@
               onmouseleave={() => (protoEdit.hoverPreset = null)}
               onfocus={() => (protoEdit.hoverPreset = p.name)}
               onblur={() => (protoEdit.hoverPreset = null)}
-              onclick={() => protoEdit.applyPreset(p.name)}>
-              <img src={thumb} alt="" style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)} />
+              onclick={() => protoEdit.applyPreset(p.name)}
+            >
+              <img
+                src={thumb}
+                alt=""
+                style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+              />
               <span class="preset-name">
                 {p.name.toLowerCase()}
-                {#if p.name === DEFAULT_PRESET}<span class="mark" title="Default preset: applied to unedited photos">default</span>{/if}
+                {#if p.name === DEFAULT_PRESET}<span class="mark" title="Default preset: applied to unedited photos"
+                    >default</span
+                  >{/if}
                 {#if p.partial}<span class="mark dim" title="Sets only some controls">part</span>{/if}
               </span>
             </button>
@@ -79,12 +101,20 @@
         <button type="button" class="link">save current as preset…</button>
 
         <button type="button" class="hist-head" onclick={() => (historyOpen = !historyOpen)}>
-          <h3>history</h3><span class="count">{protoEdit.cursor + 1}</span><span class="chev">{historyOpen ? '▾' : '▸'}</span>
+          <h3>history</h3>
+          <span class="count">{protoEdit.cursor + 1}</span><span class="chev">{historyOpen ? '▾' : '▸'}</span>
         </button>
         {#if historyOpen}
           <ol class="hist">
             {#each protoEdit.history as h, i (i)}
-              <li><button type="button" class:on={i === protoEdit.cursor} class:future={i > protoEdit.cursor} onclick={() => protoEdit.jump(i)}>{h.label}</button></li>
+              <li>
+                <button
+                  type="button"
+                  class:on={i === protoEdit.cursor}
+                  class:future={i > protoEdit.cursor}
+                  onclick={() => protoEdit.jump(i)}>{h.label}</button
+                >
+              </li>
             {/each}
           </ol>
         {/if}
@@ -102,13 +132,24 @@
       </div>
       {#if protoEdit.filmstrip && !protoEdit.panelsHidden}
         <div class="strip">
-          <button type="button" class="strip-toggle" onclick={() => (protoEdit.filmstrip = false)} aria-label="Hide filmstrip">▾</button>
+          <button
+            type="button"
+            class="strip-toggle"
+            onclick={() => (protoEdit.filmstrip = false)}
+            aria-label="Hide filmstrip">▾</button
+          >
           <div class="edge">
             {#each FRAMES as i (i)}<span class="edge-no">{i + 12}{i % 2 ? 'A' : ''}</span>{/each}
           </div>
           <div class="frames">
             {#each FRAMES as i (i)}
-              <span class={['frame', i === CURRENT_FRAME && 'current']}><img src={thumb} alt="" style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'} /></span>
+              <span class={['frame', i === CURRENT_FRAME && 'current']}
+                ><img
+                  src={thumb}
+                  alt=""
+                  style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'}
+                /></span
+              >
             {/each}
           </div>
           <div class="edge sprockets"></div>
@@ -121,9 +162,18 @@
     {#if !protoEdit.panelsHidden}
       <aside class="right">
         <div class="modes" role="group" aria-label="Mode">
-          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}>develop</button>
-          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')} title="R">crop <kbd>r</kbd></button>
-          <button type="button" class:on={protoEdit.mode === 'mask'} onclick={() => (protoEdit.mode = 'mask')} title="K / M">masks <kbd>k</kbd></button>
+          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}
+            >develop</button
+          >
+          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')} title="R"
+            >crop <kbd>r</kbd></button
+          >
+          <button
+            type="button"
+            class:on={protoEdit.mode === 'mask'}
+            onclick={() => (protoEdit.mode = 'mask')}
+            title="K / M">masks <kbd>k</kbd></button
+          >
         </div>
 
         {#if protoEdit.mode === 'crop'}
@@ -143,7 +193,14 @@
             </div>
             {#each protoEdit.current.masks as m (m.id)}
               <div class="mask">
-                <span class="row"><span class="mask-name">{m.name.toLowerCase()}</span><button type="button" class="ghost" onclick={() => protoEdit.removeMask(m.id)} aria-label="Delete mask">✕</button></span>
+                <span class="row"
+                  ><span class="mask-name">{m.name.toLowerCase()}</span><button
+                    type="button"
+                    class="ghost"
+                    onclick={() => protoEdit.removeMask(m.id)}
+                    aria-label="Delete mask">✕</button
+                  ></span
+                >
                 <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} aria-label="Mask exposure" />
               </div>
             {:else}
@@ -155,10 +212,16 @@
             {@const n = protoEdit.changedCount(g)}
             <section class="panel" class:off={protoEdit.off[g.key]}>
               <div class="panel-head">
-                <button type="button" class="panel-title" onclick={() => (open[g.key] = !open[g.key])} aria-expanded={!!open[g.key]}>
+                <button
+                  type="button"
+                  class="panel-title"
+                  onclick={() => (open[g.key] = !open[g.key])}
+                  aria-expanded={!!open[g.key]}
+                >
                   <span class="chev">{open[g.key] ? '▾' : '▸'}</span>
                   {g.label.toLowerCase()}
-                  {#if g.key === 'film' && !open.film}<span class="count">{stock.name.toLowerCase()}</span>{:else if n}<span class="count">{n}</span>{/if}
+                  {#if g.key === 'film' && !open.film}<span class="count">{stock.name.toLowerCase()}</span
+                    >{:else if n}<span class="count">{n}</span>{/if}
                 </button>
                 <button
                   type="button"
@@ -166,33 +229,53 @@
                   class:lit={!protoEdit.off[g.key]}
                   onclick={() => protoEdit.toggleGroup(g.key)}
                   aria-pressed={!protoEdit.off[g.key]}
-                  title={protoEdit.off[g.key] ? `Turn ${g.label} on` : `Turn ${g.label} off to compare`}></button>
+                  title={protoEdit.off[g.key] ? `Turn ${g.label} on` : `Turn ${g.label} off to compare`}
+                ></button>
               </div>
               {#if open[g.key]}
                 <div class="panel-body">
                   {#if g.key === 'film'}
                     <button type="button" class="current-stock" onclick={() => (shelf = !shelf)} aria-expanded={shelf}>
                       {@render filmBox(stock, 'big')}
-                      <span class="stock-meta"><span class="stock-name">{stock.name.toLowerCase()}</span><span class="stock-hint">{shelf ? 'close the shelf' : 'choose a stock'}</span></span>
+                      <span class="stock-meta"
+                        ><span class="stock-name">{stock.name.toLowerCase()}</span><span class="stock-hint"
+                          >{shelf ? 'close the shelf' : 'choose a stock'}</span
+                        ></span
+                      >
                     </button>
                     {#if shelf}
                       <div class="shelf">
                         {#each FILMS as f (f.name)}
-                          <button type="button" class="shelf-item" class:on={f.name === stock.name} onclick={() => protoEdit.setFilm(f.name)}>
-                            <img src={thumb} alt="" style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)} />
+                          <button
+                            type="button"
+                            class="shelf-item"
+                            class:on={f.name === stock.name}
+                            onclick={() => protoEdit.setFilm(f.name)}
+                          >
+                            <img
+                              src={thumb}
+                              alt=""
+                              style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
+                            />
                             {@render filmBox(f, 'small')}
                           </button>
                         {/each}
                       </div>
                     {/if}
                   {/if}
-                  {#each g.controls as c (c.key)}<Slider skin="darkroom" control={c} disabled={protoEdit.off[g.key]} />{/each}
+                  {#each g.controls as c (c.key)}<Slider
+                      skin="darkroom"
+                      control={c}
+                      disabled={protoEdit.off[g.key]}
+                    />{/each}
                 </div>
               {/if}
             </section>
           {/each}
           <div class="foot">
-            <button type="button" class="link" onclick={() => protoEdit.copy()}>{protoEdit.copied ? 'edit copied' : 'copy edit ⇧⌘C'}</button>
+            <button type="button" class="link" onclick={() => protoEdit.copy()}
+              >{protoEdit.copied ? 'edit copied' : 'copy edit ⇧⌘C'}</button
+            >
             <button type="button" class="link" onclick={() => protoEdit.resetAll()}>reset all</button>
           </div>
         {/if}
@@ -387,8 +470,21 @@
     box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45);
     pointer-events: none;
     background:
-      linear-gradient(90deg, transparent 33.2%, rgb(239 230 216 / 0.3) 33.3% 33.5%, transparent 33.6% 66.5%, rgb(239 230 216 / 0.3) 66.6% 66.8%, transparent 66.9%),
-      linear-gradient(transparent 33.2%, rgb(239 230 216 / 0.3) 33.3% 33.5%, transparent 33.6% 66.5%, rgb(239 230 216 / 0.3) 66.6% 66.8%, transparent 66.9%);
+      linear-gradient(
+        90deg,
+        transparent 33.2%,
+        rgb(239 230 216 / 0.3) 33.3% 33.5%,
+        transparent 33.6% 66.5%,
+        rgb(239 230 216 / 0.3) 66.6% 66.8%,
+        transparent 66.9%
+      ),
+      linear-gradient(
+        transparent 33.2%,
+        rgb(239 230 216 / 0.3) 33.3% 33.5%,
+        transparent 33.6% 66.5%,
+        rgb(239 230 216 / 0.3) 66.6% 66.8%,
+        transparent 66.9%
+      );
   }
   .mask-hint {
     position: absolute;

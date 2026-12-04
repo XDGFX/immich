@@ -3,10 +3,10 @@
   // room's light; translucent rounded panels float over it with big touch-sized targets
   // that would carry over to the phone.
   import type { AssetResponseDto } from '@immich/sdk';
-  import { previewUrl, thumbUrl } from './media.ts';
   import Photo from './Photo.svelte';
-  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
   import Slider from './Slider.svelte';
+  import { previewUrl, thumbUrl } from './media.ts';
+  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
 
   let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
 
@@ -25,7 +25,11 @@
     <button type="button" class="pill" onclick={onClose}>Close</button>
     <div class="seg pill-group">
       {#each [['single', 'Edit'], ['split', 'Split'], ['side', 'Side by side']] as [m, label] (m)}
-        <button type="button" class:on={protoEdit.compare === m} onclick={() => (protoEdit.compare = m as typeof protoEdit.compare)}>{label}</button>
+        <button
+          type="button"
+          class:on={protoEdit.compare === m}
+          onclick={() => (protoEdit.compare = m as typeof protoEdit.compare)}>{label}</button
+        >
       {/each}
     </div>
     <span class="grow"></span>
@@ -46,8 +50,13 @@
               onmouseleave={() => (protoEdit.hoverPreset = null)}
               onfocus={() => (protoEdit.hoverPreset = p.name)}
               onblur={() => (protoEdit.hoverPreset = null)}
-              onclick={() => protoEdit.applyPreset(p.name)}>
-              <img src={thumb} alt="" style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)} />
+              onclick={() => protoEdit.applyPreset(p.name)}
+            >
+              <img
+                src={thumb}
+                alt=""
+                style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+              />
               <span>{p.name}</span>
               {#if p.name === DEFAULT_PRESET}<span class="badge">Default</span>{/if}
             </button>
@@ -58,14 +67,22 @@
         </button>
         {#if historyOpen}
           {#each protoEdit.history as h, i (i)}
-            <button type="button" class={['hist', i === protoEdit.cursor && 'on', i > protoEdit.cursor && 'future']} onclick={() => protoEdit.jump(i)}>{h.label}</button>
+            <button
+              type="button"
+              class={['hist', i === protoEdit.cursor && 'on', i > protoEdit.cursor && 'future']}
+              onclick={() => protoEdit.jump(i)}>{h.label}</button
+            >
           {/each}
         {/if}
       </aside>
     {/if}
 
     <main class="photo">
-      <Photo {asset} labelClass="rounded-full bg-black/40 px-3 py-1 text-xs text-white backdrop-blur" handleClass="bg-white" />
+      <Photo
+        {asset}
+        labelClass="rounded-full bg-black/40 px-3 py-1 text-xs text-white backdrop-blur"
+        handleClass="bg-white"
+      />
       {#if protoEdit.mode === 'crop'}
         <div class="crop" aria-hidden="true"></div>
       {/if}
@@ -74,12 +91,20 @@
     {#if !protoEdit.panelsHidden}
       <aside class="glass right">
         <div class="seg wide">
-          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}>Develop</button>
-          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')}>Crop</button>
-          <button type="button" class:on={protoEdit.mode === 'mask'} onclick={() => (protoEdit.mode = 'mask')}>Masks</button>
+          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}
+            >Develop</button
+          >
+          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')}
+            >Crop</button
+          >
+          <button type="button" class:on={protoEdit.mode === 'mask'} onclick={() => (protoEdit.mode = 'mask')}
+            >Masks</button
+          >
         </div>
         {#if protoEdit.mode === 'crop'}
-          <div class="chips">{#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button">{r}</button>{/each}</div>
+          <div class="chips">
+            {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button">{r}</button>{/each}
+          </div>
           <Slider skin="frosted" control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
         {:else if protoEdit.mode === 'mask'}
           <div class="chips">
@@ -88,8 +113,20 @@
             <button type="button" onclick={() => protoEdit.addMask('Radial gradient')}>Radial</button>
           </div>
           {#each protoEdit.current.masks as m (m.id)}
-            <div class="row-btn"><span>{m.name}</span><button type="button" class="dim" onclick={() => protoEdit.removeMask(m.id)}>Remove</button></div>
-            <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} class="w-full accent-white" aria-label="Mask exposure" />
+            <div class="row-btn">
+              <span>{m.name}</span><button type="button" class="dim" onclick={() => protoEdit.removeMask(m.id)}
+                >Remove</button
+              >
+            </div>
+            <input
+              type="range"
+              min="-3"
+              max="3"
+              step="0.1"
+              bind:value={m.exposure}
+              class="w-full accent-white"
+              aria-label="Mask exposure"
+            />
           {:else}
             <p class="dim">Add a mask, then paint or drag on the photo.</p>
           {/each}
@@ -105,20 +142,33 @@
                   role="switch"
                   aria-checked={!protoEdit.off[g.key]}
                   aria-label={`${g.label} on`}
-                  onclick={() => protoEdit.toggleGroup(g.key)}><span></span></button>
+                  onclick={() => protoEdit.toggleGroup(g.key)}><span></span></button
+                >
               </div>
               {#if open[g.key]}
                 {#if g.key === 'film'}
                   <div class="stocks">
                     {#each FILMS as f (f.name)}
-                      <button type="button" class:on={protoEdit.current.film === f.name} onclick={() => protoEdit.setFilm(f.name)}>
-                        <img src={thumb} alt="" style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)} />
+                      <button
+                        type="button"
+                        class:on={protoEdit.current.film === f.name}
+                        onclick={() => protoEdit.setFilm(f.name)}
+                      >
+                        <img
+                          src={thumb}
+                          alt=""
+                          style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
+                        />
                         <span>{f.name}</span>
                       </button>
                     {/each}
                   </div>
                 {/if}
-                {#each g.controls as c (c.key)}<Slider skin="frosted" control={c} disabled={protoEdit.off[g.key]} />{/each}
+                {#each g.controls as c (c.key)}<Slider
+                    skin="frosted"
+                    control={c}
+                    disabled={protoEdit.off[g.key]}
+                  />{/each}
               {/if}
             </section>
           {/each}

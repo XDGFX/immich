@@ -6,18 +6,29 @@
   //   instrument – a light meter: one line per control, a scale and needle, safelight red
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
+  import { onMount } from 'svelte';
   import AccentPicker from './AccentPicker.svelte';
+  import EditMenu from './EditMenu.svelte';
+  import EditPrints from './EditPrints.svelte';
+  import EditStatus from './EditStatus.svelte';
+  import EditsList from './EditsList.svelte';
+  import EditsPicker from './EditsPicker.svelte';
   import FilmBrowser from './FilmBrowser.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
   import FilmStylePicker from './FilmStylePicker.svelte';
+  import FlagMark from './FlagMark.svelte';
+  import NoticeBar from './NoticeBar.svelte';
   import Photo from './Photo.svelte';
+  import ProcessCompare from './ProcessCompare.svelte';
   import Scopes from './Scopes.svelte';
   import SegControl from './SegControl.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
+  import ThisPhoto from './ThisPhoto.svelte';
   import { ACCENTS, accentUi } from './accent.svelte.ts';
+  import { edits, editsUi } from './edits-state.svelte.ts';
   import { filmStyleUi } from './film-style.svelte.ts';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
@@ -81,6 +92,13 @@
   const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
   // Round 6 (safelight): big preset thumbnails, film canisters, scopes, panel icons.
   const sl = $derived(look === 'gallery-safelight');
+  // XDGFX/immich#21: how an original's edits, process versions and flags appear (?edits=A|B|C).
+  const es = $derived(sl ? editsUi.style : null);
+  onMount(() => {
+    if (sl) {
+      edits.reset();
+    }
+  });
 </script>
 
 <svelte:head>
@@ -104,7 +122,7 @@
 {/snippet}
 
 {#if look === 'gallery-black'}<AccentPicker />{/if}
-{#if sl}<FilmStylePicker />{/if}
+{#if sl}<FilmStylePicker /><EditsPicker />{/if}
 <div
   class="studio"
   data-look={look}
@@ -113,6 +131,7 @@
   <header class="top">
     <button type="button" class="ghost" onclick={onClose} aria-label="Close editor"><StudioIcon name="close" /></button>
     <span class="file">{asset.originalFileName}</span>
+    {#if es === 'B'}<EditMenu />{/if}
     <span class="spacer"></span>
     <span class="top-seg">
       <SegControl
@@ -136,6 +155,7 @@
       title="Show the original (\)"
       aria-label="Show the original"><StudioIcon name="before" /></button
     >
+    {#if es === 'B'}<EditStatus />{/if}
     <span class="divider"></span>
     <button type="button" class="ghost icon" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo"
       ><StudioIcon name="undo" /></button
@@ -149,6 +169,7 @@
   <div class="body">
     <aside class="left" class:gone={protoEdit.panelsHidden} inert={protoEdit.panelsHidden}>
       <div class="pane">
+        {#if es === 'A'}<EditsList />{/if}
         <h3 class="section">Presets</h3>
         {#if sl}
           <!-- Same thumbnails and captions as the film browser, sorted under the film's kind. Names are
@@ -261,14 +282,21 @@
     </aside>
 
     <main class="centre">
+      {#if es === 'A'}<NoticeBar />{/if}
       <div class="photo">
         <Photo {asset} labelClass="tag" handleClass="handle" />
+        {#if es && edits.comparing}
+          <ProcessCompare {asset} />
+        {:else if es && edits.holding}
+          <ProcessCompare {asset} mode="hold" showNew={edits.holding === 'new'} />
+        {/if}
         {#if protoEdit.mode === 'crop'}
           <div class="crop-frame" aria-hidden="true"></div>
         {:else if protoEdit.mode === 'mask'}
           <div class="mask-hint">Paint or drag on the photo (not wired up in this prototype)</div>
         {/if}
       </div>
+      {#if es === 'C'}<EditPrints {asset} />{/if}
       <div
         class="fold strip-fold"
         class:open={protoEdit.filmstrip && !protoEdit.panelsHidden}
@@ -298,6 +326,7 @@
 
     <aside class="right" class:gone={protoEdit.panelsHidden} inert={protoEdit.panelsHidden}>
       <div class="pane">
+        {#if es === 'C'}<ThisPhoto />{/if}
         {#if sl}<Scopes {asset} />{/if}
         <div class="modes">
           <SegControl
@@ -398,6 +427,7 @@
                       <span class="chev" class:open={open[g.key]}><StudioIcon name="chevron" size={12} /></span>
                       {#if sl}<span class="gicon"><StudioIcon name={g.key as 'film'} /></span>{/if}
                       <span class="title">{g.label}</span>
+                      {#if es === 'B'}<FlagMark flags={edits.flagsIn(g.key)} />{/if}
                       {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span
                         >{:else if n}<span class="count">{n}</span>{/if}
                     </button>
@@ -443,11 +473,13 @@
                           </div>
                         {/if}
                         <div class="sliders">
-                          {#each g.controls as c (c.key)}<StudioSlider
-                              {look}
-                              control={c}
-                              disabled={protoEdit.off[g.key]}
-                            />{/each}
+                          {#each g.controls as c (c.key)}
+                            {@const flag = es === 'B' ? edits.flagFor(c.key) : undefined}
+                            <div class="flag-wrap">
+                              <StudioSlider {look} control={c} disabled={protoEdit.off[g.key]} />
+                              {#if flag}<span class="slider-flag"><FlagMark flags={[flag]} /></span>{/if}
+                            </div>
+                          {/each}
                         </div>
                       </div>
                     </div>
@@ -474,6 +506,16 @@
 </div>
 
 <style>
+  /* XDGFX/immich#21, variant B: an import mark sits in the gutter left of its slider. */
+  .flag-wrap {
+    position: relative;
+  }
+  .slider-flag {
+    position: absolute;
+    left: -13px;
+    top: 9px;
+    display: flex;
+  }
   /* ---------- shared structure ---------- */
   .studio {
     height: 100%;

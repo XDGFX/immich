@@ -4,10 +4,10 @@
   // and films as thumbnail rows, hold the photo to see the original. Inside a 412×915
   // frame on desktop; full-screen under 600 px wide.
   import type { AssetResponseDto } from '@immich/sdk';
-  import { thumbUrl } from './media.ts';
   import Photo from './Photo.svelte';
-  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
   import Slider from './Slider.svelte';
+  import { thumbUrl } from './media.ts';
+  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
 
   let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
 
@@ -38,7 +38,11 @@
       <span class="grow"></span>
       <button type="button" onclick={() => protoEdit.undo()} aria-label="Undo">↶</button>
       <button type="button" onclick={() => protoEdit.redo()} aria-label="Redo">↷</button>
-      <button type="button" class:lit={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = protoEdit.compare === 'split' ? 'single' : 'split')}>split</button>
+      <button
+        type="button"
+        class:lit={protoEdit.compare === 'split'}
+        onclick={() => (protoEdit.compare = protoEdit.compare === 'split' ? 'single' : 'split')}>split</button
+      >
       <button type="button" class="done" onclick={onClose}>done</button>
     </header>
 
@@ -49,7 +53,8 @@
       onpointerup={() => hold(false)}
       onpointercancel={() => hold(false)}
       onpointerleave={() => hold(false)}
-      oncontextmenu={(e) => e.preventDefault()}>
+      oncontextmenu={(e) => e.preventDefault()}
+    >
       <Photo {asset} labelClass="tag" handleClass="bg-[#c0392b]" />
       {#if protoEdit.mode === 'crop' || tool === 'crop'}
         <div class="crop" aria-hidden="true"></div>
@@ -67,7 +72,8 @@
             class:lit={!protoEdit.off[group.key]}
             aria-pressed={!protoEdit.off[group.key]}
             aria-label={`${group.label} on`}
-            onclick={() => protoEdit.toggleGroup(group.key)}></button>
+            onclick={() => protoEdit.toggleGroup(group.key)}
+          ></button>
         {/if}
       </div>
 
@@ -75,15 +81,26 @@
         <div class="row">
           {#each PRESETS as p (p.name)}
             <button type="button" class="thumb" onclick={() => protoEdit.applyPreset(p.name)}>
-              <img src={thumb} alt="" style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)} />
-              <span>{p.name.toLowerCase()}{#if p.name === DEFAULT_PRESET}<em> default</em>{/if}</span>
+              <img
+                src={thumb}
+                alt=""
+                style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+              />
+              <span
+                >{p.name.toLowerCase()}{#if p.name === DEFAULT_PRESET}<em> default</em>{/if}</span
+              >
             </button>
           {/each}
         </div>
       {:else if tool === 'film'}
         <div class="row">
           {#each FILMS as f (f.name)}
-            <button type="button" class="thumb" class:on={protoEdit.current.film === f.name} onclick={() => protoEdit.setFilm(f.name)}>
+            <button
+              type="button"
+              class="thumb"
+              class:on={protoEdit.current.film === f.name}
+              onclick={() => protoEdit.setFilm(f.name)}
+            >
               <img src={thumb} alt="" style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)} />
               <span class="iso">{f.iso || '—'}</span>
               <span>{f.name.replace(/ \d+$/, '').toLowerCase()}</span>
@@ -91,11 +108,19 @@
           {/each}
         </div>
         <div class="sliders">
-          {#each group!.controls as c (c.key)}<Slider skin="darkroom" control={c} disabled={protoEdit.off.film} />{/each}
+          {#each group!.controls as c (c.key)}<Slider
+              skin="darkroom"
+              control={c}
+              disabled={protoEdit.off.film}
+            />{/each}
         </div>
       {:else if tool === 'crop'}
-        <div class="chips">{#each ['original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button">{r}</button>{/each}</div>
-        <div class="sliders"><Slider skin="darkroom" control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} /></div>
+        <div class="chips">
+          {#each ['original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button">{r}</button>{/each}
+        </div>
+        <div class="sliders">
+          <Slider skin="darkroom" control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
+        </div>
       {:else if tool === 'masks'}
         <div class="chips">
           <button type="button" onclick={() => protoEdit.addMask('Brush')}>+ brush</button>
@@ -104,13 +129,27 @@
         </div>
         <div class="sliders">
           {#each protoEdit.current.masks as m (m.id)}
-            <p class="mask">{m.name.toLowerCase()} <button type="button" onclick={() => protoEdit.removeMask(m.id)}>remove</button></p>
-            <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} class="w-full accent-[#c0392b]" aria-label="Mask exposure" />
+            <p class="mask">
+              {m.name.toLowerCase()} <button type="button" onclick={() => protoEdit.removeMask(m.id)}>remove</button>
+            </p>
+            <input
+              type="range"
+              min="-3"
+              max="3"
+              step="0.1"
+              bind:value={m.exposure}
+              class="w-full accent-[#c0392b]"
+              aria-label="Mask exposure"
+            />
           {/each}
         </div>
       {:else if group}
         <div class="sliders">
-          {#each group.controls as c (c.key)}<Slider skin="darkroom" control={c} disabled={protoEdit.off[group.key]} />{/each}
+          {#each group.controls as c (c.key)}<Slider
+              skin="darkroom"
+              control={c}
+              disabled={protoEdit.off[group.key]}
+            />{/each}
         </div>
       {/if}
     </section>
@@ -145,7 +184,9 @@
     flex-direction: column;
     overflow: hidden;
     border-radius: 36px;
-    box-shadow: 0 0 0 10px #050403, 0 30px 80px rgb(0 0 0 / 0.6);
+    box-shadow:
+      0 0 0 10px #050403,
+      0 30px 80px rgb(0 0 0 / 0.6);
     background: var(--wall);
     color: var(--ink);
     font-family: 'Barlow Semi Condensed', sans-serif;
