@@ -176,7 +176,11 @@ balance, the size ladder, the CPU Film-off develop), `FotufilmEditModel/WebNativ
 (the browser's medium, gauge and HDR choices, Film off on the CPU, the 16-bit target),
 `CFotufilmHost/include/fotufilm.h`, `CFotufilmCodecs/ImmichUltraHDR.cpp` (ours, its median), and
 `web/src/engine.js`, `photo-import.js` and `hdr-color.js` (our slots, the Film-off knee, the Ultra
-HDR metering).
+HDR metering). For the as-shot white: `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`,
+`raw-import.js`, `FotufilmHost/HostCodecs+Portable.swift` and `CInterface.swift`. For immich-render's
+memory: `FotufilmCore/HalideBackend.swift` (the Linux host's tile budget) and the hand-over of the
+decoded scene in `HostEngine.swift` and `HostDeveloper.swift`. `FotufilmCore/Stocks/aerochrome1443.json`'s
+subtitle names its maker, Kodak, first, as every other profile does.
 
 ## Known gaps
 
