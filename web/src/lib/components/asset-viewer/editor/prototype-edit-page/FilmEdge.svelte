@@ -7,7 +7,12 @@
   // black and white). Hover previews on the main photo; the chosen strip is at full light.
   import { FILMS, protoEdit, type FilmStock } from './prototype-state.svelte.ts';
 
-  let { thumb }: { thumb: string } = $props();
+  let {
+    thumb,
+    stocks = FILMS,
+    compact = false,
+    onpick,
+  }: { thumb: string; stocks?: FilmStock[]; compact?: boolean; onpick?: (name: string) => void } = $props();
 
   const BASE: Record<FilmStock['kind'], { base: string; ink: string }> = {
     colour: { base: '#3a2414', ink: '#e3a64e' },
@@ -27,8 +32,9 @@
   const edge = (f: FilmStock) => (f.name === 'None' ? 'NO FILM' : f.name.toUpperCase());
 </script>
 
-<div class="strips" role="listbox" aria-label="Film stock">
-  {#each FILMS as f, i (f.id)}
+<div class="strips" class:compact role="listbox" aria-label="Film stock">
+  {#each stocks as f (f.id)}
+    {@const i = FILMS.indexOf(f)}
     {@const s = BASE[f.kind]}
     {@const filter = protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
     <button
@@ -44,21 +50,28 @@
       onmouseleave={() => (protoEdit.hoverFilm = null)}
       onfocus={() => (protoEdit.hoverFilm = f.name)}
       onblur={() => (protoEdit.hoverFilm = null)}
-      onclick={() => protoEdit.setFilm(f.name)}
+      onclick={() => {
+        protoEdit.setFilm(f.name);
+        onpick?.(f.name);
+      }}
     >
       <span class="rebate top">
-        <span class="print">{edge(f)}<i>▸</i>{FRAME + i}<i>▸</i>{FRAME + i}A</span>
+        <span class="print"
+          >{edge(f)}<i>▸</i>{FRAME + i}{#if !compact}<i>▸</i>{FRAME + i}A{/if}</span
+        >
       </span>
       <span class="body">
-        <span class="frame"><img src={thumb} alt="" style:filter /></span>
-        <!-- The stock's signature, down the side of the frame: reference patches and a grey scale
-             run through the stock. -->
-        <span class="sig" style:filter>
-          <span class="patches">
-            {#each PATCHES as p (p.label)}<span class="patch" style:background={p.c} title={p.label}></span>{/each}
+        <span class="frame"><img src={thumb} alt="" style:filter loading="lazy" /></span>
+        {#if !compact}
+          <!-- The stock's signature, down the side of the frame: reference patches and a grey scale
+               run through the stock. -->
+          <span class="sig" style:filter>
+            <span class="patches">
+              {#each PATCHES as p (p.label)}<span class="patch" style:background={p.c} title={p.label}></span>{/each}
+            </span>
+            <span class="ramp" title="Grey scale"></span>
           </span>
-          <span class="ramp" title="Grey scale"></span>
-        </span>
+        {/if}
       </span>
       <span class="rebate bottom"></span>
     </button>
@@ -150,6 +163,28 @@
     align-items: center;
     column-gap: 7px;
     padding: 0 6px 0 4px;
+  }
+  /* Compact, for the film browser: two across, one frame, a shorter edge print, no signature. */
+  .strips.compact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 0;
+  }
+  .compact .body {
+    grid-template-columns: 1fr;
+    padding: 0 3px;
+  }
+  .compact .rebate {
+    height: 11px;
+  }
+  .compact .print {
+    left: 5px;
+    right: 5px;
+    top: 0;
+    font-size: 7.5px;
+    letter-spacing: 0.1em;
+    overflow: hidden;
   }
   .frame {
     display: block;

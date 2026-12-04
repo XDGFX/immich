@@ -5,25 +5,76 @@
 export type Control = { key: string; label: string; min: number; max: number; step?: number };
 export type Group = { key: string; label: string; controls: Control[] };
 
-/** `id` is Fotufilm's stock id (its profile's file name); canister photos are keyed by it. */
+/** `id` is Fotufilm's stock id (its profile's file name); canister photos are keyed by it. `kind`
+ *  drives the CSS stand-in's look; `group` is how the film browser sorts and filters. */
 export type FilmStock = {
   id: string;
   name: string;
   iso: number;
   kind: 'colour' | 'slide' | 'mono' | 'tungsten';
+  group: FilmGroup;
   code: string;
 };
+export type FilmGroup = 'Colour negative' | 'Slide' | 'Black & white' | 'Cinema' | 'Instant' | 'Creative';
+export const FILM_GROUPS: FilmGroup[] = ['Colour negative', 'Slide', 'Black & white', 'Cinema', 'Instant', 'Creative'];
 
-/** Seven of Fotufilm's 47 stocks, enough to judge the browser; the engine's full list replaces these. */
+// Fotufilm's 47 runtime stocks (licenses/FILM-PROFILES.txt), by the film each one emulates.
+const STOCKS: [id: string, name: string, kind: FilmStock['kind'], group: FilmGroup][] = [
+  ['portra400', 'Portra 400', 'colour', 'Colour negative'],
+  ['ektar100', 'Ektar 100', 'colour', 'Colour negative'],
+  ['gold200', 'Gold 200', 'colour', 'Colour negative'],
+  ['ultramax400', 'UltraMax 400', 'colour', 'Colour negative'],
+  ['kodacolor100', 'Kodacolor 100', 'colour', 'Colour negative'],
+  ['aerocolor2460', 'Aerocolor 2460', 'colour', 'Colour negative'],
+  ['pro160ns', 'Pro 160NS', 'colour', 'Colour negative'],
+  ['pro400h', 'Pro 400H', 'colour', 'Colour negative'],
+  ['superia200', 'Superia 200', 'colour', 'Colour negative'],
+  ['superia400', 'Superia 400', 'colour', 'Colour negative'],
+  ['c200', 'C200', 'colour', 'Colour negative'],
+  ['reala100', 'Reala 100', 'colour', 'Colour negative'],
+  ['lomocolor100', 'Lomography Color 100', 'colour', 'Colour negative'],
+  ['phoenix200', 'Phoenix 200', 'colour', 'Colour negative'],
+  ['velvia50', 'Velvia 50', 'slide', 'Slide'],
+  ['provia100f', 'Provia 100F', 'slide', 'Slide'],
+  ['astia100f', 'Astia 100F', 'slide', 'Slide'],
+  ['f64d', 'Fujichrome 64D', 'slide', 'Slide'],
+  ['ektachromee100', 'Ektachrome E100', 'slide', 'Slide'],
+  ['kodachrome25', 'Kodachrome 25', 'slide', 'Slide'],
+  ['kodachrome64', 'Kodachrome 64', 'slide', 'Slide'],
+  ['kodachrome200', 'Kodachrome 200', 'slide', 'Slide'],
+  ['agfachrome50', 'Agfachrome 50', 'slide', 'Slide'],
+  ['agfachrome100', 'Agfachrome 100', 'slide', 'Slide'],
+  ['agfachrome200', 'Agfachrome 200', 'slide', 'Slide'],
+  ['trix400', 'Tri-X 400', 'mono', 'Black & white'],
+  ['tmax100', 'T-Max 100', 'mono', 'Black & white'],
+  ['hp5plus400', 'HP5 Plus 400', 'mono', 'Black & white'],
+  ['fp4plus125', 'FP4 Plus 125', 'mono', 'Black & white'],
+  ['delta3200', 'Delta 3200', 'mono', 'Black & white'],
+  ['acros100', 'Acros 100', 'mono', 'Black & white'],
+  ['cinestill800t', 'CineStill 800T', 'tungsten', 'Cinema'],
+  ['cinestill400d', 'CineStill 400D', 'colour', 'Cinema'],
+  ['vision250d', 'Vision3 250D', 'colour', 'Cinema'],
+  ['vision500t', 'Vision3 500T', 'tungsten', 'Cinema'],
+  ['eterna500', 'Eterna 500', 'colour', 'Cinema'],
+  ['eternavivid500', 'Eterna Vivid 500', 'colour', 'Cinema'],
+  ['reala500d', 'Reala 500D', 'colour', 'Cinema'],
+  ['verita200d', 'Verita 200D', 'colour', 'Cinema'],
+  ['doublex5222', 'Double-X 5222', 'mono', 'Cinema'],
+  ['instaxmini', 'Instax Mini', 'colour', 'Instant'],
+  ['instaxwide', 'Instax Wide', 'colour', 'Instant'],
+  ['aerochrome1443', 'Aerochrome 1443', 'colour', 'Creative'],
+  ['infraredcolor', 'Infrared Colour', 'colour', 'Creative'],
+  ['lomochromepurple', 'LomoChrome Purple', 'colour', 'Creative'],
+  ['lomochrometurquoise', 'LomoChrome Turquoise', 'colour', 'Creative'],
+  ['lomochromemetropolis', 'LomoChrome Metropolis', 'colour', 'Creative'],
+];
+
 export const FILMS: FilmStock[] = [
-  { id: 'none', name: 'None', iso: 0, kind: 'colour', code: '—' },
-  { id: 'portra400', name: 'Portra 400', iso: 400, kind: 'colour', code: 'CN 400' },
-  { id: 'ektar100', name: 'Ektar 100', iso: 100, kind: 'colour', code: 'CN 100' },
-  { id: 'gold200', name: 'Gold 200', iso: 200, kind: 'colour', code: 'CC 200' },
-  { id: 'velvia50', name: 'Velvia 50', iso: 50, kind: 'slide', code: 'E6 50' },
-  { id: 'cinestill800t', name: 'CineStill 800T', iso: 800, kind: 'tungsten', code: 'T 800' },
-  { id: 'trix400', name: 'Tri-X 400', iso: 400, kind: 'mono', code: 'BW 400' },
-  { id: 'delta3200', name: 'Delta 3200', iso: 3200, kind: 'mono', code: 'BW 3200' },
+  { id: 'none', name: 'None', iso: 0, kind: 'colour', group: 'Colour negative', code: '—' },
+  ...STOCKS.map(([id, name, kind, group]) => {
+    const iso = Number(name.match(/(\d+)\w?$/)?.[1] ?? 0);
+    return { id, name, iso, kind, group, code: name };
+  }),
 ];
 
 /** In panel order: Film first, then the engine's order. */
