@@ -44,6 +44,14 @@ _Avoid_: Profile (Lightroom's camera profile), LUT, filter, simulation
 How an original's colours are first read before any other part of an edit, such as Adobe Standard or Adobe Color. It is one part of an edit, separate from the film.
 _Avoid_: Profile on its own, input profile, DCP (one file format for it), film
 
+**Lens profile**:
+The measured distortion, vignetting and colour fringing of one lens, which an edit corrects. An edit uses either the lens profile chosen automatically for the original's lens or one picked by hand, which may be for a different lens.
+_Avoid_: Profile on its own, lens correction (the result, not the measurement), LCP (one file format for it)
+
+**Built-in correction**:
+Lens correction that the camera records in the original itself. It is always applied, and only picking a lens profile by hand replaces it.
+_Avoid_: Embedded profile, in-camera correction (the camera's own JPEG processing)
+
 **Mask**:
 A part of an edit that confines its own adjustments to an area of the photo. An edit can hold several masks.
 _Avoid_: Local adjustment (what a mask carries, not the mask), layer, selection
