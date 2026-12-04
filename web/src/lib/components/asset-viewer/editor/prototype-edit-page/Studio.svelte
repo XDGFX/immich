@@ -7,7 +7,7 @@
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
-  import FilmCanister from './FilmCanister.svelte';
+  import FilmReel from './FilmReel.svelte';
   import Photo from './Photo.svelte';
   import Scopes from './Scopes.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -279,28 +279,12 @@
               {#if open[g.key]}
                 <div class="panel-body">
                   {#if g.key === 'film'}
-                    <p class="stock-now">
+                    <p class="stock-now" hidden={sl}>
                       <span class="stock-now-name">{stockName(stock.name)}</span>
                       {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
                     </p>
                     {#if sl}
-                      <div class="cans">
-                        {#each FILMS as f (f.name)}
-                          <button
-                            type="button"
-                            class="can-btn"
-                            class:on={f.name === stock.name}
-                            title={f.name === 'None' ? 'No film' : f.name}
-                            aria-label={f.name === 'None' ? 'No film' : f.name}
-                            aria-pressed={f.name === stock.name}
-                            onmouseenter={() => (protoEdit.hoverFilm = f.name)}
-                            onmouseleave={() => (protoEdit.hoverFilm = null)}
-                            onfocus={() => (protoEdit.hoverFilm = f.name)}
-                            onblur={() => (protoEdit.hoverFilm = null)}
-                            onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={0.82} /></button
-                          >
-                        {/each}
-                      </div>
+                      <FilmReel />
                     {/if}
                     <div class="stocks" hidden={sl}>
                       {#each FILMS as f (f.name)}
@@ -1135,40 +1119,6 @@
     box-shadow:
       0 0 0 2px rgb(0 0 0 / 0.5),
       0 0 8px var(--accent);
-  }
-  /* Film stocks straight on the panel, still. The photos carry a matte grade (see canisters/README);
-     the chosen one is at full light with a short safelight rule beneath it, the rest a little dim. */
-  .cans {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px 0;
-    padding: 4px 0 14px;
-  }
-  .can-btn {
-    position: relative;
-    display: grid;
-    place-items: center;
-    padding-bottom: 9px;
-  }
-  .can-btn :global(.can) {
-    filter: brightness(0.72);
-    transition: filter 0.2s ease-out;
-  }
-  .can-btn:hover :global(.can),
-  .can-btn:focus-visible :global(.can),
-  .can-btn.on :global(.can) {
-    filter: none;
-  }
-  .can-btn.on::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    width: 18px;
-    height: 2px;
-    margin-left: -9px;
-    border-radius: 1px;
-    background: var(--accent);
   }
   .gicon {
     align-self: center;

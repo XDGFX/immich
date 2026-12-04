@@ -126,7 +126,7 @@
               class:on={protoEdit.current.film === f.name}
               aria-label={f.name === 'None' ? 'No film' : f.name}
               aria-pressed={protoEdit.current.film === f.name}
-              onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={0.95} /></button
+              onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={1.3} /></button
             >
           {/each}
         </div>

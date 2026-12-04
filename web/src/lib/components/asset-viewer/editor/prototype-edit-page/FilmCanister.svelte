@@ -89,8 +89,8 @@
     display: flex;
     align-items: center;
     gap: calc(3px * var(--s));
+    /* Reads top to bottom, so it reads left to right once the reel lays the canister on its side. */
     writing-mode: vertical-rl;
-    transform: rotate(180deg);
     font-family: 'Barlow Semi Condensed', 'Hanken Grotesk', sans-serif;
     line-height: 1;
     overflow: hidden;

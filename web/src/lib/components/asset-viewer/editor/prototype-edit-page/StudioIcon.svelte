@@ -5,7 +5,19 @@
     name,
     size = 16,
   }: {
-    name: 'close' | 'undo' | 'redo' | 'chevron' | 'film' | 'geometry' | 'light' | 'colour' | 'detail' | 'grade';
+    name:
+      | 'close'
+      | 'undo'
+      | 'redo'
+      | 'chevron'
+      | 'film'
+      | 'geometry'
+      | 'light'
+      | 'colour'
+      | 'detail'
+      | 'grade'
+      | 'expand'
+      | 'collapse';
     size?: number;
   } = $props();
 </script>
@@ -46,6 +58,10 @@
       stroke="none"
       opacity="0.35"
     />
+  {:else if name === 'expand'}
+    <path d="M5 6l3-3 3 3M5 10l3 3 3-3" />
+  {:else if name === 'collapse'}
+    <path d="M5 3l3 3 3-3M5 13l3-3 3 3" />
   {:else}
     <path d="M6 3.5L10.5 8 6 12.5" />
   {/if}
