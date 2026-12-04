@@ -4,6 +4,8 @@
 
 export const ENGINE_URL = '/engine/immich-engine.js';
 export const ENGINE_API_VERSION = 1;
+/** Immich fork: version 2 bundles render the engine request (engine/request/README.md) in place of Fotufilm's edit. */
+export const ENGINE_API_VERSIONS = [1, 2];
 
 /** Which developer ran a render: WebGPU, or the CPU's wasm SIMD (or its scalar reference). */
 export type EngineBackend = 'webgpu' | 'simd' | 'reference';
@@ -27,7 +29,7 @@ export type Engine = {
   render(
     session: unknown,
     image: unknown,
-    edit: EngineEdit,
+    edit: EngineEdit | object,
     options?: { maxEdge?: number; onProgress?: (text: string) => void },
   ): Promise<EngineRender>;
 };
@@ -46,9 +48,9 @@ export const loadEngine = async (url = ENGINE_URL): Promise<Engine> => {
   } catch (error) {
     throw new EngineUnavailableError(error);
   }
-  if (engine.ENGINE_API_VERSION !== ENGINE_API_VERSION) {
+  if (!ENGINE_API_VERSIONS.includes(engine.ENGINE_API_VERSION)) {
     throw new Error(
-      `The browser engine bundle speaks version ${engine.ENGINE_API_VERSION}, not ${ENGINE_API_VERSION}.`,
+      `The browser engine bundle speaks version ${engine.ENGINE_API_VERSION}, not ${ENGINE_API_VERSIONS.join(' or ')}.`,
     );
   }
   return engine;

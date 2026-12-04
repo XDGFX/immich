@@ -89,6 +89,29 @@ export class MockData {
   private readonly sharedLinks = new Map<string, SharedLinkResponseDto>();
   private readonly tags = new Map<string, TagResponseDto>();
   private readonly activities = new Map<string, ActivityResponseDto>();
+  private readonly fotufilmEdits = new Map<string, ResponseOf<'getFotufilmEdits'>>();
+
+  /** Immich fork: an original's edits as the server caches them. */
+  getFotufilmEdits(assetId: string): ResponseOf<'getFotufilmEdits'> {
+    return this.fotufilmEdits.get(assetId) ?? { edits: [], currentId: null, unreadableReason: null };
+  }
+
+  setFotufilmEdits(assetId: string, edits: ResponseOf<'getFotufilmEdits'>) {
+    this.fotufilmEdits.set(assetId, edits);
+    return this;
+  }
+
+  saveFotufilmEdit(assetId: string, edit: ResponseOf<'getFotufilmEdits'>['edits'][number]) {
+    const { edits } = this.getFotufilmEdits(assetId);
+    const saved = edits.some((item) => item.id === edit.id)
+      ? edits.map((item) => (item.id === edit.id ? edit : item))
+      : [...edits, edit];
+    return this.setFotufilmEdits(assetId, {
+      edits: saved,
+      currentId: edit.id,
+      unreadableReason: null,
+    }).getFotufilmEdits(assetId);
+  }
 
   getPreferences() {
     return this.preferences;

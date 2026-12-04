@@ -1,0 +1,124 @@
+// Immich fork: the editor's state for one session. The edit being made, the history of steps
+// (edits and culling, undone in one order), compare and the shown panels. The edit model owns the
+// edit's shape; this owns what the editor does with it.
+import { PART_NAMES, type Edit, type Part, type PartName } from '@immich/edit-model';
+
+export type CompareMode = 'edit' | 'split' | 'side';
+
+/** What a history entry did, which picks its icon. */
+export type StepKind = 'slider' | 'switch' | 'film' | 'reset' | 'cull';
+
+export type Step =
+  | { kind: Exclude<StepKind, 'cull'>; label: string; before: Edit; after: Edit }
+  | { kind: 'cull'; label: string; undo: () => Promise<void>; redo: () => Promise<void> };
+
+const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
+
+export class Darkroom {
+  edit = $state<Edit>() as Edit;
+  /** The edit as the session opened: "before" in compare. */
+  readonly opened: Edit;
+  steps = $state<Step[]>([]);
+  undone = $state<Step[]>([]);
+
+  compare = $state<CompareMode>('edit');
+  /** `\`: the before shown in place of the edit. */
+  showingBefore = $state(false);
+  /** Where the split sits, 0–1 across the photo. */
+  split = $state(0.5);
+  panelsHidden = $state(false);
+  filmstripHidden = $state(false);
+  open = $state(Object.fromEntries(PART_NAMES.map((name) => [name, true])) as Record<PartName, boolean>);
+  /** A slider is being dragged: the preview may drop resolution to keep up. */
+  dragging = $state(false);
+
+  #dragFrom: Edit | undefined;
+
+  constructor(edit: Edit) {
+    this.edit = clone(edit);
+    this.opened = clone(edit);
+  }
+
+  /** Sets a field live, while dragging; `commit` records the step when the drag ends. */
+  set<P extends PartName>(part: P, key: keyof Part<P> & string, value: Part<P>[typeof key]) {
+    if (!this.#dragFrom) {
+      this.#dragFrom = clone(this.edit);
+      this.dragging = true;
+    }
+    (this.edit.parts[part] as Record<string, unknown>)[key] = value;
+  }
+
+  commit(label: string, kind: Exclude<StepKind, 'cull'> = 'slider') {
+    const before = this.#dragFrom;
+    this.#dragFrom = undefined;
+    this.dragging = false;
+    if (!before || JSON.stringify(before) === JSON.stringify($state.snapshot(this.edit))) {
+      return;
+    }
+    this.#push({ kind, label, before, after: clone(this.edit) });
+  }
+
+  /** One change made at once, recorded as one step. */
+  change<P extends PartName>(
+    part: P,
+    key: keyof Part<P> & string,
+    value: Part<P>[typeof key],
+    label: string,
+    kind: Exclude<StepKind, 'cull'>,
+  ) {
+    this.set(part, key, value);
+    this.commit(label, kind);
+  }
+
+  /** A panel's on/off switch, which also compares that panel's contribution. */
+  toggle(part: PartName, label: string) {
+    const enabled = !this.edit.parts[part].enabled;
+    this.change(part, 'enabled' as never, enabled as never, `${label} ${enabled ? 'on' : 'off'}`, 'switch');
+  }
+
+  recordCull(label: string, undo: () => Promise<void>, redo: () => Promise<void>) {
+    this.#push({ kind: 'cull', label, undo, redo });
+  }
+
+  #push(step: Step) {
+    this.steps = [...this.steps, step];
+    this.undone = [];
+  }
+
+  async undo() {
+    const step = this.steps.at(-1);
+    if (!step) {
+      return;
+    }
+    this.steps = this.steps.slice(0, -1);
+    this.undone = [step, ...this.undone];
+    await (step.kind === 'cull' ? step.undo() : (this.edit = clone(step.before)));
+  }
+
+  async redo() {
+    const [step, ...rest] = this.undone;
+    if (!step) {
+      return;
+    }
+    this.undone = rest;
+    this.steps = [...this.steps, step];
+    await (step.kind === 'cull' ? step.redo() : (this.edit = clone(step.after)));
+  }
+
+  /** Esc leaves the before view, then compare, before it closes the editor. False means close. */
+  leaveMode() {
+    if (this.showingBefore) {
+      this.showingBefore = false;
+      return true;
+    }
+    if (this.compare !== 'edit') {
+      this.compare = 'edit';
+      return true;
+    }
+    return false;
+  }
+
+  get isChanged() {
+    return JSON.stringify($state.snapshot(this.edit)) !== JSON.stringify(this.opened);
+  }
+}

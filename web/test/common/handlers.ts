@@ -149,6 +149,9 @@ export const createHandlers = (data: MockData): Handlers => {
 
     searchAssets: ({ body }) => ({ json: data.searchAssets(body) }),
 
+    getFotufilmEdits: ({ params }) => ({ json: data.getFotufilmEdits(params.id) }),
+    saveFotufilmEdit: ({ params, body }) => ({ json: data.saveFotufilmEdit(params.id, body.edit) }),
+
     getAllSharedLinks: () => ({ json: data.sharedLinkList() }),
     getMySharedLink: ({ params = {} }) => {
       const link = data.getSharedLink(params);

@@ -32,10 +32,11 @@
     "prepare": "svelte-kit sync"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "5.3.0",
     "@formatjs/icu-messageformat-parser": "^3.0.0",
     "@futo-org/backups-orchestrator-ui": "1.18.1",
-    "@immich/justified-layout-wasm": "^0.4.3",
     "@immich/edit-model": "workspace:*",
+    "@immich/justified-layout-wasm": "^0.4.3",
     "@immich/sdk": "workspace:*",
     "@immich/ui": "^0.91.0",
     "@mdi/js": "^7.4.47",
