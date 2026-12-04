@@ -1,6 +1,7 @@
 // PROTOTYPE, throwaway: answers "What does the edit page look like?" (XDGFX/immich#9).
 // Fake edit state shared by the round-2 variants. CSS filters stand in for the
 // Fotufilm render; nothing is saved.
+import { describePreset, uniqueName } from './preset-naming.ts';
 
 export type Control = { key: string; label: string; min: number; max: number; step?: number };
 export type Group = { key: string; label: string; controls: Control[] };
@@ -193,27 +194,59 @@ const defaults = (): Snapshot => ({
   masks: [],
 });
 
-export type Preset = { name: string; apply: Record<string, number>; film?: string; partial?: boolean };
+/** A preset as saved: only what it sets. Its name, section and description are worked out (preset-naming). */
+type SavedPreset = { apply: Record<string, number>; film?: string; partial?: boolean };
 
-export const PRESETS: Preset[] = [
-  {
-    name: 'Everyday',
-    film: 'Portra 400',
-    apply: { temp: 12, highlights: -25, shadows: 18, grain: 22, halation: 15 },
-  },
-  { name: 'Soft daylight', film: 'Ektar 100', apply: { highlights: -40, shadows: 30, contrast: -10 } },
-  { name: 'Contrasty mono', film: 'Tri-X 400', apply: { contrast: 35, blacks: -20, grain: 45 } },
-  { name: 'Slide punch', film: 'Velvia 50', apply: { contrast: 15, vibrance: 20 } },
-  { name: 'Night tungsten', film: 'CineStill 800T', apply: { temp: -25, halation: 60 } },
-  { name: 'Lift shadows', apply: { shadows: 40, blacks: 10 }, partial: true },
-  {
-    name: 'Warm grade',
-    apply: { gradeShadowHue: 30, gradeShadowAmt: 25, gradeHighHue: 45, gradeHighAmt: 15 },
-    partial: true,
-  },
+export type Preset = SavedPreset & {
+  /** "Overcast Portra 400": the mood, then the film. Unique; also the preset's key. */
+  name: string;
+  mood: string;
+  /** The film's short name, or empty for a partial preset. */
+  filmLabel: string;
+  /** Where it sorts: the film's kind, or "Adjustments" for a partial preset. */
+  section: string;
+  detail: string[];
+};
+
+const SAVED: SavedPreset[] = [
+  { film: 'Portra 400', apply: { temp: 12, highlights: -25, shadows: 18, grain: 22, halation: 15 } },
+  { film: 'Ektar 100', apply: { temp: 18, highlights: -15, shadows: 20, contrast: -10 } },
+  { film: 'Tri-X 400', apply: { contrast: 35, blacks: -20, grain: 45 } },
+  { film: 'Velvia 50', apply: { contrast: 15, vibrance: 20 } },
+  { film: 'CineStill 800T', apply: { temp: -25, halation: 60 } },
+  { apply: { shadows: 40, blacks: 10 }, partial: true },
+  { apply: { gradeShadowHue: 200, gradeShadowAmt: 25, gradeHighHue: 40, gradeHighAmt: 15 }, partial: true },
 ];
 
-export const DEFAULT_PRESET = 'Everyday';
+/** Names a set of settings the way a saved preset is named, avoiding the names in `taken`. */
+export function namePreset(saved: SavedPreset, taken: Preset[] = []): Preset {
+  const { mood, detail } = describePreset(saved.apply, saved.partial);
+  const film = FILMS.find((f) => f.name === saved.film && f.id !== 'none');
+  const filmLabel = film ? shortName(film) : '';
+  const base = filmLabel ? `${mood} ${filmLabel}` : mood;
+  // On a clash, add what tells this one apart from the preset it clashes with ("…, warm") rather
+  // than a bare numeral; a numeral only when nothing does.
+  const twin = taken.find((t) => t.name === base);
+  const extra = twin && detail.find((d) => !twin.detail.includes(d) && d !== mood.toLowerCase());
+  const names = taken.map((t) => t.name);
+  return {
+    ...saved,
+    name: uniqueName(extra ? `${base}, ${extra}` : base, names),
+    mood,
+    filmLabel,
+    section: saved.partial ? 'Adjustments' : (film?.group ?? 'No film'),
+    detail: film ? [film.name, ...detail] : detail,
+  };
+}
+
+export const PRESETS: Preset[] = SAVED.reduce<Preset[]>((all, p) => [...all, namePreset(p, all)], []);
+
+/** Presets grouped by their film's kind, in the film browser's order, then the partial ones. */
+export const PRESET_SECTIONS = [...FILM_GROUPS, 'No film', 'Adjustments']
+  .map((title) => ({ title, items: PRESETS.filter((p) => p.section === title) }))
+  .filter((s) => s.items.length);
+
+export const DEFAULT_PRESET = PRESETS[0].name;
 
 export type Compare = 'single' | 'split' | 'side';
 export type Mode = 'develop' | 'crop' | 'mask';
@@ -308,6 +341,12 @@ class PrototypeEdit {
     this.current = this.withPreset(this.current, name);
     this.hoverPreset = null;
     this.commit(`Preset: ${name}`);
+  }
+
+  /** What "Save as preset" would call the current edit: everything that differs from the defaults. */
+  suggestedPreset(): Preset {
+    const apply = Object.fromEntries(Object.entries(this.current.values).filter(([k, x]) => x !== defaultOf(k)));
+    return namePreset({ apply, film: this.current.film }, PRESETS);
   }
 
   toggleGroup(key: string) {

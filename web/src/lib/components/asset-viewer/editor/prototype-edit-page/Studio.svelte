@@ -22,7 +22,15 @@
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
   import { thumbUrl } from './media.ts';
-  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
+  import {
+    DEFAULT_PRESET,
+    FILMS,
+    GROUPS,
+    PRESETS,
+    PRESET_SECTIONS,
+    protoEdit,
+    type Preset,
+  } from './prototype-state.svelte.ts';
 
   let { asset, onClose, look }: { asset: AssetResponseDto; onClose: () => void; look: Look } = $props();
 
@@ -30,6 +38,11 @@
   let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
   let historyOpen = $state(false);
   let browsing = $state(false);
+
+  const suggestion = $derived(protoEdit.suggestedPreset());
+  const samePreset = (a: Preset, b: Preset) =>
+    (a.film ?? 'None') === (b.film ?? 'None') &&
+    Object.keys({ ...a.apply, ...b.apply }).every((k) => (a.apply[k] ?? 0) === (b.apply[k] ?? 0));
 
   // Which way the mode content travels as it arrives: from the right when moving on through
   // Develop → Crop → Masks, from the left when going back. Works for clicks and shortcuts alike.
@@ -138,31 +151,47 @@
       <div class="pane">
         <h3 class="section">Presets</h3>
         {#if sl}
+          <!-- Same thumbnails and captions as the film browser, sorted under the film's kind. Names are
+               worked out from the settings (preset-naming.ts): the light it evokes, then the film. -->
           <div class="shelf">
-            {#each PRESETS as p (p.name)}
-              <button
-                type="button"
-                class="print"
-                aria-label={p.name}
-                onmouseenter={() => (protoEdit.hoverPreset = p.name)}
-                onmouseleave={() => (protoEdit.hoverPreset = null)}
-                onfocus={() => (protoEdit.hoverPreset = p.name)}
-                onblur={() => (protoEdit.hoverPreset = null)}
-                onclick={() => protoEdit.applyPreset(p.name)}
-              >
-                <img
-                  src={thumb}
-                  alt=""
-                  style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
-                />
-                {#if p.name === DEFAULT_PRESET}<span class="default-dot" title="Default: applied to unedited photos"
-                  ></span>{/if}
-                <span class="print-cap"
-                  >{p.name}{#if p.partial}<em> · partial</em>{:else if p.name === DEFAULT_PRESET}<em>
-                      · default</em
-                    >{/if}</span
-                >
-              </button>
+            {#each PRESET_SECTIONS as sec (sec.title)}
+              <section>
+                <h4 class="shelf-head">{sec.title}</h4>
+                <div class="shelf-grid">
+                  {#each sec.items as p (p.name)}
+                    <button
+                      type="button"
+                      class="pitem"
+                      aria-label={p.name}
+                      title={p.detail.join(' · ')}
+                      onmouseenter={() => (protoEdit.hoverPreset = p.name)}
+                      onmouseleave={() => (protoEdit.hoverPreset = null)}
+                      onfocus={() => (protoEdit.hoverPreset = p.name)}
+                      onblur={() => (protoEdit.hoverPreset = null)}
+                      onclick={() => protoEdit.applyPreset(p.name)}
+                    >
+                      <span class="pthumb">
+                        <img
+                          src={thumb}
+                          alt=""
+                          style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+                        />
+                      </span>
+                      <span class="ptitle"
+                        >{p.mood}{#if p.name === DEFAULT_PRESET}<i
+                            class="default-mark"
+                            title="Default: applied to unedited photos"
+                          ></i>{/if}</span
+                      >
+                      <span class="psub"
+                        >{p.filmLabel ||
+                          p.detail.filter((d) => d !== p.mood.toLowerCase()).join(', ') ||
+                          'Partial'}</span
+                      >
+                    </button>
+                  {/each}
+                </div>
+              </section>
             {/each}
           </div>
         {/if}
@@ -191,7 +220,15 @@
             </button>
           {/each}
         </div>
-        <button type="button" class="link">Save current as preset…</button>
+        {#if sl}
+          <!-- Saving needs no name: it shows what this edit would be called, or that it already exists. -->
+          {@const match = PRESETS.find((p) => !p.partial && samePreset(p, suggestion))}
+          <button type="button" class="link save-as" disabled={!!match} title={suggestion.detail.join(' · ')}>
+            {#if match}Matches {match.name}{:else}Save as <span class="ink">{suggestion.name}</span>{/if}
+          </button>
+        {:else}
+          <button type="button" class="link">Save current as preset…</button>
+        {/if}
 
         <button
           type="button"
@@ -1316,76 +1353,94 @@
     display: none !important;
   }
   /* Presets as prints: big thumbnails, the name rises over the photo on hover. */
+  /* Presets, laid out like the film browser: a 3:2 preview with a hairline edge, plain type below. */
   .shelf {
+    margin: 12px 0 14px;
+  }
+  .shelf section + section {
+    margin-top: 16px;
+  }
+  .shelf-head {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .shelf-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin: 14px 0 18px;
+    gap: 12px 10px;
   }
-  .print {
-    position: relative;
+  .pitem {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    text-align: left;
+  }
+  .pthumb {
     display: block;
+    margin-bottom: 6px;
+    aspect-ratio: 3 / 2;
     overflow: hidden;
-    border-radius: 6px;
-    aspect-ratio: 4 / 5;
-    box-shadow:
-      0 0 0 1px var(--line),
-      0 6px 14px rgb(0 0 0 / 0.5);
-    transition:
-      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    border-radius: var(--r-sm, 4px);
+    box-shadow: 0 0 0 1px var(--line);
+    transition: box-shadow 0.15s ease-out;
   }
-  .print img {
+  .pthumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
-  /* Hover only brightens the edge; the print itself stays still. */
-  .print:hover,
-  .print:focus-visible {
-    box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.4),
-      0 6px 14px rgb(0 0 0 / 0.5);
+  .pitem:hover .pthumb,
+  .pitem:focus-visible .pthumb {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.4);
   }
-  .print-cap {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 22px 9px 8px;
-    font-size: 12.5px;
-    font-weight: 500;
-    line-height: 1.2;
-    text-align: left;
-    color: #fff;
-    background: linear-gradient(transparent, rgb(0 0 0 / 0.82));
-    opacity: 0;
-    transform: translateY(6px);
-    transition:
-      opacity 0.2s ease-out,
-      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  .ptitle,
+  .psub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .print-cap em {
-    font-style: normal;
-    font-weight: 400;
-    color: rgb(255 255 255 / 0.65);
+  .ptitle {
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--muted);
+    transition: color 0.15s ease-out;
   }
-  .print:hover .print-cap,
-  .print:focus-visible .print-cap {
-    opacity: 1;
-    transform: none;
+  .pitem:hover .ptitle,
+  .pitem:focus-visible .ptitle {
+    color: var(--ink);
   }
-  .default-dot {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 7px;
-    height: 7px;
+  .psub {
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--muted);
+    opacity: 0.75;
+  }
+  .default-mark {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-left: 6px;
+    vertical-align: 0.2em;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow:
-      0 0 0 2px rgb(0 0 0 / 0.5),
-      0 0 8px var(--accent);
+  }
+  .save-as {
+    max-width: 100%;
+    overflow: hidden;
+    text-align: left;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .save-as .ink {
+    color: var(--ink);
+  }
+  .save-as:disabled {
+    cursor: default;
+  }
+  .save-as:disabled:hover {
+    color: var(--muted);
   }
   .gicon {
     align-self: center;
