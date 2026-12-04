@@ -126,7 +126,7 @@
               class:on={protoEdit.current.film === f.name}
               aria-label={f.name === 'None' ? 'No film' : f.name}
               aria-pressed={protoEdit.current.film === f.name}
-              onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={1.15} /></button
+              onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={0.95} /></button
             >
           {/each}
         </div>
@@ -606,35 +606,36 @@
     background: var(--accent);
     box-shadow: 0 0 6px var(--accent);
   }
+  /* Same still tiles as desktop: the chosen one pressed in, the rest matte and dim. */
   .cans {
-    gap: 4px;
-    padding-top: 14px;
-    padding-bottom: 6px;
+    gap: 8px;
+    padding-top: 4px;
+    padding-bottom: 12px;
   }
   .can-btn {
-    position: relative;
-    flex: none;
-    padding-bottom: 10px;
-    filter: saturate(0.85) brightness(0.85);
-    transition:
-      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-      filter 0.2s ease-out;
+    flex: 0 0 76px;
+    height: 100px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #111, #0a0a0a);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      0 0 0 1px rgb(255 255 255 / 0.03),
+      0 6px 14px rgb(0 0 0 / 0.7);
+  }
+  .can-btn :global(.can) {
+    filter: contrast(0.86) brightness(0.8) saturate(0.82);
   }
   .can-btn.on {
-    transform: translateY(-6px);
-    filter: none;
+    background: #070707;
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.9),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+      0 1px 0 rgb(255 255 255 / 0.04);
   }
-  .can-btn.on::after {
-    content: '';
-    position: absolute;
-    bottom: -4px;
-    left: 50%;
-    width: 4px;
-    height: 4px;
-    margin-left: -2px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
+  .can-btn.on :global(.can) {
+    filter: contrast(0.92) brightness(0.98) saturate(0.95);
   }
   [data-look='gallery-safelight'] .tool {
     height: 292px;

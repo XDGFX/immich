@@ -297,7 +297,7 @@
                             onmouseleave={() => (protoEdit.hoverFilm = null)}
                             onfocus={() => (protoEdit.hoverFilm = f.name)}
                             onblur={() => (protoEdit.hoverFilm = null)}
-                            onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} /></button
+                            onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={0.82} /></button
                           >
                         {/each}
                       </div>
@@ -1136,52 +1136,48 @@
       0 0 0 2px rgb(0 0 0 / 0.5),
       0 0 8px var(--accent);
   }
-  /* Film canisters standing on a shelf; the chosen one is lifted with a lamp below it. */
+  /* Film stocks in soft, still tiles. Nothing moves: the chosen tile is pressed into the panel and its
+     canister comes up to full light; the rest sit matte and a little dim. */
   .cans {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 14px 0;
-    padding: 14px 0 10px;
-    margin-bottom: 6px;
+    gap: 8px;
+    padding: 4px 0 12px;
+    margin-bottom: 4px;
   }
   .can-btn {
     position: relative;
-    display: flex;
-    justify-content: center;
-    padding-bottom: 10px;
-    filter: saturate(0.85) brightness(0.88);
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3 / 4;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #111, #0a0a0a);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      0 0 0 1px rgb(255 255 255 / 0.03),
+      0 6px 14px rgb(0 0 0 / 0.7);
     transition:
-      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-      filter 0.2s ease-out;
+      box-shadow 0.2s ease-out,
+      background-color 0.2s ease-out;
   }
-  .can-btn::after {
-    content: '';
-    position: absolute;
-    bottom: 2px;
-    left: 50%;
-    width: 30px;
-    height: 6px;
-    margin-left: -15px;
-    border-radius: 50%;
-    background: radial-gradient(rgb(0 0 0 / 0.9), transparent 70%);
-    transition: opacity 0.2s;
+  /* Matte the tin: less contrast and sheen, so the label reads as print, not chrome. */
+  .can-btn :global(.can) {
+    filter: contrast(0.86) brightness(0.8) saturate(0.82);
+    transition: filter 0.2s ease-out;
   }
-  .can-btn:hover,
-  .can-btn:focus-visible {
-    transform: translateY(-3px);
-    filter: none;
+  .can-btn:hover :global(.can),
+  .can-btn:focus-visible :global(.can) {
+    filter: contrast(0.9) brightness(0.92) saturate(0.9);
   }
   .can-btn.on {
-    transform: translateY(-5px);
-    filter: none;
+    background: #070707;
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.9),
+      inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+      0 1px 0 rgb(255 255 255 / 0.04);
   }
-  .can-btn.on::after {
-    bottom: -3px;
-    width: 4px;
-    height: 4px;
-    margin-left: -2px;
-    background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
+  .can-btn.on :global(.can) {
+    filter: contrast(0.92) brightness(0.98) saturate(0.95);
   }
   .gicon {
     align-self: center;
