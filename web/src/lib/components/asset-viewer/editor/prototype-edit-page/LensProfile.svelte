@@ -2,18 +2,17 @@
   // PROTOTYPE, throwaway (XDGFX/immich#26): Lightroom's Lens Corrections > Profile, with each lens
   // in the Model menu drawn small, all at one scale, so the menu reads at a glance. Picking a lens
   // only changes what the prototype draws; nothing is corrected.
-  import { onMount } from 'svelte';
+  // No Manual tab: Lightroom's manual distortion and vignetting are the panel's sliders below,
+  // applied on top of the profile. The switch is the editor's, lent by Studio.
+  import { onMount, type Snippet } from 'svelte';
   import LensIcon from './LensIcon.svelte';
-  import SegControl from './SegControl.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import { LENSES, bounds, type Lens } from './lens-icons.ts';
   import { lensUi, setLensUi } from './lens-ui.svelte.ts';
 
-  let { lens, matched }: { lens: Lens; matched: boolean } = $props();
+  let { lens, matched, sw }: { lens: Lens; matched: boolean; sw: Snippet<[on: boolean, flip: () => void]> } = $props();
 
   const SCALE = 0.3;
-  let tab = $state<'profile' | 'manual'>('profile');
-  let dir = $state(1);
   let enabled = $state(true);
   let open = $state(false);
   let menu = $state<HTMLElement>();
@@ -45,87 +44,68 @@
 </script>
 
 <div class="lens-profile">
-  <SegControl
-    size="sm"
-    label="Lens corrections"
-    value={tab}
-    onchange={(v) => {
-      dir = v === 'manual' ? 1 : -1;
-      tab = v;
-    }}
-    options={[
-      { value: 'profile', label: 'Profile' },
-      { value: 'manual', label: 'Manual' },
-    ]}
-  />
+  <div class="row">
+    <span class="row-label">Profile corrections</span>
+    {@render sw(enabled, () => (enabled = !enabled))}
+  </div>
 
-  {#key tab}
-    <div class="tab-view" style:--dir={dir}>
-      {#if tab === 'profile'}
-        <label class="check"><input type="checkbox" bind:checked={enabled} /> Profile corrections</label>
+  <div class="grid" class:dim={!enabled}>
+    <span class="k">Make</span>
+    <select
+      value={lens.maker}
+      disabled={!enabled}
+      onchange={(e) => pick(LENSES.find((l) => l.maker === (e.currentTarget as HTMLSelectElement).value)!)}
+    >
+      {#each makes as m (m)}<option>{m}</option>{/each}
+    </select>
 
-        <div class="grid" class:dim={!enabled}>
-          <span class="k">Make</span>
-          <select
-            value={lens.maker}
-            disabled={!enabled}
-            onchange={(e) => pick(LENSES.find((l) => l.maker === (e.currentTarget as HTMLSelectElement).value)!)}
-          >
-            {#each makes as m (m)}<option>{m}</option>{/each}
-          </select>
-
-          <span class="k">Model</span>
-          <div class="menu" bind:this={menu}>
-            <button
-              type="button"
-              class="field model"
-              disabled={!enabled}
-              aria-haspopup="listbox"
-              aria-expanded={open}
-              onclick={() => (open = !open)}
-            >
-              <span class="ic" style:width="{col}px"><LensIcon {lens} scale={SCALE} detail="outline" /></span>
-              <span class="txt">{lens.short}</span>
-              <span class="chev" class:open aria-hidden="true"><StudioIcon name="chevron" size={12} /></span>
-            </button>
-            {#if open}
-              <ul class="list" role="listbox" aria-label="Lens model">
-                {#each inMake as l (l.id)}
-                  <li role="option" aria-selected={l.id === lens.id}>
-                    <button type="button" class:on={l.id === lens.id} onclick={() => pick(l)}>
-                      <span class="ic" style:width="{col}px"
-                        ><LensIcon
-                          lens={l}
-                          scale={SCALE}
-                          detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail}
-                        /></span
-                      >
-                      <span class="txt">
-                        <span>{l.short}</span>
-                        <span class="sub">{l.mount}</span>
-                      </span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-
-          <span class="k">Profile</span>
-          <select bind:value={profile} disabled={!enabled}>
-            {#each profiles as p, i (p)}<option value={i}>{p}</option>{/each}
-          </select>
-        </div>
-
-        <p class="note">
-          {#if !matched}Not in the photo's metadata; picked by hand{:else if lens.mount === 'Micro Four Thirds' && profile === 0}Built-in
-            lens profile applied{:else}Matched from the photo's metadata{/if}
-        </p>
-      {:else}
-        <p class="note">Manual distortion and vignetting below.</p>
+    <span class="k">Model</span>
+    <div class="menu" bind:this={menu}>
+      <button
+        type="button"
+        class="field model"
+        disabled={!enabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onclick={() => (open = !open)}
+      >
+        <span class="ic" style:width="{col}px"><LensIcon {lens} scale={SCALE} detail="outline" /></span>
+        <span class="txt">{lens.short}</span>
+        <span class="chev" class:open aria-hidden="true"><StudioIcon name="chevron" size={12} /></span>
+      </button>
+      {#if open}
+        <ul class="list" role="listbox" aria-label="Lens model">
+          {#each inMake as l (l.id)}
+            <li role="option" aria-selected={l.id === lens.id}>
+              <button type="button" class:on={l.id === lens.id} onclick={() => pick(l)}>
+                <span class="ic" style:width="{col}px"
+                  ><LensIcon
+                    lens={l}
+                    scale={SCALE}
+                    detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail}
+                  /></span
+                >
+                <span class="txt">
+                  <span>{l.short}</span>
+                  <span class="sub">{l.mount}</span>
+                </span>
+              </button>
+            </li>
+          {/each}
+        </ul>
       {/if}
     </div>
-  {/key}
+
+    <span class="k">Profile</span>
+    <select bind:value={profile} disabled={!enabled}>
+      {#each profiles as p, i (p)}<option value={i}>{p}</option>{/each}
+    </select>
+  </div>
+
+  <p class="note">
+    {#if !matched}Not in the photo's metadata; picked by hand{:else if lens.mount === 'Micro Four Thirds' && profile === 0}Built-in
+      lens profile applied{:else}Matched from the photo's metadata{/if}
+  </p>
 </div>
 
 <style>
@@ -135,15 +115,15 @@
     gap: 14px;
     margin: 2px 0 18px;
   }
-  .check {
+  .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .row-label {
     font-size: var(--body-size);
     color: var(--ink);
-  }
-  .check input {
-    accent-color: var(--accent);
   }
   .grid {
     display: grid;
@@ -197,7 +177,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Motion as the edit menu and the Develop / Crop / Masks switch have it. */
+  /* Motion as the edit menu has it. */
   .chev {
     flex: none;
     display: inline-flex;
@@ -207,18 +187,6 @@
   }
   .chev.open {
     transform: rotate(-90deg);
-  }
-  .tab-view {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    animation: tab-in var(--t-fold) var(--ease-out) both;
-  }
-  @keyframes tab-in {
-    from {
-      opacity: 0;
-      transform: translateX(calc(var(--dir, 1) * 18px));
-    }
   }
   .list {
     position: absolute;
@@ -237,16 +205,6 @@
     from {
       opacity: 0;
       transform: translateY(-4px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .tab-view {
-      animation: tab-fade var(--t-fade) ease-out both;
-    }
-  }
-  @keyframes tab-fade {
-    from {
-      opacity: 0;
     }
   }
   .list button {

@@ -5,8 +5,9 @@
   //   print      – a darkroom notebook: serif headings, hairline sliders, amber accent
   //   instrument – a light meter: one line per control, a scale and needle, safelight red
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
+  import PrototypeSwitcher from '#lib/components/prototype/PrototypeSwitcher.svelte';
   import type { AssetResponseDto } from '@immich/sdk';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import AccentPicker from './AccentPicker.svelte';
   import EditMenu from './EditMenu.svelte';
   import EditPrints from './EditPrints.svelte';
@@ -17,24 +18,13 @@
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
   import FlagMark from './FlagMark.svelte';
-  import LensProfile from './LensProfile.svelte';
   import LensIcon from './LensIcon.svelte';
   import LensLineup from './LensLineup.svelte';
   import LensPicker from './LensPicker.svelte';
-  import { LENSES, lensById, lensForExif } from './lens-icons.ts';
-  import { lensUi } from './lens-ui.svelte.ts';
+  import LensProfile from './LensProfile.svelte';
   import MaskList from './MaskList.svelte';
   import MaskStage from './MaskStage.svelte';
   import NoticeBar from './NoticeBar.svelte';
-  import PrototypeSwitcher from '#lib/components/prototype/PrototypeSwitcher.svelte';
-  import type { Snippet } from 'svelte';
-  import {
-    ADJ_GROUPS,
-    KIND_NAME,
-    MASK_VARIANTS,
-    maskState as ms,
-    maskUi,
-  } from './mask-state.svelte.ts';
   import Photo from './Photo.svelte';
   import ProcessCompare from './ProcessCompare.svelte';
   import Scopes from './Scopes.svelte';
@@ -45,8 +35,11 @@
   import { ACCENTS, accentUi } from './accent.svelte.ts';
   import { edits, editsUi } from './edits-state.svelte.ts';
   import { filmStyleUi } from './film-style.svelte.ts';
+  import { LENSES, lensById, lensForExif } from './lens-icons.ts';
+  import { lensUi } from './lens-ui.svelte.ts';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
+  import { ADJ_GROUPS, KIND_NAME, MASK_VARIANTS, maskUi, maskState as ms } from './mask-state.svelte.ts';
   import { thumbUrl } from './media.ts';
   import {
     DEFAULT_PRESET,
@@ -70,7 +63,12 @@
     'm-Colour': true,
   });
   type IconName = Parameters<typeof StudioIcon>[1]['name'];
-  const MASK_GROUP_ICON: Record<string, IconName> = { Light: 'light', Colour: 'colour', Effects: 'grade', Detail: 'detail' };
+  const MASK_GROUP_ICON: Record<string, IconName> = {
+    Light: 'light',
+    Colour: 'colour',
+    Effects: 'grade',
+    Detail: 'detail',
+  };
   let historyOpen = $state(false);
   let browsing = $state(false);
 
@@ -117,7 +115,11 @@
   // other frames pretend the shoot swapped lenses at frames 3 and 9.
   const lens = $derived(lensUi.lens ? lensById(lensUi.lens) : (lensForExif(asset.exifInfo?.lensModel) ?? LENSES[0]));
   const frameLens = (i: number) =>
-    i < 3 ? LENSES[(LENSES.indexOf(lens) + 3) % LENSES.length] : i < 9 ? lens : LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length];
+    i < 3
+      ? LENSES[(LENSES.indexOf(lens) + 3) % LENSES.length]
+      : i < 9
+        ? lens
+        : LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length];
   const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
   // Round 6 (safelight): big preset thumbnails, film canisters, scopes, panel icons.
   const sl = $derived(look === 'gallery-safelight');
@@ -166,6 +168,19 @@
     aria-label={`${label} on`}
     title={protoEdit.off[key] ? `Turn ${label} on` : `Turn ${label} off to compare`}
     onclick={() => protoEdit.toggleGroup(key)}><span class="knob"></span></button
+  >
+{/snippet}
+
+<!-- The same switch, lent to the Lens panel's Profile corrections (XDGFX/immich#26). -->
+{#snippet lensSwitch(on: boolean, flip: () => void)}
+  <button
+    type="button"
+    class="sw"
+    class:on
+    role="switch"
+    aria-checked={on}
+    aria-label="Profile corrections on"
+    onclick={flip}><span class="knob"></span></button
   >
 {/snippet}
 
@@ -342,12 +357,12 @@
         {#if protoEdit.mode === 'crop'}
           <div class="crop-frame" aria-hidden="true"></div>
         {/if}
-        {#if protoEdit.compare === "single" && !(es && (edits.comparing || edits.holding))}
-          <MaskStage {asset} interactive={protoEdit.mode === "mask"} />
+        {#if protoEdit.compare === 'single' && !(es && (edits.comparing || edits.holding))}
+          <MaskStage {asset} interactive={protoEdit.mode === 'mask'} />
         {/if}
-        {#if protoEdit.mode === "mask" && maskUi.variant === "A"}<MaskList layout="float" />{/if}
+        {#if protoEdit.mode === 'mask' && maskUi.variant === 'A'}<MaskList layout="float" />{/if}
       </div>
-      {#if protoEdit.mode === "mask" && maskUi.variant === "C"}<MaskList layout="strip" />{/if}
+      {#if protoEdit.mode === 'mask' && maskUi.variant === 'C'}<MaskList layout="strip" />{/if}
       {#if es === 'C'}<EditPrints {asset} />{/if}
       <div
         class="fold strip-fold"
@@ -360,7 +375,11 @@
               {#each FRAMES as i (i)}
                 {#if sl && lensUi.strip === 'changes' && (i === 0 || frameLens(i) !== frameLens(i - 1))}
                   <span class="lens-change" title={frameLens(i).name}
-                    ><LensIcon lens={frameLens(i)} scale={0.5} detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail} /></span
+                    ><LensIcon
+                      lens={frameLens(i)}
+                      scale={0.5}
+                      detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail}
+                    /></span
                   >
                 {/if}
                 <span class={['frame', i === CURRENT_FRAME && 'current']}>
@@ -537,7 +556,11 @@
                             {/each}
                           </div>
                         {/if}
-                        {#if sl && g.key === 'geometry'}<LensProfile {lens} matched={!lensUi.lens && !!lensForExif(asset.exifInfo?.lensModel)} />{/if}
+                        {#if sl && g.key === 'geometry'}<LensProfile
+                            {lens}
+                            matched={!lensUi.lens && !!lensForExif(asset.exifInfo?.lensModel)}
+                            sw={lensSwitch}
+                          />{/if}
                         <div class="sliders">
                           {#each g.controls as c (c.key)}
                             {@const flag = es === 'B' ? edits.flagFor(c.key) : undefined}
