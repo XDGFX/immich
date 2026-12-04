@@ -254,6 +254,20 @@ public struct WebNativeEdit: Decodable {
         var options = try document.options(for: stock, nativeFormatID: nativeFormatID)
         if let seed = edit.seed, seed != 0 { options.seed &+= UInt64(seed) }
         if let frameCoverage { options.frameCoverage = frameCoverage }
+        // Immich fork (Apache-2.0 §4(b) change notice): our stages' parameters and the browser's
+        // white-balance gains, as engine/request/engine-request.mjs writes them into `params`.
+        if let params = edit.params {
+            let percent = { (key: String) in Float((params[key] ?? 0) / 100) }
+            let seed = UInt32(truncatingIfNeeded: Int64(params["immichGrainSeed"] ?? 0))
+            options.immich = [0, 0, percent("immichContrast"), percent("immichWhites"),
+                              percent("immichBlacks"), percent("immichGrainAmount"),
+                              percent("immichGrainSize"), percent("immichGrainRoughness"),
+                              Float(seed & 0xffff), Float(seed >> 16), 0, 0]
+            if let r = params["immichWhiteBalanceR"], let g = params["immichWhiteBalanceG"],
+               let b = params["immichWhiteBalanceB"] {
+                options.immichWhiteBalance = [Float(r), Float(g), Float(b)]
+            }
+        }
         return options
     }
 }

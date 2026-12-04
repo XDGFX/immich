@@ -153,6 +153,10 @@ int fotufilm_wasm_cpu_render(float *input, float *output, int32_t width, int32_t
                             float *configuration, float *exposure_lut, float *film_lut,
                             float *paper_lut, float *density, int32_t feature_mask,
                             uint32_t seed) {
+    // Immich fork (Apache-2.0 §4(b) change notice): where this buffer sits in the frame, for our
+    // own stages (FOTUFILM_CONFIG_IMMICH, Sources/FotufilmHalide/Immich/Stages.h).
+    configuration[FOTUFILM_CONFIG_IMMICH] = float(origin_x);
+    configuration[FOTUFILM_CONFIG_IMMICH + 1] = float(origin_y);
     halide_buffer_t in_r, in_g, in_b, config_buf, exposure_buf, film_buf, paper_buf;
     halide_buffer_t density_buf, out_buf;
     halide_dimension_t dr[2], dg[2], db[2], dd[3], od[3];

@@ -6,6 +6,11 @@ public struct FotufilmEngine {
     public static var isHalideBackendAvailable: Bool { HalideBackend.isAvailable }
 
     public struct Options: Sendable {
+        /// Immich fork (Apache-2.0 §4(b) change notice): the FOTUFILM_CONFIG_IMMICH slots our own
+        /// stages read (zeros when empty), and white-balance gains that replace the engine's own
+        /// (empty: the engine's), so a host can hand over what the browser computed.
+        public var immich: [Float] = []
+        public var immichWhiteBalance: [Float] = []
         /// Exposure compensation in stops (applied to the camera exposure).
         public var exposureEV: Float = 0
         /// Source range above diffuse white as a linear multiple. One is SDR identity. HDR values
@@ -487,6 +492,18 @@ public struct FotufilmEngine {
         guard let output = try HalideBackend.process(image: image, stock: plain, options: options,
                                                     memoryBudget: cpuMemoryBudget,
                                                     additionalRecordExposure: additionalRecordExposure) else {
+            throw TransportError.backend(Self.missingEngineMessage)
+        }
+        return output
+    }
+
+    /// Immich fork (Apache-2.0 §4(b) change notice): Film off on the CPU — the creative controls,
+    /// the delivery basis and the grade through the Halide no-film kernel, as the browser's CPU
+    /// and WebGPU builds develop it. Display-linear Display P3 out.
+    public func processNoFilmChecked(linearRGB image: ImageBuffer) throws -> ImageBuffer {
+        var plain = stock; plain.layeredTransport = nil
+        guard let output = try HalideBackend.process(image: image, stock: plain, options: options,
+                                                    noFilm: true) else {
             throw TransportError.backend(Self.missingEngineMessage)
         }
         return output

@@ -1106,7 +1106,10 @@ inline Func build_print(Backend &b, const PrintInputs &in, Func developed, Var x
         display_view = finished;
     }
 
-    // Immich fork: the post-film hook, on linear P3 after the print and before the grade.
+    // Immich fork: the post-film hook, on linear P3 after the print and before the grade. It
+    // reads all three channels, so the display is held once first if nothing above held it.
+    if (!immich::kPostFilmIsIdentity && !(in.monochrome || in.finish))
+        display_view = b.store(display_view, Store::Display, 3);
     display_view = immich::post_film(configuration, display_view, x, y, c, approximate);
 
     Func printed(name("print_graded"));

@@ -338,6 +338,38 @@ public struct FilmEngineInvocation {
     public static let sampledCurveStride = Int(FOTUFILM_SAMPLED_CURVE_STRIDE)
     public static let sampledCurvesOffset = Int(FOTUFILM_CONFIG_SAMPLED_CURVES)
     public static let configurationCount = Int(FOTUFILM_FRAME_CONFIGURATION_COUNT)
+
+    /// Immich fork (Apache-2.0 §4(b) change notice): solve spatial slots at the browser's pack
+    /// rung (see `init(validating:)`). Set once by a host before it renders.
+    nonisolated(unsafe) public static var immichSizeLadder = false
+
+    /// The browser pack's size ladder (engine/tools/packs, `engine-packs`): short edges 3% apart
+    /// from 240 px, plus the pack's own 900, each with the long edge of the pack's 1600x900. The
+    /// rung is the one nearest the frame's short edge in ratio, as `sizeEntryFor` picks it.
+    public static let immichPackSize = (long: 1600, short: 900)
+    public static let immichLadder: [Int] = {
+        var edges: Set<Int> = [immichPackSize.short]
+        var edge = 240.0
+        while edge <= 12288 {
+            edges.insert(Int(edge.rounded()))
+            edge *= 1.03
+        }
+        return edges.sorted()
+    }()
+
+    public static func immichRung(width: Int, height: Int) -> (long: Int, short: Int)? {
+        let shortEdge = Double(max(1, min(width, height)))
+        var best: Int?
+        var distance = Double.infinity
+        for rung in immichLadder {
+            let d = abs(log(Double(rung) / shortEdge))
+            if d < distance { best = rung; distance = d }
+        }
+        guard let short = best else { return nil }
+        let long = short == immichPackSize.short ? immichPackSize.long
+            : Int((Double(short) * Double(immichPackSize.long) / Double(immichPackSize.short)).rounded())
+        return (max(long, short), short)
+    }
     /// Index of the grading-space switch; mirrors FOTUFILM_CONFIG_GRADE_SPACE.
     /// After it, appended in order so that adding each renumbered nothing:
     /// the six grain-mottle entries, the paper's red and blue records and
@@ -952,6 +984,20 @@ public struct FilmEngineInvocation {
                 width: Int, height: Int, frameIndex: UInt64 = 0,
                 noFilm: Bool = false, bindsFilmGrain: Bool = true,
                 checkCancellation: () throws -> Void = { try Task.checkCancellation() }) throws {
+        // Immich fork (Apache-2.0 §4(b) change notice): with the size ladder on, the spatial
+        // slots are solved at the browser's pack rung for this frame and only the frame's own
+        // size is its own, so the Linux host renders what the browser does (engine/README.md,
+        // "Browser and Linux parity").
+        if Self.immichSizeLadder,
+           let rung = Self.immichRung(width: width, height: height),
+           rung.long != max(width, height) || rung.short != min(width, height) {
+            self = try Self(validating: stock, options: options, width: rung.long, height: rung.short,
+                            frameIndex: frameIndex, noFilm: noFilm, bindsFilmGrain: bindsFilmGrain,
+                            checkCancellation: checkCancellation)
+            configuration[Self.frameSizeOffset] = Float(width)
+            configuration[Self.frameSizeOffset + 1] = Float(height)
+            return
+        }
         try checkCancellation()
         var options = options
         // A larger piece of film than the aperture prints on the photograph's own levels.
@@ -1713,6 +1759,15 @@ public struct FilmEngineInvocation {
         configuration += [couplerCrossPointwiseShare]
         configuration += ApproximateNegativeScan.packedBalance(
             options.stage == .print ? options.scanReading : nil)
+        // Immich fork (Apache-2.0 §4(b) change notice): our stages' slots, and the browser's
+        // white-balance gains when a host passes them.
+        let immichCount = Int(FOTUFILM_CONFIG_IMMICH_COUNT)
+        configuration += (0..<immichCount).map { $0 < options.immich.count ? options.immich[$0] : 0 }
+        if options.immichWhiteBalance.count == 3 {
+            for channel in 0..<3 {
+                configuration[Self.whiteBalanceOffset + channel] = options.immichWhiteBalance[channel]
+            }
+        }
         precondition(configuration.count == Self.configurationCount)
 
         var optical = 0

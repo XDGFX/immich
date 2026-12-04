@@ -539,7 +539,7 @@ public:
             ? CreativeScene{neutral, neutral, neutral} : scene;
 
         Func printed("plain_printed" + suffix);
-        printed(x, y, c) = plain_print(configuration_, delivered, c);
+        printed(x, y, c) = plain_print(configuration_, delivered, c, x, y);  // Immich fork: x, y
 
         Func output("plain_output" + suffix);
         if (!encode) {

@@ -194,6 +194,9 @@ public final class HostEngine {
     public enum PixelFormat: Int32 {
         case rgba8DisplayP3 = 0
         case rgba32FloatLinearP3 = 1
+        /// Immich fork (Apache-2.0 §4(b) change notice): 16-bit Display P3, shouldered and
+        /// sRGB-encoded as the 8-bit target is, rounded rather than dithered.
+        case rgba16DisplayP3 = 2
     }
 
     public struct Failure: Error, CustomStringConvertible {
@@ -227,6 +230,8 @@ public final class HostEngine {
     var filmPacks: HostFilmPackLibrary? = HostPlatform.current.filmPacks
 
     public init() throws {
+        // Immich fork (Apache-2.0 §4(b) change notice): spatial slots at the browser's pack rungs.
+        FilmEngineInvocation.immichSizeLadder = true
         if let gpu = HostPlatform.current.developer {
             developer = gpu
         } else if FotufilmEngine.isHalideBackendAvailable {
@@ -379,10 +384,12 @@ public final class HostEngine {
     public func render(_ image: HostImage, request: Data, into target: Target) throws
         -> (width: Int, height: Int) {
         let edit: WebNativeEdit
-        do { edit = try JSONDecoder().decode(WebNativeEdit.self, from: request).following(image.sensorFrame) }
+        // Immich fork (Apache-2.0 §4(b) change notice): the gauge is not matched to the camera's
+        // sensor, as in `HostService.Prepared.developing`.
+        do { edit = try JSONDecoder().decode(WebNativeEdit.self, from: request) }
         catch { throw Failure(description: "Unreadable render request: \(error)") }
         let (width, height) = image.renderSize(maxEdge: target.maxEdge)
-        let bytesPerPixel = target.format == .rgba8DisplayP3 ? 4 : 16
+        let bytesPerPixel = target.format == .rgba8DisplayP3 ? 4 : target.format == .rgba16DisplayP3 ? 8 : 16
         guard target.rowBytes >= width * bytesPerPixel,
               target.capacity >= target.rowBytes * (height - 1) + width * bytesPerPixel else {
             throw Failure(description: "The target holds less than \(width)x\(height).")
@@ -444,10 +451,19 @@ public final class HostEngine {
     /// The options an edit develops with on `stock`, the scene's recorded range included.
     public func options(_ edit: WebNativeEdit, stock: FilmStock,
                         contentHeadroom: Float) throws -> FotufilmEngine.Options {
+        // Immich fork (Apache-2.0 §4(b) change notice): a medium left unstated is the film's own
+        // default, the one the browser's base pack is sealed on (`WebStockCatalogue.media`),
+        // not the editor's Digital Reference, so both render the same request alike.
+        var edit = edit
+        if edit.profileRequest.medium == nil {
+            edit.profileRequest.medium = PrintPaper.default(for: stock).id
+        }
         var options = try edit.options(
             for: stock,
             nativeFormatID: edit.edit.stock.flatMap { FilmStock.presetDefinitions[$0]?.nativeFormatID })
-        options.sceneHeadroom = contentHeadroom
+        // Immich fork (Apache-2.0 §4(b) change notice): the browser's packs develop an HDR
+        // source with no automatic highlight shaping for its headroom, so neither does this.
+        options.sceneHeadroom = FilmEngineInvocation.immichSizeLadder ? 1 : contentHeadroom
         return options
     }
 
@@ -559,6 +575,21 @@ public final class HostEngine {
             } else {
                 DisplayEncoding.quantize8(linear: rows, rows: range, width: width, knee: knee,
                                           into: target.pixels, rowBytes: target.rowBytes, seed: seed)
+            }
+        case .rgba16DisplayP3:
+            for (local, y) in range.enumerated() {
+                let row = target.pixels.advanced(by: y * target.rowBytes)
+                    .assumingMemoryBound(to: UInt16.self)
+                let source = rows.baseAddress! + local * width * 4
+                for x in 0..<width {
+                    for c in 0..<3 {
+                        let value = encoded ? source[x * 4 + c]
+                            : ColorScience.linearToSrgb(
+                                ColorScience.displayShoulder(source[x * 4 + c], knee: knee))
+                        row[x * 4 + c] = UInt16(min(max(value * 65535 + 0.5, 0), 65535))
+                    }
+                    row[x * 4 + 3] = UInt16(min(max(source[x * 4 + 3] * 65535 + 0.5, 0), 65535))
+                }
             }
         case .rgba32FloatLinearP3:
             for (local, y) in range.enumerated() {

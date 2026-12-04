@@ -86,9 +86,7 @@ struct HalideCPUDeveloper: HostDeveloper {
                  options: FotufilmEngine.Options, pace: HostDevelopPace, encode: Bool, knee: Float?,
                  shouldContinue: @escaping () -> Bool,
                  deliver: (UnsafeBufferPointer<Float>, Range<Int>, Bool) -> Void) throws {
-        guard !noFilm else {
-            throw HostEngine.Failure(description: "Developing with no film needs a GPU developer.")
-        }
+        // Immich fork (Apache-2.0 §4(b) change notice): Film off develops on the CPU too.
         var linear = ImageBuffer(width: width, height: height)
         for i in 0..<(width * height) {
             for channel in 0..<3 {
@@ -99,7 +97,9 @@ struct HalideCPUDeveloper: HostDeveloper {
         // The CPU pipeline has no frame index; a movie's grain moves with the seed instead.
         var options = options
         options.seed &+= pace.frameIndex
-        let out = try FotufilmEngine(stock: stock, options: options).processChecked(linearRGB: linear)
+        let engine = FotufilmEngine(stock: stock, options: options)
+        let out = noFilm ? try engine.processNoFilmChecked(linearRGB: linear)
+            : try engine.processChecked(linearRGB: linear)
         guard shouldContinue() else { throw HostEngine.Failure(description: "Cancelled.", cancelled: true) }
         var developed = [Float](repeating: 1, count: width * height * 4)
         for i in 0..<(width * height) {

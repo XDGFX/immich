@@ -262,6 +262,12 @@ static int32_t process_tile_output(
         for (int64_t i = 0; i < int64_t(width) * height * 4; ++i)
             if (!std::isfinite(additional_record_exposure[i]) || additional_record_exposure[i] < 0) return -1;
     }
+    // Immich fork (Apache-2.0 §4(b) change notice): where this buffer sits in the frame, for our
+    // own stages (FOTUFILM_CONFIG_IMMICH, Immich/Stages.h), as the browser writes it per tile.
+    std::vector<float> placed(configuration, configuration + FOTUFILM_FRAME_CONFIGURATION_COUNT);
+    placed[FOTUFILM_CONFIG_IMMICH] = float(origin_x);
+    placed[FOTUFILM_CONFIG_IMMICH + 1] = float(origin_y);
+    configuration = placed.data();
 
     return translate_exceptions([&] {
         // The tile's interior, wherever it came from, laid into the caller's frame planes.

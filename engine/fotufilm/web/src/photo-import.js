@@ -34,21 +34,24 @@ export async function importPhoto(
     const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     if (signature[0] === 0xff && signature[1] === 0xd8) {
       onProgress("Reading JPEG highlight range");
-      const scale = Math.min(
-          1,
-          256 / Math.max(standard.naturalWidth, standard.naturalHeight),
-        ),
-        canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(standard.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(standard.naturalHeight * scale));
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      context.drawImage(standard, 0, 0, canvas.width, canvas.height);
+      // Immich fork (Apache-2.0 §4(b) change notice): the SDR base whole and in Display P3, so
+      // calibrateHDR meters the very pixels the Linux decoder does (ImmichUltraHDR.cpp) rather
+      // than a 256-pixel copy the browser scaled its own way.
+      const canvas = document.createElement("canvas");
+      canvas.width = standard.naturalWidth;
+      canvas.height = standard.naturalHeight;
+      const context = canvas.getContext("2d", {
+        willReadFrequently: true,
+        colorSpace: "display-p3",
+      });
+      context.drawImage(standard, 0, 0);
       const reference = {
         width: canvas.width,
         height: canvas.height,
-        pixels: decodeRGBA(
-          context.getImageData(0, 0, canvas.width, canvas.height).data,
-        ),
+        encodedDisplayP3: context.getImageData(0, 0, canvas.width, canvas.height, {
+          colorSpace: "display-p3",
+        }).data,
+        orientation: metadata.orientation || 1,
       };
       const decoded = await decodeImageWorker(
         file,

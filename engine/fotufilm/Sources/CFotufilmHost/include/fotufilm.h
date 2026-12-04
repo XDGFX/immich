@@ -41,6 +41,9 @@ enum {
     FOTUFILM_PIXELS_RGBA8_DISPLAY_P3 = 0,
     /* Display-linear Display P3 reflectance, before the shoulder: for HDR or further grading. */
     FOTUFILM_PIXELS_RGBA32F_LINEAR_P3 = 1,
+    /* Immich fork (Apache-2.0 4(b) change notice): as FOTUFILM_PIXELS_RGBA8_DISPLAY_P3 in 16 bits
+       per channel, rounded rather than dithered. */
+    FOTUFILM_PIXELS_RGBA16_DISPLAY_P3 = 2,
 };
 
 typedef struct fotufilm_render_target {

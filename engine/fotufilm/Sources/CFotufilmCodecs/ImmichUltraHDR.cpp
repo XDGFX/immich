@@ -46,8 +46,14 @@ float referenceGain(const std::vector<float> &hdr, const std::vector<float> &sdr
             offsets.push_back(std::log2(scene / reference));
     }
     if (offsets.size() < std::min<size_t>(64, std::max<size_t>(8, count / 16))) return 1;
-    std::nth_element(offsets.begin(), offsets.begin() + offsets.size() / 2, offsets.end());
-    return std::exp2(-offsets[offsets.size() / 2]);
+    // The median as hdr-color.js takes it (the mean of the middle two of an even count), and the
+    // gain held to a quarter to one, applied only where the HDR rendition is the brighter.
+    std::sort(offsets.begin(), offsets.end());
+    const size_t middle = offsets.size() / 2;
+    const double median = offsets.size() % 2 ? offsets[middle]
+        : (double(offsets[middle - 1]) + double(offsets[middle])) * 0.5;
+    return std::isfinite(median) && median > 0
+        ? float(std::min(1.0, std::max(0.25, std::exp2(-median)))) : 1.0f;
 }
 
 } // namespace

@@ -226,6 +226,10 @@ static int render_frame(float *input, float *output, int32_t width, int32_t heig
                         int32_t origin_x, int32_t origin_y,
                         float *configuration, float *exposure_lut,
                         int32_t feature_mask, uint32_t seed, const DisplayOutput *display) {
+    // Immich fork (Apache-2.0 §4(b) change notice): where this buffer sits in the frame, for our
+    // own stages (FOTUFILM_CONFIG_IMMICH, Sources/FotufilmHalide/Immich/Stages.h).
+    configuration[FOTUFILM_CONFIG_IMMICH] = float(origin_x);
+    configuration[FOTUFILM_CONFIG_IMMICH + 1] = float(origin_y);
     if ((feature_mask & FOTUFILM_FRAME_DONOR_LAYER) != 0
         && (feature_mask & (FOTUFILM_FRAME_NO_FILM | FOTUFILM_FRAME_DENSITY_IN | FOTUFILM_FRAME_LIGHT_OUT)) == 0) {
         const float donor_count = configuration[FOTUFILM_CONFIG_DONOR_COUNT];

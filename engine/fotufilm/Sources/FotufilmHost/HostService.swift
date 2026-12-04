@@ -391,7 +391,10 @@ public final class HostService {
         /// frame the camera exposed (`EditState.resolvedFormat(sensor:)`), and a crop is an
         /// enlargement of the film it keeps.
         func developing(_ decoded: WebNativeEdit) -> WebNativeEdit {
-            var edit = decoded.following(image.sensorFrame)
+            // Immich fork (Apache-2.0 §4(b) change notice): a gauge nobody picked stays the
+            // film's own, as the browser's packs are sealed on it, rather than following the
+            // camera's sensor (a phone's would be 16 mm).
+            var edit = decoded
             edit.frameCoverage = geometry.frameCoverage(width: image.width, height: image.height)
             return edit
         }

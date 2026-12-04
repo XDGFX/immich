@@ -860,6 +860,16 @@ class Developer {
       this.configPtr / 4 + this.configuration.length,
     )
     applyColorControls(configuration, controls)
+    // Immich fork (Apache-2.0 §4(b) change notice): our stages' slots (FOTUFILM_CONFIG_IMMICH),
+    // from the keys engine/request/engine-request.mjs puts in the edit's params. The host writes
+    // slots 0 and 1, where each tile sits, itself.
+    ;['immichContrast', 'immichWhites', 'immichBlacks', 'immichGrainAmount', 'immichGrainSize',
+      'immichGrainRoughness'].forEach((key, i) => {
+      configuration[CONFIG.IMMICH + 2 + i] = (controls[key] ?? 0) / 100
+    })
+    const grainSeed = (controls.immichGrainSeed ?? 0) >>> 0
+    configuration[CONFIG.IMMICH + 8] = grainSeed & 0xffff
+    configuration[CONFIG.IMMICH + 9] = grainSeed >>> 16
     // A scanned negative prints from its densities, and its tone and colour controls finish the
     // print (PrintFinish): its profile carries the gains, the rest is written here.
     if (this.featureMask & (1 << 14)) {
@@ -1584,6 +1594,10 @@ export function normalPack() {
     CONFIG.TONE_GRID_HEIGHT
   ] = 1
   configuration[CONFIG.TONE_GRID_A] = 1
+  // Immich fork (Apache-2.0 §4(b) change notice): the bounded delivery knee
+  // (FilmSDRDelivery.boundedShoulderKnee, 1), as the native host and developNormalReference
+  // shoulder a film-free print; left at 0 the shoulder compressed every value as x / (x + 1).
+  configuration[CONFIG.OUTPUT_SHOULDER] = 1
   const cube = new Float32Array(LUT_COUNT)
   return {
     configuration,

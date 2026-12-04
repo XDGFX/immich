@@ -124,7 +124,7 @@ public func cdecl_fotufilm_render(
         return Int32(FOTUFILM_ERROR)
     }
     let size = image.renderSize(maxEdge: Int(target.max_edge))
-    let bytesPerPixel = format == .rgba8DisplayP3 ? 4 : 16
+    let bytesPerPixel = format == .rgba8DisplayP3 ? 4 : format == .rgba16DisplayP3 ? 8 : 16  // Immich fork: 16-bit target
     if target.row_bytes < size.width * bytesPerPixel
         || target.capacity < target.row_bytes * (size.height - 1) + size.width * bytesPerPixel {
         error?.pointee = duplicate("The target holds less than \(size.width)x\(size.height).")

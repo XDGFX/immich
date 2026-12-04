@@ -1,0 +1,122 @@
+// Immich fork: the engine request (README.md beside this file) parsed against schema.json and turned
+// into what Fotufilm's engine takes. The browser bundle (engine/web/immich-engine.js) and
+// immich-render (engine/render/) both render through this one module, so a request means the same
+// thing on both.
+import { whiteBalanceGains } from '../fotufilm/web/src/color-controls.js'
+import { defaultEdit } from '../fotufilm/web/src/editor-state.js'
+import schema from './schema.json' with { type: 'json' }
+
+export const REQUEST_VERSION = 1
+export const PROCESS_VERSIONS = schema.properties.processVersion.enum
+
+/** A request that breaks the schema. `field` is its dotted path, as `light.contrast`. */
+export class EngineRequestError extends Error {
+  constructor(field, message) {
+    super(`${field}: ${message}`)
+    this.name = 'EngineRequestError'
+    this.field = field
+  }
+}
+
+const resolve = (node) => (node.$ref ? schema.$defs[node.$ref.split('/').pop()] : node)
+const typeOf = (value) =>
+  value === null ? 'null' : Number.isInteger(value) ? 'integer' : Array.isArray(value) ? 'array' : typeof value
+
+/** The value with every default filled in, or an EngineRequestError. */
+function check(node, value, path) {
+  node = resolve(node)
+  const field = path || '(request)'
+  if (node.type === 'object' || node.properties) {
+    if (value === undefined) value = {}
+    if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
+    for (const key of Object.keys(value))
+      if (!(key in node.properties)) throw new EngineRequestError(path ? `${path}.${key}` : key, 'is not a field')
+    return Object.fromEntries(
+      Object.entries(node.properties).map(([key, child]) => [
+        key,
+        check(child, value[key], path ? `${path}.${key}` : key),
+      ]),
+    )
+  }
+  if (value === undefined) return node.default
+  if ('const' in node && value !== node.const) throw new EngineRequestError(field, `must be ${node.const}`)
+  if (node.enum && !node.enum.includes(value)) throw new EngineRequestError(field, `must be one of ${node.enum.join(', ')}`)
+  const types = [node.type ?? []].flat()
+  const type = typeOf(value)
+  if (types.length && !types.includes(type) && !(type === 'integer' && types.includes('number')))
+    throw new EngineRequestError(field, `must be ${types.join(' or ')}`)
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new EngineRequestError(field, 'must be finite')
+    if (value < node.minimum || value > node.maximum)
+      throw new EngineRequestError(field, `must be from ${node.minimum} to ${node.maximum}`)
+  }
+  if (typeof value === 'string' && node.pattern && !new RegExp(node.pattern).test(value))
+    throw new EngineRequestError(field, `must match ${node.pattern}`)
+  return value
+}
+
+/** Parses an engine request: every field filled in, or an EngineRequestError naming the field. */
+export const parseEngineRequest = (request) => check(schema, request, '')
+
+const BANDS = ['shadows', 'midtones', 'highlights']
+const AXES = ['warmth', 'tint', 'level']
+const capital = (word) => word[0].toUpperCase() + word.slice(1)
+
+/**
+ * What Fotufilm's engine renders for a request: its editor's edit and, for the Linux host, the
+ * film settings it reads beside it. `host` is 'browser' or 'linux'. The Linux host is handed the
+ * browser's white-balance gains rather than a temperature and tint, since it would otherwise move
+ * the scene's light spectrally where the browser multiplies RGB. Switched-off groups render at
+ * their defaults.
+ */
+export function fotufilmRequest(request, host) {
+  if (host !== 'browser' && host !== 'linux') throw new Error(`Unknown host ${host}.`)
+  const parsed = parseEngineRequest(request)
+  const defaults = parseEngineRequest({})
+  const on = (group) => (parsed[group].enabled ? parsed[group] : defaults[group])
+  const film = parsed.film.enabled && parsed.film.stock ? parsed.film : null
+  const light = on('light'), colour = on('colour'), grade = on('grade'), grain = on('grain')
+
+  const edit = defaultEdit(film?.stock ?? null)
+  edit.localTone = light.localTone
+  edit.seed = parsed.seed
+  Object.assign(edit.params, {
+    ev: light.exposure,
+    temperature: light.temperature,
+    tint: light.tint,
+    highlights: light.highlights,
+    shadows: light.shadows,
+    saturation: colour.saturation,
+    vibrance: colour.vibrance,
+    grain: film ? film.grain : 1,
+    immichContrast: light.contrast,
+    immichWhites: light.whites,
+    immichBlacks: light.blacks,
+    immichGrainAmount: grain.amount,
+    immichGrainSize: grain.size,
+    immichGrainRoughness: grain.roughness,
+    immichGrainSeed: parsed.seed,
+  })
+  for (const band of BANDS)
+    for (const axis of AXES) edit.params[`grade${capital(band)}${capital(axis)}`] = grade[band][axis]
+
+  if (host === 'browser') return { edit }
+  const [r, g, b] = whiteBalanceGains(light.temperature, light.tint)
+  Object.assign(edit.params, {
+    temperature: 6504,
+    tint: 0,
+    immichWhiteBalanceR: r,
+    immichWhiteBalanceG: g,
+    immichWhiteBalanceB: b,
+  })
+  return {
+    edit,
+    profileRequest: {
+      controls: {},
+      format: edit.format,
+      medium: edit.medium,
+      filters: edit.filters,
+      filterMetering: edit.filterMetering,
+    },
+  }
+}

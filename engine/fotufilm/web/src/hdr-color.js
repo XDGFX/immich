@@ -125,8 +125,61 @@ export function referenceGain(hdr, sdr) {
     : 1;
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): the pixels ImmichUltraHDR.cpp's referenceGain
+/// meters, in the file's stored order — every `count / 65536`th — found in the oriented images:
+/// the HDR rendition (linear Rec. 2020) and the SDR base as encoded Display P3.
+function storedOrderSamples(result, reference) {
+  const { pixels, width, height } = result,
+    orientation = reference.orientation,
+    turned = orientation >= 5,
+    storedWidth = turned ? height : width,
+    storedHeight = turned ? width : height,
+    count = storedWidth * storedHeight,
+    stride = Math.max(1, Math.floor(count / 65536)),
+    hdr = [],
+    sdr = [];
+  const linear = (code) => {
+    const v = code / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const m = INGEST_COLOR.linearDisplayP3ToRec2020;
+  for (let p = 0; p < count; p += stride) {
+    const sx = p % storedWidth,
+      sy = Math.floor(p / storedWidth);
+    const [x, y] = [
+      [sx, sy],
+      [storedWidth - 1 - sx, sy],
+      [storedWidth - 1 - sx, storedHeight - 1 - sy],
+      [sx, storedHeight - 1 - sy],
+      [sy, sx],
+      [storedHeight - 1 - sy, sx],
+      [storedHeight - 1 - sy, storedWidth - 1 - sx],
+      [sy, storedWidth - 1 - sx],
+    ][(orientation >= 1 && orientation <= 8 ? orientation : 1) - 1];
+    const i = (y * width + x) * 4,
+      r = linear(reference.encodedDisplayP3[i]),
+      g = linear(reference.encodedDisplayP3[i + 1]),
+      b = linear(reference.encodedDisplayP3[i + 2]);
+    hdr.push(pixels[i], pixels[i + 1], pixels[i + 2], 1);
+    sdr.push(
+      m[0] * r + m[1] * g + m[2] * b,
+      m[3] * r + m[4] * g + m[5] * b,
+      m[6] * r + m[7] * g + m[8] * b,
+      1,
+    );
+  }
+  return [Float32Array.from(hdr), Float32Array.from(sdr)];
+}
+
 export function calibrateHDR(result, reference) {
   if (!reference) return 1;
+  if (reference.encodedDisplayP3) {
+    const gain = referenceGain(...storedOrderSamples(result, reference));
+    if (gain !== 1)
+      for (let i = 0; i < result.pixels.length; i += 4)
+        for (let c = 0; c < 3; c++) result.pixels[i + c] *= gain;
+    return gain;
+  }
   const { pixels, width, height } = result,
     sample = new Float32Array(reference.pixels.length);
   // Paired, identically oriented whole-image samples; never meter a crop.

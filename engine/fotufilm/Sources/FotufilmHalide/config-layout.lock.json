@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 18532,
+  "count": 18544,
   "fields": {
     "CURVES": {
       "offset": 0,
@@ -477,6 +477,10 @@
     "SCAN_BALANCE": {
       "offset": 18337,
       "count": 195
+    },
+    "IMMICH": {
+      "offset": 18532,
+      "count": 12
     }
   }
 }

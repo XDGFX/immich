@@ -383,6 +383,13 @@ enum {
     /// film and grow through the toe. All zero reads as before. Appended without renumbering
     /// earlier fields.
     FOTUFILM_CONFIG_SCAN_BALANCE = 18337,
+    /// Immich fork (Apache-2.0 4(b) change notice): the slots of our own stages behind the hooks
+    /// (Immich/Stages.h, engine/request/README.md). 0, 1: where the buffer being developed sits in
+    /// the frame, written by the host for each tile. 2, 3, 4: Lightroom's Contrast, Whites and
+    /// Blacks over 100. 5, 6, 7: our grain's amount, size and roughness over 100. 8, 9: the grain
+    /// seed's low and high 16 bits. 10, 11: unused. All zero is identity for every stage. A pack
+    /// sealed before this block has none of it, and the browser reads it as zero.
+    FOTUFILM_CONFIG_IMMICH = 18532,
 };
 
 enum {
@@ -505,8 +512,9 @@ enum {
     FOTUFILM_CONFIG_COUPLER_CROSS_POINTWISE_SHARE_COUNT = 1,
     FOTUFILM_CONFIG_SCAN_FLARE_COUNT = 3,
     FOTUFILM_CONFIG_SCAN_BALANCE_COUNT = 195,
+    FOTUFILM_CONFIG_IMMICH_COUNT = 12,
 };
 
-enum { FOTUFILM_FRAME_CONFIGURATION_COUNT = 18532 };
+enum { FOTUFILM_FRAME_CONFIGURATION_COUNT = 18544 };
 
 #endif

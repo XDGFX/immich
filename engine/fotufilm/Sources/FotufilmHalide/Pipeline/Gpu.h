@@ -649,7 +649,7 @@ public:
             CreativeScene delivered = monochrome
                 ? CreativeScene{neutral, neutral, neutral} : scene;
             display_linear(x, y, channel) =
-                plain_print(configuration_, delivered, channel);
+                plain_print(configuration_, delivered, channel, x, y);  // Immich fork: x, y
         } else if (texture_) {
             // What the two developments differ by, carried back onto the caller's own frame as
             // the transmittance a negative of that density difference has. The sign is the
