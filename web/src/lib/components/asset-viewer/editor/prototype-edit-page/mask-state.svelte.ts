@@ -96,6 +96,8 @@ class MaskState {
   shift = $state(false);
   /** Lightroom's "Show overlay" (O): keeps it on. Otherwise it shows while a tool is picked or you hover a pin or thumbnail. */
   showOverlay = $state(false);
+  /** Moving a mask's sliders hides the overlay, as in Lightroom; drawing, picking a tool or a mask brings it back. */
+  overlayAwake = $state(true);
   overlayColour = $state(0);
   pins = $state(true);
   hoverMask = $state<number | null>(null);
@@ -156,6 +158,7 @@ class MaskState {
       return;
     }
     this.tool = kind;
+    this.overlayAwake = true;
     this.brush = brush;
   }
   disarm() {
@@ -189,6 +192,7 @@ class MaskState {
 
   select(maskId: number, compId?: number) {
     this.selMask = maskId;
+    this.overlayAwake = true;
     const m = this.mask!;
     this.selComp = compId ?? m.comps.at(-1)?.id ?? null;
     if (this.comp?.kind !== 'brush' && this.tool === 'brush') this.tool = null;
@@ -244,6 +248,7 @@ class MaskState {
     this.commit('Invert mask');
   }
   setAdj(key: string, v: number) {
+    this.overlayAwake = false;
     if (this.mask) this.mask.adj[key] = v;
   }
   resetAdj() {
@@ -255,7 +260,8 @@ class MaskState {
   overlayFor(): number | null {
     if (this.hoverMask !== null) return this.hoverMask;
     // Lightroom keeps it up while a tool is picked, so you can see what you're adding to.
-    return this.busy || this.tool !== null || this.showOverlay ? this.selMask : null;
+    if (this.busy) return this.selMask;
+    return (this.tool !== null && this.overlayAwake) || this.showOverlay ? this.selMask : null;
   }
 }
 

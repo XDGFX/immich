@@ -70,6 +70,7 @@
     svg!.setPointerCapture(e.pointerId);
     drag = d;
     ms.busy = true;
+    ms.overlayAwake = true;
   }
 
   function onDown(e: PointerEvent) {
