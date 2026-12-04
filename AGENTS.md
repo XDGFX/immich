@@ -21,6 +21,8 @@ Fixtures from the library live outside git, and the repo holds a manifest of pat
 - `pnpm --dir server test --run`
 - `pnpm --dir web run check:code` (format, lint, svelte-check, typecheck)
 - `pnpm --dir web test --run`
+- `pnpm --filter @immich/edit-model test --run` (the edit model, shared by both; build it with
+  `pnpm --filter @immich/edit-model build` before the server and web gates, as with `@immich/sdk`)
 
 ## Agent skills
 
