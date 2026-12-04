@@ -144,6 +144,28 @@ export function needsRuntimeProfile(edit, sceneKelvin) {
   )
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): the pack ladder's rung nearest a frame, as
+/// `sizeEntryFor` picks it and engine/tools/packs seals it (short edges 3% apart from 240 px, plus
+/// the pack's own 900, the long edge at the pack's 1600:900), landscape.
+const IMMICH_LADDER = (() => {
+  const edges = new Set([900])
+  for (let edge = 240; edge <= 12288; edge *= 1.03) edges.add(Math.round(edge))
+  return [...edges].sort((a, b) => a - b)
+})()
+function immichRung(width, height) {
+  const shortEdge = Math.max(1, Math.min(width, height))
+  let best = IMMICH_LADDER[0], distance = Infinity
+  for (const rung of IMMICH_LADDER) {
+    const d = Math.abs(Math.log(rung / shortEdge))
+    if (d < distance) {
+      best = rung
+      distance = d
+    }
+  }
+  const long = best === 900 ? 1600 : Math.round((best * 1600) / 900)
+  return { width: Math.max(long, best), height: best }
+}
+
 export class RenderSession {
   constructor() {
     this.pending = []
@@ -745,8 +767,10 @@ export class RenderSession {
               await loadFilmProfile(
                 {
                   stock,
-                  width: film.width,
-                  height: film.height,
+                  // Immich fork (Apache-2.0 §4(b) change notice): solved at the size rung a sealed
+                  // pack's ladder would give this frame, as the Linux host solves every frame
+                  // (FilmEngineInvocation.immichRung); the frame's own size is set afterwards.
+                  ...immichRung(film.width, film.height),
                   ...(strip ? { unexposedEdge: strip } : {}),
                   format: edit.format,
                   medium: edit.medium,

@@ -1009,6 +1009,9 @@ struct PrintInputs {
     std::string prefix;
     std::string suffix;
     Expr zero_hold = Expr();
+    /// Immich fork (Apache-2.0 §4(b) change notice): the scene-linear Rec. 2020 light this frame
+    /// developed from, for the film's strength (Immich/Stages.h); empty where there is none.
+    std::function<Expr(int)> scene = {};
 };
 
 inline Func build_print(Backend &b, const PrintInputs &in, Func developed, Var x, Var y, Var c) {
@@ -1110,6 +1113,27 @@ inline Func build_print(Backend &b, const PrintInputs &in, Func developed, Var x
     // reads all three channels, so the display is held once first if nothing above held it.
     if (!immich::kPostFilmIsIdentity && !(in.monochrome || in.finish))
         display_view = b.store(display_view, Store::Display, 3);
+    // Immich fork: the film's strength, blended with the scene printed with no film: the same
+    // creative controls and delivery basis Film off takes, at the Film-off exposure gain (our
+    // slot 11), keyed in the frame by where this buffer sits (slots 0 and 1).
+    if (in.scene) {
+        CreativeScene scene = creative_exposure(
+            configuration, in.scene(0), in.scene(1), in.scene(2),
+            x + Halide::cast<int32_t>(immich::slot(configuration, 0)),
+            y + Halide::cast<int32_t>(immich::slot(configuration, 1)), approximate);
+        Expr gain = immich::slot(configuration, 11);
+        Expr r = scene.r * gain, g = scene.g * gain, bl = scene.b * gain;
+        auto row = [&](int index) {
+            return kRec2020ToP3[3 * index] * r + kRec2020ToP3[3 * index + 1] * g
+                + kRec2020ToP3[3 * index + 2] * bl;
+        };
+        immich::RGB blended = immich::film_strength(
+            configuration, {display_view(x, y, 0), display_view(x, y, 1), display_view(x, y, 2)},
+            {row(0), row(1), row(2)});
+        Func strengthened(name("immich_film_strength"));
+        strengthened(x, y, c) = Halide::mux(c, {blended.r, blended.g, blended.b});
+        display_view = strengthened;
+    }
     display_view = immich::post_film(configuration, display_view, x, y, c, approximate);
 
     Func printed(name("print_graded"));

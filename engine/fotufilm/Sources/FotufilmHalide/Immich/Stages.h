@@ -82,6 +82,20 @@ inline RGB light_tone(Halide::ImageParam &configuration, RGB scene, bool approxi
             Halide::select(off, scene.b, scene.b * gain)};
 }
 
+/// Lightroom's profile Amount for the film, on linear Display P3 after the print: the film's print
+/// blended with `plain`, the scene printed with no film (as Film off prints it), by
+/// strength = 1 + slot 10 (slot 10 holds (Amount − 100) / 100): 0 is the plain print, 1 the
+/// film, 2 the film's difference from it doubled. Slot 10 at zero is the film, bit for bit.
+inline RGB film_strength(Halide::ImageParam &configuration, RGB film, RGB plain) {
+    using Halide::Expr;
+    Expr offset = slot(configuration, 10);
+    Expr strength = 1.0f + offset;
+    Expr off = offset == 0.0f;
+    return {Halide::select(off, film.r, plain.r + strength * (film.r - plain.r)),
+            Halide::select(off, film.g, plain.g + strength * (film.g - plain.g)),
+            Halide::select(off, film.b, plain.b + strength * (film.b - plain.b))};
+}
+
 /// Our grain, on linear Display P3 after the print: Lightroom's Amount, Size and Roughness, with
 /// or without a film. Monochrome value noise in frame pixels, so a tile matches the same pixels
 /// developed whole, scaled to the frame's short edge so it keeps its look at every size:

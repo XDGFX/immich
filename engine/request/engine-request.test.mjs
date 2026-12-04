@@ -82,3 +82,27 @@ test('our grain and its seed reach both hosts with Film off', () => {
     assert.equal(edit.seed, 7)
   }
 })
+
+test('film strength and the Film-off exposure reach both hosts', () => {
+  for (const host of ['browser', 'linux']) {
+    const { edit } = fotufilmRequest({ film: { stock: 'portra400', strength: 70 }, light: { exposure: 0.5 } }, host)
+    assert.equal(edit.params.immichStrength, 70)
+    assert.equal(edit.params.immichPlainGain, Math.SQRT2)
+  }
+})
+
+test('film strength renders as 100 with Film off or the Film panel switched off', () => {
+  const { edit } = fotufilmRequest({ film: { enabled: false, stock: 'portra400', strength: 40 } }, 'browser')
+  assert.equal(edit.params.immichStrength, 100)
+})
+
+test('halation goes to the browser as a film setting and to Linux as a profile control', () => {
+  const request = { film: { stock: 'portra400', halation: 1.5 } }
+  assert.equal(fotufilmRequest(request, 'browser').edit.profile.halation, 1.5)
+  assert.equal(fotufilmRequest(request, 'linux').profileRequest.controls.halation, 1.5)
+})
+
+test('halation at the stock’s own look asks for no film setting, so the sealed pack renders', () => {
+  assert.deepEqual(fotufilmRequest({ film: { stock: 'portra400' } }, 'browser').edit.profile, {})
+  assert.deepEqual(fotufilmRequest({ film: { stock: 'portra400' } }, 'linux').profileRequest.controls, {})
+})

@@ -96,7 +96,15 @@ export function fotufilmRequest(request, host) {
     immichGrainSize: grain.size,
     immichGrainRoughness: grain.roughness,
     immichGrainSeed: parsed.seed,
+    // The film's strength, blended with the scene printed as Film off prints it, at Film off's
+    // exposure gain (Immich/Stages.h film_strength).
+    immichStrength: film ? film.strength : 100,
+    immichPlainGain: 2 ** light.exposure,
   })
+  // Halation is a film setting: the film's profile is solved again at it, by the browser's profile
+  // builder and the Linux host alike. At the stock's own look (0) none is asked for.
+  const settings = film && film.halation !== 0 ? { halation: film.halation } : {}
+  edit.profile = { ...edit.profile, ...settings }
   for (const band of BANDS)
     for (const axis of AXES) edit.params[`grade${capital(band)}${capital(axis)}`] = grade[band][axis]
 
@@ -112,7 +120,7 @@ export function fotufilmRequest(request, host) {
   return {
     edit,
     profileRequest: {
-      controls: {},
+      controls: settings,
       format: edit.format,
       medium: edit.medium,
       filters: edit.filters,

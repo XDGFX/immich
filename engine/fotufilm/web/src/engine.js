@@ -870,6 +870,8 @@ class Developer {
     const grainSeed = (controls.immichGrainSeed ?? 0) >>> 0
     configuration[CONFIG.IMMICH + 8] = grainSeed & 0xffff
     configuration[CONFIG.IMMICH + 9] = grainSeed >>> 16
+    configuration[CONFIG.IMMICH + 10] = (controls.immichStrength ?? 100) / 100 - 1
+    configuration[CONFIG.IMMICH + 11] = controls.immichPlainGain ?? 1
     // A scanned negative prints from its densities, and its tone and colour controls finish the
     // print (PrintFinish): its profile carries the gains, the rest is written here.
     if (this.featureMask & (1 << 14)) {

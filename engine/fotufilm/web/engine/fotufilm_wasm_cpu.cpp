@@ -236,10 +236,10 @@ int fotufilm_wasm_cpu_render(float *input, float *output, int32_t width, int32_t
     }
 
     switch ((resolved.reversal ? 1 : 0) | (monochrome ? 2 : 0)) {
-    case 0: return print_0(&density_buf, &config_buf, &film_buf, &paper_buf, &out_buf);
-    case 1: return print_1(&density_buf, &config_buf, &film_buf, &paper_buf, &out_buf);
-    case 2: return print_2(&density_buf, &config_buf, &film_buf, &paper_buf, &out_buf);
-    default: return print_3(&density_buf, &config_buf, &film_buf, &paper_buf, &out_buf);
+    case 0: return print_0(&density_buf, &config_buf, &film_buf, &paper_buf, &in_r, &in_g, &in_b, &out_buf);
+    case 1: return print_1(&density_buf, &config_buf, &film_buf, &paper_buf, &in_r, &in_g, &in_b, &out_buf);
+    case 2: return print_2(&density_buf, &config_buf, &film_buf, &paper_buf, &in_r, &in_g, &in_b, &out_buf);
+    default: return print_3(&density_buf, &config_buf, &film_buf, &paper_buf, &in_r, &in_g, &in_b, &out_buf);
     }
 }
 

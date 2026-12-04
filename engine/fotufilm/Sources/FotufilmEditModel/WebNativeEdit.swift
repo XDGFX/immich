@@ -262,7 +262,9 @@ public struct WebNativeEdit: Decodable {
             options.immich = [0, 0, percent("immichContrast"), percent("immichWhites"),
                               percent("immichBlacks"), percent("immichGrainAmount"),
                               percent("immichGrainSize"), percent("immichGrainRoughness"),
-                              Float(seed & 0xffff), Float(seed >> 16), 0, 0]
+                              Float(seed & 0xffff), Float(seed >> 16),
+                              Float((params["immichStrength"] ?? 100) / 100 - 1),
+                              Float(params["immichPlainGain"] ?? 1)]
             if let r = params["immichWhiteBalanceR"], let g = params["immichWhiteBalanceG"],
                let b = params["immichWhiteBalanceB"] {
                 options.immichWhiteBalance = [Float(r), Float(g), Float(b)]

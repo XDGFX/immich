@@ -675,6 +675,8 @@ public:
             graph::PrintInputs print{
                 configuration_, Expr(reversal_), monochrome, density_in_,
                 print_detail, "frame_", suffix, zero_hold};
+            // Immich fork (Apache-2.0 §4(b) change notice): the scene, for the film's strength.
+            if (!density_in_) print.scene = [=](int c) mutable { return decoded(x, y, c); };
             Func printed = graph::build_print(backend, print, developed, x, y, channel);
             // What a scan's reading could not place prints black, but for what is too dark to
             // be film, the holder, which prints as the densest film does: white.

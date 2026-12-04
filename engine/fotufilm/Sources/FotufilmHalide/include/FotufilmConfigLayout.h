@@ -387,8 +387,10 @@ enum {
     /// (Immich/Stages.h, engine/request/README.md). 0, 1: where the buffer being developed sits in
     /// the frame, written by the host for each tile. 2, 3, 4: Lightroom's Contrast, Whites and
     /// Blacks over 100. 5, 6, 7: our grain's amount, size and roughness over 100. 8, 9: the grain
-    /// seed's low and high 16 bits. 10, 11: unused. All zero is identity for every stage. A pack
-    /// sealed before this block has none of it, and the browser reads it as zero.
+    /// seed's low and high 16 bits. 10: the film's strength less one (Lightroom's Amount over 100,
+    /// less 1). 11: the exposure gain the Film-off print takes, for the strength's blend. All zero
+    /// is identity for every stage. A pack sealed before this block has none of it, and the browser
+    /// reads it as zero.
     FOTUFILM_CONFIG_IMMICH = 18532,
 };
 

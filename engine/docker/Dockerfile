@@ -142,6 +142,13 @@ RUN . /opt/emsdk/emsdk_env.sh >/dev/null 2>&1 \
  && rm -rf /tmp/libraw.tar.gz /tmp/lcms2.tar.gz "/tmp/LibRaw-${LIBRAW_VERSION}" "/tmp/lcms2-${LCMS2_VERSION}"
 ENV EMSDK_ROOT=/opt/emsdk \
     FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu
+# The Swift SDK for WebAssembly, the release of the image's own Swift, for Fotufilm's film profile
+# builder (web/public/profile/builder.wasm: film settings such as halation, solved in the browser
+# by the same Swift code as on Linux). Checked by its checksum.
+ARG SWIFT_WASM_SDK_URL=https://download.swift.org/swift-6.3.3-release/wasm-sdk/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE_wasm.artifactbundle.tar.gz
+ARG SWIFT_WASM_SDK_SHA256=cabfa08b73bb8ac783927ecd15fa386e99d0c139c5f232445067bcf58379cae7
+RUN swift sdk install "${SWIFT_WASM_SDK_URL}" --checksum "${SWIFT_WASM_SDK_SHA256}" \
+ && swift sdk list | grep -q swift-6.3.3-RELEASE_wasm
 
 # immich-render (engine/render/README.md): Fotufilm's C host library, built here from the repo,
 # behind a Node server that shares the browser's request translator (engine/request). Node is the

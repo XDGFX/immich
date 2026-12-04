@@ -319,9 +319,11 @@ static int32_t process_tile_output(
                 }
             }
         } else {
+            // Immich fork: the scene planes too, for the film's strength.
             print_pipeline_for(feature_mask)->run(
                 density, result, width, interior_height, configuration,
-                film_output_lut, paper_output_lut, feature_mask);
+                film_output_lut, paper_output_lut, feature_mask,
+                input_r, input_g, input_b, width, height);
         }
         copy_out(result);
     });

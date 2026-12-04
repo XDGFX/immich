@@ -419,7 +419,10 @@ public:
         : input_(Float(32), 3, "print_input" + suffix),
           configuration_(Float(32), 1, "print_configuration" + suffix),
           film_lut_(Float(32), 1, "print_film_lut" + suffix),
-          paper_lut_(Float(32), 1, "print_paper_lut" + suffix) {
+          paper_lut_(Float(32), 1, "print_paper_lut" + suffix),
+          scene_r_(Float(32), 2, "print_scene_r" + suffix),
+          scene_g_(Float(32), 2, "print_scene_g" + suffix),
+          scene_b_(Float(32), 2, "print_scene_b" + suffix) {
         Var x("x"), y("y"), c("c");
         film_lut_.dim(0).set_bounds(0, kLutValueCount);
         paper_lut_.dim(0).set_bounds(0, kLutValueCount);
@@ -440,6 +443,15 @@ public:
         // The standalone print always takes the detail hold; zero strengths hold nothing.
         graph::PrintInputs inputs{configuration_, Expr(reversal ? 1 : 0), monochrome, true, true,
                                   "", suffix};
+        // Immich fork (Apache-2.0 §4(b) change notice): the scene the density developed from, for
+        // the film's strength; read as zero outside the buffer, so a caller with no scene passes
+        // a single pixel.
+        Func scene_r = Halide::BoundaryConditions::constant_exterior(scene_r_, 0.0f);
+        Func scene_g = Halide::BoundaryConditions::constant_exterior(scene_g_, 0.0f);
+        Func scene_b = Halide::BoundaryConditions::constant_exterior(scene_b_, 0.0f);
+        inputs.scene = [=](int channel) mutable {
+            return channel == 0 ? scene_r(x, y) : channel == 1 ? scene_g(x, y) : scene_b(x, y);
+        };
         Func read_print = graph::build_print(backend, inputs, developed, x, y, c);
         // What the reading could not place prints black, but for what is too dark to be film,
         // the holder, which prints as the densest film does: white.
@@ -471,15 +483,32 @@ public:
         pipeline_ = Pipeline(output);
         cached_.prepare(pipeline_, "print:" + std::to_string(reversal) + ":" + std::to_string(monochrome)
                 + ":" + std::to_string(encode) + ":" + std::to_string(transfer_shape),
-            {input_, configuration_, film_lut_, paper_lut_}, reference_target());
+            {input_, configuration_, film_lut_, paper_lut_, scene_r_, scene_g_, scene_b_},
+            reference_target());
     }
 
     /// Prints `density` — the buffer the develop pass just filled — into
-    /// `result`, both caller-owned.
+    /// `result`, both caller-owned. Immich fork: `scene_*` are the planes the density developed
+    /// from, `scene_width` by `scene_height` (the film's strength); null for none.
     void run(Buffer<float> &density, Buffer<float> &result,
              int32_t width, int32_t height, const float *configuration,
-             const float *film_lut, const float *paper_lut, int32_t feature_mask) {
+             const float *film_lut, const float *paper_lut, int32_t feature_mask,
+             const float *scene_red = nullptr, const float *scene_green = nullptr,
+             const float *scene_blue = nullptr, int32_t scene_width = 0,
+             int32_t scene_height = 0) {
         std::lock_guard<std::mutex> lock(mutex_);
+        static float no_scene = 0.0f;
+        const bool has_scene = scene_red && scene_green && scene_blue && scene_width > 0
+            && scene_height > 0;
+        auto plane = [&](const float *data) {
+            return has_scene ? Buffer<float>(const_cast<float *>(data), scene_width, scene_height)
+                             : Buffer<float>(&no_scene, 1, 1);
+        };
+        Buffer<float> scene_r = plane(scene_red), scene_g = plane(scene_green),
+                      scene_b = plane(scene_blue);
+        scene_r_.set(scene_r);
+        scene_g_.set(scene_g);
+        scene_b_.set(scene_b);
         Buffer<float> config(const_cast<float *>(configuration),
                              FOTUFILM_FRAME_CONFIGURATION_COUNT);
         Buffer<float> film(const_cast<float *>(film_lut), kLutValueCount);
@@ -498,7 +527,7 @@ public:
         target.set_feature(Halide::Target::StrictFloat);
         if (!include_runtime) target.set_feature(Halide::Target::NoRuntime);
         std::vector<Halide::Argument> arguments = {
-            input_, configuration_, film_lut_, paper_lut_};
+            input_, configuration_, film_lut_, paper_lut_, scene_r_, scene_g_, scene_b_};
         pipeline_.compile_to_static_library(prefix, arguments, function_name,
                                             target);
     }
@@ -506,6 +535,7 @@ public:
 
 private:
     ImageParam input_, configuration_, film_lut_, paper_lut_;
+    ImageParam scene_r_, scene_g_, scene_b_;  // Immich fork
     Pipeline pipeline_;
     compiled_cache::Pipeline cached_;
     std::mutex mutex_;
