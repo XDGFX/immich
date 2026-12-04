@@ -10,6 +10,12 @@
   import VariantB from './VariantB.svelte';
   import VariantC from './VariantC.svelte';
   import VariantP from './VariantP.svelte';
+  import Studio from './Studio.svelte';
+  import StudioPhone from './StudioPhone.svelte';
+  import type { Look } from './prototype-state.svelte.ts';
+
+  // Round 3 (XDGFX/immich#17): D/E/F on desktop, DP/EP/FP on the phone.
+  const LOOKS: Record<string, Look> = { D: 'print', E: 'instrument', F: 'gallery' };
 
   let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
 
@@ -71,5 +77,9 @@
     <VariantC {asset} {onClose} />
   {:else if protoUi.variant === 'P'}
     <VariantP {asset} {onClose} />
+  {:else if protoUi.variant in LOOKS}
+    <Studio {asset} {onClose} look={LOOKS[protoUi.variant]} />
+  {:else if protoUi.variant.endsWith('P') && protoUi.variant.slice(0, -1) in LOOKS}
+    <StudioPhone {asset} {onClose} look={LOOKS[protoUi.variant.slice(0, -1)]} />
   {/if}
 </div>

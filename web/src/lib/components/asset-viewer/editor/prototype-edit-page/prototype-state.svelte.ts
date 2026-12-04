@@ -318,12 +318,19 @@ class PrototypeEdit {
 
 export const protoEdit = new PrototypeEdit();
 
+/** Round 3 (XDGFX/immich#17): three looks for the agreed layout. */
+export type Look = 'print' | 'instrument' | 'gallery';
+
 export const VARIANTS = [
   { key: '0', name: "Immich's current editor" },
-  { key: 'A', name: 'Quiet' },
-  { key: 'B', name: 'Darkroom' },
-  { key: 'C', name: 'Frosted' },
-  { key: 'P', name: 'Phone' },
+  { key: 'B', name: 'Round 2 darkroom' },
+  { key: 'D', name: 'Print' },
+  { key: 'E', name: 'Instrument' },
+  { key: 'F', name: 'Gallery' },
+  { key: 'P', name: 'Round 2 phone' },
+  { key: 'DP', name: 'Print, phone' },
+  { key: 'EP', name: 'Instrument, phone' },
+  { key: 'FP', name: 'Gallery, phone' },
 ];
 
 export const protoUi = $state({

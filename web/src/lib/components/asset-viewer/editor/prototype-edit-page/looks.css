@@ -1,0 +1,59 @@
+/* PROTOTYPE, throwaway (XDGFX/immich#17): colour, type and spacing tokens for the three round-3 looks. */
+[data-look='print'] {
+  --bg: #1b1917;
+  --panel: #201e1b;
+  --line: rgb(236 228 214 / 0.07);
+  --line-strong: rgb(236 228 214 / 0.22);
+  --ink: #ece4d6;
+  --muted: #91877b;
+  --accent: #d6a15c;
+  --on-accent: #1b1917;
+  --sans: 'Source Sans 3', sans-serif;
+  --head: 'Newsreader', serif;
+  --mono: 'Source Sans 3', sans-serif;
+  --pad: 18px;
+  --title-size: 17px;
+  --title-weight: 400;
+  --body-size: 13px;
+  --right-w: 312px;
+  --left-w: 228px;
+}
+[data-look='instrument'] {
+  --bg: #151413;
+  --panel: #1b1a18;
+  --line: #292724;
+  --line-strong: #3b3834;
+  --ink: #e7e2d9;
+  --muted: #7f7a72;
+  --accent: #cc5a40;
+  --on-accent: #151413;
+  --sans: 'IBM Plex Sans', sans-serif;
+  --head: 'IBM Plex Sans', sans-serif;
+  --mono: 'IBM Plex Mono', monospace;
+  --pad: 14px;
+  --title-size: 13px;
+  --title-weight: 500;
+  --body-size: 12.5px;
+  --right-w: 300px;
+  --left-w: 212px;
+}
+[data-look='gallery'] {
+  --bg: #23201c;
+  --panel: #2a2622;
+  --line: rgb(243 236 226 / 0.07);
+  --line-strong: rgb(243 236 226 / 0.16);
+  --ink: #f3ece2;
+  --muted: #a2978a;
+  --accent: #e6d3b3;
+  --on-accent: #23201c;
+  --sans: 'Hanken Grotesk', sans-serif;
+  --head: 'Hanken Grotesk', sans-serif;
+  --mono: 'Hanken Grotesk', sans-serif;
+  --pad: 22px;
+  --title-size: 15px;
+  --title-weight: 600;
+  --body-size: 14px;
+  --right-w: 340px;
+  --left-w: 244px;
+}
+

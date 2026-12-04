@@ -1,0 +1,853 @@
+<script lang="ts">
+  // PROTOTYPE, throwaway. Round 3 (XDGFX/immich#17): the agreed darkroom layout (round 2's B)
+  // in three looks that keep the darkroom as a feeling, not props. Same markup for all three;
+  // `look` swaps type, colour, sliders, switches, film stocks and spacing.
+  //   print      – a darkroom notebook: serif headings, hairline sliders, amber accent
+  //   instrument – a light meter: one line per control, a scale and needle, safelight red
+  //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
+  import type { AssetResponseDto } from '@immich/sdk';
+  import { thumbUrl } from './media.ts';
+  import Photo from './Photo.svelte';
+  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit, type Look } from './prototype-state.svelte.ts';
+  import StudioSlider from './StudioSlider.svelte';
+  import './looks.css';
+
+  let { asset, onClose, look }: { asset: AssetResponseDto; onClose: () => void; look: Look } = $props();
+
+  const thumb = $derived(thumbUrl(asset));
+  let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
+  let historyOpen = $state(false);
+  const stock = $derived(FILMS.find((f) => f.name === protoEdit.current.film) ?? FILMS[0]);
+  const FRAMES = Array.from({ length: 16 }, (_, i) => i);
+  const CURRENT_FRAME = 5;
+  const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
+</script>
+
+<svelte:head>
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&display=swap" />
+</svelte:head>
+
+{#snippet toggle(key: string, label: string)}
+  <button
+    type="button"
+    class="sw"
+    class:on={!protoEdit.off[key]}
+    role="switch"
+    aria-checked={!protoEdit.off[key]}
+    aria-label={`${label} on`}
+    title={protoEdit.off[key] ? `Turn ${label} on` : `Turn ${label} off to compare`}
+    onclick={() => protoEdit.toggleGroup(key)}><span class="knob"></span></button>
+{/snippet}
+
+<div class="studio" data-look={look}>
+  <header class="top">
+    <button type="button" class="ghost" onclick={onClose} aria-label="Close editor">✕</button>
+    <span class="file">{asset.originalFileName}</span>
+    <span class="spacer"></span>
+    <div class="seg" role="group" aria-label="Compare">
+      <button type="button" class:on={protoEdit.compare === 'single'} onclick={() => (protoEdit.compare = 'single')}>Edit</button>
+      <button type="button" class:on={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = 'split')}>Split</button>
+      <button type="button" class:on={protoEdit.compare === 'side'} onclick={() => (protoEdit.compare = 'side')} title="Y">Side by side</button>
+    </div>
+    <button type="button" class="ghost" class:lit={protoEdit.showBefore} onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)} title="\">Before</button>
+    <span class="divider"></span>
+    <button type="button" class="ghost icon" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo">↶</button>
+    <button type="button" class="ghost icon" onclick={() => protoEdit.redo()} title="⇧⌘Z" aria-label="Redo">↷</button>
+    <button type="button" class="save" onclick={onClose}>Save</button>
+  </header>
+
+  <div class="body">
+    {#if !protoEdit.panelsHidden}
+      <aside class="left">
+        <h3 class="section">Presets</h3>
+        <div class="presets">
+          {#each PRESETS as p (p.name)}
+            <button
+              type="button"
+              class="preset"
+              onmouseenter={() => (protoEdit.hoverPreset = p.name)}
+              onmouseleave={() => (protoEdit.hoverPreset = null)}
+              onfocus={() => (protoEdit.hoverPreset = p.name)}
+              onblur={() => (protoEdit.hoverPreset = null)}
+              onclick={() => protoEdit.applyPreset(p.name)}>
+              <img src={thumb} alt="" style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)} />
+              <span class="cap">
+                <span class="cap-name">{p.name}</span>
+                {#if p.name === DEFAULT_PRESET}<span class="tagline accent" title="Applied to unedited photos">Default</span>{:else if p.partial}<span class="tagline" title="Sets only some controls">Partial</span>{/if}
+              </span>
+            </button>
+          {/each}
+        </div>
+        <button type="button" class="link">Save current as preset…</button>
+
+        <button type="button" class="hist-head" onclick={() => (historyOpen = !historyOpen)} aria-expanded={historyOpen}>
+          <h3 class="section">History</h3>
+          <span class="count">{protoEdit.cursor + 1}</span>
+          <span class="chev" class:open={historyOpen}>›</span>
+        </button>
+        {#if historyOpen}
+          <ol class="hist">
+            {#each protoEdit.history as h, i (i)}
+              <li><button type="button" class:on={i === protoEdit.cursor} class:future={i > protoEdit.cursor} onclick={() => protoEdit.jump(i)}>{h.label}</button></li>
+            {/each}
+          </ol>
+        {/if}
+      </aside>
+    {/if}
+
+    <main class="centre">
+      <div class="photo">
+        <Photo {asset} labelClass="tag" handleClass="handle" />
+        {#if protoEdit.mode === 'crop'}
+          <div class="crop-frame" aria-hidden="true"></div>
+        {:else if protoEdit.mode === 'mask'}
+          <div class="mask-hint">Paint or drag on the photo (not wired up in this prototype)</div>
+        {/if}
+      </div>
+      {#if protoEdit.filmstrip && !protoEdit.panelsHidden}
+        <div class="strip">
+          <div class="frames">
+            {#each FRAMES as i (i)}
+              <span class={['frame', i === CURRENT_FRAME && 'current']}>
+                <img src={thumb} alt="" style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'} />
+              </span>
+            {/each}
+          </div>
+          <button type="button" class="ghost strip-toggle" onclick={() => (protoEdit.filmstrip = false)}>Hide</button>
+        </div>
+      {:else if !protoEdit.panelsHidden}
+        <button type="button" class="ghost strip-show" onclick={() => (protoEdit.filmstrip = true)}>Show shoot</button>
+      {/if}
+    </main>
+
+    {#if !protoEdit.panelsHidden}
+      <aside class="right">
+        <div class="modes" role="group" aria-label="Mode">
+          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}>Develop</button>
+          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')} title="R">Crop <kbd>R</kbd></button>
+          <button type="button" class:on={protoEdit.mode === 'mask'} onclick={() => (protoEdit.mode = 'mask')} title="K / M">Masks <kbd>K</kbd></button>
+        </div>
+
+        {#if protoEdit.mode === 'crop'}
+          <section class="mode-body">
+            <div class="chips">
+              {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button" class:on={r === 'Original'}>{r}</button>{/each}
+            </div>
+            <StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
+            <p class="note">Drag the corners on the photo. Enter or R to finish.</p>
+          </section>
+        {:else if protoEdit.mode === 'mask'}
+          <section class="mode-body">
+            <div class="chips">
+              <button type="button" onclick={() => protoEdit.addMask('Brush')}>Brush</button>
+              <button type="button" onclick={() => protoEdit.addMask('Linear gradient')}>Linear</button>
+              <button type="button" onclick={() => protoEdit.addMask('Radial gradient')}>Radial</button>
+            </div>
+            {#each protoEdit.current.masks as m (m.id)}
+              <div class="mask">
+                <span class="mask-row"><span>{m.name}</span><button type="button" class="ghost" onclick={() => protoEdit.removeMask(m.id)}>Remove</button></span>
+                <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} aria-label="Mask exposure" />
+              </div>
+            {:else}
+              <p class="note">No masks yet. Each mask adjusts the scene before the film.</p>
+            {/each}
+          </section>
+        {:else}
+          {#each GROUPS as g (g.key)}
+            {@const n = protoEdit.changedCount(g)}
+            <section class="panel" class:off={protoEdit.off[g.key]}>
+              <div class="panel-head">
+                <button type="button" class="panel-title" onclick={() => (open[g.key] = !open[g.key])} aria-expanded={!!open[g.key]}>
+                  <span class="chev" class:open={open[g.key]}>›</span>
+                  <span class="title">{g.label}</span>
+                  {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span>{:else if n}<span class="count">{n}</span>{/if}
+                </button>
+                {@render toggle(g.key, g.label)}
+              </div>
+              {#if open[g.key]}
+                <div class="panel-body">
+                  {#if g.key === 'film'}
+                    <p class="stock-now">
+                      <span class="stock-now-name">{stockName(stock.name)}</span>
+                      {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
+                    </p>
+                    <div class="stocks">
+                      {#each FILMS as f (f.name)}
+                        <button type="button" class="stock" class:on={f.name === stock.name} onclick={() => protoEdit.setFilm(f.name)} title={f.name}>
+                          <img src={thumb} alt="" style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)} />
+                          <span class="stock-name">{stockName(f.name)}</span>
+                          <span class="stock-iso">{f.iso || ''}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                  <div class="sliders">
+                    {#each g.controls as c (c.key)}<StudioSlider {look} control={c} disabled={protoEdit.off[g.key]} />{/each}
+                  </div>
+                </div>
+              {/if}
+            </section>
+          {/each}
+          <div class="foot">
+            <button type="button" class="link" onclick={() => protoEdit.copy()}>{protoEdit.copied ? 'Edit copied' : 'Copy edit'} <kbd>⇧⌘C</kbd></button>
+            <button type="button" class="link" onclick={() => protoEdit.resetAll()}>Reset all</button>
+          </div>
+        {/if}
+      </aside>
+    {/if}
+  </div>
+</div>
+
+<style>
+  /* ---------- shared structure ---------- */
+  .studio {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: var(--body-size);
+    -webkit-font-smoothing: antialiased;
+  }
+  button {
+    color: inherit;
+  }
+  button:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+  kbd {
+    font-family: var(--mono);
+    font-size: 0.8em;
+    color: var(--muted);
+    margin-left: 4px;
+  }
+  :global(.studio .tag) {
+    font-family: var(--sans);
+    font-size: 12px;
+    color: var(--ink);
+    background: rgb(0 0 0 / 0.55);
+    padding: 2px 8px;
+    border-radius: 3px;
+  }
+  :global(.studio .handle) {
+    background: var(--ink);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 48px;
+    padding: 0 var(--pad);
+    border-bottom: 1px solid var(--line);
+  }
+  .file {
+    margin-left: 8px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 6px;
+    background: var(--line-strong);
+  }
+  .ghost {
+    padding: 4px 8px;
+    color: var(--muted);
+    border-radius: 4px;
+  }
+  .ghost:hover,
+  .ghost.lit {
+    color: var(--ink);
+  }
+  .ghost.icon {
+    font-size: 15px;
+  }
+  .seg {
+    display: flex;
+    padding: 2px;
+    margin-right: 6px;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 0.25);
+  }
+  .seg button {
+    padding: 3px 11px;
+    border-radius: 4px;
+    color: var(--muted);
+  }
+  .seg button.on {
+    color: var(--ink);
+    background: var(--line-strong);
+  }
+  .save {
+    margin-left: 8px;
+    padding: 5px 18px;
+    border-radius: 5px;
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 500;
+  }
+  .body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .section {
+    margin: 0;
+    font-family: var(--head);
+    font-size: var(--title-size);
+    font-weight: var(--title-weight);
+    color: var(--ink);
+  }
+  .left {
+    width: var(--left-w);
+    flex: none;
+    padding: var(--pad);
+    overflow-y: auto;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+  }
+  .presets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 10px;
+    margin: 12px 0 16px;
+  }
+  .preset {
+    text-align: left;
+  }
+  .preset img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: 3px;
+    transition: transform 0.12s;
+  }
+  .preset:hover img,
+  .preset:focus-visible img {
+    outline: 1px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .cap {
+    display: block;
+    margin-top: 6px;
+    line-height: 1.25;
+  }
+  .cap-name {
+    display: block;
+  }
+  .tagline {
+    display: block;
+    font-size: 0.85em;
+    color: var(--muted);
+  }
+  .tagline.accent {
+    color: var(--accent);
+  }
+  .link {
+    color: var(--muted);
+  }
+  .link:hover {
+    color: var(--ink);
+  }
+  .hist-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    margin-top: 28px;
+  }
+  .count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-family: var(--sans);
+    font-size: var(--body-size);
+    font-weight: 400;
+  }
+  .chev {
+    display: inline-block;
+    width: 10px;
+    color: var(--muted);
+    transition: transform 0.15s;
+  }
+  .hist-head .chev {
+    margin-left: auto;
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .hist {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hist button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 3px 8px;
+    color: var(--muted);
+    border-radius: 3px;
+  }
+  .hist button.on {
+    color: var(--ink);
+    background: var(--line);
+  }
+  .hist button.future {
+    opacity: 0.45;
+  }
+  .centre {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .photo {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 28px;
+  }
+  .crop-frame {
+    position: absolute;
+    inset: 12%;
+    border: 1px solid rgb(255 255 255 / 0.8);
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, transparent calc(33.33% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(33.33% + 0.5px), transparent 0 calc(66.67% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px), transparent 0),
+      linear-gradient(transparent calc(33.33% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(33.33% + 0.5px), transparent 0 calc(66.67% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px), transparent 0);
+  }
+  .mask-hint {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 12px;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 0.6);
+    color: var(--muted);
+  }
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px var(--pad) 12px;
+    border-top: 1px solid var(--line);
+  }
+  .frames {
+    display: flex;
+    flex: 1;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .frame {
+    flex: 0 0 auto;
+    height: 60px;
+    aspect-ratio: 3 / 2;
+    opacity: 0.5;
+    transition: opacity 0.12s;
+  }
+  .frame:hover {
+    opacity: 0.85;
+  }
+  .frame.current {
+    opacity: 1;
+    box-shadow: 0 2px 0 var(--accent);
+  }
+  .frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 2px;
+  }
+  .strip-show {
+    align-self: center;
+    margin-bottom: 8px;
+  }
+  .right {
+    width: var(--right-w);
+    flex: none;
+    overflow-y: auto;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .modes {
+    display: flex;
+    gap: 4px;
+    padding: 10px var(--pad);
+    border-bottom: 1px solid var(--line);
+  }
+  .modes button {
+    flex: 1;
+    padding: 5px 0;
+    border-radius: 5px;
+    color: var(--muted);
+  }
+  .modes button:hover {
+    color: var(--ink);
+  }
+  .modes button.on {
+    color: var(--ink);
+    background: var(--line);
+  }
+  .panel {
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--pad) 0 calc(var(--pad) - 14px);
+  }
+  .panel-title {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    padding: 12px 0 10px;
+    text-align: left;
+  }
+  .title {
+    font-family: var(--head);
+    font-size: var(--title-size);
+    font-weight: var(--title-weight);
+  }
+  .panel-title .count {
+    margin-left: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .panel.off .title {
+    color: var(--muted);
+  }
+  .panel-body {
+    padding: 0 var(--pad) 14px;
+  }
+  .sliders {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* The on/off switch: a small pill everywhere, styled per look below. */
+  .sw {
+    position: relative;
+    flex: none;
+    width: 26px;
+    height: 14px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.15s, background 0.15s;
+  }
+  .sw.on .knob {
+    transform: translateX(12px);
+    background: var(--ink);
+  }
+
+  .stock-now {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  .stock-now-name {
+    font-family: var(--head);
+    font-size: calc(var(--title-size) + 1px);
+  }
+  .stock-now-iso {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .stocks {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px 6px;
+    margin-bottom: 12px;
+  }
+  .stock {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    color: var(--muted);
+    line-height: 1.2;
+  }
+  .stock img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 2px;
+    margin-bottom: 4px;
+    opacity: 0.85;
+  }
+  .stock:hover,
+  .stock.on {
+    color: var(--ink);
+  }
+  .stock:hover img,
+  .stock.on img {
+    opacity: 1;
+  }
+  .stock.on img {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .stock-name {
+    font-size: 11.5px;
+  }
+  .stock-iso {
+    font-size: 11px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+  }
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    padding: 14px var(--pad);
+  }
+  .mode-body {
+    padding: 14px var(--pad);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .chips button {
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--line-strong);
+    color: var(--muted);
+  }
+  .chips button:hover,
+  .chips button.on {
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+  .note {
+    color: var(--muted);
+    margin: 10px 0 0;
+  }
+  .mask {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .mask-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .mask input {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  /* ---------- print ---------- */
+  [data-look='print'] .title,
+  [data-look='print'] .section {
+    letter-spacing: 0.005em;
+  }
+  [data-look='print'] .stock-now-name {
+    font-style: italic;
+  }
+  [data-look='print'] .tagline {
+    font-family: var(--head);
+    font-style: italic;
+    font-size: 12.5px;
+  }
+  [data-look='print'] .save {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  [data-look='print'] .sw.on {
+    border-color: var(--accent);
+  }
+  [data-look='print'] .sw.on .knob {
+    background: var(--accent);
+  }
+
+  /* ---------- instrument ---------- */
+  [data-look='instrument'] .seg,
+  [data-look='instrument'] .seg button,
+  [data-look='instrument'] .save,
+  [data-look='instrument'] .modes button,
+  [data-look='instrument'] .chips button,
+  [data-look='instrument'] .preset img,
+  [data-look='instrument'] .stock img,
+  [data-look='instrument'] .frame img {
+    border-radius: 0;
+  }
+  [data-look='instrument'] .modes {
+    padding: 0;
+    gap: 0;
+  }
+  [data-look='instrument'] .modes button {
+    padding: 10px 0 9px;
+  }
+  [data-look='instrument'] .modes button.on {
+    background: none;
+    box-shadow: inset 0 -2px var(--accent);
+  }
+  [data-look='instrument'] .panel-title {
+    padding: 10px 0 8px;
+  }
+  [data-look='instrument'] .panel-body {
+    padding-bottom: 10px;
+  }
+  /* A square switch: an empty frame when off, a filled safelight square when on. */
+  [data-look='instrument'] .sw {
+    width: 12px;
+    height: 12px;
+    border-radius: 0;
+    border-color: var(--muted);
+  }
+  [data-look='instrument'] .knob {
+    top: 2px;
+    left: 2px;
+    width: 6px;
+    height: 6px;
+    border-radius: 0;
+    background: transparent;
+  }
+  [data-look='instrument'] .sw.on {
+    border-color: var(--accent);
+  }
+  [data-look='instrument'] .sw.on .knob {
+    transform: none;
+    background: var(--accent);
+  }
+  /* Stocks as a list: a small proof on this photo, the name, the speed in the margin. */
+  [data-look='instrument'] .stock-now {
+    display: none;
+  }
+  [data-look='instrument'] .stocks {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-bottom: 8px;
+    border-top: 1px solid var(--line);
+  }
+  [data-look='instrument'] .stock {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    height: 32px;
+    padding: 0 6px 0 0;
+    border-bottom: 1px solid var(--line);
+  }
+  [data-look='instrument'] .stock img {
+    width: 36px;
+    height: 24px;
+    aspect-ratio: auto;
+    margin: 0;
+  }
+  [data-look='instrument'] .stock.on {
+    box-shadow: inset 2px 0 var(--accent);
+    padding-left: 8px;
+  }
+  [data-look='instrument'] .stock.on img {
+    outline: none;
+  }
+  [data-look='instrument'] .stock-name {
+    flex: 1;
+    font-size: 12.5px;
+  }
+  [data-look='instrument'] .stock-iso {
+    font-size: 11.5px;
+  }
+  [data-look='instrument'] .frame.current {
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  /* ---------- gallery ---------- */
+  [data-look='gallery'] .top {
+    height: 56px;
+  }
+  [data-look='gallery'] .presets {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  [data-look='gallery'] .preset {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  [data-look='gallery'] .preset .cap {
+    margin: 0;
+  }
+  [data-look='gallery'] .preset img {
+    border-radius: 4px;
+  }
+  [data-look='gallery'] .panel-title {
+    padding: 16px 0 12px;
+  }
+  [data-look='gallery'] .panel-body {
+    padding-bottom: 18px;
+  }
+  [data-look='gallery'] .stocks {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px 10px;
+  }
+  [data-look='gallery'] .stock img {
+    aspect-ratio: 3 / 2;
+    border-radius: 4px;
+    margin-bottom: 6px;
+  }
+  [data-look='gallery'] .stock-name {
+    font-size: 12.5px;
+  }
+  [data-look='gallery'] .stock-iso {
+    display: none;
+  }
+  [data-look='gallery'] .sw {
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    border: 0;
+    background: var(--line-strong);
+  }
+  [data-look='gallery'] .knob {
+    top: 3px;
+    left: 3px;
+    width: 12px;
+    height: 12px;
+    background: var(--muted);
+  }
+  [data-look='gallery'] .sw.on {
+    background: var(--accent);
+  }
+  [data-look='gallery'] .sw.on .knob {
+    transform: translateX(14px);
+    background: var(--on-accent);
+  }
+  [data-look='gallery'] .frame {
+    height: 68px;
+  }
+  [data-look='gallery'] .frame img {
+    border-radius: 3px;
+  }
+</style>
