@@ -103,3 +103,26 @@
   --right-w: 320px;
   --left-w: 216px;
 }
+/* Round 6: the black Gallery with a safelight-red accent, recessed grooves that show what each control does,
+   film as canisters, and scopes. */
+[data-look='gallery-safelight'] {
+  --bg: #000;
+  --panel: #000;
+  --stage: #000;
+  --raised: #161616;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.17);
+  --ink: #ececec;
+  --muted: #8e8e8e;
+  --accent: #e0533d;
+  --on-accent: #000;
+  --sans: 'Hanken Grotesk', sans-serif;
+  --head: 'Hanken Grotesk', sans-serif;
+  --mono: 'Hanken Grotesk', sans-serif;
+  --pad: 22px;
+  --title-size: 15px;
+  --title-weight: 600;
+  --body-size: 14px;
+  --right-w: 340px;
+  --left-w: 252px;
+}

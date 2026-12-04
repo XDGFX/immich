@@ -138,6 +138,8 @@ class PrototypeEdit {
   off = $state<Record<string, boolean>>({});
   /** Preset being hovered: shown on the main photo without being applied. */
   hoverPreset = $state<string | null>(null);
+  /** Film stock being hovered: previewed on the main photo without being applied. */
+  hoverFilm = $state<string | null>(null);
   copied = $state(false);
   nextMaskId = 1;
 
@@ -258,6 +260,9 @@ class PrototypeEdit {
 
   /** What the main photo shows: the hovered preset if any, else the edit. */
   shown(): Snapshot {
+    if (this.hoverFilm) {
+      return { ...this.current, film: this.hoverFilm };
+    }
     return this.hoverPreset ? this.withPreset(this.current, this.hoverPreset) : this.current;
   }
 
@@ -354,6 +359,8 @@ export const VARIANTS = [
   { key: 'EP', name: 'Instrument, phone' },
   { key: 'FP', name: 'Gallery, phone' },
   { key: 'GP', name: 'Gallery black, phone' },
+  { key: 'H', name: 'Safelight' },
+  { key: 'HP', name: 'Safelight, phone' },
 ];
 
 export const protoUi = $state({

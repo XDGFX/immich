@@ -7,7 +7,9 @@
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
+  import FilmCanister from './FilmCanister.svelte';
   import Photo from './Photo.svelte';
+  import Scopes from './Scopes.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
   import { ACCENTS, accentUi } from './accent.svelte.ts';
@@ -25,6 +27,8 @@
   const FRAMES = Array.from({ length: 16 }, (_, i) => i);
   const CURRENT_FRAME = 5;
   const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
+  // Round 6 (safelight): big preset thumbnails, film canisters, scopes, panel icons.
+  const sl = $derived(look === 'gallery-safelight');
 </script>
 
 <svelte:head>
@@ -92,7 +96,36 @@
     {#if !protoEdit.panelsHidden}
       <aside class="left">
         <h3 class="section">Presets</h3>
-        <div class="presets">
+        {#if sl}
+          <div class="shelf">
+            {#each PRESETS as p (p.name)}
+              <button
+                type="button"
+                class="print"
+                aria-label={p.name}
+                onmouseenter={() => (protoEdit.hoverPreset = p.name)}
+                onmouseleave={() => (protoEdit.hoverPreset = null)}
+                onfocus={() => (protoEdit.hoverPreset = p.name)}
+                onblur={() => (protoEdit.hoverPreset = null)}
+                onclick={() => protoEdit.applyPreset(p.name)}
+              >
+                <img
+                  src={thumb}
+                  alt=""
+                  style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+                />
+                {#if p.name === DEFAULT_PRESET}<span class="default-dot" title="Default: applied to unedited photos"
+                  ></span>{/if}
+                <span class="print-cap"
+                  >{p.name}{#if p.partial}<em> · partial</em>{:else if p.name === DEFAULT_PRESET}<em>
+                      · default</em
+                    >{/if}</span
+                >
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <div class="presets" hidden={sl}>
           {#each PRESETS as p (p.name)}
             <button
               type="button"
@@ -177,6 +210,7 @@
 
     {#if !protoEdit.panelsHidden}
       <aside class="right">
+        {#if sl}<Scopes {asset} />{/if}
         <div class="modes" role="group" aria-label="Mode">
           <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}
             >Develop</button
@@ -235,6 +269,7 @@
                   aria-expanded={!!open[g.key]}
                 >
                   <span class="chev" class:open={open[g.key]}><StudioIcon name="chevron" size={12} /></span>
+                  {#if sl}<span class="gicon"><StudioIcon name={g.key as 'film'} /></span>{/if}
                   <span class="title">{g.label}</span>
                   {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span
                     >{:else if n}<span class="count">{n}</span>{/if}
@@ -248,7 +283,26 @@
                       <span class="stock-now-name">{stockName(stock.name)}</span>
                       {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
                     </p>
-                    <div class="stocks">
+                    {#if sl}
+                      <div class="cans">
+                        {#each FILMS as f (f.name)}
+                          <button
+                            type="button"
+                            class="can-btn"
+                            class:on={f.name === stock.name}
+                            title={f.name === 'None' ? 'No film' : f.name}
+                            aria-label={f.name === 'None' ? 'No film' : f.name}
+                            aria-pressed={f.name === stock.name}
+                            onmouseenter={() => (protoEdit.hoverFilm = f.name)}
+                            onmouseleave={() => (protoEdit.hoverFilm = null)}
+                            onfocus={() => (protoEdit.hoverFilm = f.name)}
+                            onblur={() => (protoEdit.hoverFilm = null)}
+                            onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} /></button
+                          >
+                        {/each}
+                      </div>
+                    {/if}
+                    <div class="stocks" hidden={sl}>
                       {#each FILMS as f (f.name)}
                         <button
                           type="button"
@@ -983,27 +1037,207 @@
   }
 
   /* ---------- gallery on black: one raised step for anything pressed or hovered ---------- */
-  [data-look='gallery-black'] .modes button.on,
-  [data-look='gallery-black'] .seg button.on,
-  [data-look='gallery-black'] .hist button.on {
+  [data-look^='gallery-'] .modes button.on,
+  [data-look^='gallery-'] .seg button.on,
+  [data-look^='gallery-'] .hist button.on {
     background: var(--raised);
     box-shadow: inset 0 0 0 1px var(--line);
   }
-  [data-look='gallery-black'] .ghost:hover,
-  [data-look='gallery-black'] .modes button:hover:not(.on) {
+  [data-look^='gallery-'] .ghost:hover,
+  [data-look^='gallery-'] .modes button:hover:not(.on) {
     background: var(--raised);
   }
-  [data-look='gallery-black'] .panel-head:hover .chev,
-  [data-look='gallery-black'] .hist-head:hover .chev {
+  [data-look^='gallery-'] .panel-head:hover .chev,
+  [data-look^='gallery-'] .hist-head:hover .chev {
     color: var(--ink);
   }
-  [data-look='gallery-black'] .save:hover {
+  [data-look^='gallery-'] .save:hover {
     background: var(--accent);
   }
-  [data-look='gallery-black'] .preset img,
-  [data-look='gallery-black'] .stock img,
-  [data-look='gallery-black'] .frame img {
+  [data-look^='gallery-'] .preset img,
+  [data-look^='gallery-'] .stock img,
+  [data-look^='gallery-'] .frame img {
     box-shadow: 0 0 0 1px var(--line);
+  }
+
+  /* ---------- safelight (round 6) ---------- */
+  .studio [hidden] {
+    display: none !important;
+  }
+  /* Presets as prints: big thumbnails, the name rises over the photo on hover. */
+  .shelf {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 14px 0 18px;
+  }
+  .print {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: 6px;
+    aspect-ratio: 4 / 5;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 6px 14px rgb(0 0 0 / 0.5);
+    transition:
+      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .print img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .print:hover,
+  .print:focus-visible {
+    transform: translateY(-2px);
+    box-shadow:
+      0 0 0 1px var(--line-strong),
+      0 10px 22px rgb(0 0 0 / 0.65);
+  }
+  .print:hover img {
+    transform: scale(1.04);
+  }
+  .print-cap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 22px 9px 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: left;
+    color: #fff;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.82));
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity 0.2s ease-out,
+      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .print-cap em {
+    font-style: normal;
+    font-weight: 400;
+    color: rgb(255 255 255 / 0.65);
+  }
+  .print:hover .print-cap,
+  .print:focus-visible .print-cap {
+    opacity: 1;
+    transform: none;
+  }
+  .default-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow:
+      0 0 0 2px rgb(0 0 0 / 0.5),
+      0 0 8px var(--accent);
+  }
+  /* Film canisters standing on a shelf; the chosen one is lifted with a lamp below it. */
+  .cans {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px 0;
+    padding: 14px 0 10px;
+    margin-bottom: 6px;
+  }
+  .can-btn {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding-bottom: 10px;
+    filter: saturate(0.85) brightness(0.88);
+    transition:
+      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+      filter 0.2s ease-out;
+  }
+  .can-btn::after {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    width: 30px;
+    height: 6px;
+    margin-left: -15px;
+    border-radius: 50%;
+    background: radial-gradient(rgb(0 0 0 / 0.9), transparent 70%);
+    transition: opacity 0.2s;
+  }
+  .can-btn:hover,
+  .can-btn:focus-visible {
+    transform: translateY(-3px);
+    filter: none;
+  }
+  .can-btn.on {
+    transform: translateY(-5px);
+    filter: none;
+  }
+  .can-btn.on::after {
+    bottom: -3px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .gicon {
+    align-self: center;
+    margin-right: 2px;
+    color: var(--muted);
+  }
+  .panel:not(.off) .panel-title:hover .gicon {
+    color: var(--ink);
+  }
+  [data-look='gallery-safelight'] .panel-head {
+    padding-left: var(--pad);
+  }
+  [data-look='gallery-safelight'] .panel-title .chev {
+    display: none;
+  }
+  [data-look='gallery-safelight'] .panel-title {
+    gap: 9px;
+  }
+  /* The switch as a small recessed toggle; on, its knob carries the safelight. */
+  [data-look='gallery-safelight'] .sw {
+    width: 30px;
+    height: 16px;
+    border: 0;
+    border-radius: 8px;
+    background: #0c0c0c;
+    box-shadow:
+      inset 0 1px 2px rgb(0 0 0 / 0.9),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+  [data-look='gallery-safelight'] .knob {
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    background: linear-gradient(180deg, #4a4a4a, #262626);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.15),
+      0 1px 2px rgb(0 0 0 / 0.8);
+  }
+  [data-look='gallery-safelight'] .sw.on {
+    background: color-mix(in srgb, var(--accent) 22%, #0c0c0c);
+  }
+  [data-look='gallery-safelight'] .sw.on .knob {
+    transform: translateX(14px);
+    background: radial-gradient(circle at 50% 40%, #ff8a72, var(--accent) 60%, #9e2f1f);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      0 0 8px color-mix(in srgb, var(--accent) 60%, transparent),
+      0 1px 2px rgb(0 0 0 / 0.8);
+  }
+  [data-look='gallery-safelight'] .save {
+    background: var(--ink);
   }
 
   /* ---------- resolve ---------- */

@@ -4,6 +4,7 @@
   // rows, hold the photo to see the original. 412×915 frame on desktop; full screen under 600 px.
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
+  import FilmCanister from './FilmCanister.svelte';
   import Photo from './Photo.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
@@ -30,6 +31,7 @@
   let tool = $state('presets');
   const group = $derived(GROUPS.find((g) => g.key === tool));
   const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
+  const sl = $derived(look === 'gallery-safelight');
 
   function hold(on: boolean) {
     protoEdit.showBefore = on;
@@ -101,7 +103,37 @@
         {/if}
       </div>
 
-      {#if tool === 'presets'}
+      {#if tool === 'presets' && sl}
+        <div class="row prints">
+          {#each PRESETS as p (p.name)}
+            <button type="button" class="print" aria-label={p.name} onclick={() => protoEdit.applyPreset(p.name)}>
+              <img
+                src={thumb}
+                alt=""
+                style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+              />
+              {#if p.name === DEFAULT_PRESET}<span class="default-dot"></span>{/if}
+              <span class="print-cap">{p.name}</span>
+            </button>
+          {/each}
+        </div>
+      {:else if tool === 'film' && sl}
+        <div class="row cans">
+          {#each FILMS as f (f.name)}
+            <button
+              type="button"
+              class="can-btn"
+              class:on={protoEdit.current.film === f.name}
+              aria-label={f.name === 'None' ? 'No film' : f.name}
+              aria-pressed={protoEdit.current.film === f.name}
+              onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={1.15} /></button
+            >
+          {/each}
+        </div>
+        <div class="sliders">
+          {#each group!.controls as c (c.key)}<StudioSlider {look} control={c} disabled={protoEdit.off.film} />{/each}
+        </div>
+      {:else if tool === 'presets'}
         <div class="row">
           {#each PRESETS as p (p.name)}
             <button type="button" class="thumb" onclick={() => protoEdit.applyPreset(p.name)}>
@@ -529,5 +561,104 @@
   [data-look='resolve'] .sw.on .knob {
     transform: none;
     background: var(--accent);
+  }
+
+  /* ---------- safelight (round 6) ---------- */
+  .prints {
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .print {
+    position: relative;
+    flex: 0 0 96px;
+    height: 120px;
+    overflow: hidden;
+    border-radius: 6px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 6px 14px rgb(0 0 0 / 0.5);
+  }
+  .print img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* No hover on a phone: the name sits small on the print itself. */
+  .print-cap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18px 7px 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    text-align: left;
+    color: #fff;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.8));
+  }
+  .default-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+  }
+  .cans {
+    gap: 4px;
+    padding-top: 14px;
+    padding-bottom: 6px;
+  }
+  .can-btn {
+    position: relative;
+    flex: none;
+    padding-bottom: 10px;
+    filter: saturate(0.85) brightness(0.85);
+    transition:
+      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+      filter 0.2s ease-out;
+  }
+  .can-btn.on {
+    transform: translateY(-6px);
+    filter: none;
+  }
+  .can-btn.on::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  [data-look='gallery-safelight'] .tool {
+    height: 292px;
+  }
+  [data-look='gallery-safelight'] .sw {
+    width: 36px;
+    height: 20px;
+    border: 0;
+    background: #0c0c0c;
+    box-shadow:
+      inset 0 1px 2px rgb(0 0 0 / 0.9),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+  [data-look='gallery-safelight'] .knob {
+    width: 14px;
+    height: 14px;
+    background: linear-gradient(180deg, #4a4a4a, #262626);
+  }
+  [data-look='gallery-safelight'] .sw.on .knob {
+    background: radial-gradient(circle at 50% 40%, #ff8a72, var(--accent) 60%, #9e2f1f);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  [data-look='gallery-safelight'] .done {
+    background: var(--ink);
+    color: #000;
   }
 </style>
