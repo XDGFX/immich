@@ -1,0 +1,78 @@
+{
+  "comment": "16-bit goldens: requests of the golden set as immich-render answers them, full size. The PNGs are outside git (engine/scripts/fixtures.mjs); this lists their originals, requests and hashes.",
+  "processVersion": 1,
+  "goldens": [
+    {
+      "file": "gh5-jpg--portra400.png",
+      "original": "gh5.jpg",
+      "request": {
+        "film": {
+          "stock": "portra400"
+        }
+      },
+      "sha256": "dea35c12825aadaca3efc94056b2ed636abf7e9022b4dfe8f9c430a88cc4b557"
+    },
+    {
+      "file": "gh5-jpg--film-off-grade.png",
+      "original": "gh5.jpg",
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "grade": {
+          "shadows": {
+            "warmth": 0.3,
+            "level": -0.1
+          },
+          "midtones": {
+            "tint": -0.25,
+            "level": 0.2
+          },
+          "highlights": {
+            "tint": 0.3,
+            "level": -0.15
+          }
+        }
+      },
+      "sha256": "f480539906670946e167888f55132cb141ddb1fbc3ee95d1b8da30d030a5804d"
+    },
+    {
+      "file": "pixel10-dng--portra400-light-colour-grade.png",
+      "original": "pixel10.dng",
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "temperature": 5200,
+          "tint": 12,
+          "exposure": 0.4,
+          "highlights": -0.5,
+          "shadows": 0.3
+        },
+        "colour": {
+          "vibrance": 0.25,
+          "saturation": 0.9
+        },
+        "grade": {
+          "shadows": {
+            "warmth": -0.2,
+            "tint": 0.1,
+            "level": 0.05
+          },
+          "midtones": {
+            "warmth": 0.15,
+            "tint": 0.2,
+            "level": -0.1
+          },
+          "highlights": {
+            "warmth": 0.3,
+            "tint": -0.2,
+            "level": 0.1
+          }
+        }
+      },
+      "sha256": "53d38e80096e42d3c0efc4e3d77114285028d2074c50a8264bbb70847fbd7774"
+    }
+  ]
+}

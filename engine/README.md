@@ -40,7 +40,9 @@ engine/scripts/test-input-fixes.sh      # fixes 1, 2, 4, 5, 6 at the codecs' C b
 engine/scripts/build-linux.sh           # libFotufilmHost.so + render + host_test → engine/build/linux
 engine/scripts/test-host.sh             # fixes 3 and 7 through fotufilm.h
 node engine/scripts/goldens.mjs check   # golden renders, process version 1
-node engine/scripts/goldens.mjs approve 1   # (re)write goldens: see ADR 0002 before doing this
+node engine/scripts/goldens.mjs approve 1   # (re)write goldens: only before process version 1 first deploys
+node engine/scripts/test-render.mjs     # immich-render: tone curves at stated points, 16-bit goldens
+node engine/scripts/test-render.mjs approve   # (re)write the 16-bit goldens, under the same rule
 
 engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web/public, bundle → web/static/engine
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
@@ -142,11 +144,25 @@ Adding a control:
    (Linux) put it in the slot.
 4. The stage in `Immich/Stages.h`, called from a hook; identity at its default.
 5. A golden case in `goldens/sets.mjs` and a parity case in `request/parity.mjs`; approve the
-   goldens deliberately (ADR 0002), rebuild the browser engine, and run the parity test.
+   goldens deliberately (see "Golden renders"), rebuild the browser engine, and run the parity test.
 
 A stage that reads neighbouring pixels (clarity, sharpening, noise reduction) needs a Func-level
 hook in `Graph/Frame.h` instead of these per-pixel ones. A stage that changes the look of existing
 edits needs a process version (ADR 0002).
+
+## Golden renders
+
+The golden set (`goldens/sets.mjs`) is also the parity set: the Linux host renders its requests
+at 1024 px for the 8-bit goldens (`goldens.mjs`), the browser build and immich-render render them
+at full size for the parity test (`test-parity.mjs`, which adds one synthetic JPEG), and three of
+them are 16-bit goldens through immich-render's own full-size path (`test-render.mjs`). The PNGs
+live outside git, with their hashes in `goldens/pv1.json` and `goldens/pv1-render.json`.
+
+The re-approval rule (ADR 0002): a process version's goldens may be approved again only until
+that version first deploys. Process version 1 is whatever first deploys, so until then its goldens
+move with the engine, each approval saying in its commit which goldens moved and why; after it,
+never. From then on a change that moves any golden is a new process version, and the old one's
+behaviour stays in code.
 
 ## Pins
 
