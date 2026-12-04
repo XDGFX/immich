@@ -8,7 +8,7 @@
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
   import FilmBrowser from './FilmBrowser.svelte';
-  import FilmEdge from './FilmEdge.svelte';
+  import FilmCurrent from './FilmCurrent.svelte';
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
   import FilmStylePicker from './FilmStylePicker.svelte';
@@ -29,11 +29,6 @@
   let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
   let historyOpen = $state(false);
   let browsing = $state(false);
-  // Step to the previous or next stock in place, wrapping at the ends.
-  function step(delta: number) {
-    const i = FILMS.findIndex((f) => f.name === protoEdit.current.film);
-    protoEdit.setFilm(FILMS[(i + delta + FILMS.length) % FILMS.length].name);
-  }
   const stock = $derived(FILMS.find((f) => f.name === protoEdit.current.film) ?? FILMS[0]);
   const FRAMES = Array.from({ length: 16 }, (_, i) => i);
   const CURRENT_FRAME = 5;
@@ -318,20 +313,9 @@
                           </p>
                           {#if sl}
                             {#if filmStyleUi.style === 'edge'}
-                              <!-- Only the chosen stock lives in the panel; the rest are a step or a
-                                   browser away, so the panel stays short however many stocks there are. -->
-                              <FilmEdge {thumb} stocks={[stock]} />
-                              <div class="stepper">
-                                <button type="button" class="step" onclick={() => step(-1)} aria-label="Previous film"
-                                  ><StudioIcon name="chevron" size={12} /></button
-                                >
-                                <button type="button" class="browse" onclick={() => (browsing = true)}
-                                  >All films <span class="n">{FILMS.length - 1}</span></button
-                                >
-                                <button type="button" class="step next" onclick={() => step(1)} aria-label="Next film"
-                                  ><StudioIcon name="chevron" size={12} /></button
-                                >
-                              </div>
+                              <!-- Only the chosen stock lives in the panel, as plain type and its
+                                   signature; clicking it opens the browser with every stock. -->
+                              <FilmCurrent {stock} onopen={() => (browsing = true)} />
                             {:else if filmStyleUi.style === 'signature'}
                               <FilmSignature />
                             {:else}
@@ -519,47 +503,6 @@
   }
   .browser-slot > :global(*) {
     pointer-events: auto;
-  }
-  .stepper {
-    display: grid;
-    grid-template-columns: 30px 1fr 30px;
-    align-items: center;
-    gap: 6px;
-    margin: 8px 0 14px;
-  }
-  .step {
-    display: grid;
-    place-items: center;
-    height: 30px;
-    border-radius: 6px;
-    color: var(--muted);
-    transform: scaleX(-1);
-    transition:
-      color 0.15s ease-out,
-      background-color 0.15s ease-out;
-  }
-  .step.next {
-    transform: none;
-  }
-  .step:hover,
-  .browse:hover {
-    color: var(--ink);
-    background: var(--raised);
-  }
-  .browse {
-    height: 30px;
-    border-radius: 6px;
-    font-size: 13px;
-    color: var(--muted);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-    transition:
-      color 0.15s ease-out,
-      background-color 0.15s ease-out;
-  }
-  .browse .n {
-    margin-left: 4px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
   }
   .body {
     position: relative;

@@ -69,6 +69,41 @@ const STOCKS: [id: string, name: string, kind: FilmStock['kind'], group: FilmGro
   ['lomochromemetropolis', 'LomoChrome Metropolis', 'colour', 'Creative'],
 ];
 
+/** Who makes each stock, for the film browser's sections. */
+export const FILM_BRANDS = [
+  'Kodak',
+  'Fujifilm',
+  'Ilford',
+  'Harman',
+  'CineStill',
+  'Agfa',
+  'Lomography',
+  'Other',
+] as const;
+export type FilmBrand = (typeof FILM_BRANDS)[number];
+const BRAND_OF: Record<string, FilmBrand> = Object.fromEntries(
+  (
+    [
+      [
+        'Kodak',
+        'portra400 ektar100 gold200 ultramax400 kodacolor100 aerocolor2460 ektachromee100 kodachrome25 kodachrome64 kodachrome200 trix400 tmax100 vision250d vision500t doublex5222 aerochrome1443',
+      ],
+      [
+        'Fujifilm',
+        'pro160ns pro400h superia200 superia400 c200 reala100 velvia50 provia100f astia100f f64d acros100 eterna500 eternavivid500 reala500d instaxmini instaxwide',
+      ],
+      ['Ilford', 'hp5plus400 fp4plus125 delta3200'],
+      ['Harman', 'phoenix200'],
+      ['CineStill', 'cinestill800t cinestill400d'],
+      ['Agfa', 'agfachrome50 agfachrome100 agfachrome200'],
+      ['Lomography', 'lomocolor100 lomochromepurple lomochrometurquoise lomochromemetropolis'],
+    ] as [FilmBrand, string][]
+  ).flatMap(([brand, ids]) => ids.split(' ').map((id) => [id, brand])),
+);
+export const brandOf = (f: FilmStock): FilmBrand => BRAND_OF[f.id] ?? 'Other';
+/** The stock's name without its maker, for use under the maker's heading. */
+export const shortName = (f: FilmStock) => f.name.replace(/^(CineStill|Lomography)\s+/, '');
+
 export const FILMS: FilmStock[] = [
   { id: 'none', name: 'None', iso: 0, kind: 'colour', group: 'Colour negative', code: '—' },
   ...STOCKS.map(([id, name, kind, group]) => {

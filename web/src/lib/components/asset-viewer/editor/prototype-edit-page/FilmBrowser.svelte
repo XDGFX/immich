@@ -1,12 +1,33 @@
 <script lang="ts">
   // PROTOTYPE, throwaway (XDGFX/immich#17): every Fotufilm stock in one place, over the right-hand
-  // column. Search, filter by kind, and compact edge-print strips grouped by kind, two across.
+  // column. Search, filter by kind, and previews of this photo through each stock with its name in
+  // plain type, grouped under each maker's heading (its mark from ./brands, else its name).
   // Hover previews on the photo, a click chooses and closes, Esc or the close button closes without
   // changing anything. It slides in from the right on a long ease-out and leaves faster.
   import { fly } from 'svelte/transition';
-  import FilmEdge from './FilmEdge.svelte';
   import StudioIcon from './StudioIcon.svelte';
-  import { FILMS, FILM_GROUPS, protoEdit, type FilmGroup } from './prototype-state.svelte.ts';
+  import {
+    FILMS,
+    FILM_BRANDS,
+    FILM_GROUPS,
+    brandOf,
+    protoEdit,
+    shortName,
+    type FilmGroup,
+  } from './prototype-state.svelte.ts';
+
+  const MARKS = import.meta.glob('./brands/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<
+    string,
+    string
+  >;
+  const markOf = (brand: string) => MARKS[`./brands/${brand.toLowerCase()}.webp`];
+  const speedOf = (n: string) => n.match(/\d+\w?$/)?.[0] ?? '';
+  // The speed, unless the name already carries it ("800T", "C200").
+  const extraSpeed = (title: string, n: string) => {
+    const s = speedOf(n);
+    return title.includes(s) ? '' : s;
+  };
+  const titleOf = (n: string) => n.replace(/ \d+\w?$/, '');
 
   let { thumb, onclose }: { thumb: string; onclose: () => void } = $props();
 
@@ -25,7 +46,7 @@
     ),
   );
   const sections = $derived(
-    FILM_GROUPS.map((g) => ({ g, items: shown.filter((f) => f.group === g) })).filter((s) => s.items.length),
+    FILM_BRANDS.map((b) => ({ b, items: shown.filter((f) => brandOf(f) === b) })).filter((s) => s.items.length),
   );
   const countOf = (g: FilmGroup) => stocks.filter((f) => f.group === g).length;
 
@@ -95,10 +116,45 @@
         close();
       }}>No film</button
     >
-    {#each sections as s (s.g)}
+    {#each sections as s (s.b)}
+      {@const mark = markOf(s.b)}
       <section>
-        <h4>{s.g}</h4>
-        <FilmEdge {thumb} stocks={s.items} compact onpick={close} />
+        <h4 class="maker" aria-label={s.b}>
+          {#if mark}<img src={mark} alt="" />{:else}{s.b}{/if}
+        </h4>
+        <div class="grid">
+          {#each s.items as f (f.id)}
+            <button
+              type="button"
+              class="item"
+              class:on={f.name === protoEdit.current.film}
+              aria-pressed={f.name === protoEdit.current.film}
+              onmouseenter={() => (protoEdit.hoverFilm = f.name)}
+              onmouseleave={() => (protoEdit.hoverFilm = null)}
+              onfocus={() => (protoEdit.hoverFilm = f.name)}
+              onblur={() => (protoEdit.hoverFilm = null)}
+              onclick={() => {
+                protoEdit.setFilm(f.name);
+                close();
+              }}
+            >
+              <span class="thumb">
+                <img
+                  src={thumb}
+                  alt=""
+                  loading="lazy"
+                  style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
+                />
+              </span>
+              <span class="cap">
+                <span class="title">{titleOf(shortName(f))}</span>
+                {#if extraSpeed(titleOf(shortName(f)), f.name)}<span class="speed"
+                    >{extraSpeed(titleOf(shortName(f)), f.name)}</span
+                  >{/if}
+              </span>
+            </button>
+          {/each}
+        </div>
       </section>
     {:else}
       <p class="empty">No film matches “{query}”.</p>
@@ -221,13 +277,85 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
   }
   section + section {
-    margin-top: 18px;
+    margin-top: 26px;
   }
-  h4 {
-    margin: 0 0 8px;
-    font-size: 12px;
-    font-weight: 500;
+  /* The maker's mark heads its section, in the same white as the type; a maker without one yet
+     is set as a quiet name. */
+  .maker {
+    display: flex;
+    align-items: center;
+    height: 18px;
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  .maker img {
+    height: 100%;
+    width: auto;
+    max-width: 60%;
+    object-fit: contain;
+    object-position: left center;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 10px;
+  }
+  .item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+  }
+  .thumb {
+    display: block;
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    border-radius: var(--r-sm, 4px);
+    box-shadow: 0 0 0 1px var(--line);
+    transition: box-shadow 0.15s ease-out;
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .item:hover .thumb,
+  .item:focus-visible .thumb {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.4);
+  }
+  .item.on .thumb {
+    box-shadow:
+      0 0 0 1px #000,
+      0 0 0 2.5px var(--accent);
+  }
+  .cap {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+  }
+  .title {
+    font-size: 13px;
     color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.15s ease-out;
+  }
+  .item:hover .title,
+  .item.on .title {
+    color: var(--ink);
+  }
+  .speed {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .item.on .speed {
+    color: var(--accent);
   }
   .empty {
     margin: 24px 0;
