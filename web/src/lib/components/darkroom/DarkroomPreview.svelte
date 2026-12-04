@@ -31,6 +31,8 @@
   let stage = $state<HTMLElement>();
   let resolution = $state<Resolution>('full');
   let backend = $state<EngineBackend>();
+  /** Frames drawn so far, so a test can wait for the next one. */
+  let frames = $state(0);
   let foundVersion = $state<string>();
   let engine: Engine | undefined;
   let image: unknown;
@@ -81,6 +83,7 @@
         onFrame: (result, drawn) => {
           resolution = drawn;
           backend = result.backend;
+          frames += 1;
           after = copy(result.canvas);
           onframe({ pixels: result.pixels, width: result.width, height: result.height });
         },
@@ -157,6 +160,7 @@
   data-showing={darkroom.showingBefore ? 'before' : 'after'}
   data-resolution={resolution}
   data-backend={backend}
+  data-frames={frames}
 >
   {#if ['missing', 'wrong-version', 'failed'].includes(status)}
     <p class="notice" role="status" data-testid="darkroom-engine-notice">

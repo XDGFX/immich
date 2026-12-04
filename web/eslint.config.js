@@ -75,6 +75,8 @@ export default defineConfig(
       'coverage',
       'vite.config.ts',
       'playwright.config.ts',
+      // Immich fork: the darkroom against the real engine bundle (pnpm run test:engine).
+      'playwright.engine.config.ts',
       '**/service-worker/**',
       // Immich fork: the browser engine's bundle, built by engine/scripts/build-wasm.sh.
       'static/engine',
