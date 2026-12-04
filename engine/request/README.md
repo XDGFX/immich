@@ -76,12 +76,14 @@ print in the print stage, which Fotufilm's CPU pipelines split from the develop 
 three-channel density buffer. Each is a later engine change (and, since it changes no look a
 version-1 edit was saved with, still process version 1).
 
-### Not in version 1: the original's as-shot white
+### The original's as-shot white
 
 Lightroom's absolute Temperature and Tint convert to `light.temperature` and `light.tint` only
-against the original's as-shot white. Neither the browser's `openOriginal` nor `immich-render`
-reports it in version 1. Both decoders already find it (fix 1, `seedAsShotWhite`); exposing it, as
-CIE 1931 xy, identically from both, is a later addition to this contract.
+against the original's as-shot white. Both hosts report it, from the same decoder (fix 1,
+`seedAsShotWhite`), as CIE 1931 chromaticity `{ "x": 0.3923, "y": 0.3881 }`, or `null` for an
+original that is not a camera raw or records none: the browser as `asShotWhite(image)` on an opened
+original, `immich-render` as `GET /original`. The parity test checks that the two agree. Turning xy
+into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit model's.
 
 Panels that later tickets add (curves, HSL, calibration, detail, lens, crop, masks, effects)
 arrive as new groups in a later `requestVersion`; a version-1 request never changes meaning.
@@ -98,6 +100,7 @@ the engine request:
 | `parseEngineRequest(request)` | The request with every default filled in, or throws `EngineRequestError` (its `field` names the offending field, as `light.contrast`). |
 | `stocks()` | `[{ id, name }]`, the films this bundle carries. |
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
+| `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
 | `render(session, image, request, { maxEdge, onProgress })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels, and `backend` `webgpu`, `simd` or `reference`. Rejects with `EngineRequestError` for a request that breaks the schema. |
 
@@ -152,6 +155,13 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 One render runs at a time. Requests that arrive meanwhile wait their turn in order of arrival, so
 a caller should allow for queueing in its timeout (a cold film can take 20 s to compile; a
 24-megapixel raw takes seconds).
+
+### `GET /original?path=…`
+
+Decodes an original and reports `{ "width": …, "height": …, "asShotWhite": { "x": …, "y": … } | null }`:
+its full size after orientation and default crop (the size `POST /render` returns), and its
+as-shot white. `path` is as `original` above, with the same errors (403, 404, 422). It queues with
+renders.
 
 ### `GET /health`
 
