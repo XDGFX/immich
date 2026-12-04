@@ -239,6 +239,7 @@
   .kinds {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 4px;
     margin-top: 10px;
   }

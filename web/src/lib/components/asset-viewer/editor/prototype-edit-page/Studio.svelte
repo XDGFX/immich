@@ -29,6 +29,15 @@
   let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
   let historyOpen = $state(false);
   let browsing = $state(false);
+  // Crop ratios, each drawn as a small frame of its shape (longest side 14 px).
+  const RATIOS = [
+    { label: 'Original', w: 0, h: 0 },
+    { label: '1:1', w: 12, h: 12 },
+    { label: '4:5', w: 11, h: 14 },
+    { label: '3:2', w: 14, h: 9 },
+    { label: '16:9', w: 14, h: 8 },
+  ];
+  let ratio = $state('Original');
 
   // History rows carry the icon of what they changed: the panel a slider belongs to, the film, a
   // preset, a mask, or a reset.
@@ -80,26 +89,37 @@
     <button type="button" class="ghost" onclick={onClose} aria-label="Close editor"><StudioIcon name="close" /></button>
     <span class="file">{asset.originalFileName}</span>
     <span class="spacer"></span>
-    <div class="seg" role="group" aria-label="Compare">
-      <button type="button" class:on={protoEdit.compare === 'single'} onclick={() => (protoEdit.compare = 'single')}
-        >Edit</button
+    <div class="seg icons" role="group" aria-label="Compare">
+      <button
+        type="button"
+        class:on={protoEdit.compare === 'single'}
+        onclick={() => (protoEdit.compare = 'single')}
+        title="Edit"
+        aria-label="Edit"><StudioIcon name="single" /></button
       >
-      <button type="button" class:on={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = 'split')}
-        >Split</button
+      <button
+        type="button"
+        class:on={protoEdit.compare === 'split'}
+        onclick={() => (protoEdit.compare = 'split')}
+        title="Split"
+        aria-label="Split"><StudioIcon name="split" /></button
       >
       <button
         type="button"
         class:on={protoEdit.compare === 'side'}
         onclick={() => (protoEdit.compare = 'side')}
-        title="Y">Side by side</button
+        title="Side by side (Y)"
+        aria-label="Side by side"><StudioIcon name="side" /></button
       >
     </div>
     <button
       type="button"
-      class="ghost"
+      class="ghost icon toggle"
       class:lit={protoEdit.showBefore}
+      aria-pressed={protoEdit.showBefore}
       onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)}
-      title="\">Before</button
+      title="Show the original (\)"
+      aria-label="Show the original"><StudioIcon name="before" /></button
     >
     <span class="divider"></span>
     <button type="button" class="ghost icon" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo"
@@ -241,17 +261,26 @@
       <div class="pane">
         {#if sl}<Scopes {asset} />{/if}
         <div class="modes" role="group" aria-label="Mode">
-          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}
-            >Develop</button
+          <button
+            type="button"
+            class:on={protoEdit.mode === 'develop'}
+            onclick={() => (protoEdit.mode = 'develop')}
+            title="Develop"
+            aria-label="Develop"><StudioIcon name="develop" /></button
           >
-          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')} title="R"
-            >Crop <kbd>R</kbd></button
+          <button
+            type="button"
+            class:on={protoEdit.mode === 'crop'}
+            onclick={() => (protoEdit.mode = 'crop')}
+            title="Crop (R)"
+            aria-label="Crop"><StudioIcon name="crop" /></button
           >
           <button
             type="button"
             class:on={protoEdit.mode === 'mask'}
             onclick={() => (protoEdit.mode = 'mask')}
-            title="K / M">Masks <kbd>K</kbd></button
+            title="Masks (K)"
+            aria-label="Masks"><StudioIcon name="mask" /></button
           >
         </div>
 
@@ -259,21 +288,57 @@
           <div class="mode-view">
             {#if protoEdit.mode === 'crop'}
               <section class="mode-body">
-                <div class="chips">
-                  {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button
-                      type="button"
-                      class:on={r === 'Original'}>{r}</button
-                    >{/each}
+                <!-- Ratios: a small frame of each shape with its name. -->
+                <div class="ratios" role="group" aria-label="Aspect ratio">
+                  {#each RATIOS as r (r.label)}
+                    <button type="button" class="ratio" class:on={ratio === r.label} onclick={() => (ratio = r.label)}>
+                      {#if r.w}
+                        <span class="shape"><i style:width={`${r.w}px`} style:height={`${r.h}px`}></i></span>
+                      {:else}
+                        <span class="shape"><StudioIcon name="original" /></span>
+                      {/if}
+                      <span class="ratio-name">{r.label}</span>
+                    </button>
+                  {/each}
                 </div>
                 <StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
+                <button
+                  type="button"
+                  class="constrain"
+                  role="switch"
+                  aria-checked={protoEdit.constrainCrop}
+                  onclick={() => (protoEdit.constrainCrop = !protoEdit.constrainCrop)}
+                >
+                  <span class="constrain-icon"><StudioIcon name="lock" size={14} /></span>
+                  <span class="constrain-text">
+                    <span>Keep photo in frame</span>
+                    <span class="note">Zooms in as you rotate, and back out as you straighten.</span>
+                  </span>
+                  <span class="sw" class:on={protoEdit.constrainCrop}><span class="knob"></span></span>
+                </button>
                 <p class="note">Drag the corners on the photo. Enter or R to finish.</p>
               </section>
             {:else if protoEdit.mode === 'mask'}
               <section class="mode-body">
-                <div class="chips">
-                  <button type="button" onclick={() => protoEdit.addMask('Brush')}>Brush</button>
-                  <button type="button" onclick={() => protoEdit.addMask('Linear gradient')}>Linear</button>
-                  <button type="button" onclick={() => protoEdit.addMask('Radial gradient')}>Radial</button>
+                <div class="mask-tools" role="group" aria-label="Add a mask">
+                  <button
+                    type="button"
+                    onclick={() => protoEdit.addMask('Brush')}
+                    title="Brush"
+                    aria-label="Add a brush mask"><StudioIcon name="brush" size={18} /></button
+                  >
+                  <button
+                    type="button"
+                    onclick={() => protoEdit.addMask('Linear gradient')}
+                    title="Linear gradient"
+                    aria-label="Add a linear gradient"><StudioIcon name="linear" size={18} /></button
+                  >
+                  <button
+                    type="button"
+                    onclick={() => protoEdit.addMask('Radial gradient')}
+                    title="Radial gradient"
+                    aria-label="Add a radial gradient"><StudioIcon name="radial" size={18} /></button
+                  >
                 </div>
                 {#each protoEdit.current.masks as m (m.id)}
                   <div class="mask">
@@ -496,6 +561,101 @@
   .seg button.on {
     color: var(--ink);
     background: var(--line-strong);
+  }
+  .seg.icons button {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 26px;
+    padding: 0;
+  }
+  .ghost.toggle.lit {
+    color: var(--accent);
+  }
+  /* Crop ratios: a small frame of each shape over its name. */
+  .ratios {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+  .ratio {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 54px;
+    padding: 8px 0 6px;
+    border-radius: var(--r-md, 6px);
+    color: var(--muted);
+    transition:
+      color 0.15s ease-out,
+      background-color 0.15s ease-out;
+  }
+  .ratio:hover {
+    color: var(--ink);
+  }
+  .ratio.on {
+    color: var(--ink);
+    background: var(--raised);
+  }
+  .shape {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+  }
+  .shape i {
+    border: 1.5px solid currentColor;
+    border-radius: 2px;
+  }
+  .ratio-name {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .constrain {
+    display: grid;
+    grid-template-columns: 16px 1fr auto;
+    align-items: center;
+    column-gap: 10px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 8px 0;
+    text-align: left;
+  }
+  .constrain-icon {
+    color: var(--muted);
+  }
+  .constrain-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .constrain-text .note {
+    margin: 0;
+    font-size: 12px;
+  }
+  .mask-tools {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .mask-tools button {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 44px;
+    border-radius: var(--r-md, 6px);
+    color: var(--muted);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    transition:
+      color 0.15s ease-out,
+      background-color 0.15s ease-out;
+  }
+  .mask-tools button:hover {
+    color: var(--ink);
+    background: var(--raised);
   }
   .save {
     margin-left: 8px;
@@ -818,15 +978,19 @@
       transform: none;
     }
   }
+  /* Rows of options sit centred in the panel. */
   .modes {
     display: flex;
-    gap: 4px;
+    justify-content: center;
+    gap: 6px;
     padding: 10px var(--pad);
     border-bottom: 1px solid var(--line);
   }
   .modes button {
-    flex: 1;
-    padding: 5px 0;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 32px;
     border-radius: var(--r-md, 5px);
     color: var(--muted);
   }
@@ -970,23 +1134,6 @@
   .mode-body {
     padding: 14px var(--pad);
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 12px;
-  }
-  .chips button {
-    padding: 4px 10px;
-    border-radius: 4px;
-    border: 1px solid var(--line-strong);
-    color: var(--muted);
-  }
-  .chips button:hover,
-  .chips button.on {
-    color: var(--ink);
-    border-color: var(--ink);
-  }
   .note {
     color: var(--muted);
     margin: 10px 0 0;
@@ -1034,7 +1181,6 @@
   [data-look='instrument'] .seg button,
   [data-look='instrument'] .save,
   [data-look='instrument'] .modes button,
-  [data-look='instrument'] .chips button,
   [data-look='instrument'] .preset img,
   [data-look='instrument'] .stock img,
   [data-look='instrument'] .frame img {

@@ -29,9 +29,24 @@
 
 {#snippet edited()}
   <div class="relative h-full w-full overflow-hidden">
-    <img {src} alt="" class="h-full w-full object-contain" style:filter={protoEdit.filter()} style:transform={protoEdit.transform()} draggable="false" />
+    <img
+      {src}
+      alt=""
+      class="h-full w-full object-contain"
+      style:filter={protoEdit.filter()}
+      style:transform={protoEdit.transform()}
+      draggable="false"
+      onload={(e) => {
+        const i = e.currentTarget as HTMLImageElement;
+        protoEdit.imageAspect = i.naturalWidth / i.naturalHeight || 1.5;
+      }}
+    />
     <div class="pointer-events-none absolute inset-0" style:background={protoEdit.vignette()}></div>
-    <div class="pointer-events-none absolute inset-0 mix-blend-overlay" style:background-image={noise} style:opacity={protoEdit.grain()}></div>
+    <div
+      class="pointer-events-none absolute inset-0 mix-blend-overlay"
+      style:background-image={noise}
+      style:opacity={protoEdit.grain()}
+    ></div>
   </div>
 {/snippet}
 
@@ -41,8 +56,12 @@
 
 {#if protoEdit.compare === 'side'}
   <div class="grid h-full w-full grid-cols-2 gap-3">
-    <div class="relative min-w-0">{@render original()}<span class={['absolute top-3 left-3', labelClass]}>Before</span></div>
-    <div class="relative min-w-0">{@render edited()}<span class={['absolute top-3 left-3', labelClass]}>After</span></div>
+    <div class="relative min-w-0">
+      {@render original()}<span class={['absolute top-3 left-3', labelClass]}>Before</span>
+    </div>
+    <div class="relative min-w-0">
+      {@render edited()}<span class={['absolute top-3 left-3', labelClass]}>After</span>
+    </div>
   </div>
 {:else if protoEdit.compare === 'split'}
   <div
@@ -51,7 +70,8 @@
     role="presentation"
     onpointermove={move}
     onpointerup={() => (dragging = false)}
-    onpointerleave={() => (dragging = false)}>
+    onpointerleave={() => (dragging = false)}
+  >
     {@render edited()}
     <div class="absolute inset-0" style:clip-path={`inset(0 ${100 - split}% 0 0)`}>{@render original()}</div>
     <button
@@ -62,7 +82,8 @@
       onpointerdown={(e) => {
         dragging = true;
         e.preventDefault();
-      }}>
+      }}
+    >
       <span class={['absolute top-0 bottom-0 left-1/2 w-px', handleClass]}></span>
     </button>
     <span class={['absolute top-3 left-3', labelClass]}>Before</span>
@@ -72,6 +93,8 @@
   <div class="relative h-full w-full">
     {@render edited()}
     {#if protoEdit.showBefore}<span class={['absolute top-3 left-3', labelClass]}>Before</span>{/if}
-    {#if protoEdit.hoverPreset}<span class={['absolute top-3 right-3', labelClass]}>Previewing {protoEdit.hoverPreset}</span>{/if}
+    {#if protoEdit.hoverPreset}<span class={['absolute top-3 right-3', labelClass]}
+        >Previewing {protoEdit.hoverPreset}</span
+      >{/if}
   </div>
 {/if}

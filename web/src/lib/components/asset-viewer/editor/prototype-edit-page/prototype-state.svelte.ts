@@ -226,6 +226,10 @@ class PrototypeEdit {
   compare = $state<Compare>('single');
   mode = $state<Mode>('develop');
   panelsHidden = $state(false);
+  /** Crop: keep the photo filling the frame while rotating (see `cover`). */
+  constrainCrop = $state(true);
+  /** Width ÷ height of the photo being edited, read when its preview loads. */
+  imageAspect = $state(1.5);
   filmstrip = $state(true);
   /** Groups switched off with their panel switch; they drop out of the render. */
   off = $state<Record<string, boolean>>({});
@@ -411,7 +415,19 @@ class PrototypeEdit {
     if (this.showBefore || this.off.geometry) {
       return 'none';
     }
-    return `rotate(${snap.values.angle}deg) scale(${1 + Math.abs(snap.values.angle) / 60 + snap.values.distortion / 1000})`;
+    return `rotate(${snap.values.angle}deg) scale(${this.cover(snap.values.angle) + snap.values.distortion / 1000})`;
+  }
+
+  /** With "keep photo in frame" on, the smallest zoom at which a rotated photo still covers its own
+   *  frame: cos θ + max(W/H, H/W)·sin θ. It is derived from the angle, never stored, so straightening
+   *  back zooms back out by itself. Off, the photo rotates freely and its corners show. */
+  cover(angle: number) {
+    if (!this.constrainCrop) {
+      return 1;
+    }
+    const t = (Math.abs(angle) * Math.PI) / 180;
+    const a = this.imageAspect;
+    return Math.cos(t) + Math.max(a, 1 / a) * Math.sin(t);
   }
 
   vignette(snap: Snapshot = this.shown()) {
