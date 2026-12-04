@@ -94,6 +94,18 @@ public func cdecl_fotufilm_image_size(_ handle: OpaquePointer?, _ width: UnsafeM
     height?.pointee = UInt32(image.height)
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): a RAW's as-shot white as CIE 1931 xy; 1 when
+/// the original records one, 0 otherwise.
+@_cdecl("fotufilm_image_as_shot_white")
+public func cdecl_fotufilm_image_as_shot_white(_ handle: OpaquePointer?, _ x: UnsafeMutablePointer<Float>?,
+                                               _ y: UnsafeMutablePointer<Float>?) -> Int32 {
+    guard let image = image(handle), let white = image.asShotWhite, white.count == 2,
+          white[0] > 0, white[1] > 0 else { return 0 }
+    x?.pointee = white[0]
+    y?.pointee = white[1]
+    return 1
+}
+
 @_cdecl("fotufilm_image_release")
 public func cdecl_fotufilm_image_release(_ handle: OpaquePointer?) {
     guard let handle else { return }

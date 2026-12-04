@@ -87,20 +87,20 @@ export function decodeRaw(
         finish(new Error('The RAW decoder returned an invalid image.'))
         return
       }
-      finish(
-        null,
-        new RawImage(
-          data.width,
-          data.height,
-          data.pixels,
-          data.colors,
-          data.sceneScale,
-          data.profile,
-          data.sceneKelvin,
-          data.lensShot,
-          data.scanSource ?? null,
-        ),
+      const raw = new RawImage(
+        data.width,
+        data.height,
+        data.pixels,
+        data.colors,
+        data.sceneScale,
+        data.profile,
+        data.sceneKelvin,
+        data.lensShot,
+        data.scanSource ?? null,
       )
+      // Immich fork (Apache-2.0 §4(b) change notice): the as-shot white, for openOriginal.
+      raw.asShotWhite = data.asShotWhite ?? null
+      finish(null, raw)
     }
     onProgress('Reading RAW file')
     file

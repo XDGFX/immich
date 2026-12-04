@@ -31,6 +31,11 @@ export async function openOriginal(file, { onProgress } = {}) {
   return image
 }
 
+/// The white the camera recorded for a raw original, as CIE 1931 { x, y }, or null (any other
+/// original, or a raw that records none). immich-render's `GET /original` reports the same.
+export const asShotWhite = (image) =>
+  image?.asShotWhite ? { x: image.asShotWhite[0], y: image.asShotWhite[1] } : null
+
 export const createSession = () => new RenderSession()
 
 /// Develops an opened original with an engine request, its long edge at most `maxEdge`. Returns

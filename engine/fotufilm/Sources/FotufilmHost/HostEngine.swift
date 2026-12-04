@@ -42,6 +42,8 @@ public final class HostImage {
     var originalFile: URL?
     /// The frame the file says its camera exposed, which a gauge nobody picked follows.
     var sensorFrame: SensorFrame?
+    /// Immich fork (Apache-2.0 §4(b) change notice): a RAW's as-shot white, CIE 1931 xy.
+    var asShotWhite: [Float]?
     /// What a scanned negative's file says of its camera and of how it was decoded
     /// (`HostScanDecoder.decodeScan`), nil where the decoder cannot say.
     var scanSource: NegativeScanCapture?

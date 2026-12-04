@@ -105,7 +105,7 @@ try {
         const image = await engine.openOriginal(new File([bytes], original))
         const rendered = await engine.render(globalThis.session, image, request, { maxEdge: 1 << 20 })
         await fetch(`/result/${name}`, { method: 'POST', body: rendered.pixels })
-        return { width: rendered.width, height: rendered.height, backend: rendered.backend }
+        return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image) }
       },
       { name, original, request },
     )
@@ -126,6 +126,14 @@ try {
       console.log(`${name}: size ${browserSide.width}x${browserSide.height} in the browser, ${server16.width}x${server16.height} from immich-render`)
       failed++
       continue
+    }
+    // The as-shot white both report for the original (the edit model converts Lightroom's white
+    // balance against it), read by the same decoder on both sides, so equal to float precision.
+    const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(`/photos/${original}`)}`).then((r) => r.json())
+    const whites = [browserSide.white, described.asShotWhite]
+    if (JSON.stringify(whites.map((w) => w && [Math.fround(w.x), Math.fround(w.y)])) !== JSON.stringify(whites.map((w) => w && [Math.fround(w.x), Math.fround(w.y)]).reverse())) {
+      console.log(`FAIL ${name}: as-shot white ${JSON.stringify(browserSide.white)} in the browser, ${JSON.stringify(described.asShotWhite)} from immich-render`)
+      failed++
     }
     const pixels = results.get(name)
     let largest = 0, over = 0, sum = 0

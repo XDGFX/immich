@@ -163,7 +163,19 @@ async function handle(request, response) {
       films: { compiled: status.compiled, pending: status.pending },
     })
   }
-  if (request.method !== 'POST' || url.pathname !== '/render') return json(response, 404, { error: 'not-found', message: 'POST /render or GET /health.' })
+  if (request.method === 'GET' && url.pathname === '/original') {
+    if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
+    const path = originalPath(url.searchParams.get('path'))
+    let described
+    try {
+      described = await enqueue(() => engine.addon.original(engine.handle, path))
+    } catch (error) {
+      throw new HttpError(422, 'undecodable-original', error.message)
+    }
+    return json(response, 200, described)
+  }
+  if (request.method !== 'POST' || url.pathname !== '/render')
+    return json(response, 404, { error: 'not-found', message: 'POST /render, GET /original or GET /health.' })
   if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
   const body = await readBody(request)
   if (!body || typeof body !== 'object' || !('original' in body) || !('request' in body))

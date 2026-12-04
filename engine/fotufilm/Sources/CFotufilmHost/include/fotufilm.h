@@ -82,6 +82,10 @@ fotufilm_image *fotufilm_image_open(fotufilm_engine *engine, const char *path, c
 void fotufilm_image_size(const fotufilm_image *image, uint32_t *width, uint32_t *height);
 void fotufilm_image_release(fotufilm_image *image);
 
+/* Immich fork (Apache-2.0 4(b) change notice): a RAW's as-shot white as CIE 1931 xy, written to
+   x and y; returns 1 when the original records one, 0 otherwise. */
+int32_t fotufilm_image_as_shot_white(const fotufilm_image *image, float *x, float *y);
+
 /* The size a render of `image` with this max_edge delivers. */
 void fotufilm_render_size(const fotufilm_image *image, uint32_t max_edge,
                           uint32_t *width, uint32_t *height);

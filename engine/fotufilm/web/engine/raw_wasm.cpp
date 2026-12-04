@@ -23,6 +23,8 @@ std::unique_ptr<LibRaw> decoder;
 libraw_processed_image_t *image = nullptr;
 int status = 0;
 float sceneScale = 1;
+// Immich fork: the as-shot white the native development found (CIE 1931 xy), 0 when unknown.
+float asShotX = 0, asShotY = 0;
 bool negativeCapture = false;
 constexpr uint64_t maxPixels = 120000000;
 // Immich fork: the photograph's file, its native development as 16-bit samples, and whether that
@@ -69,6 +71,7 @@ void raw_close() {
     image = nullptr;
     decoder.reset();
     sceneScale = 1;
+    asShotX = asShotY = 0;  // Immich fork
     negativeCapture = false;
     source = {};
     developed = {};
@@ -157,6 +160,8 @@ static int develop_natively() {
     developedHeight = image.height;
     dngColour = image.dng_colour != 0;
     sceneScale = peak;
+    asShotX = image.as_shot_x;  // Immich fork
+    asShotY = image.as_shot_y;
     ffc_image_free(&image);
     return LIBRAW_SUCCESS;
 }
@@ -229,6 +234,9 @@ float raw_camera_to_xyz(unsigned index) {
     return value * color.pre_mul[column];
 }
 float raw_scene_scale() { return sceneScale; }
+// Immich fork: the as-shot white, for engine/request (openOriginal's asShotWhite).
+float raw_as_shot_x() { return asShotX; }
+float raw_as_shot_y() { return asShotY; }
 void *raw_pixels() {
     if (!developed.empty()) return developed.data();
     return image ? image->data : nullptr;

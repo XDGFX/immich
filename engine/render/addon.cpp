@@ -5,6 +5,7 @@
 //   const engine = addon.create()                       // throws on failure
 //   addon.describe(engine)                              // the engine's JSON description
 //   await addon.render(engine, path, requestJson)       // { width, height, pixels: Buffer }
+//   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
 //
 // `pixels` is 16-bit RGBA Display P3 (sRGB transfer), FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, at the
 // original's full size. A failed render rejects with an Error whose `code` is 'open' (the file
@@ -80,6 +81,8 @@ struct RenderWork {
     uint8_t *pixels = nullptr;
     size_t bytes = 0;
     uint32_t width = 0, height = 0;
+    bool describe = false, white = false;
+    float x = 0, y = 0;
 };
 
 void execute(napi_env, void *data) {
@@ -92,6 +95,11 @@ void execute(napi_env, void *data) {
         return;
     }
     fotufilm_render_size(image, 0, &job->width, &job->height);
+    if (job->describe) {
+        job->white = fotufilm_image_as_shot_white(image, &job->x, &job->y) == 1;
+        fotufilm_image_release(image);
+        return;
+    }
     job->bytes = size_t(job->width) * job->height * 8;
     job->pixels = static_cast<uint8_t *>(std::malloc(job->bytes));
     if (!job->pixels) {
@@ -119,7 +127,26 @@ void execute(napi_env, void *data) {
 
 void complete(napi_env env, napi_status, void *data) {
     auto *job = static_cast<RenderWork *>(data);
-    if (!job->pixels) {
+    if (job->describe && job->code.empty()) {
+        napi_value result, width, height, white = nullptr;
+        napi_create_object(env, &result);
+        napi_create_uint32(env, job->width, &width);
+        napi_create_uint32(env, job->height, &height);
+        napi_set_named_property(env, result, "width", width);
+        napi_set_named_property(env, result, "height", height);
+        if (job->white) {
+            napi_value x, y;
+            napi_create_object(env, &white);
+            napi_create_double(env, job->x, &x);
+            napi_create_double(env, job->y, &y);
+            napi_set_named_property(env, white, "x", x);
+            napi_set_named_property(env, white, "y", y);
+        } else {
+            napi_get_null(env, &white);
+        }
+        napi_set_named_property(env, result, "asShotWhite", white);
+        napi_resolve_deferred(env, job->deferred, result);
+    } else if (!job->pixels) {
         napi_value message, code, error;
         napi_create_string_utf8(env, job->error.c_str(), job->error.size(), &message);
         napi_create_string_utf8(env, job->code.c_str(), job->code.size(), &code);
@@ -159,13 +186,30 @@ napi_value render(napi_env env, napi_callback_info info) {
     return promise;
 }
 
+napi_value original(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value argv[2];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    auto *job = new RenderWork;
+    job->describe = true;
+    job->engine = engine_argument(env, argv[0]);
+    job->path = string_argument(env, argv[1]);
+    napi_value promise, name;
+    CHECK(napi_create_promise(env, &job->deferred, &promise));
+    CHECK(napi_create_string_utf8(env, "immich-render-original", NAPI_AUTO_LENGTH, &name));
+    CHECK(napi_create_async_work(env, nullptr, name, execute, complete, job, &job->work));
+    CHECK(napi_queue_async_work(env, job->work));
+    return promise;
+}
+
 napi_value init(napi_env env, napi_value exports) {
     napi_property_descriptor properties[] = {
         {"create", nullptr, create, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"describe", nullptr, describe, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"render", nullptr, render, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"original", nullptr, original, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
-    napi_define_properties(env, exports, 3, properties);
+    napi_define_properties(env, exports, 4, properties);
     return exports;
 }
 

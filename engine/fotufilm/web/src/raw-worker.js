@@ -102,12 +102,16 @@ self.onmessage = async ({ data: { bytes, decoderURL, negative = false, exposure 
     const width = module._raw_width(),
       height = module._raw_height(),
       colors = module._raw_colors(),
-      sceneScale = module._raw_scene_scale()
+      sceneScale = module._raw_scene_scale(),
+      // Immich fork (Apache-2.0 §4(b) change notice): the as-shot white, xy, or none.
+      asShotWhite = module._raw_as_shot_x?.() > 0 && module._raw_as_shot_y?.() > 0
+        ? [module._raw_as_shot_x(), module._raw_as_shot_y()]
+        : null
     self.postMessage({ status: 'Copying decoded RAW pixels' })
     const start = module._raw_pixels() / 2
     const pixels = module.HEAPU16.slice(start, start + width * height * colors)
     self.postMessage(
-      { width, height, colors, sceneScale, profile, sceneKelvin, scanSource: source, lensShot, pixels },
+      { width, height, colors, sceneScale, profile, sceneKelvin, scanSource: source, lensShot, pixels, asShotWhite },
       [pixels.buffer],
     )
   } catch (error) {

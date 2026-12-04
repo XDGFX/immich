@@ -149,6 +149,7 @@ struct PortableImageDecoder: HostImageDecoder {
         image.captureMetadata = scene.exif.map { ["exif": $0] }
         image.sensorFrame = scene.sensorFrame
         image.isRAW = scene.isRAW
+        image.asShotWhite = scene.white  // Immich fork: for fotufilm_image_as_shot_white
         if scene.isRAW {
             image.decodeReduced = { longEdge in
                 let reduced = try Self.scene(url, rawLongEdge: longEdge, options: options)
