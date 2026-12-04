@@ -13,6 +13,7 @@
   import VariantP from './VariantP.svelte';
   // The look (XDGFX/immich#17): D/E/F/G/R on desktop, add P for the phone (DP, GP, RP…).
   import { LOOKS } from './looks.ts';
+  import { maskState, OVERLAY_COLOURS } from './mask-state.svelte.ts';
   import { protoEdit, protoUi } from './prototype-state.svelte.ts';
 
   let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
@@ -25,6 +26,43 @@
     }
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
+    const masking = protoEdit.mode === 'mask';
+    // Masks (#22): Lightroom's keys. K brush, M linear, ⇧M radial, O overlay, ⇧O its colour,
+    // H pins, [ ] brush size (⇧ feather), Delete removes the selected component.
+    if (!mod && !e.altKey && (key === 'k' || key === 'm')) {
+      protoEdit.mode = 'mask';
+      maskState.arm(key === 'k' ? 'brush' : e.shiftKey ? 'radial' : 'linear', key === 'k' && maskState.comp?.kind === 'brush' ? null : 'new');
+      return;
+    }
+    if (masking && mod && key === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) maskState.redo();
+      else maskState.undo();
+      return;
+    }
+    if (masking && !mod && !e.altKey) {
+      const s = maskState.settings;
+      if (key === 'o') {
+        if (e.shiftKey) maskState.overlayColour = (maskState.overlayColour + 1) % OVERLAY_COLOURS.length;
+        else maskState.overlay = maskState.overlay === 'off' ? 'colour' : 'off';
+        return;
+      } else if (key === 'h') {
+        maskState.pins = !maskState.pins;
+        return;
+      } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+        const d = e.code === 'BracketRight' ? 1 : -1;
+        if (e.shiftKey) s.feather = Math.min(100, Math.max(0, s.feather + d * 10));
+        else s.size = Math.min(100, Math.max(1, s.size + d * 5));
+        return;
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && maskState.comp) {
+        maskState.deleteComp(maskState.comp.id);
+        return;
+      } else if (e.key === 'Escape' && maskState.tool) {
+        e.stopPropagation();
+        maskState.disarm();
+        return;
+      }
+    }
     if (mod && key === 'z') {
       e.preventDefault();
       if (e.shiftKey) {
@@ -46,8 +84,6 @@
       protoEdit.panelsHidden = !protoEdit.panelsHidden;
     } else if (key === 'r') {
       protoEdit.mode = protoEdit.mode === 'crop' ? 'develop' : 'crop';
-    } else if (key === 'k' || key === 'm') {
-      protoEdit.mode = protoEdit.mode === 'mask' ? 'develop' : 'mask';
     } else if (e.key === 'Escape') {
       e.stopPropagation();
       if (protoEdit.escape()) {

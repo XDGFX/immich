@@ -6,13 +6,30 @@
   // Double-click resets; release records one history step.
   import { defaultOf, protoEdit, type Control } from './prototype-state.svelte.ts';
 
-  let { control, disabled = false }: { control: Control; disabled?: boolean } = $props();
+  // `value` and its handlers let a slider drive something other than protoEdit (masks, #22).
+  let {
+    control,
+    disabled = false,
+    value: given,
+    onset,
+    ondone,
+  }: {
+    control: Control;
+    disabled?: boolean;
+    value?: number;
+    onset?: (v: number) => void;
+    ondone?: () => void;
+  } = $props();
 
-  const value = $derived(protoEdit.current.values[control.key]);
+  const own = $derived(given === undefined);
+  const value = $derived(given ?? protoEdit.current.values[control.key]);
   const pct = (v: number) => ((v - control.min) / (control.max - control.min)) * 100;
   // Where the control rests by default, marked by a small dot above the ramp.
-  const home = $derived(pct(defaultOf(control.key)));
-  const changed = $derived(!protoEdit.isDefault(control.key));
+  const home = $derived(pct(own ? defaultOf(control.key) : 0));
+  const changed = $derived(own ? !protoEdit.isDefault(control.key) : value !== 0);
+  const set = (v: number) => (own ? protoEdit.set(control.key, v) : onset?.(v));
+  const done = () => (own ? protoEdit.done(control.key) : ondone?.());
+  const reset = () => (own ? protoEdit.reset(control.key) : (onset?.(0), ondone?.()));
 
   const SPECTRUM = '#c5584c,#c79a4f,#8fb05a,#55a99f,#5d7fc4,#9a62b8,#c5584c';
   const CONIC = `conic-gradient(${SPECTRUM})`;
@@ -56,7 +73,7 @@
   const TICKS = Array.from({ length: 11 }, (_, i) => i * 10);
 </script>
 
-<label class={['cs', changed && 'changed', disabled && 'disabled']} ondblclick={() => protoEdit.reset(control.key)}>
+<label class={['cs', changed && 'changed', disabled && 'disabled']} ondblclick={reset}>
   <span class="name">{control.label}</span>
   <span class="val">{protoEdit.fmt(value)}</span>
   <span class="row">
@@ -77,8 +94,8 @@
         {value}
         {disabled}
         aria-label={control.label}
-        oninput={(e) => protoEdit.set(control.key, Number(e.currentTarget.value))}
-        onchange={() => protoEdit.done(control.key)}
+        oninput={(e) => set(Number(e.currentTarget.value))}
+        onchange={done}
       />
     </span>
     <span class="cap" style:background={ramp.capR ?? ramp.stops.at(-1)}></span>

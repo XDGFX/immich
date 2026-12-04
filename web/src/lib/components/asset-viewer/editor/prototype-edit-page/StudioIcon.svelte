@@ -31,7 +31,9 @@
       | 'mask'
       | 'reset'
       | 'expand'
-      | 'collapse';
+      | 'collapse'
+      | 'eye'
+      | 'eye-off';
     size?: number;
   } = $props();
 </script>
@@ -47,7 +49,10 @@
   stroke-linejoin="round"
   aria-hidden="true"
 >
-  {#if name === 'close'}
+  {#if name === 'eye' || name === 'eye-off'}
+    <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" />
+    {#if name === 'eye-off'}<path d="M2.5 13.5l11-11" />{/if}
+  {:else if name === 'close'}
     <path d="M4 4l8 8M12 4l-8 8" />
   {:else if name === 'undo'}
     <path d="M5.5 3.5L2.5 6.5l3 3" /><path d="M2.5 6.5h7a3.5 3.5 0 010 7H7" />

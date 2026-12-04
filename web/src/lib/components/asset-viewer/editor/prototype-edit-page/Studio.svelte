@@ -18,7 +18,12 @@
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
   import FlagMark from './FlagMark.svelte';
+  import MaskList from './MaskList.svelte';
+  import MaskSettings from './MaskSettings.svelte';
+  import MaskStage from './MaskStage.svelte';
   import NoticeBar from './NoticeBar.svelte';
+  import PrototypeSwitcher from '#lib/components/prototype/PrototypeSwitcher.svelte';
+  import { MASK_VARIANTS, maskUi } from './mask-state.svelte.ts';
   import Photo from './Photo.svelte';
   import ProcessCompare from './ProcessCompare.svelte';
   import Scopes from './Scopes.svelte';
@@ -291,10 +296,13 @@
         {/if}
         {#if protoEdit.mode === 'crop'}
           <div class="crop-frame" aria-hidden="true"></div>
-        {:else if protoEdit.mode === 'mask'}
-          <div class="mask-hint">Paint or drag on the photo (not wired up in this prototype)</div>
         {/if}
+        {#if protoEdit.compare === "single" && !(es && (edits.comparing || edits.holding))}
+          <MaskStage {asset} interactive={protoEdit.mode === "mask"} />
+        {/if}
+        {#if protoEdit.mode === "mask" && maskUi.variant === "A"}<MaskList layout="float" />{/if}
       </div>
+      {#if protoEdit.mode === "mask" && maskUi.variant === "C"}<MaskList layout="strip" />{/if}
       {#if es === 'C'}<EditPrints {asset} />{/if}
       <div
         class="fold strip-fold"
@@ -375,43 +383,8 @@
                 <p class="note">Drag the corners on the photo. Enter or R to finish.</p>
               </section>
             {:else if protoEdit.mode === 'mask'}
-              <section class="mode-body">
-                <div class="mask-tools" role="group" aria-label="Add a mask">
-                  {#each [{ k: 'Brush', icon: 'brush', name: 'Brush' }, { k: 'Linear gradient', icon: 'linear', name: 'Linear' }, { k: 'Radial gradient', icon: 'radial', name: 'Radial' }] as const as t (t.k)}
-                    <button
-                      type="button"
-                      class="ratio"
-                      onclick={() => protoEdit.addMask(t.k)}
-                      title={t.k}
-                      aria-label={`Add a ${t.k.toLowerCase()} mask`}
-                    >
-                      <span class="shape"><StudioIcon name={t.icon} /></span>
-                      <span class="ratio-name">{t.name}</span>
-                    </button>
-                  {/each}
-                </div>
-                {#each protoEdit.current.masks as m (m.id)}
-                  <div class="mask">
-                    <span class="mask-row"
-                      ><span>{m.name}</span><button
-                        type="button"
-                        class="ghost"
-                        onclick={() => protoEdit.removeMask(m.id)}>Remove</button
-                      ></span
-                    >
-                    <input
-                      type="range"
-                      min="-3"
-                      max="3"
-                      step="0.1"
-                      bind:value={m.exposure}
-                      aria-label="Mask exposure"
-                    />
-                  </div>
-                {:else}
-                  <p class="note">No masks yet. Each mask adjusts the scene before the film.</p>
-                {/each}
-              </section>
+              {#if maskUi.variant === 'B'}<MaskList layout="panel" />{/if}
+              <MaskSettings />
             {:else}
               {#each GROUPS as g (g.key)}
                 {@const n = protoEdit.changedCount(g)}
@@ -503,6 +476,10 @@
     {/if}
   </div>
 </div>
+
+{#if protoEdit.mode === 'mask'}
+  <PrototypeSwitcher param="masks" raised variants={MASK_VARIANTS} bind:current={maskUi.variant} />
+{/if}
 
 <style>
   /* XDGFX/immich#21, variant B: an import mark sits in the gutter left of its slider. */
@@ -679,12 +656,6 @@
   .constrain-text .note {
     margin: 0;
     font-size: 12px;
-  }
-  .mask-tools {
-    display: flex;
-    justify-content: center;
-    gap: 4px;
-    margin-bottom: 14px;
   }
   .save {
     margin-left: 8px;
@@ -882,16 +853,6 @@
         rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px),
         transparent 0
       );
-  }
-  .mask-hint {
-    position: absolute;
-    bottom: 40px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 4px 12px;
-    border-radius: 4px;
-    background: rgb(0 0 0 / 0.6);
-    color: var(--muted);
   }
   .strip {
     display: flex;
@@ -1160,19 +1121,6 @@
   .note {
     color: var(--muted);
     margin: 10px 0 0;
-  }
-  .mask {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .mask-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .mask input {
-    width: 100%;
-    accent-color: var(--accent);
   }
 
   /* ---------- print ---------- */
