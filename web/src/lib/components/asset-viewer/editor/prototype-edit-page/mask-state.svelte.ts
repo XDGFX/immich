@@ -18,7 +18,16 @@ export type LinearComp = Base & { kind: 'linear'; a: Pt; b: Pt };
 export type RadialComp = Base & { kind: 'radial'; c: Pt; rx: number; ry: number; angle: number; feather: number };
 export type Comp = BrushComp | LinearComp | RadialComp;
 
-export type Mask = { id: number; name: string; visible: boolean; amount: number; comps: Comp[]; adj: Record<string, number> };
+export type Mask = {
+  id: number;
+  name: string;
+  visible: boolean;
+  amount: number;
+  comps: Comp[];
+  adj: Record<string, number>;
+  /** Its sliders have been moved. From then on, drawing into it no longer brings the overlay up. */
+  developed?: boolean;
+};
 
 export type Adj = { key: string; label: string; min: number; max: number; step?: number };
 /** Lightroom's local set, with its ranges. Keys reuse the global sliders' where they share a ramp. */
@@ -94,10 +103,12 @@ class MaskState {
   /** Photoshop's selection modifiers while the pointer goes down: Alt subtracts, Shift+Alt intersects. */
   alt = $state(false);
   shift = $state(false);
-  /** Lightroom's "Show overlay" (O): keeps it on. Otherwise it shows while a tool is picked or you hover a pin or thumbnail. */
-  showOverlay = $state(false);
-  /** Moving a mask's sliders hides the overlay, as in Lightroom; drawing, picking a tool or a mask brings it back. */
-  overlayAwake = $state(true);
+  /**
+   * Whether the selected mask's overlay is up, as Lightroom does it: up when you pick a tool on a
+   * mask not yet developed, down when you put the tool down or move a slider. "Show overlay" (O)
+   * shows and flips this same state. Hovering a pin or thumbnail shows a mask's overlay regardless.
+   */
+  overlayOn = $state(false);
   overlayColour = $state(0);
   pins = $state(true);
   hoverMask = $state<number | null>(null);
@@ -154,15 +165,16 @@ class MaskState {
   /** Pick a tool. Picking the one already on puts it down. */
   pick(kind: Kind, brush: BrushName = 'paint') {
     if (this.tool === kind && (kind !== 'brush' || this.brush === brush)) {
-      this.tool = null;
+      this.disarm();
       return;
     }
     this.tool = kind;
-    this.overlayAwake = true;
+    this.overlayOn = !this.mask?.developed;
     this.brush = brush;
   }
   disarm() {
     this.tool = null;
+    this.overlayOn = false;
   }
 
   /** Start a new, empty mask; the next drag with a tool fills it. */
@@ -172,6 +184,7 @@ class MaskState {
     this.masks.push(m);
     this.selMask = m.id;
     this.selComp = null;
+    this.overlayOn = true;
     this.commit('New mask');
   }
 
@@ -192,10 +205,10 @@ class MaskState {
 
   select(maskId: number, compId?: number) {
     this.selMask = maskId;
-    this.overlayAwake = true;
     const m = this.mask!;
     this.selComp = compId ?? m.comps.at(-1)?.id ?? null;
     if (this.comp?.kind !== 'brush' && this.tool === 'brush') this.tool = null;
+    this.overlayOn = this.tool !== null && !this.mask?.developed;
   }
 
   /** Cycle a component between add, subtract and intersect. The first always adds. */
@@ -248,8 +261,16 @@ class MaskState {
     this.commit('Invert mask');
   }
   setAdj(key: string, v: number) {
-    this.overlayAwake = false;
+    this.develop();
     if (this.mask) this.mask.adj[key] = v;
+  }
+  setAmount(v: number) {
+    this.develop();
+    if (this.mask) this.mask.amount = v;
+  }
+  private develop() {
+    this.overlayOn = false;
+    if (this.mask) this.mask.developed = true;
   }
   resetAdj() {
     if (!this.mask) return;
@@ -259,9 +280,7 @@ class MaskState {
 
   overlayFor(): number | null {
     if (this.hoverMask !== null) return this.hoverMask;
-    // Lightroom keeps it up while a tool is picked, so you can see what you're adding to.
-    if (this.busy) return this.selMask;
-    return (this.tool !== null && this.overlayAwake) || this.showOverlay ? this.selMask : null;
+    return this.overlayOn ? this.selMask : null;
   }
 }
 

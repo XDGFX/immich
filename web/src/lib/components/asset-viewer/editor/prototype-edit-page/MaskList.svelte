@@ -185,11 +185,18 @@
 {/snippet}
 
 {#snippet showOverlay()}
-  <label class="overlay-check">
-    <input type="checkbox" bind:checked={ms.showOverlay} />
+  <!-- Follows the overlay as it comes and goes; flipping it shows or hides it now. -->
+  <button
+    type="button"
+    class="overlay-check"
+    role="switch"
+    aria-checked={ms.overlayOn}
+    onclick={() => (ms.overlayOn = !ms.overlayOn)}
+  >
     <span>Show overlay</span>
     <kbd>O</kbd>
-  </label>
+    <span class="sw" class:on={ms.overlayOn}><span class="knob"></span></span>
+  </button>
 {/snippet}
 
 {#if layout === 'float'}
@@ -538,6 +545,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    width: 100%;
     margin-top: 10px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
@@ -547,8 +555,40 @@
   .overlay-check kbd {
     margin-left: auto;
   }
-  .overlay-check input {
-    accent-color: var(--accent);
+  /* Studio's panel switch, Safelight look. */
+  .sw {
+    position: relative;
+    flex: none;
+    width: 26px;
+    height: 14px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    transition:
+      background 0.15s,
+      border-color 0.15s;
+  }
+  .knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition:
+      transform 0.15s,
+      background 0.15s;
+  }
+  .sw.on {
+    background: color-mix(in srgb, var(--accent) 22%, #0c0c0c);
+  }
+  .sw.on .knob {
+    transform: translateX(14px);
+    background: radial-gradient(circle at 50% 40%, #ff8a72, var(--accent) 60%, #9e2f1f);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      0 0 8px color-mix(in srgb, var(--accent) 60%, transparent),
+      0 1px 2px rgb(0 0 0 / 0.8);
   }
 
   /* --- A: floating over the photo, Lightroom's way --------------------------------------------- */

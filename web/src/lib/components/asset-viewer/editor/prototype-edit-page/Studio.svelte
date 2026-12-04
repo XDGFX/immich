@@ -427,7 +427,7 @@
                       control={{ key: 'amount', label: 'Amount', min: 0, max: 100 }}
                       value={m.amount}
                       home={100}
-                      onset={(v) => ((m.amount = v), (ms.overlayAwake = false))}
+                      onset={(v) => ms.setAmount(v)}
                       ondone={() => ms.commit('Mask amount')}
                     />
                   </div>

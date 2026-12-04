@@ -45,7 +45,7 @@
       const s = maskState.settings;
       if (key === 'o') {
         if (e.shiftKey) maskState.overlayColour = (maskState.overlayColour + 1) % OVERLAY_COLOURS.length;
-        else maskState.showOverlay = !maskState.showOverlay;
+        else maskState.overlayOn = !maskState.overlayOn;
         return;
       } else if (key === 'n') {
         maskState.newMask();
