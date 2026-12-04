@@ -29,7 +29,7 @@ cmake --build "$BUILD/wasm" --target uhdr -j"${FOTUFILM_BUILD_JOBS:-8}"
 em++ -O3 -I"$SOURCE" web/engine/hdr_wasm.cpp "$BUILD/wasm/libuhdr.a" \
   -sUSE_LIBJPEG=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2GB -sINITIAL_MEMORY=32MB \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
-  -sEXPORTED_FUNCTIONS=_hdr_open,_hdr_decode,_hdr_width,_hdr_height,_hdr_gamut,_hdr_stride,_hdr_pixels,_hdr_error,_hdr_close,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_hdr_open,_hdr_decode,_hdr_width,_hdr_height,_hdr_gamut,_hdr_stride,_hdr_pixels,_hdr_error,_hdr_close,_hdr_sdr,_hdr_sdr_close,_hdr_sdr_gamut,_hdr_sdr_stride,_hdr_sdr_pixels,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,UTF8ToString \
   -o "$OUTPUT/decoder.mjs"
 cp "$SOURCE/LICENSE" "$OUTPUT/LICENSE.txt"

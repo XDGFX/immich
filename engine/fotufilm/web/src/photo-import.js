@@ -34,25 +34,11 @@ export async function importPhoto(
     const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     if (signature[0] === 0xff && signature[1] === 0xd8) {
       onProgress("Reading JPEG highlight range");
-      // Immich fork (Apache-2.0 §4(b) change notice): the SDR base whole and in Display P3, so
-      // calibrateHDR meters the very pixels the Linux decoder does (ImmichUltraHDR.cpp) rather
-      // than a 256-pixel copy the browser scaled its own way.
-      const canvas = document.createElement("canvas");
-      canvas.width = standard.naturalWidth;
-      canvas.height = standard.naturalHeight;
-      const context = canvas.getContext("2d", {
-        willReadFrequently: true,
-        colorSpace: "display-p3",
-      });
-      context.drawImage(standard, 0, 0);
-      const reference = {
-        width: canvas.width,
-        height: canvas.height,
-        encodedDisplayP3: context.getImageData(0, 0, canvas.width, canvas.height, {
-          colorSpace: "display-p3",
-        }).data,
-        orientation: metadata.orientation || 1,
-      };
+      // Immich fork (Apache-2.0 §4(b) change notice): the HDR worker meters the HDR rendition
+      // against the SDR base as libultrahdr decodes it, as the Linux host does
+      // (ImmichUltraHDR.cpp), rather than against a 256-pixel canvas copy; it needs only the
+      // orientation to pair the two.
+      const reference = { orientation: metadata.orientation || 1 };
       const decoded = await decodeImageWorker(
         file,
         () =>

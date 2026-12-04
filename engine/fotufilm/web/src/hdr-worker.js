@@ -41,6 +41,22 @@ self.onmessage = async ({
       gamut,
       orientation,
     );
+    // Immich fork (Apache-2.0 §4(b) change notice): metered against the SDR base as libultrahdr
+    // decodes it, as the Linux host meters it, rather than as the browser's canvas shows it.
+    if (module._hdr_sdr?.(input, bytes.byteLength)) {
+      const sdrStride = module._hdr_sdr_stride(),
+        sdrPointer = module._hdr_sdr_pixels();
+      const storedWidth = module._hdr_width(),
+        storedHeight = module._hdr_height();
+      const storedSdr = new Uint8Array(storedWidth * storedHeight * 4);
+      for (let y = 0; y < storedHeight; y++)
+        storedSdr.set(
+          module.HEAPU8.subarray(sdrPointer + y * sdrStride * 4, sdrPointer + (y * sdrStride + storedWidth) * 4),
+          y * storedWidth * 4,
+        );
+      reference = { ...reference, storedSdr, storedWidth, storedHeight, gamut: module._hdr_sdr_gamut() };
+      module._hdr_sdr_close();
+    }
     result.referenceGain = calibrateHDR(result, reference);
     self.postMessage({ result }, [result.pixels.buffer]);
   } catch (error) {

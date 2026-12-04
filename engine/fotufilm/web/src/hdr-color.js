@@ -142,7 +142,10 @@ function storedOrderSamples(result, reference) {
     const v = code / 255;
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   };
-  const m = INGEST_COLOR.linearDisplayP3ToRec2020;
+  // A libultrahdr SDR base is in its own gamut (gamut 0: BT.709); a canvas copy is Display P3.
+  const m = reference.storedSdr && reference.gamut === 0
+    ? INGEST_COLOR.linearSRGBToRec2020
+    : INGEST_COLOR.linearDisplayP3ToRec2020;
   for (let p = 0; p < count; p += stride) {
     const sx = p % storedWidth,
       sy = Math.floor(p / storedWidth);
@@ -157,9 +160,11 @@ function storedOrderSamples(result, reference) {
       [sy, storedWidth - 1 - sx],
     ][(orientation >= 1 && orientation <= 8 ? orientation : 1) - 1];
     const i = (y * width + x) * 4,
-      r = linear(reference.encodedDisplayP3[i]),
-      g = linear(reference.encodedDisplayP3[i + 1]),
-      b = linear(reference.encodedDisplayP3[i + 2]);
+      codes = reference.storedSdr ?? reference.encodedDisplayP3,
+      at = reference.storedSdr ? p * 4 : i,
+      r = linear(codes[at]),
+      g = linear(codes[at + 1]),
+      b = linear(codes[at + 2]);
     hdr.push(pixels[i], pixels[i + 1], pixels[i + 2], 1);
     sdr.push(
       m[0] * r + m[1] * g + m[2] * b,
@@ -173,7 +178,8 @@ function storedOrderSamples(result, reference) {
 
 export function calibrateHDR(result, reference) {
   if (!reference) return 1;
-  if (reference.encodedDisplayP3) {
+  if (!reference.storedSdr && !reference.encodedDisplayP3 && !reference.pixels) return 1;
+  if (reference.storedSdr || reference.encodedDisplayP3) {
     const gain = referenceGain(...storedOrderSamples(result, reference));
     if (gain !== 1)
       for (let i = 0; i < result.pixels.length; i += 4)

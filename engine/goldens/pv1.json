@@ -25,7 +25,7 @@
           "stock": "portra400"
         }
       },
-      "sha256": "f080b59e8f1da18d7b73f37d3f641736fa8947b9cdfdd6b7b20bdb26351763cb"
+      "sha256": "3862f688ac34071254cdc876d9b00d23b91395d7a39bf19a6ae9704010f23db5"
     },
     {
       "file": "dji-dng--portra400.png",
@@ -36,7 +36,7 @@
           "stock": "portra400"
         }
       },
-      "sha256": "2a1aae49c29d7fd02bca6a02218832733b8d08e40b06ee4e1dc0750a196e5bb2"
+      "sha256": "6e8a459b7c0b5233781d8e48f475d51ff0c55a1dfcbe9926b4b5c0aff0e39887"
     },
     {
       "file": "gh5-rw2--portra400.png",
@@ -47,7 +47,7 @@
           "stock": "portra400"
         }
       },
-      "sha256": "cd4f7a30dd0a08490a70e01b5023a2b90420aa91027b4e8beef3a1ac604fb13f"
+      "sha256": "8a85a6e09ab2277a3f7ce082eb9adb765c7d9781350229d482d421cb77b62f91"
     },
     {
       "file": "d3200-nef--portra400.png",
@@ -58,7 +58,7 @@
           "stock": "portra400"
         }
       },
-      "sha256": "f7cfb471ff0d8aed58698f2e8bdeadb511582759c34d035d49cd3e7bf61871c7"
+      "sha256": "bb10e595a2ee66ca29eead8f396bb5fec5cb0f83fe7a1bf0d7fc9cc656c2e42b"
     },
     {
       "file": "gh5-jpg--portra400.png",
@@ -80,7 +80,7 @@
           "stock": "portra400"
         }
       },
-      "sha256": "34222f369fd52232482806ef9cf0df6a19906d6cbe4b925837cd95775ab677de"
+      "sha256": "fe9696aa528d2362cfedaa741c239bda758547c7a569bb7ae3a6b3c5fd18300b"
     },
     {
       "file": "gh5-rw2--trix400.png",
@@ -91,7 +91,7 @@
           "stock": "trix400"
         }
       },
-      "sha256": "ddcccc517fa3f61a15b870813733bc457a865e93d119f1c2d83bf6067b56b9e3"
+      "sha256": "70f0b2b2041050c49b5622d294d97c1aba627760d01fcd72ef959f605bddb984"
     },
     {
       "file": "pixel10-dng--velvia50.png",
@@ -102,7 +102,7 @@
           "stock": "velvia50"
         }
       },
-      "sha256": "b33a2c77863d225b9e5e59384e10d79f971462055a31938763ffd234807ef714"
+      "sha256": "20338cb6245f91c812a7b3e034423f510455af454e13eed4ca4b1739020c5a19"
     },
     {
       "file": "d3200-nef--film-off.png",
@@ -113,7 +113,7 @@
           "enabled": false
         }
       },
-      "sha256": "e119f5d958c3774a0c0d0013b30d3fc0da4b21252addd30d90c95ee26d1bf6fe"
+      "sha256": "03a4b4a3e51ff268009b3030fa1dacea9d1ae7c5c8cb1c00cfdde1aca0d908e1"
     },
     {
       "file": "d3200-nef--contrast-whites-blacks.png",
@@ -129,7 +129,7 @@
           "blacks": 30
         }
       },
-      "sha256": "6ce5953167a33164ba79fe69b7a6a6cffc9b6957c4539936fc04ff1abeff5b1a"
+      "sha256": "e7ab074a06004d94e6172b00ca964cf3c624ed0c16b91a2239fa81e386e58b22"
     },
     {
       "file": "gh5-rw2--film-off-tone.png",
@@ -145,7 +145,7 @@
           "blacks": -30
         }
       },
-      "sha256": "7701de3d24dc1047c2ea8a45277624bcc9e852e0f062f6201ade6979e22515a0"
+      "sha256": "d158196c2fb47701c70cc53a21f00622a3c6431100d2e55f0af514b245bfe1dd"
     },
     {
       "file": "canon-cr2--grain-film-off.png",
@@ -162,7 +162,7 @@
         },
         "seed": 11
       },
-      "sha256": "facb83d50b44c21b30ac32e1f43a7a2a75a208fb63344c624a4af527160b4df6"
+      "sha256": "213810827f4bb8dc52bdbc215e2757a3d1f02fbceb1f09972bf0a67f36a6fa4c"
     },
     {
       "file": "dji-dng--trix400-grain.png",
@@ -179,7 +179,7 @@
         },
         "seed": 5
       },
-      "sha256": "9b52e5b44543b913a700c0b2383608d72f97bf63a939d5fff434e7a7eea8f3a9"
+      "sha256": "dbbc602362bfb340fdc491b20e8925f7d371356dbc5612e0c545a763624d265f"
     },
     {
       "file": "pixel10-dng--portra400-light-colour-grade.png",
@@ -211,7 +211,7 @@
           }
         }
       },
-      "sha256": "c01ca6d49a9141f6f73193cfedc2b6ff036d33aec32dd4e5cd7373f95a7357a1"
+      "sha256": "45ecf2c6e78bee3bb969f8462fad19ef580577a0593e3e583f57ada88fad8a2f"
     }
   ]
 }

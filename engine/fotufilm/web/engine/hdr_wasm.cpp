@@ -63,4 +63,42 @@ void* hdr_pixels() {
   return image ? image->planes[UHDR_PLANE_PACKED] : nullptr;
 }
 const char* hdr_error() { return error_text; }
+
+// Immich fork (Apache-2.0 §4(b) change notice): the SDR base as libultrahdr decodes it, 8-bit
+// sRGB-transfer RGBA in the base's own gamut, in the file's stored orientation: what the HDR
+// rendition is metered against, as the Linux host's ImmichUltraHDR.cpp meters it.
+static uhdr_codec_private_t* sdr_decoder = nullptr;
+void hdr_sdr_close() {
+  if (sdr_decoder) uhdr_release_decoder(sdr_decoder);
+  sdr_decoder = nullptr;
+}
+int hdr_sdr(void* bytes, int length) {
+  hdr_sdr_close();
+  if (!bytes || length <= 0) return 0;
+  sdr_decoder = uhdr_create_decoder();
+  if (!sdr_decoder) return 0;
+  uhdr_compressed_image_t image{bytes, static_cast<size_t>(length),
+    static_cast<size_t>(length), UHDR_CG_UNSPECIFIED, UHDR_CT_UNSPECIFIED,
+    UHDR_CR_UNSPECIFIED};
+  if (!checked(uhdr_dec_set_image(sdr_decoder, &image)) ||
+      !checked(uhdr_dec_set_out_img_format(sdr_decoder, UHDR_IMG_FMT_32bppRGBA8888)) ||
+      !checked(uhdr_dec_set_out_color_transfer(sdr_decoder, UHDR_CT_SRGB)) ||
+      !checked(uhdr_dec_probe(sdr_decoder)) || !checked(uhdr_decode(sdr_decoder))) {
+    hdr_sdr_close();
+    return 0;
+  }
+  return 1;
+}
+int hdr_sdr_gamut() {
+  auto* image = sdr_decoder ? uhdr_get_decoded_image(sdr_decoder) : nullptr;
+  return image ? image->cg : -1;
+}
+int hdr_sdr_stride() {
+  auto* image = sdr_decoder ? uhdr_get_decoded_image(sdr_decoder) : nullptr;
+  return image ? image->stride[UHDR_PLANE_PACKED] : 0;
+}
+void* hdr_sdr_pixels() {
+  auto* image = sdr_decoder ? uhdr_get_decoded_image(sdr_decoder) : nullptr;
+  return image ? image->planes[UHDR_PLANE_PACKED] : nullptr;
+}
 }

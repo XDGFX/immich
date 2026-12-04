@@ -31,8 +31,53 @@ float halfToFloat(uint16_t h) {
     return value;
 }
 
-// Rec. 2020 luminance.
-float luminance(const float *rgb) { return 0.2627f * rgb[0] + 0.6780f * rgb[1] + 0.0593f * rgb[2]; }
+// Rec. 2020 luminance, the weights web/src/engine-constants.js (INGEST_COLOR) gives the browser.
+float luminance(const float *rgb) {
+    return 0.2627002f * rgb[0] + 0.6779981f * rgb[1] + 0.0593017f * rgb[2];
+}
+
+/// The SDR base as libultrahdr itself decodes it, linear Rec. 2020: what the HDR rendition is
+/// metered against, here and in the browser's HDR worker alike (hdr_wasm.cpp `hdr_sdr`), with the
+/// browser's own matrices. Empty if it cannot be decoded at this size.
+std::vector<float> sdrBase(const std::vector<uint8_t> &file, uint32_t width, uint32_t height) {
+    std::unique_ptr<uhdr_codec_private_t, void (*)(uhdr_codec_private_t *)> decoder(
+        uhdr_create_decoder(), uhdr_release_decoder);
+    if (!decoder) return {};
+    auto *bytes = const_cast<uint8_t *>(file.data());
+    uhdr_compressed_image_t image{bytes, file.size(), file.size(), UHDR_CG_UNSPECIFIED,
+                                  UHDR_CT_UNSPECIFIED, UHDR_CR_UNSPECIFIED};
+    auto ok = [](uhdr_error_info_t result) { return result.error_code == UHDR_CODEC_OK; };
+    if (!ok(uhdr_dec_set_image(decoder.get(), &image))
+        || !ok(uhdr_dec_set_out_img_format(decoder.get(), UHDR_IMG_FMT_32bppRGBA8888))
+        || !ok(uhdr_dec_set_out_color_transfer(decoder.get(), UHDR_CT_SRGB))
+        || !ok(uhdr_dec_probe(decoder.get())) || !ok(uhdr_decode(decoder.get())))
+        return {};
+    const uhdr_raw_image_t *decoded = uhdr_get_decoded_image(decoder.get());
+    if (!decoded || decoded->w != width || decoded->h != height) return {};
+    static const double fromSRGB[9] = {0.627403896, 0.329283038, 0.043313066, 0.069097289, 0.919540395,
+                                       0.011362316, 0.016391439, 0.088013308, 0.895595253};
+    static const double fromP3[9] = {0.753833034, 0.198597369, 0.047569597, 0.045743849, 0.94177722,
+                                     0.012478931, -0.00121034, 0.017601717, 0.983608623};
+    const double *m = decoded->cg == UHDR_CG_DISPLAY_P3 ? fromP3 : fromSRGB;
+    double linear[256];
+    for (int code = 0; code < 256; ++code) {
+        const double v = code / 255.0;
+        linear[code] = v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    }
+    std::vector<float> sdr(size_t(width) * height * 4);
+    const auto *codes = static_cast<const uint8_t *>(decoded->planes[UHDR_PLANE_PACKED]);
+    const size_t stride = decoded->stride[UHDR_PLANE_PACKED];
+    for (uint32_t y = 0; y < height; ++y)
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint8_t *in = codes + (size_t(y) * stride + x) * 4;
+            const double r = linear[in[0]], g = linear[in[1]], b = linear[in[2]];
+            float *out = &sdr[(size_t(y) * width + x) * 4];
+            for (int row = 0; row < 3; ++row)
+                out[row] = float(m[row * 3] * r + m[row * 3 + 1] * g + m[row * 3 + 2] * b);
+            out[3] = 1;
+        }
+    return sdr;
+}
 
 /// The scale that puts the HDR rendition's mid-tones where the SDR base has them: the median
 /// log ratio over pixels the SDR base shows between 1% and 65%, as web/src/hdr-color.js does.
@@ -96,7 +141,8 @@ bool applyUltraHDR(const std::vector<uint8_t> &file, std::vector<float> &rgba, u
                 out[r] = toWide[r * 3] * rgb[0] + toWide[r * 3 + 1] * rgb[1] + toWide[r * 3 + 2] * rgb[2];
             out[3] = 1;
         }
-    const float gain = referenceGain(hdr, rgba);
+    const std::vector<float> base = sdrBase(file, width, height);
+    const float gain = referenceGain(hdr, base.empty() ? rgba : base);
     for (size_t i = 0; i < hdr.size(); ++i)
         if (i % 4 != 3) hdr[i] *= gain;
     rgba.swap(hdr);
