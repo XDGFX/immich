@@ -1,0 +1,54 @@
+{
+  "comment": "Cal's originals used by the engine tests. Never committed: engine/scripts/fixtures.mjs fetch copies them from the photos share into the fixtures directory. Paths are relative to the share's root.",
+  "originals": [
+    {
+      "id": "pixel10.dng",
+      "path": "Inbox/takeout-20261129/staged/2025/2025-12/PXL_20251231_131004245.RAW-02.ORIGINAL.dng",
+      "size": 7497892,
+      "sha256": "dd66690934fe1da56c84dd14abf013f7b088248342f98592037be25cb3ef6927",
+      "why": "Pixel 10 DNG: AsShotWhiteXY and no AsShotNeutral (fix 1), OpcodeList2 GainMaps (fix 2), OpcodeList3 WarpRectilinear off centre (fix 3), ForwardMatrix (fix 6)"
+    },
+    {
+      "id": "pixel10-ultrahdr.jpg",
+      "path": "Inbox/takeout-20261129/staged/2025/2025-12/PXL_20251231_131004245.RAW-01.jpg",
+      "size": 1406907,
+      "sha256": "b57cb5a20bf3931f1dad09278cc578b8a02a20d36e0dda201fd74fa9b2113912",
+      "why": "Pixel 10 Ultra HDR JPEG with a gain map (fix 4)"
+    },
+    {
+      "id": "dji.dng",
+      "path": "Photos/2025/08/05/DJI_0606.DNG",
+      "size": 24588629,
+      "sha256": "079e27baade7eabfa56f9b410ef1ecda85edebab981896ab631889aa9b0cb465",
+      "why": "DJI DNG with an OpcodeList3 GainMap (fix 2)"
+    },
+    {
+      "id": "gh5.rw2",
+      "path": "Photos/2024/05/11/P1566056.RW2",
+      "size": 24148992,
+      "sha256": "7e9bf9cbc66beebad82190b8dcdd9afec5d36af93184010a66ebb8d10cfa91a8",
+      "why": "Panasonic GH5 RW2 (golden)"
+    },
+    {
+      "id": "d3200.nef",
+      "path": "Photos/2018/07/24/DSC_0766.NEF",
+      "size": 20852862,
+      "sha256": "5d9c2502716d093f603c9fe41a4cd9fa081ed6e0fc1fe45299194bfd837ef91a",
+      "why": "Nikon D3200 NEF (golden)"
+    },
+    {
+      "id": "gh5.jpg",
+      "path": "Photos/2025/02/23/P1199267.JPG",
+      "size": 920576,
+      "sha256": "44c2831fbf8dd291e7012992dcc0b24f86c92550cae218fc50adcf1260629e3e",
+      "why": "Camera JPEG (golden)"
+    },
+    {
+      "id": "canon.cr2",
+      "path": "Photos/2018/12/20/IMG_3515.CR2",
+      "size": 19393890,
+      "sha256": "96d6b9e9883167f804464cf77278789836b8865248639ed34da7e469b2e44fd8",
+      "why": "Canon CR2 (golden)"
+    }
+  ]
+}

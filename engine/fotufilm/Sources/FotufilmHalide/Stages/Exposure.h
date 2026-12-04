@@ -6,6 +6,8 @@
 #include "Random.h"
 #include "Sampling.h"
 #include "Transfer.h"
+// Immich fork: our pre-film and post-film hooks.
+#include "../Immich/Hooks.h"
 
 #include <Halide.h>
 #include <cmath>
@@ -195,7 +197,10 @@ inline CreativeScene creative_exposure(Halide::ImageParam &configuration,
     Expr g2 = luma1 + chroma * (g1 - luma1);
     Expr b2 = luma1 + chroma * (b1 - luma1);
 
-    return {r2, g2, b2};
+    // Immich fork: the pre-film hook, on scene-linear Rec.2020 before the film sees it.
+    immich::RGB hooked = immich::pre_film(configuration, {r2, g2, b2}, frame_x, frame_y,
+                                          approximate);
+    return {hooked.r, hooked.g, hooked.b};
 }
 
 /// The film-free print: creative scene RGB, re-expressed in the print's delivery basis and
@@ -223,8 +228,10 @@ inline Halide::Expr plain_print(Halide::ImageParam &configuration,
             + kRec2020ToP3[3 * index + 1] * g
             + kRec2020ToP3[3 * index + 2] * b;
     };
+    // Immich fork: the post-film hook, on linear P3 before the grade (here with no film).
+    immich::RGB hooked = immich::post_film(configuration, {row(0), row(1), row(2)}, false);
     return color_grade(configuration, channel,
-                       Halide::mux(channel, {row(0), row(1), row(2)}));
+                       Halide::mux(channel, {hooked.r, hooked.g, hooked.b}));
 }
 
 /// Where creative scene RGB samples the exposure LUT — its chromaticity in the table's domain at

@@ -4,6 +4,8 @@
 #include "FotufilmHalide.h"
 #include "../FotufilmHalideShared.h"
 #include "../FotufilmHalideFrameParams.h"
+// Immich fork: our pre-film and post-film hooks.
+#include "../Immich/Hooks.h"
 
 #include <Halide.h>
 #include <array>
@@ -1103,6 +1105,9 @@ inline Func build_print(Backend &b, const PrintInputs &in, Func developed, Var x
                                          approximate);
         display_view = finished;
     }
+
+    // Immich fork: the post-film hook, on linear P3 after the print and before the grade.
+    display_view = immich::post_film(configuration, display_view, x, y, c, approximate);
 
     Func printed(name("print_graded"));
     Expr composed = in.monochrome
