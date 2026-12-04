@@ -30,7 +30,8 @@ constexpr uint64_t maxPixels = 120000000;
 // Immich fork: the photograph's file, its native development as 16-bit samples, and whether that
 // went through the DNG's own colour.
 std::vector<uint8_t> source;
-std::vector<uint16_t> developed;
+// Immich fork: the native development's scene light as it decoded, 32-bit floats (raw_float).
+std::vector<float> developed;
 unsigned developedWidth = 0, developedHeight = 0;
 bool dngColour = false;
 const char *nativeError = nullptr; // the native decoder's own message, when it fails
@@ -148,18 +149,16 @@ static int develop_natively() {
         nativeError = error;
         return decoded == FFC_RAW_UNSUPPORTED ? LIBRAW_FILE_UNSUPPORTED : LIBRAW_DATA_ERROR;
     }
+    // Immich fork: handed over as the floats it decoded, as the Linux host develops them; 16-bit
+    // codes scaled by the frame's peak lost the shadows' precision and every negative component.
     const size_t count = size_t(image.width) * image.height;
-    float peak = 1;
-    for (size_t i = 0; i < count; ++i)
-        for (int c = 0; c < 3; ++c) peak = std::max(peak, image.rgba[i * 4 + c]);
     developed.resize(count * 3);
     for (size_t i = 0; i < count; ++i)
-        for (int c = 0; c < 3; ++c)
-            developed[i * 3 + c] = uint16_t(std::lround(std::clamp(image.rgba[i * 4 + c] / peak, 0.0f, 1.0f) * 65535));
+        for (int c = 0; c < 3; ++c) developed[i * 3 + c] = image.rgba[i * 4 + c];
     developedWidth = image.width;
     developedHeight = image.height;
     dngColour = image.dng_colour != 0;
-    sceneScale = peak;
+    sceneScale = 65535;  // Immich fork: the samples are scene light already (scale 1)
     asShotX = image.as_shot_x;  // Immich fork
     asShotY = image.as_shot_y;
     ffc_image_free(&image);
@@ -234,6 +233,8 @@ float raw_camera_to_xyz(unsigned index) {
     return value * color.pre_mul[column];
 }
 float raw_scene_scale() { return sceneScale; }
+// Immich fork: 1 when raw_pixels are 32-bit floats (the native development), 0 for 16-bit codes.
+int raw_float() { return developed.empty() ? 0 : 1; }
 // Immich fork: the as-shot white, for engine/request (openOriginal's asShotWhite).
 float raw_as_shot_x() { return asShotX; }
 float raw_as_shot_y() { return asShotY; }

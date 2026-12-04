@@ -20,7 +20,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # LibRaw 0.22.2 from source, LGPL-2.1, as a shared library the host links dynamically. Built with
-# the same switches as the browser build (no OpenMP, no LCMS) so both sides decode alike.
+# the same switches as the browser build (no OpenMP, no LCMS) so both sides decode alike, and with
+# no fused multiply-adds, which WebAssembly does not have: fused, AHD demosaicing chose differently
+# at scattered pixels and the browser and Linux renders differed there.
 FROM base AS libraw
 ARG LIBRAW_VERSION=0.22.2
 ARG LIBRAW_SHA256=de86b035655accff8d4010f1a221fdf50d353cb7b1422ba26f14a0db92612cfa
@@ -30,7 +32,8 @@ RUN curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRA
  && cd "/tmp/LibRaw-${LIBRAW_VERSION}" \
  && ./configure --prefix=/opt/libraw --enable-shared --disable-static --disable-examples \
       --disable-openmp --disable-lcms --enable-jpeg --enable-zlib \
-      CPPFLAGS='-DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB' \
+      CPPFLAGS='-DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB' CFLAGS='-O2 -ffp-contract=off' \
+      CXXFLAGS='-O2 -ffp-contract=off' \
  && make -j"$(nproc)" && make install \
  && cp COPYRIGHT LICENSE.LGPL /opt/libraw/ \
  && rm -rf /tmp/libraw.tar.gz "/tmp/LibRaw-${LIBRAW_VERSION}"
@@ -67,7 +70,8 @@ COPY fotufilm/tools/webgpu-parity/reference-math.wgsl fotufilm/tools/webgpu-pari
 RUN HALIDE_PATCHES="halide-webgpu-storage-limit halide-webgpu-pipeline-cache halide-webgpu-release-handles halide-webgpu-strict-float halide-webgpu-pow-zero halide-webgpu-error-waits halide-webgpu-buffer-cache halide-webgpu-frame-throughput halide-webgpu-kernel-modules halide-vulkan-strict-float halide-vulkan-allocation-padding" \
     HALIDE_EXACT_WGSL=1 build-halide.sh "${HALIDE_WEBGPU_COMMIT}" /opt/halide-webgpu
 
-# libultrahdr 2.0.2 (Apache-2.0), the same release the browser build decodes Ultra HDR JPEGs with.
+# libultrahdr 2.0.2 (Apache-2.0), the same release the browser build decodes Ultra HDR JPEGs with,
+# with no fused multiply-adds, as LibRaw.
 FROM base AS ultrahdr
 ARG ULTRAHDR_VERSION=2.0.2
 ARG ULTRAHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
@@ -79,6 +83,7 @@ RUN curl -fsSL -o /tmp/uhdr.tar.gz \
       -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/ultrahdr -DCMAKE_INSTALL_LIBDIR=lib \
       -DUHDR_BUILD_EXAMPLES=OFF -DUHDR_BUILD_TESTS=OFF -DUHDR_BUILD_BENCHMARK=OFF \
       -DUHDR_BUILD_FUZZERS=OFF -DUHDR_BUILD_JAVA=OFF -DUHDR_BUILD_DEPS=OFF \
+      -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
  && cmake --build /tmp/uhdr-build && cmake --install /tmp/uhdr-build \
  && cp "/tmp/libultrahdr-${ULTRAHDR_VERSION}/LICENSE" /opt/ultrahdr/ \
  && rm -rf /tmp/uhdr.tar.gz /tmp/uhdr-build "/tmp/libultrahdr-${ULTRAHDR_VERSION}"

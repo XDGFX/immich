@@ -40,9 +40,10 @@ export const createSession = () => new RenderSession()
 
 /// Develops an opened original with an engine request, its long edge at most `maxEdge`. Returns
 /// the rendered canvas (Display P3 where the browser supports it), its RGBA8 pixels and which
-/// developer ran: 'webgpu', or the CPU's 'simd' (or 'reference'). A request that breaks the
-/// schema rejects with an EngineRequestError naming the field.
-export async function render(session, image, request, { maxEdge = 1600, onProgress } = {}) {
+/// developer ran: 'webgpu', or the CPU's 'simd' (or 'reference'). With `bitDepth: 16` the pixels
+/// are RGBA16 Display P3, rounded rather than dithered (as immich-render's), and there is no
+/// canvas. A request that breaks the schema rejects with an EngineRequestError naming the field.
+export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8 } = {}) {
   const { edit } = fotufilmRequest(request, 'browser')
   const result = await session.render({
     image,
@@ -52,9 +53,12 @@ export async function render(session, image, request, { maxEdge = 1600, onProgre
     comparison: false,
     encode: false,
     colorSpace: 'display-p3',
+    bitDepth,
     onProgress,
   })
   if (!result) throw new Error('The render was superseded.')
+  if (bitDepth === 16)
+    return { canvas: null, pixels: result.pixels, width: result.width, height: result.height, backend: result.backend }
   return {
     canvas: result.canvas,
     pixels: result.printPixels,

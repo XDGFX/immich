@@ -64,7 +64,8 @@ export function decodeRaw(
         return
       }
       if (
-        !(data.pixels instanceof Uint16Array) ||
+        // Immich fork: Float32Array from the native development (sceneScale 65535, scale 1).
+        !(data.pixels instanceof Uint16Array || data.pixels instanceof Float32Array) ||
         ![1, 3].includes(data.colors) ||
         !Number.isFinite(data.sceneScale) ||
         data.sceneScale <= 0 ||

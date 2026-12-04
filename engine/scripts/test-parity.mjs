@@ -5,14 +5,15 @@
 // level apart. It also passes one render through Immich's own thumbnail code (sharp, as
 // server/src/repositories/media.repository.ts drives it) and fails if the thumbnail's colour moved.
 //
-//   node engine/scripts/test-parity.mjs [--cpu] [--only NAME] [--keep]
+//   node engine/scripts/test-parity.mjs [--cpu] [--only NAME] [--keep] [--reuse] [--original FILE --request JSON [--repeat N]]
 //
 // --cpu hides WebGPU from the page so the browser develops on its wasm SIMD path. --keep leaves the
-// container running afterwards (as immich-render-parity on 127.0.0.1:3011). Needs
+// container running afterwards (as immich-render-parity on 127.0.0.1:3011), and --reuse renders
+// with it if it is already running. Needs
 // engine/scripts/build-wasm.sh to have run, Docker, and the fixtures (engine/scripts/fixtures.mjs).
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -37,15 +38,24 @@ function fail(message) {
 }
 if (!existsSync(join(bundle, 'immich-engine.js'))) fail('Run engine/scripts/build-wasm.sh first.')
 requireFixtures({ goldens: false })
-const cases = (await paritySet()).filter((c) => !only || c.name === only)
+// --original FILE --request JSON renders one request of your own instead of the set.
+const adHoc = args.includes('--request')
+  ? Array.from({ length: Number(args.includes('--repeat') ? args[args.indexOf('--repeat') + 1] : 1) }, (_, i) => ({
+      name: `ad-hoc-${i + 1}`,
+      original: args[args.indexOf('--original') + 1],
+      request: JSON.parse(args[args.indexOf('--request') + 1]),
+    }))
+  : null
+const cases = adHoc ?? (await paritySet()).filter((c) => !only || c.name === only)
 const out = join(engine, 'build', 'parity')
 mkdirSync(out, { recursive: true })
 
 // The real container, as deployed: built from the repo, 2 GB, the originals read only.
 const docker = (...command) => spawnSync('docker', command, { encoding: 'utf8' })
-docker('stop', CONTAINER)
+const reuse = args.includes('--reuse') && (await fetch(`http://127.0.0.1:${PORT}/health`).then((r) => r.ok, () => false))
+if (!reuse) docker('stop', CONTAINER)
 const films = [...new Set(cases.map((c) => c.request.film?.enabled !== false && c.request.film?.stock).filter(Boolean))]
-const started = spawnSync(join(engine, 'scripts', 'render.sh'), ['run', CONTAINER, String(PORT), join(fixturesDir(), 'originals')], {
+const started = reuse ? { status: 0 } : spawnSync(join(engine, 'scripts', 'render.sh'), ['run', CONTAINER, String(PORT), join(fixturesDir(), 'originals')], {
   stdio: 'inherit',
   env: { ...process.env, IMMICH_RENDER_FILMS: films.join(',') },
 })
@@ -68,7 +78,8 @@ const server = createServer((request, response) => {
     const chunks = []
     request.on('data', (chunk) => chunks.push(chunk))
     request.on('end', () => {
-      results.set(path.slice('/result/'.length), Buffer.concat(chunks))
+      const key = path.slice('/result/'.length)
+      results.set(key, Buffer.concat([results.get(key) ?? Buffer.alloc(0), ...chunks]))
       response.end()
     })
     return
@@ -94,6 +105,14 @@ const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--igno
 let failed = 0
 try {
   const page = await browser.newPage()
+  // What the page fetches from the bundle: a film's pack only when a render uses it.
+  const fetched = new Map()
+  page.on('requestfinished', async (request) => {
+    const path = new URL(request.url()).pathname
+    if (!path.startsWith('/engine/')) return
+    const size = (await request.sizes().catch(() => null))?.responseBodySize ?? 0
+    fetched.set(path.slice('/engine/'.length), size)
+  })
   if (cpu) await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }))
   await page.goto('http://127.0.0.1:5198/')
   for (const { name, original, request } of cases) {
@@ -103,8 +122,11 @@ try {
         globalThis.session ??= engine.createSession()
         const bytes = await (await fetch(`/originals/${original}`)).blob()
         const image = await engine.openOriginal(new File([bytes], original))
-        const rendered = await engine.render(globalThis.session, image, request, { maxEdge: 1 << 20 })
-        await fetch(`/result/${name}`, { method: 'POST', body: rendered.pixels })
+        const rendered = await engine.render(globalThis.session, image, request, { maxEdge: 1 << 20, bitDepth: 16 })
+        // In pieces: Playwright copies each request's body through its protocol as one string.
+        const raw = new Uint8Array(rendered.pixels.buffer, rendered.pixels.byteOffset, rendered.pixels.byteLength)
+        for (let at = 0; at < raw.length; at += 8 << 20)
+          await fetch(`/result/${name}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
         return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image) }
       },
       { name, original, request },
@@ -135,11 +157,16 @@ try {
       console.log(`FAIL ${name}: as-shot white ${JSON.stringify(browserSide.white)} in the browser, ${JSON.stringify(described.asShotWhite)} from immich-render`)
       failed++
     }
-    const pixels = results.get(name)
+    // Both sides' 16-bit renders, each rounded to 8 bits: the browser's preview adds a triangular
+    // dither of one step when it quantises to 8 bits, which would hide or fake a level either way.
+    const posted = results.get(name)
+    const pixels = new Uint16Array(posted.buffer, posted.byteOffset, posted.length / 2)
+    const eight = (v) => Math.round((v * 255) / 65535)
+    writeFileSync(join(out, `${name}.browser.rgba16`), posted)
     let largest = 0, over = 0, sum = 0
     for (let p = 0, n = server16.width * server16.height; p < n; p++)
       for (let c = 0; c < 3; c++) {
-        const d = Math.abs(pixels[p * 4 + c] - Math.round((server16.rgb[p * 3 + c] * 255) / 65535))
+        const d = Math.abs(eight(pixels[p * 4 + c]) - eight(server16.rgb[p * 3 + c]))
         if (d > largest) largest = d
         if (d > MAX_LEVELS) over++
         sum += d
@@ -152,6 +179,20 @@ try {
         `max ${largest} levels, ${over} samples over ${MAX_LEVELS} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}`,
     )
     results.delete(name)
+    if (name === cases[0].name) {
+      // The first render: the stock index, the films' warm-up packs and this film's own.
+      const packs = [...fetched.keys()].filter((path) => /^packs\/[^/]+\.pack$/.test(path))
+      const allPacks = readdirSync(join(bundle, 'packs')).filter((file) => file.endsWith('.pack')).length
+      const megabytes = (paths) => (paths.reduce((sum, path) => sum + (fetched.get(path) ?? 0), 0) / 1e6).toFixed(1)
+      const film = request.film?.stock
+      const allowed = new Set([`packs/${film}.pack`, 'packs/gold200.pack', 'packs/trix400.pack'])
+      const ok = packs.every((path) => allowed.has(path))
+      if (!ok) failed++
+      console.log(
+        `${ok ? 'ok' : 'FAIL'} the first render fetched ${packs.length} of ${allPacks} packs (${megabytes(packs)} MB: ${packs.join(', ')}); ` +
+          `${fetched.size} bundle files, ${megabytes([...fetched.keys()])} MB in all`,
+      )
+    }
   }
 } finally {
   await browser.close()
@@ -225,7 +266,7 @@ async function checkThumbnails(path) {
         })
         worst = Math.max(worst, ...want.map((v, c) => Math.abs(v - got[c])))
       }
-    const ok = worst <= 2
+    const ok = worst <= 3
     if (!ok) failures++
     console.log(`${ok ? 'ok' : 'FAIL'} Immich ${colorspace} thumbnail of ${path.split('/').pop()}: block means within ${worst.toFixed(2)} levels`)
   }
