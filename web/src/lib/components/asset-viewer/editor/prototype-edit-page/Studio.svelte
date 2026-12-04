@@ -6,9 +6,11 @@
   //   instrument – a light meter: one line per control, a scale and needle, safelight red
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
+  import AccentPicker from './AccentPicker.svelte';
   import Photo from './Photo.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
+  import { ACCENTS, accentUi } from './accent.svelte.ts';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
   import { thumbUrl } from './media.ts';
@@ -45,7 +47,12 @@
   >
 {/snippet}
 
-<div class="studio" data-look={look}>
+{#if look === 'gallery-black'}<AccentPicker />{/if}
+<div
+  class="studio"
+  data-look={look}
+  style:--accent={look === 'gallery-black' ? ACCENTS[accentUi.accent].colour : undefined}
+>
   <header class="top">
     <button type="button" class="ghost" onclick={onClose} aria-label="Close editor"><StudioIcon name="close" /></button>
     <span class="file">{asset.originalFileName}</span>

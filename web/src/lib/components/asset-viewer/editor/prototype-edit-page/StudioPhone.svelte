@@ -3,9 +3,11 @@
   // three looks. One tool at a time, tools along the bottom, presets and films as thumbnail
   // rows, hold the photo to see the original. 412×915 frame on desktop; full screen under 600 px.
   import type { AssetResponseDto } from '@immich/sdk';
+  import AccentPicker from './AccentPicker.svelte';
   import Photo from './Photo.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
+  import { ACCENTS, accentUi } from './accent.svelte.ts';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
   import { thumbUrl } from './media.ts';
@@ -42,7 +44,12 @@
 </svelte:head>
 
 <div class="desk">
-  <div class="phone" data-look={look}>
+  {#if look === 'gallery-black'}<AccentPicker />{/if}
+  <div
+    class="phone"
+    data-look={look}
+    style:--accent={look === 'gallery-black' ? ACCENTS[accentUi.accent].colour : undefined}
+  >
     <header class="top">
       <button type="button" class="icon" onclick={onClose} aria-label="Close editor"
         ><StudioIcon name="close" size={20} /></button
