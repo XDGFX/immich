@@ -34,9 +34,9 @@ its default; an unknown field or a value outside its range is an error, never cl
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
 | `film.stock` | a stock id, or `null` | `null` | The film. `null` is also Film off. Ids are the engine's, as `stocks()` lists them in the browser. | Fotufilm |
-| `film.strength` | 0–200 | 100 | Lightroom's profile Amount, in %: 0 is the Film-off print, 100 the film, 200 the film's difference from Film off doubled. **Accepted but not rendered yet**: every value renders as 100 on both hosts (see "Not rendered yet"). | ours |
+| `film.strength` | 0–200 | 100 | Lightroom's profile Amount, in %: 0 is the Film-off print, 100 the film, 200 the film's difference from Film off doubled. Blended in linear Display P3 after the print, before our grain and the grade; the Film-off print is the scene through the same light and colour controls at the Film-off exposure, its highlights and shadows keyed as the film's are. | ours |
 | `film.grain` | 0–2 | 1 | The film's own grain, a multiplier on the stock's measured granularity. 0 removes it. | Fotufilm (`params.grain`) |
-| `film.halation` | −6–6 | 0 | The film's halation in stops from the stock's own: 0 is the stock's look, −6 turns it off. **Accepted but not rendered yet**: every value renders as 0 on both hosts. | Fotufilm (`profile.halation`) |
+| `film.halation` | −6–6 | 0 | The film's halation in stops from the stock's own: 0 is the stock's look, −6 turns it off. A film setting: any value but 0 has the film's profile solved again at it, in the browser by Fotufilm's profile builder (54 MB, fetched on first use). | Fotufilm (`profile.halation`) |
 | `light.enabled` | bool | true | The Light panel's switch. `false` renders every `light` field at its default. | ours |
 | `light.temperature` | 2500–12000 | 6504 | White balance, Kelvin, relative to the scene's own light: 6504 leaves it unchanged, lower is warmer. (Fotufilm's slider reaches 2000; its Linux host clamps below 2500.) | Fotufilm (`params.temperature`) |
 | `light.tint` | −100–100 | 0 | Green (−) to magenta (+), Δuv × 10⁴ off the Planckian locus. | Fotufilm (`params.tint`) |
@@ -65,16 +65,6 @@ and are Halide stages of ours behind the hooks (`fotufilm/Sources/FotufilmHalide
 A switch that is off renders its group at the defaults in the table, so a request with a group
 switched off renders exactly like the same request with that group left out. Grain with Film off
 is our grain alone, since the film's grain needs a film.
-
-### Not rendered yet
-
-`film.strength` and `film.halation` are part of version 1, so the editor can store and send them,
-but neither host renders them yet, and both ignore them alike (parity holds). Halation needs the
-film's profile solved again at the request's setting, which the browser can only do with
-Fotufilm's Swift-wasm profile builder, not built yet. Strength needs the scene light beside the
-print in the print stage, which Fotufilm's CPU pipelines split from the develop through a
-three-channel density buffer. Each is a later engine change (and, since it changes no look a
-version-1 edit was saved with, still process version 1).
 
 ### The original's as-shot white
 
@@ -148,12 +138,15 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 400 | `unsupported-process-version` | The container does not render that process version. |
 | 403 | `outside-originals` | `original` is not under an originals root. |
 | 404 | `original-not-found` | No readable file at `original`. |
+| 413 | `body-too-large` | The body is over 64 KiB. |
+| 422 | `original-too-large` | The original is over 25 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering. Checked from the file's header before decoding, for raws, JPEGs and PNGs. |
 | 422 | `undecodable-original` | The engine cannot decode the file. |
 | 500 | `render-failed` | The engine failed while rendering. |
 | 503 | `starting` | The engine library is still loading (seconds after start). Retry later. |
+| 503 | `busy` | Eight renders are already waiting. A `Retry-After` header says when to try again. |
 
-One render runs at a time. Requests that arrive meanwhile wait their turn in order of arrival, so
-a caller should allow for queueing in its timeout (a cold film can take 20 s to compile; a
+One render runs at a time. Requests that arrive meanwhile wait their turn in order of arrival, up
+to eight, so a caller should allow for queueing in its timeout (a cold film can take 20 s to compile; a
 24-megapixel raw takes seconds).
 
 ### `GET /original?path=…`
@@ -169,10 +162,11 @@ renders.
 
 ```json
 { "status": "ready" | "warming" | "starting", "processVersions": [1],
-  "films": { "compiled": ["portra400"], "pending": ["trix400"] } }
+  "films": { "compiled": ["portra400"], "pending": ["trix400"], "failed": [] } }
 ```
 
-Requests are served while films compile (they queue behind the compile), so `503` from `/health`
+A film whose compile failed is listed under `failed`, not `compiled`; its renders fail with
+`render-failed`. Requests are served while films compile (they queue behind the compile), so `503` from `/health`
 means slow, not refused. Use it as the container's health check.
 
 ### Films in use
