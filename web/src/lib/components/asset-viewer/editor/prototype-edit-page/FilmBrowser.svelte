@@ -240,26 +240,27 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 4px;
+    gap: 2px;
     margin-top: 10px;
   }
+  /* Same option style as the editor's crop ratios: no outline, a faint lift on hover, raised when chosen. */
   .kinds button {
-    padding: 3px 9px;
-    border-radius: 999px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-md, 6px);
     font-size: 12px;
     color: var(--muted);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
     transition:
       color 0.15s ease-out,
       background-color 0.15s ease-out;
   }
   .kinds button:hover {
     color: var(--ink);
+    background: color-mix(in srgb, var(--raised) 55%, transparent);
   }
   .kinds button.on {
     color: var(--ink);
     background: var(--raised);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
   }
   .n {
     margin-left: 2px;

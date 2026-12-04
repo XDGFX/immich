@@ -14,6 +14,7 @@
   import FilmStylePicker from './FilmStylePicker.svelte';
   import Photo from './Photo.svelte';
   import Scopes from './Scopes.svelte';
+  import SegControl from './SegControl.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
   import { ACCENTS, accentUi } from './accent.svelte.ts';
@@ -29,6 +30,17 @@
   let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
   let historyOpen = $state(false);
   let browsing = $state(false);
+
+  // Which way the mode content travels as it arrives: from the right when moving on through
+  // Develop → Crop → Masks, from the left when going back. Works for clicks and shortcuts alike.
+  const MODE_ORDER = ['develop', 'crop', 'mask'];
+  let lastMode = protoEdit.mode;
+  let modeDir = $state(1);
+  $effect.pre(() => {
+    const m = protoEdit.mode;
+    modeDir = MODE_ORDER.indexOf(m) >= MODE_ORDER.indexOf(lastMode) ? 1 : -1;
+    lastMode = m;
+  });
   // Crop ratios, each drawn as a small frame of its shape (longest side 14 px).
   const RATIOS = [
     { label: 'Original', w: 0, h: 0 },
@@ -89,29 +101,19 @@
     <button type="button" class="ghost" onclick={onClose} aria-label="Close editor"><StudioIcon name="close" /></button>
     <span class="file">{asset.originalFileName}</span>
     <span class="spacer"></span>
-    <div class="seg icons" role="group" aria-label="Compare">
-      <button
-        type="button"
-        class:on={protoEdit.compare === 'single'}
-        onclick={() => (protoEdit.compare = 'single')}
-        title="Edit"
-        aria-label="Edit"><StudioIcon name="single" /></button
-      >
-      <button
-        type="button"
-        class:on={protoEdit.compare === 'split'}
-        onclick={() => (protoEdit.compare = 'split')}
-        title="Split"
-        aria-label="Split"><StudioIcon name="split" /></button
-      >
-      <button
-        type="button"
-        class:on={protoEdit.compare === 'side'}
-        onclick={() => (protoEdit.compare = 'side')}
-        title="Side by side (Y)"
-        aria-label="Side by side"><StudioIcon name="side" /></button
-      >
-    </div>
+    <span class="top-seg">
+      <SegControl
+        label="Compare"
+        size="sm"
+        value={protoEdit.compare}
+        onchange={(v) => (protoEdit.compare = v)}
+        options={[
+          { value: 'single', label: 'Edit', icon: 'single' },
+          { value: 'split', label: 'Split', icon: 'split' },
+          { value: 'side', label: 'Side by side', icon: 'side', title: 'Side by side (Y)' },
+        ]}
+      />
+    </span>
     <button
       type="button"
       class="ghost icon toggle"
@@ -260,32 +262,21 @@
     <aside class="right" class:gone={protoEdit.panelsHidden} inert={protoEdit.panelsHidden}>
       <div class="pane">
         {#if sl}<Scopes {asset} />{/if}
-        <div class="modes" role="group" aria-label="Mode">
-          <button
-            type="button"
-            class:on={protoEdit.mode === 'develop'}
-            onclick={() => (protoEdit.mode = 'develop')}
-            title="Develop"
-            aria-label="Develop"><StudioIcon name="develop" /></button
-          >
-          <button
-            type="button"
-            class:on={protoEdit.mode === 'crop'}
-            onclick={() => (protoEdit.mode = 'crop')}
-            title="Crop (R)"
-            aria-label="Crop"><StudioIcon name="crop" /></button
-          >
-          <button
-            type="button"
-            class:on={protoEdit.mode === 'mask'}
-            onclick={() => (protoEdit.mode = 'mask')}
-            title="Masks (K)"
-            aria-label="Masks"><StudioIcon name="mask" /></button
-          >
+        <div class="modes">
+          <SegControl
+            label="Mode"
+            value={protoEdit.mode}
+            onchange={(v) => (protoEdit.mode = v)}
+            options={[
+              { value: 'develop', label: 'Develop', icon: 'develop' },
+              { value: 'crop', label: 'Crop', icon: 'crop', title: 'Crop (R)' },
+              { value: 'mask', label: 'Masks', icon: 'mask', title: 'Masks (K)' },
+            ]}
+          />
         </div>
 
         {#key protoEdit.mode}
-          <div class="mode-view">
+          <div class="mode-view" style:--dir={modeDir}>
             {#if protoEdit.mode === 'crop'}
               <section class="mode-body">
                 <!-- Ratios: a small frame of each shape with its name. -->
@@ -321,24 +312,18 @@
             {:else if protoEdit.mode === 'mask'}
               <section class="mode-body">
                 <div class="mask-tools" role="group" aria-label="Add a mask">
-                  <button
-                    type="button"
-                    onclick={() => protoEdit.addMask('Brush')}
-                    title="Brush"
-                    aria-label="Add a brush mask"><StudioIcon name="brush" size={18} /></button
-                  >
-                  <button
-                    type="button"
-                    onclick={() => protoEdit.addMask('Linear gradient')}
-                    title="Linear gradient"
-                    aria-label="Add a linear gradient"><StudioIcon name="linear" size={18} /></button
-                  >
-                  <button
-                    type="button"
-                    onclick={() => protoEdit.addMask('Radial gradient')}
-                    title="Radial gradient"
-                    aria-label="Add a radial gradient"><StudioIcon name="radial" size={18} /></button
-                  >
+                  {#each [{ k: 'Brush', icon: 'brush', name: 'Brush' }, { k: 'Linear gradient', icon: 'linear', name: 'Linear' }, { k: 'Radial gradient', icon: 'radial', name: 'Radial' }] as const as t (t.k)}
+                    <button
+                      type="button"
+                      class="ratio"
+                      onclick={() => protoEdit.addMask(t.k)}
+                      title={t.k}
+                      aria-label={`Add a ${t.k.toLowerCase()} mask`}
+                    >
+                      <span class="shape"><StudioIcon name={t.icon} /></span>
+                      <span class="ratio-name">{t.name}</span>
+                    </button>
+                  {/each}
                 </div>
                 {#each protoEdit.current.masks as m (m.id)}
                   <div class="mask">
@@ -546,28 +531,8 @@
     height: 30px;
     padding: 0;
   }
-  .seg {
-    display: flex;
-    padding: 2px;
+  .top-seg {
     margin-right: 6px;
-    border-radius: 6px;
-    background: var(--raised, rgb(0 0 0 / 0.25));
-  }
-  .seg button {
-    padding: 3px 11px;
-    border-radius: 4px;
-    color: var(--muted);
-  }
-  .seg button.on {
-    color: var(--ink);
-    background: var(--line-strong);
-  }
-  .seg.icons button {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 26px;
-    padding: 0;
   }
   .ghost.toggle.lit {
     color: var(--accent);
@@ -583,9 +548,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 5px;
-    width: 54px;
-    padding: 8px 0 6px;
+    width: 56px;
+    height: 56px;
     border-radius: var(--r-md, 6px);
     color: var(--muted);
     transition:
@@ -594,6 +560,7 @@
   }
   .ratio:hover {
     color: var(--ink);
+    background: color-mix(in srgb, var(--raised) 55%, transparent);
   }
   .ratio.on {
     color: var(--ink);
@@ -638,24 +605,8 @@
   .mask-tools {
     display: flex;
     justify-content: center;
-    gap: 8px;
+    gap: 4px;
     margin-bottom: 14px;
-  }
-  .mask-tools button {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 44px;
-    border-radius: var(--r-md, 6px);
-    color: var(--muted);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-    transition:
-      color 0.15s ease-out,
-      background-color 0.15s ease-out;
-  }
-  .mask-tools button:hover {
-    color: var(--ink);
-    background: var(--raised);
   }
   .save {
     margin-left: 8px;
@@ -958,12 +909,14 @@
     transform: none;
   }
   /* Switching Develop, Crop and Masks: a short crossfade, nothing that travels. */
+  /* The new mode's content arrives from the side you moved towards, on the arrival curve. */
   .mode-view {
-    animation: mode-in var(--t-fade) ease-out both;
+    animation: mode-in var(--t-fold) var(--ease-out) both;
   }
   @keyframes mode-in {
     from {
       opacity: 0;
+      transform: translateX(calc(var(--dir, 1) * 18px));
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -977,29 +930,21 @@
     .strip-fold .fold-inner > * {
       transform: none;
     }
+    .mode-view {
+      animation: mode-fade var(--t-fade) ease-out both;
+    }
+  }
+  @keyframes mode-fade {
+    from {
+      opacity: 0;
+    }
   }
   /* Rows of options sit centred in the panel. */
   .modes {
     display: flex;
     justify-content: center;
-    gap: 6px;
-    padding: 10px var(--pad);
+    padding: 12px var(--pad);
     border-bottom: 1px solid var(--line);
-  }
-  .modes button {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 32px;
-    border-radius: var(--r-md, 5px);
-    color: var(--muted);
-  }
-  .modes button:hover {
-    color: var(--ink);
-  }
-  .modes button.on {
-    color: var(--ink);
-    background: var(--line);
   }
   .panel {
     border-bottom: 1px solid var(--line);
