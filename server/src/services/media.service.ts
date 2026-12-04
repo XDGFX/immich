@@ -280,7 +280,19 @@ export class MediaService extends BaseService {
       thumbSource,
       // only specify orientation to extracted images which don't have EXIF orientation data
       // or it can double rotate the image
-      extracted ? asset.exifInfo : { ...asset.exifInfo, orientation: null },
+      // Immich fork: immich-render's image is upright 16-bit Display P3 whatever the original was,
+      // so it is described as that, and keeps the configured wide-gamut colourspace.
+      rendered
+        ? {
+            ...asset.exifInfo,
+            orientation: null,
+            colorspace: null,
+            profileDescription: 'Display P3',
+            bitsPerSample: 16,
+          }
+        : extracted
+          ? asset.exifInfo
+          : { ...asset.exifInfo, orientation: null },
       isConvertFullsize ? undefined : image.preview.size,
     );
 
