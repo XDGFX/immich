@@ -1088,17 +1088,13 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   }
+  /* Hover only brightens the edge; the print itself stays still. */
   .print:hover,
   .print:focus-visible {
-    transform: translateY(-2px);
     box-shadow:
-      0 0 0 1px var(--line-strong),
-      0 10px 22px rgb(0 0 0 / 0.65);
-  }
-  .print:hover img {
-    transform: scale(1.04);
+      0 0 0 1px rgb(255 255 255 / 0.4),
+      0 6px 14px rgb(0 0 0 / 0.5);
   }
   .print-cap {
     position: absolute;
