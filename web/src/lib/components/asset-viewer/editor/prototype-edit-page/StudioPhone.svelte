@@ -606,36 +606,33 @@
     background: var(--accent);
     box-shadow: 0 0 6px var(--accent);
   }
-  /* Same still tiles as desktop: the chosen one pressed in, the rest matte and dim. */
+  /* Same as desktop: straight on the panel, still; the chosen one at full light over a safelight rule. */
   .cans {
-    gap: 8px;
+    gap: 6px;
     padding-top: 4px;
     padding-bottom: 12px;
   }
   .can-btn {
-    flex: 0 0 76px;
-    height: 100px;
-    display: grid;
-    place-items: center;
-    border-radius: 12px;
-    background: linear-gradient(180deg, #111, #0a0a0a);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.05),
-      0 0 0 1px rgb(255 255 255 / 0.03),
-      0 6px 14px rgb(0 0 0 / 0.7);
+    position: relative;
+    flex: none;
+    padding-bottom: 10px;
   }
   .can-btn :global(.can) {
-    filter: contrast(0.86) brightness(0.8) saturate(0.82);
-  }
-  .can-btn.on {
-    background: #070707;
-    box-shadow:
-      inset 0 2px 6px rgb(0 0 0 / 0.9),
-      inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
-      0 1px 0 rgb(255 255 255 / 0.04);
+    filter: brightness(0.72);
   }
   .can-btn.on :global(.can) {
-    filter: contrast(0.92) brightness(0.98) saturate(0.95);
+    filter: none;
+  }
+  .can-btn.on::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 18px;
+    height: 2px;
+    margin-left: -9px;
+    border-radius: 1px;
+    background: var(--accent);
   }
   [data-look='gallery-safelight'] .tool {
     height: 292px;

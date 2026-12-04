@@ -21,4 +21,12 @@ light and frame, and change only the label:
 > printing legible. Photorealistic, same resolution and aspect ratio.
 
 Keep the background pure black and the canister in the same place; the editor shows them on black
-with no frame, so any grey or offset shows. Convert with `cwebp -q 86 -resize 0 600`.
+with no frame, so any grey or offset shows.
+
+Every photo gets the same matte grade, which pulls the steel's highlights down to satin and leaves
+the label's colour alone. Convert each with:
+
+```sh
+ffmpeg -i in.png -vf "scale=-2:600,curves=all='0/0 0.5/0.49 0.7/0.61 0.85/0.67 1/0.71',eq=saturation=0.9" out.png
+cwebp -q 86 out.png -o portra400.webp
+```

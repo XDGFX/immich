@@ -1136,48 +1136,39 @@
       0 0 0 2px rgb(0 0 0 / 0.5),
       0 0 8px var(--accent);
   }
-  /* Film stocks in soft, still tiles. Nothing moves: the chosen tile is pressed into the panel and its
-     canister comes up to full light; the rest sit matte and a little dim. */
+  /* Film stocks straight on the panel, still. The photos carry a matte grade (see canisters/README);
+     the chosen one is at full light with a short safelight rule beneath it, the rest a little dim. */
   .cans {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    padding: 4px 0 12px;
-    margin-bottom: 4px;
+    gap: 10px 0;
+    padding: 4px 0 14px;
   }
   .can-btn {
     position: relative;
     display: grid;
     place-items: center;
-    aspect-ratio: 3 / 4;
-    border-radius: 10px;
-    background: linear-gradient(180deg, #111, #0a0a0a);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.05),
-      0 0 0 1px rgb(255 255 255 / 0.03),
-      0 6px 14px rgb(0 0 0 / 0.7);
-    transition:
-      box-shadow 0.2s ease-out,
-      background-color 0.2s ease-out;
+    padding-bottom: 9px;
   }
-  /* Matte the tin: less contrast and sheen, so the label reads as print, not chrome. */
   .can-btn :global(.can) {
-    filter: contrast(0.86) brightness(0.8) saturate(0.82);
+    filter: brightness(0.72);
     transition: filter 0.2s ease-out;
   }
   .can-btn:hover :global(.can),
-  .can-btn:focus-visible :global(.can) {
-    filter: contrast(0.9) brightness(0.92) saturate(0.9);
-  }
-  .can-btn.on {
-    background: #070707;
-    box-shadow:
-      inset 0 2px 6px rgb(0 0 0 / 0.9),
-      inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
-      0 1px 0 rgb(255 255 255 / 0.04);
-  }
+  .can-btn:focus-visible :global(.can),
   .can-btn.on :global(.can) {
-    filter: contrast(0.92) brightness(0.98) saturate(0.95);
+    filter: none;
+  }
+  .can-btn.on::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 18px;
+    height: 2px;
+    margin-left: -9px;
+    border-radius: 1px;
+    background: var(--accent);
   }
   .gicon {
     align-self: center;
