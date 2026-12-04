@@ -53,7 +53,7 @@ A file stored next to an original that holds that original's edit.
 _Avoid_: XMP (one possible format, not the concept), metadata file
 
 **Rendered copy**:
-An image file produced by applying an edit to an original, saved next to it without a manual export step.
+An image file produced by applying an edit to an original, saved next to it without a manual export step. Only the current edit has one, and it is written once the edit has settled, not on every save. It follows its original when the original is moved or deleted.
 _Avoid_: Export (the manual, one-off action), output, derivative
 
 **Preview**:
