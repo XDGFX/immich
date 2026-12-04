@@ -1,0 +1,9 @@
+{
+  "requestVersion": 1,
+  "processVersion": 1,
+  "film": { "stock": "trix400", "strength": 150 },
+  "light": { "enabled": false, "exposure": 2, "contrast": 100 },
+  "colour": { "enabled": false, "saturation": 0 },
+  "grade": { "enabled": false, "midtones": { "level": 1 } },
+  "grain": { "enabled": false, "amount": 100 }
+}
