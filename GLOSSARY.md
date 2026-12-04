@@ -44,6 +44,14 @@ _Avoid_: Profile (Lightroom's camera profile), LUT, filter, simulation
 How an original's colours are first read before any other part of an edit, such as Adobe Standard or Adobe Color. It is one part of an edit, separate from the film.
 _Avoid_: Profile on its own, input profile, DCP (one file format for it), film
 
+**Mask**:
+A part of an edit that confines its own adjustments to an area of the photo. An edit can hold several masks.
+_Avoid_: Local adjustment (what a mask carries, not the mask), layer, selection
+
+**Component**:
+One brush, linear gradient or radial gradient within a mask, which adds to, subtracts from or intersects with the components before it.
+_Avoid_: Shape, sub-mask, stroke (one movement of the brush within a brush component)
+
 **Sync**:
 Copying all or part of one original's edit onto other originals in a shoot.
 _Avoid_: Paste, batch apply
