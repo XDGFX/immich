@@ -29,7 +29,7 @@ The numbered behaviour of the engine an edit was made with. An edit keeps its lo
 _Avoid_: Engine version (the build, which can change without changing any look), render version
 
 **Preset**:
-A named, reusable edit, or part of one, that is not tied to any original.
+A named, reusable edit, or part of one, that is not tied to any original. Its name is generated once, when it is first saved, and changes only when someone renames it.
 _Avoid_: Look (a look is the exported `.fotufilmlook` file), style, filter
 
 **Default preset**:
