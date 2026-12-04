@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// Golden renders per process version (ADR 0002), rendered by the Linux host library. The goldens
+// live outside git in the fixtures directory; engine/goldens/pv<N>.json holds, per golden, the
+// original, the render request, the size and the PNG's SHA-256.
+//
+//   goldens.mjs check
+//       Renders every golden afresh and fails if one differs from its file by more than one
+//       8-bit level, or if a golden file no longer matches its hash.
+//   goldens.mjs approve PROCESS_VERSION
+//       Renders the set (engine/goldens/sets.mjs) and writes the PNGs to the fixtures directory
+//       and their hashes to engine/goldens/pv<N>.json. Then keep them with
+//       `fixtures.mjs store-goldens STORE`. Approving an existing process version is for a
+//       change nobody wants to look different; a look change adds a process version instead.
+// Both need engine/scripts/build-linux.sh to have run.
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.mjs'
+import { goldenSet } from '../goldens/sets.mjs'
+
+const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const build = join(engine, 'build', 'goldens')
+
+function fail(message) {
+  console.error(message)
+  process.exit(1)
+}
+
+function render(lines) {
+  if (!existsSync(join(engine, 'build', 'linux', 'render'))) fail('Run engine/scripts/build-linux.sh first.')
+  mkdirSync(build, { recursive: true })
+  writeFileSync(join(build, 'list.tsv'), lines.map((fields) => fields.join('\t')).join('\n') + '\n')
+  const run = spawnSync(join(engine, 'scripts', 'docker.sh'), ['linux', '/engine/build/linux/render', '/engine/build/goldens/list.tsv'], {
+    stdio: 'inherit',
+  })
+  return run.status ?? 1
+}
+
+const [command, version] = process.argv.slice(2)
+if (command === 'check') {
+  requireFixtures()
+  const manifests = goldenManifests()
+  if (!manifests.length) fail('No golden manifests in engine/goldens. Approve a process version first.')
+  const lines = []
+  for (const manifest of manifests) {
+    mkdirSync(join(build, `pv${manifest.processVersion}`), { recursive: true })
+    for (const golden of manifest.goldens)
+      lines.push([
+        `/fixtures/originals/${golden.original}`,
+        `/engine/build/goldens/pv${manifest.processVersion}/${golden.file}`,
+        String(golden.maxEdge),
+        JSON.stringify(golden.request),
+        `/fixtures/goldens/pv${manifest.processVersion}/${golden.file}`,
+      ])
+  }
+  const status = render(lines)
+  if (status) fail('\nA golden render changed. If the change is meant to alter the look, add a process version (ADR 0002).')
+  console.log(`\n${lines.length} golden renders match.`)
+} else if (command === 'approve' && /^\d+$/.test(version ?? '')) {
+  requireFixtures({ goldens: false })
+  const set = await goldenSet(Number(version))
+  const out = join(build, `pv${version}`)
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out, { recursive: true })
+  const status = render(
+    set.map((golden) => [
+      `/fixtures/originals/${golden.original}`,
+      `/engine/build/goldens/pv${version}/${golden.file}`,
+      String(golden.maxEdge),
+      JSON.stringify(golden.request),
+    ]),
+  )
+  if (status) fail('Rendering failed; nothing was approved.')
+  mkdirSync(goldenDir(version), { recursive: true })
+  const goldens = set.map((golden) => {
+    copyFileSync(join(out, golden.file), join(goldenDir(version), golden.file))
+    return { ...golden, sha256: sha256(join(out, golden.file)) }
+  })
+  const manifest = {
+    comment:
+      'Golden renders for this process version. The PNGs are outside git (engine/scripts/fixtures.mjs); this lists their originals, requests, sizes and hashes.',
+    processVersion: Number(version),
+    tolerance: { maxLevelDifference: 1 },
+    goldens,
+  }
+  writeFileSync(join(engine, 'goldens', `pv${version}.json`), JSON.stringify(manifest, null, 2) + '\n')
+  console.log(`Approved ${goldens.length} goldens for process version ${version} in ${goldenDir(version)}.`)
+  console.log('Keep them: node engine/scripts/fixtures.mjs store-goldens <golden store>')
+} else {
+  fail('usage: goldens.mjs check | approve PROCESS_VERSION')
+}
