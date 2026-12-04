@@ -77,18 +77,30 @@
     width: 100%;
     background: var(--base);
     border-radius: 2px;
-    filter: brightness(0.62) saturate(0.85);
-    transition: filter 0.18s ease-out;
   }
-  .strip:hover,
-  .strip:focus-visible,
-  .strip.on {
-    filter: none;
+  /* Every preview stays at full light. The chosen strip is marked on the film itself: its edge print
+     is printed in safelight red with a dot, the rest sit quieter. */
+  .strip .print {
+    opacity: 0.55;
+    transition:
+      opacity 0.15s ease-out,
+      color 0.15s ease-out;
   }
-  .strip.on {
-    box-shadow:
-      0 0 0 1px #000,
-      0 0 0 2.5px var(--accent);
+  .strip:hover .print,
+  .strip:focus-visible .print {
+    opacity: 0.9;
+  }
+  .strip.on .print {
+    opacity: 1;
+    color: var(--accent);
+  }
+  .strip.on .print::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    margin-right: 1px;
+    border-radius: 50%;
+    background: var(--accent);
   }
   .rebate {
     position: relative;
@@ -134,8 +146,9 @@
   }
   .body {
     display: grid;
-    grid-template-columns: 1fr 52px;
-    column-gap: 8px;
+    grid-template-columns: 1fr 16px;
+    align-items: center;
+    column-gap: 7px;
     padding: 0 6px 0 4px;
   }
   .frame {
@@ -144,23 +157,31 @@
     overflow: hidden;
     border-radius: 1px;
   }
+  /* The signature, kept small and quiet: a column of six tiny patches and a hairline grey scale,
+     there to glance at, not to read. */
   .sig {
     display: grid;
-    grid-template-columns: 1fr 8px;
-    column-gap: 5px;
+    grid-template-columns: 7px 3px;
+    column-gap: 3px;
+    justify-content: end;
+    opacity: 0.7;
+    transition: opacity 0.15s ease-out;
+  }
+  .strip:hover .sig,
+  .strip.on .sig {
+    opacity: 0.95;
   }
   .patches {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(3, 1fr);
-    gap: 4px;
+    grid-template-rows: repeat(6, 7px);
+    gap: 3px;
   }
   .patch {
-    border-radius: 2px;
+    border-radius: 1px;
   }
   /* White at the top to black at the bottom in eleven steps. */
   .ramp {
-    border-radius: 2px;
+    border-radius: 1px;
     background: linear-gradient(
       #fff 0 9.09%,
       #e6e6e6 0 18.18%,
