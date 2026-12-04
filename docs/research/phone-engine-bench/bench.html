@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine phone bench</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #111; --muted: #666; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111; --fg: #eee; --muted: #999; } }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, sans-serif; margin: 16px; }
+  button { font-size: 18px; padding: 12px 20px; }
+  pre { white-space: pre-wrap; font-size: 12px; }
+  img { max-width: 100%; margin-top: 8px; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Engine phone bench</h1>
+<p class="muted">Times the hosted engine on this device. Keep the screen on and the tab in front until it says Done. Results are sent back automatically after every step.</p>
+<button id="run">Run</button>
+<pre id="log"></pre>
+<img id="shot" alt="">
+<script type="module">
+const PARAMS = {"cameraPreflash":0,"sceneLightKelvin":6504,"ev":0,"highlights":0,"shadows":0,"temperature":6504,"tint":0,"saturation":1,"vibrance":0,"grain":1,"gradeShadowsWarmth":0,"gradeShadowsTint":0,"gradeShadowsLevel":0,"gradeMidtonesWarmth":0,"gradeMidtonesTint":0,"gradeMidtonesLevel":0,"gradeHighlightsWarmth":0,"gradeHighlightsTint":0,"gradeHighlightsLevel":0};
+const SAMPLES = [
+  { name: "P1199267.JPG", type: "image/jpeg" },
+  { name: "DSC_0766.NEF", type: "image/x-nikon-nef" },
+  { name: "DJI_0514.DNG", type: "image/x-adobe-dng" },
+];
+const EDGES = [1080, 1920];
+const WARM = 5;
+const run = crypto.randomUUID().slice(0, 8);
+const logEl = document.getElementById("log");
+const log = (line) => { logEl.textContent += line + "\n"; };
+const ms = (t) => Math.round(t);
+
+async function send(step, data) {
+  const body = JSON.stringify({ run, at: new Date().toISOString(), step, ...data });
+  try { await fetch("results", { method: "POST", body, keepalive: true }); } catch {}
+}
+
+async function call(method, params, bytes) {
+  const answer = await globalThis.fotufilmEngine.call(method, JSON.stringify(params ?? {}), bytes ?? null);
+  if (answer.error) throw new Error(`${method}: ${answer.error}`);
+  return { json: JSON.parse(answer.json), payload: answer.payload };
+}
+
+async function environment() {
+  const env = {
+    userAgent: navigator.userAgent,
+    cores: navigator.hardwareConcurrency,
+    deviceMemory: navigator.deviceMemory ?? null,
+    screen: `${screen.width}x${screen.height}@${devicePixelRatio}`,
+    secureContext: isSecureContext,
+    crossOriginIsolated,
+    webgpu: "gpu" in navigator,
+    adapter: null,
+  };
+  if (env.webgpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      env.adapter = adapter ? { ...(adapter.info ? { vendor: adapter.info.vendor, architecture: adapter.info.architecture, device: adapter.info.device, description: adapter.info.description } : {}), maxBufferSize: adapter.limits.maxBufferSize } : "none";
+    } catch (e) { env.adapter = "error: " + e.message; }
+  }
+  return env;
+}
+
+async function render(handle, stock, maxEdge, ev) {
+  const t = performance.now();
+  const { json, payload } = await call("render", { handle, maxEdge, edit: { stock, params: { ...PARAMS, ev } } });
+  return { ms: performance.now() - t, json, payload };
+}
+
+function show(json, payload) {
+  const range = json.payloads?.preview;
+  if (!range || !payload) return;
+  const blob = new Blob([payload.subarray(range[0], range[0] + range[1])]);
+  document.getElementById("shot").src = URL.createObjectURL(blob);
+}
+
+document.getElementById("run").onclick = async () => {
+  document.getElementById("run").disabled = true;
+  try {
+    const env = await environment();
+    log(JSON.stringify(env, null, 1));
+    await send("environment", env);
+
+    let t = performance.now();
+    await import("./engine/bridge.js");
+    const bridgeMs = performance.now() - t;
+    t = performance.now();
+    const prepared = await call("prepare");
+    const prepareMs = performance.now() - t;
+    const stocks = prepared.json.stocks;
+    const stock = stocks.find((id) => /gold.?200/i.test(id)) ?? stocks.find((id) => /gold/i.test(id)) ?? stocks[0];
+    log(`bridge ${ms(bridgeMs)} ms, prepare ${ms(prepareMs)} ms, ${stocks.length} stocks, using ${stock}`);
+    await send("prepare", { bridgeMs, prepareMs, stock, stockCount: stocks.length });
+
+    for (const sample of SAMPLES) {
+      log(`\n${sample.name}`);
+      await send("start", { sample: sample.name });
+      t = performance.now();
+      const bytes = new Uint8Array(await (await fetch("samples/" + sample.name)).arrayBuffer());
+      const fetchMs = performance.now() - t;
+      t = performance.now();
+      const opened = await call("importFile", { name: sample.name, type: sample.type }, bytes);
+      const importMs = performance.now() - t;
+      const handle = opened.json.handle;
+      log(`  fetch ${ms(fetchMs)} ms (${(bytes.length / 1e6).toFixed(1)} MB), open ${ms(importMs)} ms, ${opened.json.naturalWidth}x${opened.json.naturalHeight}`);
+      await send("open", { sample: sample.name, fetchMs, importMs, mb: bytes.length / 1e6, width: opened.json.naturalWidth, height: opened.json.naturalHeight });
+
+      for (const maxEdge of EDGES) {
+        const first = await render(handle, stock, maxEdge, 0);
+        const warm = [];
+        let last = first;
+        for (let i = 1; i <= WARM; i++) {
+          last = await render(handle, stock, maxEdge, i * 0.1);
+          warm.push(last.ms);
+        }
+        const sorted = [...warm].sort((a, b) => a - b);
+        const median = sorted[Math.floor(sorted.length / 2)];
+        log(`  ${maxEdge}px: first ${ms(first.ms)} ms, warm median ${ms(median)} ms [${warm.map(ms).join(", ")}], out ${last.json.width}x${last.json.height}`);
+        await send("render", { sample: sample.name, maxEdge, firstMs: first.ms, warmMs: warm, medianMs: median, out: `${last.json.width}x${last.json.height}` });
+        show(last.json, last.payload);
+      }
+      await call("release", { handle });
+    }
+    log("\nDone.");
+    await send("done", {});
+  } catch (error) {
+    log("\nFailed: " + error.message);
+    await send("error", { message: error.message, stack: String(error.stack || "") });
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{"run":"8e29121b","at":"2026-12-04T02:12:31.515Z","step":"environment","userAgent":"Mozilla/5.0 (Android 16; Mobile; rv:160.0) Gecko/160.0 Firefox/160.0","cores":8,"deviceMemory":null,"screen":"414x929@2.608695652173913","secureContext":true,"crossOriginIsolated":false,"webgpu":false,"adapter":null}
+{"run":"8e29121b","at":"2026-12-04T02:13:08.961Z","step":"prepare","bridgeMs":2109,"prepareMs":35199,"stock":"gold200","stockCount":47}
+{"run":"8e29121b","at":"2026-12-04T02:13:08.988Z","step":"start","sample":"P1199267.JPG"}
+{"run":"8e29121b","at":"2026-12-04T02:13:11.498Z","step":"open","sample":"P1199267.JPG","fetchMs":551,"importMs":1938,"mb":0.920576,"width":1920,"height":1080}
+{"run":"8e29121b","at":"2026-12-04T02:13:22.677Z","step":"render","sample":"P1199267.JPG","maxEdge":1080,"firstMs":4468,"warmMs":[1392,1366,1365,1316,1230],"medianMs":1365,"out":"1080x608"}
+{"run":"8e29121b","at":"2026-12-04T02:13:58.373Z","step":"render","sample":"P1199267.JPG","maxEdge":1920,"firstMs":5651,"warmMs":[5821,6201,6233,6305,5432],"medianMs":6201,"out":"1920x1080"}
+{"run":"8e29121b","at":"2026-12-04T02:13:58.431Z","step":"start","sample":"DSC_0766.NEF"}
+{"run":"8e29121b","at":"2026-12-04T02:14:17.801Z","step":"open","sample":"DSC_0766.NEF","fetchMs":8314,"importMs":11007,"mb":20.650761,"width":6034,"height":4012}
+{"run":"8e29121b","at":"2026-12-04T02:14:28.855Z","step":"render","sample":"DSC_0766.NEF","maxEdge":1080,"firstMs":1770,"warmMs":[1650,1832,1872,1871,1960],"medianMs":1871,"out":"1080x718"}
+{"run":"8e29121b","at":"2026-12-04T02:15:21.375Z","step":"render","sample":"DSC_0766.NEF","maxEdge":1920,"firstMs":8165,"warmMs":[8321,8020,8477,9562,9931],"medianMs":8477,"out":"1920x1277"}
+{"run":"8e29121b","at":"2026-12-04T02:15:21.529Z","step":"start","sample":"DJI_0514.DNG"}
+{"run":"8e29121b","at":"2026-12-04T02:15:35.683Z","step":"open","sample":"DJI_0514.DNG","fetchMs":8886,"importMs":5221,"mb":24.599893,"width":4000,"height":3000}
+{"run":"8e29121b","at":"2026-12-04T02:15:48.618Z","step":"render","sample":"DJI_0514.DNG","maxEdge":1080,"firstMs":2409,"warmMs":[2304,1989,1981,2001,2201],"medianMs":2001,"out":"1080x810"}
+{"run":"8e29121b","at":"2026-12-04T02:16:38.145Z","step":"render","sample":"DJI_0514.DNG","maxEdge":1920,"firstMs":8742,"warmMs":[8097,8258,8414,7607,8349],"medianMs":8258,"out":"1920x1440"}
+{"run":"8e29121b","at":"2026-12-04T02:16:38.218Z","step":"done"}
+{"run":"e14d721b","at":"2026-12-04T02:17:05.178Z","step":"environment","userAgent":"Mozilla/5.0 (Android 16; Mobile; rv:160.0) Gecko/160.0 Firefox/160.0","cores":8,"deviceMemory":null,"screen":"414x929@2.608695652173913","secureContext":true,"crossOriginIsolated":false,"webgpu":false,"adapter":null}
+{"run":"e14d721b","at":"2026-12-04T02:17:25.490Z","step":"prepare","bridgeMs":71,"prepareMs":20205,"stock":"gold200","stockCount":47}
+{"run":"e14d721b","at":"2026-12-04T02:17:25.519Z","step":"start","sample":"P1199267.JPG"}
+{"run":"e14d721b","at":"2026-12-04T02:17:26.869Z","step":"open","sample":"P1199267.JPG","fetchMs":1035,"importMs":285,"mb":0.920576,"width":1920,"height":1080}
+{"run":"e14d721b","at":"2026-12-04T02:17:35.362Z","step":"render","sample":"P1199267.JPG","maxEdge":1080,"firstMs":1672,"warmMs":[1304,1333,1366,1423,1356],"medianMs":1356,"out":"1080x608"}
+{"run":"e14d721b","at":"2026-12-04T02:18:14.111Z","step":"render","sample":"P1199267.JPG","maxEdge":1920,"firstMs":6381,"warmMs":[6350,6018,6530,7310,6118],"medianMs":6350,"out":"1920x1080"}
+{"run":"e14d721b","at":"2026-12-04T02:18:14.232Z","step":"start","sample":"DSC_0766.NEF"}
+{"run":"e14d721b","at":"2026-12-04T02:18:28.566Z","step":"open","sample":"DSC_0766.NEF","fetchMs":6685,"importMs":7596,"mb":20.650761,"width":6034,"height":4012}
+{"run":"e14d721b","at":"2026-12-04T02:18:40.872Z","step":"render","sample":"DSC_0766.NEF","maxEdge":1080,"firstMs":2176,"warmMs":[2048,2009,2020,2017,1906],"medianMs":2017,"out":"1080x718"}
+{"run":"e14d721b","at":"2026-12-04T02:19:35.618Z","step":"render","sample":"DSC_0766.NEF","maxEdge":1920,"firstMs":8568,"warmMs":[8293,8771,10983,8270,9780],"medianMs":8771,"out":"1920x1277"}
+{"run":"e14d721b","at":"2026-12-04T02:19:35.683Z","step":"start","sample":"DJI_0514.DNG"}
+{"run":"e14d721b","at":"2026-12-04T02:19:44.515Z","step":"open","sample":"DJI_0514.DNG","fetchMs":3186,"importMs":5533,"mb":24.599893,"width":4000,"height":3000}
+{"run":"e14d721b","at":"2026-12-04T02:19:58.359Z","step":"render","sample":"DJI_0514.DNG","maxEdge":1080,"firstMs":2609,"warmMs":[2203,2239,2339,2075,2122],"medianMs":2203,"out":"1080x810"}
+{"run":"e14d721b","at":"2026-12-04T02:20:48.403Z","step":"render","sample":"DJI_0514.DNG","maxEdge":1920,"firstMs":9554,"warmMs":[8399,8439,7867,7996,7731],"medianMs":7996,"out":"1920x1440"}
+{"run":"e14d721b","at":"2026-12-04T02:20:48.458Z","step":"done"}
