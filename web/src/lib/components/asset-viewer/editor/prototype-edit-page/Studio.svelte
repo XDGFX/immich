@@ -98,8 +98,8 @@
   </header>
 
   <div class="body">
-    {#if !protoEdit.panelsHidden}
-      <aside class="left">
+    <aside class="left" class:gone={protoEdit.panelsHidden} inert={protoEdit.panelsHidden}>
+      <div class="pane">
         <h3 class="section">Presets</h3>
         {#if sl}
           <div class="shelf">
@@ -167,22 +167,24 @@
           <span class="count">{protoEdit.cursor + 1}</span>
           <span class="chev" class:open={historyOpen}><StudioIcon name="chevron" size={12} /></span>
         </button>
-        {#if historyOpen}
-          <ol class="hist">
-            {#each protoEdit.history as h, i (i)}
-              <li>
-                <button
-                  type="button"
-                  class:on={i === protoEdit.cursor}
-                  class:future={i > protoEdit.cursor}
-                  onclick={() => protoEdit.jump(i)}>{h.label}</button
-                >
-              </li>
-            {/each}
-          </ol>
-        {/if}
-      </aside>
-    {/if}
+        <div class="fold" class:open={historyOpen} inert={!historyOpen}>
+          <div class="fold-inner">
+            <ol class="hist">
+              {#each protoEdit.history as h, i (i)}
+                <li>
+                  <button
+                    type="button"
+                    class:on={i === protoEdit.cursor}
+                    class:future={i > protoEdit.cursor}
+                    onclick={() => protoEdit.jump(i)}>{h.label}</button
+                  >
+                </li>
+              {/each}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </aside>
 
     <main class="centre">
       <div class="photo">
@@ -193,28 +195,35 @@
           <div class="mask-hint">Paint or drag on the photo (not wired up in this prototype)</div>
         {/if}
       </div>
-      {#if protoEdit.filmstrip && !protoEdit.panelsHidden}
-        <div class="strip">
-          <div class="frames">
-            {#each FRAMES as i (i)}
-              <span class={['frame', i === CURRENT_FRAME && 'current']}>
-                <img
-                  src={thumb}
-                  alt=""
-                  style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'}
-                />
-              </span>
-            {/each}
+      <div
+        class="fold strip-fold"
+        class:open={protoEdit.filmstrip && !protoEdit.panelsHidden}
+        inert={!protoEdit.filmstrip || protoEdit.panelsHidden}
+      >
+        <div class="fold-inner">
+          <div class="strip">
+            <div class="frames">
+              {#each FRAMES as i (i)}
+                <span class={['frame', i === CURRENT_FRAME && 'current']}>
+                  <img
+                    src={thumb}
+                    alt=""
+                    style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'}
+                  />
+                </span>
+              {/each}
+            </div>
+            <button type="button" class="ghost strip-toggle" onclick={() => (protoEdit.filmstrip = false)}>Hide</button>
           </div>
-          <button type="button" class="ghost strip-toggle" onclick={() => (protoEdit.filmstrip = false)}>Hide</button>
         </div>
-      {:else if !protoEdit.panelsHidden}
+      </div>
+      {#if !protoEdit.filmstrip && !protoEdit.panelsHidden}
         <button type="button" class="ghost strip-show" onclick={() => (protoEdit.filmstrip = true)}>Show shoot</button>
       {/if}
     </main>
 
-    {#if !protoEdit.panelsHidden}
-      <aside class="right">
+    <aside class="right" class:gone={protoEdit.panelsHidden} inert={protoEdit.panelsHidden}>
+      <div class="pane">
         {#if sl}<Scopes {asset} />{/if}
         <div class="modes" role="group" aria-label="Mode">
           <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}
@@ -231,112 +240,127 @@
           >
         </div>
 
-        {#if protoEdit.mode === 'crop'}
-          <section class="mode-body">
-            <div class="chips">
-              {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button
-                  type="button"
-                  class:on={r === 'Original'}>{r}</button
-                >{/each}
-            </div>
-            <StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
-            <p class="note">Drag the corners on the photo. Enter or R to finish.</p>
-          </section>
-        {:else if protoEdit.mode === 'mask'}
-          <section class="mode-body">
-            <div class="chips">
-              <button type="button" onclick={() => protoEdit.addMask('Brush')}>Brush</button>
-              <button type="button" onclick={() => protoEdit.addMask('Linear gradient')}>Linear</button>
-              <button type="button" onclick={() => protoEdit.addMask('Radial gradient')}>Radial</button>
-            </div>
-            {#each protoEdit.current.masks as m (m.id)}
-              <div class="mask">
-                <span class="mask-row"
-                  ><span>{m.name}</span><button type="button" class="ghost" onclick={() => protoEdit.removeMask(m.id)}
-                    >Remove</button
-                  ></span
-                >
-                <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} aria-label="Mask exposure" />
-              </div>
-            {:else}
-              <p class="note">No masks yet. Each mask adjusts the scene before the film.</p>
-            {/each}
-          </section>
-        {:else}
-          {#each GROUPS as g (g.key)}
-            {@const n = protoEdit.changedCount(g)}
-            <section class="panel" class:off={protoEdit.off[g.key]}>
-              <div class="panel-head">
-                <button
-                  type="button"
-                  class="panel-title"
-                  onclick={() => (open[g.key] = !open[g.key])}
-                  aria-expanded={!!open[g.key]}
-                >
-                  <span class="chev" class:open={open[g.key]}><StudioIcon name="chevron" size={12} /></span>
-                  {#if sl}<span class="gicon"><StudioIcon name={g.key as 'film'} /></span>{/if}
-                  <span class="title">{g.label}</span>
-                  {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span
-                    >{:else if n}<span class="count">{n}</span>{/if}
-                </button>
-                {@render toggle(g.key, g.label)}
-              </div>
-              {#if open[g.key]}
-                <div class="panel-body">
-                  {#if g.key === 'film'}
-                    <p class="stock-now" hidden={sl}>
-                      <span class="stock-now-name">{stockName(stock.name)}</span>
-                      {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
-                    </p>
-                    {#if sl}
-                      {#if filmStyleUi.style === 'edge'}
-                        <FilmEdge {thumb} />
-                      {:else if filmStyleUi.style === 'signature'}
-                        <FilmSignature />
-                      {:else}
-                        <FilmPrints {thumb} />
-                      {/if}
-                    {/if}
-                    <div class="stocks" hidden={sl}>
-                      {#each FILMS as f (f.name)}
-                        <button
-                          type="button"
-                          class="stock"
-                          class:on={f.name === stock.name}
-                          onclick={() => protoEdit.setFilm(f.name)}
-                          title={f.name}
-                        >
-                          <img
-                            src={thumb}
-                            alt=""
-                            style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
-                          />
-                          <span class="stock-name">{stockName(f.name)}</span>
-                          <span class="stock-iso">{f.iso || ''}</span>
-                        </button>
-                      {/each}
-                    </div>
-                  {/if}
-                  <div class="sliders">
-                    {#each g.controls as c (c.key)}<StudioSlider
-                        {look}
-                        control={c}
-                        disabled={protoEdit.off[g.key]}
-                      />{/each}
-                  </div>
+        {#key protoEdit.mode}
+          <div class="mode-view">
+            {#if protoEdit.mode === 'crop'}
+              <section class="mode-body">
+                <div class="chips">
+                  {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button
+                      type="button"
+                      class:on={r === 'Original'}>{r}</button
+                    >{/each}
                 </div>
-              {/if}
-            </section>
-          {/each}
-          <div class="foot">
-            <button type="button" class="link" onclick={() => protoEdit.copy()}
-              >{protoEdit.copied ? 'Edit copied' : 'Copy edit'} <kbd>⇧⌘C</kbd></button
-            >
-            <button type="button" class="link" onclick={() => protoEdit.resetAll()}>Reset all</button>
+                <StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
+                <p class="note">Drag the corners on the photo. Enter or R to finish.</p>
+              </section>
+            {:else if protoEdit.mode === 'mask'}
+              <section class="mode-body">
+                <div class="chips">
+                  <button type="button" onclick={() => protoEdit.addMask('Brush')}>Brush</button>
+                  <button type="button" onclick={() => protoEdit.addMask('Linear gradient')}>Linear</button>
+                  <button type="button" onclick={() => protoEdit.addMask('Radial gradient')}>Radial</button>
+                </div>
+                {#each protoEdit.current.masks as m (m.id)}
+                  <div class="mask">
+                    <span class="mask-row"
+                      ><span>{m.name}</span><button
+                        type="button"
+                        class="ghost"
+                        onclick={() => protoEdit.removeMask(m.id)}>Remove</button
+                      ></span
+                    >
+                    <input
+                      type="range"
+                      min="-3"
+                      max="3"
+                      step="0.1"
+                      bind:value={m.exposure}
+                      aria-label="Mask exposure"
+                    />
+                  </div>
+                {:else}
+                  <p class="note">No masks yet. Each mask adjusts the scene before the film.</p>
+                {/each}
+              </section>
+            {:else}
+              {#each GROUPS as g (g.key)}
+                {@const n = protoEdit.changedCount(g)}
+                <section class="panel" class:off={protoEdit.off[g.key]}>
+                  <div class="panel-head">
+                    <button
+                      type="button"
+                      class="panel-title"
+                      onclick={() => (open[g.key] = !open[g.key])}
+                      aria-expanded={!!open[g.key]}
+                    >
+                      <span class="chev" class:open={open[g.key]}><StudioIcon name="chevron" size={12} /></span>
+                      {#if sl}<span class="gicon"><StudioIcon name={g.key as 'film'} /></span>{/if}
+                      <span class="title">{g.label}</span>
+                      {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span
+                        >{:else if n}<span class="count">{n}</span>{/if}
+                    </button>
+                    {@render toggle(g.key, g.label)}
+                  </div>
+                  <div class="fold" class:open={open[g.key]} inert={!open[g.key]}>
+                    <div class="fold-inner">
+                      <div class="panel-body">
+                        {#if g.key === 'film'}
+                          <p class="stock-now" hidden={sl}>
+                            <span class="stock-now-name">{stockName(stock.name)}</span>
+                            {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
+                          </p>
+                          {#if sl}
+                            {#if filmStyleUi.style === 'edge'}
+                              <FilmEdge {thumb} />
+                            {:else if filmStyleUi.style === 'signature'}
+                              <FilmSignature />
+                            {:else}
+                              <FilmPrints {thumb} />
+                            {/if}
+                          {/if}
+                          <div class="stocks" hidden={sl}>
+                            {#each FILMS as f (f.name)}
+                              <button
+                                type="button"
+                                class="stock"
+                                class:on={f.name === stock.name}
+                                onclick={() => protoEdit.setFilm(f.name)}
+                                title={f.name}
+                              >
+                                <img
+                                  src={thumb}
+                                  alt=""
+                                  style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
+                                />
+                                <span class="stock-name">{stockName(f.name)}</span>
+                                <span class="stock-iso">{f.iso || ''}</span>
+                              </button>
+                            {/each}
+                          </div>
+                        {/if}
+                        <div class="sliders">
+                          {#each g.controls as c (c.key)}<StudioSlider
+                              {look}
+                              control={c}
+                              disabled={protoEdit.off[g.key]}
+                            />{/each}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              {/each}
+              <div class="foot">
+                <button type="button" class="link" onclick={() => protoEdit.copy()}
+                  >{protoEdit.copied ? 'Edit copied' : 'Copy edit'} <kbd>⇧⌘C</kbd></button
+                >
+                <button type="button" class="link" onclick={() => protoEdit.resetAll()}>Reset all</button>
+              </div>
+            {/if}
           </div>
-        {/if}
-      </aside>
-    {/if}
+        {/key}
+      </div>
+    </aside>
   </div>
 </div>
 
@@ -354,6 +378,16 @@
     font-variant-numeric: tabular-nums;
     caret-color: var(--accent);
     scrollbar-color: var(--line-strong) transparent;
+    /* Motion: one set of curves and durations for the whole editor. Arrivals decelerate long and
+       soft; exits are shorter and symmetrical, so leaving never holds you up. */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --t-fade: 180ms;
+    --t-fade-exit: 120ms;
+    --t-fold: 340ms;
+    --t-fold-exit: 220ms;
+    --t-layout: 420ms;
+    --t-layout-exit: 280ms;
   }
   .studio ::selection {
     background: color-mix(in srgb, var(--accent) 35%, transparent);
@@ -461,13 +495,32 @@
     font-weight: var(--title-weight);
     color: var(--ink);
   }
+  /* Side panels are shells that close to nothing on Tab; the pane inside keeps its width, so the
+     content slides out of view whole instead of rewrapping as the shell narrows. */
   .left {
     width: var(--left-w);
     flex: none;
-    padding: var(--pad);
-    overflow-y: auto;
+    overflow: hidden auto;
     background: var(--panel);
     border-right: 1px solid var(--line);
+    transition:
+      width var(--t-layout) var(--ease-out),
+      opacity var(--t-fade) ease-out,
+      border-color var(--t-fade) ease-out;
+  }
+  .left .pane {
+    width: var(--left-w);
+    padding: var(--pad);
+  }
+  .left.gone,
+  .right.gone {
+    width: 0;
+    opacity: 0;
+    border-color: transparent;
+    transition:
+      width var(--t-layout-exit) var(--ease-in-out),
+      opacity var(--t-fade-exit) ease-in,
+      border-color var(--t-fade-exit) ease-in;
   }
   .presets {
     display: grid;
@@ -532,7 +585,7 @@
     align-self: center;
     width: 12px;
     color: var(--muted);
-    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform var(--t-fold) var(--ease-out);
   }
   .hist-head .chev {
     margin-left: auto;
@@ -647,11 +700,78 @@
   .right {
     width: var(--right-w);
     flex: none;
-    overflow-y: auto;
+    overflow: hidden auto;
     background: var(--panel);
     border-left: 1px solid var(--line);
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
+    transition:
+      width var(--t-layout) var(--ease-out),
+      opacity var(--t-fade) ease-out,
+      border-color var(--t-fade) ease-out;
+  }
+  .right .pane {
+    width: var(--right-w);
+  }
+
+  /* The fold: every part of the editor that opens and closes (panels, history, the filmstrip) moves
+     the same way. Height eases open on a long deceleration and the contents settle in a beat behind;
+     closing is quicker and the contents leave first. It is a CSS transition on grid rows, so a
+     second click mid-way simply reverses from where it is. */
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--t-fold-exit) var(--ease-in-out);
+  }
+  .fold.open {
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--t-fold) var(--ease-out);
+  }
+  .fold-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .fold-inner > * {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity var(--t-fade-exit) ease-in,
+      transform var(--t-fold-exit) var(--ease-in-out);
+  }
+  .fold.open .fold-inner > * {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--t-fade) ease-out 60ms,
+      transform var(--t-fold) var(--ease-out);
+  }
+  /* The filmstrip rises from below rather than dropping from above. */
+  .strip-fold .fold-inner > * {
+    transform: translateY(8px);
+  }
+  .strip-fold.open .fold-inner > * {
+    transform: none;
+  }
+  /* Switching Develop, Crop and Masks: a short crossfade, nothing that travels. */
+  .mode-view {
+    animation: mode-in var(--t-fade) ease-out both;
+  }
+  @keyframes mode-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .studio {
+      --t-fold: 1ms;
+      --t-fold-exit: 1ms;
+      --t-layout: 1ms;
+      --t-layout-exit: 1ms;
+    }
+    .fold-inner > *,
+    .strip-fold .fold-inner > * {
+      transform: none;
+    }
   }
   .modes {
     display: flex;
@@ -1223,9 +1343,6 @@
   [data-look='resolve'] .presets {
     margin: 10px var(--pad) 12px;
     gap: 10px 8px;
-  }
-  [data-look='resolve'] .left > .link {
-    padding: 0 var(--pad);
   }
   [data-look='resolve'] .hist {
     padding: 0 var(--pad);
