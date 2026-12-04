@@ -7,12 +7,16 @@
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
+  import FilmEdge from './FilmEdge.svelte';
   import FilmPrints from './FilmPrints.svelte';
+  import FilmSignature from './FilmSignature.svelte';
+  import FilmStylePicker from './FilmStylePicker.svelte';
   import Photo from './Photo.svelte';
   import Scopes from './Scopes.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
   import { ACCENTS, accentUi } from './accent.svelte.ts';
+  import { filmStyleUi } from './film-style.svelte.ts';
   import './looks.css';
   import type { StudioLook as Look } from './looks.ts';
   import { thumbUrl } from './media.ts';
@@ -52,6 +56,7 @@
 {/snippet}
 
 {#if look === 'gallery-black'}<AccentPicker />{/if}
+{#if sl}<FilmStylePicker />{/if}
 <div
   class="studio"
   data-look={look}
@@ -284,7 +289,13 @@
                       {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
                     </p>
                     {#if sl}
-                      <FilmPrints {thumb} />
+                      {#if filmStyleUi.style === 'edge'}
+                        <FilmEdge {thumb} />
+                      {:else if filmStyleUi.style === 'signature'}
+                        <FilmSignature />
+                      {:else}
+                        <FilmPrints {thumb} />
+                      {/if}
                     {/if}
                     <div class="stocks" hidden={sl}>
                       {#each FILMS as f (f.name)}
