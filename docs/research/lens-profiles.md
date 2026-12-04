@@ -1,6 +1,8 @@
 # Where profiled lens corrections come from
 
-Research for [#23](https://github.com/XDGFX/immich/issues/23), read on 2026-12-04. The question:
+Research for [#23](https://github.com/XDGFX/immich/issues/23), read on 2026-12-04. This is a
+second, parallel run. The resolution on the map is the one in `research/lens-correction-sources`,
+and the points where this run differs are listed in the second comment on #23. The question:
 should distortion, vignetting and lateral chromatic aberration (CA) corrections come from Lensfun,
 Adobe's lens profiles (`.lcp`), or data the raw carries itself? Terms follow `GLOSSARY.md`.
 
