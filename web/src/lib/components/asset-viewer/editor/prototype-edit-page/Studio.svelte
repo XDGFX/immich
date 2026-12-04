@@ -17,7 +17,6 @@
   import FilmCurrent from './FilmCurrent.svelte';
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
-  import FilmStylePicker from './FilmStylePicker.svelte';
   import FlagMark from './FlagMark.svelte';
   import NoticeBar from './NoticeBar.svelte';
   import Photo from './Photo.svelte';
@@ -122,7 +121,7 @@
 {/snippet}
 
 {#if look === 'gallery-black'}<AccentPicker />{/if}
-{#if sl}<FilmStylePicker /><EditsPicker />{/if}
+{#if sl}<EditsPicker />{/if}
 <div
   class="studio"
   data-look={look}
