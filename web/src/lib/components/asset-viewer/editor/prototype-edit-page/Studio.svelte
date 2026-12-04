@@ -6,11 +6,12 @@
   //   instrument – a light meter: one line per control, a scale and needle, safelight red
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
-  import { thumbUrl } from './media.ts';
   import Photo from './Photo.svelte';
-  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit, type Look } from './prototype-state.svelte.ts';
   import StudioSlider from './StudioSlider.svelte';
   import './looks.css';
+  import type { StudioLook as Look } from './looks.ts';
+  import { thumbUrl } from './media.ts';
+  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
 
   let { asset, onClose, look }: { asset: AssetResponseDto; onClose: () => void; look: Look } = $props();
 
@@ -26,7 +27,8 @@
 <svelte:head>
   <link
     rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&display=swap" />
+    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
+  />
 </svelte:head>
 
 {#snippet toggle(key: string, label: string)}
@@ -38,7 +40,8 @@
     aria-checked={!protoEdit.off[key]}
     aria-label={`${label} on`}
     title={protoEdit.off[key] ? `Turn ${label} on` : `Turn ${label} off to compare`}
-    onclick={() => protoEdit.toggleGroup(key)}><span class="knob"></span></button>
+    onclick={() => protoEdit.toggleGroup(key)}><span class="knob"></span></button
+  >
 {/snippet}
 
 <div class="studio" data-look={look}>
@@ -47,11 +50,26 @@
     <span class="file">{asset.originalFileName}</span>
     <span class="spacer"></span>
     <div class="seg" role="group" aria-label="Compare">
-      <button type="button" class:on={protoEdit.compare === 'single'} onclick={() => (protoEdit.compare = 'single')}>Edit</button>
-      <button type="button" class:on={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = 'split')}>Split</button>
-      <button type="button" class:on={protoEdit.compare === 'side'} onclick={() => (protoEdit.compare = 'side')} title="Y">Side by side</button>
+      <button type="button" class:on={protoEdit.compare === 'single'} onclick={() => (protoEdit.compare = 'single')}
+        >Edit</button
+      >
+      <button type="button" class:on={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = 'split')}
+        >Split</button
+      >
+      <button
+        type="button"
+        class:on={protoEdit.compare === 'side'}
+        onclick={() => (protoEdit.compare = 'side')}
+        title="Y">Side by side</button
+      >
     </div>
-    <button type="button" class="ghost" class:lit={protoEdit.showBefore} onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)} title="\">Before</button>
+    <button
+      type="button"
+      class="ghost"
+      class:lit={protoEdit.showBefore}
+      onclick={() => (protoEdit.showBefore = !protoEdit.showBefore)}
+      title="\">Before</button
+    >
     <span class="divider"></span>
     <button type="button" class="ghost icon" onclick={() => protoEdit.undo()} title="⌘Z" aria-label="Undo">↶</button>
     <button type="button" class="ghost icon" onclick={() => protoEdit.redo()} title="⇧⌘Z" aria-label="Redo">↷</button>
@@ -71,18 +89,30 @@
               onmouseleave={() => (protoEdit.hoverPreset = null)}
               onfocus={() => (protoEdit.hoverPreset = p.name)}
               onblur={() => (protoEdit.hoverPreset = null)}
-              onclick={() => protoEdit.applyPreset(p.name)}>
-              <img src={thumb} alt="" style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)} />
+              onclick={() => protoEdit.applyPreset(p.name)}
+            >
+              <img
+                src={thumb}
+                alt=""
+                style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+              />
               <span class="cap">
                 <span class="cap-name">{p.name}</span>
-                {#if p.name === DEFAULT_PRESET}<span class="tagline accent" title="Applied to unedited photos">Default</span>{:else if p.partial}<span class="tagline" title="Sets only some controls">Partial</span>{/if}
+                {#if p.name === DEFAULT_PRESET}<span class="tagline accent" title="Applied to unedited photos"
+                    >Default</span
+                  >{:else if p.partial}<span class="tagline" title="Sets only some controls">Partial</span>{/if}
               </span>
             </button>
           {/each}
         </div>
         <button type="button" class="link">Save current as preset…</button>
 
-        <button type="button" class="hist-head" onclick={() => (historyOpen = !historyOpen)} aria-expanded={historyOpen}>
+        <button
+          type="button"
+          class="hist-head"
+          onclick={() => (historyOpen = !historyOpen)}
+          aria-expanded={historyOpen}
+        >
           <h3 class="section">History</h3>
           <span class="count">{protoEdit.cursor + 1}</span>
           <span class="chev" class:open={historyOpen}>›</span>
@@ -90,7 +120,14 @@
         {#if historyOpen}
           <ol class="hist">
             {#each protoEdit.history as h, i (i)}
-              <li><button type="button" class:on={i === protoEdit.cursor} class:future={i > protoEdit.cursor} onclick={() => protoEdit.jump(i)}>{h.label}</button></li>
+              <li>
+                <button
+                  type="button"
+                  class:on={i === protoEdit.cursor}
+                  class:future={i > protoEdit.cursor}
+                  onclick={() => protoEdit.jump(i)}>{h.label}</button
+                >
+              </li>
             {/each}
           </ol>
         {/if}
@@ -111,7 +148,11 @@
           <div class="frames">
             {#each FRAMES as i (i)}
               <span class={['frame', i === CURRENT_FRAME && 'current']}>
-                <img src={thumb} alt="" style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'} />
+                <img
+                  src={thumb}
+                  alt=""
+                  style:filter={i === CURRENT_FRAME ? protoEdit.filter(protoEdit.current, false) : 'none'}
+                />
               </span>
             {/each}
           </div>
@@ -125,15 +166,27 @@
     {#if !protoEdit.panelsHidden}
       <aside class="right">
         <div class="modes" role="group" aria-label="Mode">
-          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}>Develop</button>
-          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')} title="R">Crop <kbd>R</kbd></button>
-          <button type="button" class:on={protoEdit.mode === 'mask'} onclick={() => (protoEdit.mode = 'mask')} title="K / M">Masks <kbd>K</kbd></button>
+          <button type="button" class:on={protoEdit.mode === 'develop'} onclick={() => (protoEdit.mode = 'develop')}
+            >Develop</button
+          >
+          <button type="button" class:on={protoEdit.mode === 'crop'} onclick={() => (protoEdit.mode = 'crop')} title="R"
+            >Crop <kbd>R</kbd></button
+          >
+          <button
+            type="button"
+            class:on={protoEdit.mode === 'mask'}
+            onclick={() => (protoEdit.mode = 'mask')}
+            title="K / M">Masks <kbd>K</kbd></button
+          >
         </div>
 
         {#if protoEdit.mode === 'crop'}
           <section class="mode-body">
             <div class="chips">
-              {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button" class:on={r === 'Original'}>{r}</button>{/each}
+              {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button
+                  type="button"
+                  class:on={r === 'Original'}>{r}</button
+                >{/each}
             </div>
             <StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
             <p class="note">Drag the corners on the photo. Enter or R to finish.</p>
@@ -147,7 +200,11 @@
             </div>
             {#each protoEdit.current.masks as m (m.id)}
               <div class="mask">
-                <span class="mask-row"><span>{m.name}</span><button type="button" class="ghost" onclick={() => protoEdit.removeMask(m.id)}>Remove</button></span>
+                <span class="mask-row"
+                  ><span>{m.name}</span><button type="button" class="ghost" onclick={() => protoEdit.removeMask(m.id)}
+                    >Remove</button
+                  ></span
+                >
                 <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} aria-label="Mask exposure" />
               </div>
             {:else}
@@ -159,10 +216,16 @@
             {@const n = protoEdit.changedCount(g)}
             <section class="panel" class:off={protoEdit.off[g.key]}>
               <div class="panel-head">
-                <button type="button" class="panel-title" onclick={() => (open[g.key] = !open[g.key])} aria-expanded={!!open[g.key]}>
+                <button
+                  type="button"
+                  class="panel-title"
+                  onclick={() => (open[g.key] = !open[g.key])}
+                  aria-expanded={!!open[g.key]}
+                >
                   <span class="chev" class:open={open[g.key]}>›</span>
                   <span class="title">{g.label}</span>
-                  {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span>{:else if n}<span class="count">{n}</span>{/if}
+                  {#if g.key === 'film' && !open.film}<span class="count">{stockName(stock.name)}</span
+                    >{:else if n}<span class="count">{n}</span>{/if}
                 </button>
                 {@render toggle(g.key, g.label)}
               </div>
@@ -175,8 +238,18 @@
                     </p>
                     <div class="stocks">
                       {#each FILMS as f (f.name)}
-                        <button type="button" class="stock" class:on={f.name === stock.name} onclick={() => protoEdit.setFilm(f.name)} title={f.name}>
-                          <img src={thumb} alt="" style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)} />
+                        <button
+                          type="button"
+                          class="stock"
+                          class:on={f.name === stock.name}
+                          onclick={() => protoEdit.setFilm(f.name)}
+                          title={f.name}
+                        >
+                          <img
+                            src={thumb}
+                            alt=""
+                            style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)}
+                          />
                           <span class="stock-name">{stockName(f.name)}</span>
                           <span class="stock-iso">{f.iso || ''}</span>
                         </button>
@@ -184,14 +257,20 @@
                     </div>
                   {/if}
                   <div class="sliders">
-                    {#each g.controls as c (c.key)}<StudioSlider {look} control={c} disabled={protoEdit.off[g.key]} />{/each}
+                    {#each g.controls as c (c.key)}<StudioSlider
+                        {look}
+                        control={c}
+                        disabled={protoEdit.off[g.key]}
+                      />{/each}
                   </div>
                 </div>
               {/if}
             </section>
           {/each}
           <div class="foot">
-            <button type="button" class="link" onclick={() => protoEdit.copy()}>{protoEdit.copied ? 'Edit copied' : 'Copy edit'} <kbd>⇧⌘C</kbd></button>
+            <button type="button" class="link" onclick={() => protoEdit.copy()}
+              >{protoEdit.copied ? 'Edit copied' : 'Copy edit'} <kbd>⇧⌘C</kbd></button
+            >
             <button type="button" class="link" onclick={() => protoEdit.resetAll()}>Reset all</button>
           </div>
         {/if}
@@ -423,8 +502,21 @@
     box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
     pointer-events: none;
     background:
-      linear-gradient(90deg, transparent calc(33.33% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(33.33% + 0.5px), transparent 0 calc(66.67% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px), transparent 0),
-      linear-gradient(transparent calc(33.33% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(33.33% + 0.5px), transparent 0 calc(66.67% - 0.5px), rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px), transparent 0);
+      linear-gradient(
+        90deg,
+        transparent calc(33.33% - 0.5px),
+        rgb(255 255 255 / 0.25) 0 calc(33.33% + 0.5px),
+        transparent 0 calc(66.67% - 0.5px),
+        rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px),
+        transparent 0
+      ),
+      linear-gradient(
+        transparent calc(33.33% - 0.5px),
+        rgb(255 255 255 / 0.25) 0 calc(33.33% + 0.5px),
+        transparent 0 calc(66.67% - 0.5px),
+        rgb(255 255 255 / 0.25) 0 calc(66.67% + 0.5px),
+        transparent 0
+      );
   }
   .mask-hint {
     position: absolute;
@@ -549,7 +641,9 @@
     height: 14px;
     border-radius: 7px;
     border: 1px solid var(--line-strong);
-    transition: background 0.15s, border-color 0.15s;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
   }
   .knob {
     position: absolute;
@@ -559,7 +653,9 @@
     height: 8px;
     border-radius: 50%;
     background: var(--muted);
-    transition: transform 0.15s, background 0.15s;
+    transition:
+      transform 0.15s,
+      background 0.15s;
   }
   .sw.on .knob {
     transform: translateX(12px);
@@ -783,71 +879,191 @@
   }
 
   /* ---------- gallery ---------- */
-  [data-look='gallery'] .top {
+  [data-look^='gallery'] .top {
     height: 56px;
   }
-  [data-look='gallery'] .presets {
+  [data-look^='gallery'] .presets {
     grid-template-columns: 1fr;
     gap: 14px;
   }
-  [data-look='gallery'] .preset {
+  [data-look^='gallery'] .preset {
     display: grid;
     grid-template-columns: 84px 1fr;
     align-items: center;
     gap: 12px;
   }
-  [data-look='gallery'] .preset .cap {
+  [data-look^='gallery'] .preset .cap {
     margin: 0;
   }
-  [data-look='gallery'] .preset img {
+  [data-look^='gallery'] .preset img {
     border-radius: 4px;
   }
-  [data-look='gallery'] .panel-title {
+  [data-look^='gallery'] .panel-title {
     padding: 16px 0 12px;
   }
-  [data-look='gallery'] .panel-body {
+  [data-look^='gallery'] .panel-body {
     padding-bottom: 18px;
   }
-  [data-look='gallery'] .stocks {
+  [data-look^='gallery'] .stocks {
     grid-template-columns: repeat(3, 1fr);
     gap: 14px 10px;
   }
-  [data-look='gallery'] .stock img {
+  [data-look^='gallery'] .stock img {
     aspect-ratio: 3 / 2;
     border-radius: 4px;
     margin-bottom: 6px;
   }
-  [data-look='gallery'] .stock-name {
+  [data-look^='gallery'] .stock-name {
     font-size: 12.5px;
   }
-  [data-look='gallery'] .stock-iso {
+  [data-look^='gallery'] .stock-iso {
     display: none;
   }
-  [data-look='gallery'] .sw {
+  [data-look^='gallery'] .sw {
     width: 32px;
     height: 18px;
     border-radius: 9px;
     border: 0;
     background: var(--line-strong);
   }
-  [data-look='gallery'] .knob {
+  [data-look^='gallery'] .knob {
     top: 3px;
     left: 3px;
     width: 12px;
     height: 12px;
     background: var(--muted);
   }
-  [data-look='gallery'] .sw.on {
+  [data-look^='gallery'] .sw.on {
     background: var(--accent);
   }
-  [data-look='gallery'] .sw.on .knob {
+  [data-look^='gallery'] .sw.on .knob {
     transform: translateX(14px);
     background: var(--on-accent);
   }
-  [data-look='gallery'] .frame {
+  [data-look^='gallery'] .frame {
     height: 68px;
   }
-  [data-look='gallery'] .frame img {
+  [data-look^='gallery'] .frame img {
     border-radius: 3px;
+  }
+
+  /* ---------- resolve ---------- */
+  [data-look='resolve'] .top {
+    height: 40px;
+    background: var(--panel);
+  }
+  [data-look='resolve'] .save {
+    border-radius: 3px;
+    padding: 3px 14px;
+  }
+  [data-look='resolve'] .seg,
+  [data-look='resolve'] .seg button,
+  [data-look='resolve'] .preset img,
+  [data-look='resolve'] .stock img,
+  [data-look='resolve'] .frame img {
+    border-radius: 2px;
+  }
+  [data-look='resolve'] .left,
+  [data-look='resolve'] .right {
+    padding: 0;
+  }
+  [data-look='resolve'] .left .section,
+  [data-look='resolve'] .hist-head {
+    margin: 0;
+    padding: 7px var(--pad);
+    background: var(--head-bar);
+    border-bottom: 1px solid var(--line);
+  }
+  [data-look='resolve'] .hist-head {
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  [data-look='resolve'] .hist-head .section {
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  [data-look='resolve'] .presets {
+    margin: 10px var(--pad) 12px;
+    gap: 10px 8px;
+  }
+  [data-look='resolve'] .left > .link {
+    padding: 0 var(--pad);
+  }
+  [data-look='resolve'] .hist {
+    padding: 0 var(--pad);
+  }
+  [data-look='resolve'] .modes {
+    padding: 6px var(--pad);
+    gap: 2px;
+  }
+  [data-look='resolve'] .modes button {
+    padding: 3px 0;
+    border-radius: 3px;
+  }
+  [data-look='resolve'] .modes button.on {
+    background: var(--line-strong);
+  }
+  /* Each panel opens with a darker header bar, as Resolve's palettes do. */
+  [data-look='resolve'] .panel-head {
+    background: var(--head-bar);
+    border-bottom: 1px solid var(--line);
+  }
+  [data-look='resolve'] .panel-title {
+    padding: 7px 0 6px;
+  }
+  [data-look='resolve'] .panel-body {
+    padding: 10px var(--pad) 10px;
+  }
+  [data-look='resolve'] .stock-now {
+    display: none;
+  }
+  [data-look='resolve'] .stocks {
+    gap: 8px 6px;
+    margin-bottom: 10px;
+  }
+  [data-look='resolve'] .stock img {
+    aspect-ratio: 3 / 2;
+  }
+  [data-look='resolve'] .stock-name {
+    font-size: 11px;
+  }
+  [data-look='resolve'] .stock-iso {
+    display: none;
+  }
+  [data-look='resolve'] .stock.on img {
+    outline-width: 2px;
+    outline-offset: 1px;
+  }
+  /* The switch is Resolve's small enable dot: hollow when off, orange when on. */
+  [data-look='resolve'] .sw {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border-color: var(--muted);
+  }
+  [data-look='resolve'] .knob {
+    top: 2px;
+    left: 2px;
+    width: 6px;
+    height: 6px;
+    background: transparent;
+  }
+  [data-look='resolve'] .sw.on {
+    border-color: var(--accent);
+  }
+  [data-look='resolve'] .sw.on .knob {
+    transform: none;
+    background: var(--accent);
+  }
+  [data-look='resolve'] .strip {
+    padding: 6px var(--pad) 8px;
+    background: var(--panel);
+  }
+  [data-look='resolve'] .frame {
+    height: 52px;
+  }
+  [data-look='resolve'] .frame.current {
+    box-shadow: 0 0 0 1px var(--accent);
   }
 </style>

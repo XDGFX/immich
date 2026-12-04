@@ -3,11 +3,12 @@
   // three looks. One tool at a time, tools along the bottom, presets and films as thumbnail
   // rows, hold the photo to see the original. 412×915 frame on desktop; full screen under 600 px.
   import type { AssetResponseDto } from '@immich/sdk';
-  import { thumbUrl } from './media.ts';
   import Photo from './Photo.svelte';
-  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit, type Look } from './prototype-state.svelte.ts';
   import StudioSlider from './StudioSlider.svelte';
   import './looks.css';
+  import type { StudioLook as Look } from './looks.ts';
+  import { thumbUrl } from './media.ts';
+  import { DEFAULT_PRESET, FILMS, GROUPS, PRESETS, protoEdit } from './prototype-state.svelte.ts';
 
   let { asset, onClose, look }: { asset: AssetResponseDto; onClose: () => void; look: Look } = $props();
 
@@ -35,7 +36,8 @@
 <svelte:head>
   <link
     rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&display=swap" />
+    href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
+  />
 </svelte:head>
 
 <div class="desk">
@@ -45,7 +47,12 @@
       <span class="grow"></span>
       <button type="button" class="icon" onclick={() => protoEdit.undo()} aria-label="Undo">↶</button>
       <button type="button" class="icon" onclick={() => protoEdit.redo()} aria-label="Redo">↷</button>
-      <button type="button" class="text" class:lit={protoEdit.compare === 'split'} onclick={() => (protoEdit.compare = protoEdit.compare === 'split' ? 'single' : 'split')}>Split</button>
+      <button
+        type="button"
+        class="text"
+        class:lit={protoEdit.compare === 'split'}
+        onclick={() => (protoEdit.compare = protoEdit.compare === 'split' ? 'single' : 'split')}>Split</button
+      >
       <button type="button" class="done" onclick={onClose}>Done</button>
     </header>
 
@@ -56,7 +63,8 @@
       onpointerup={() => hold(false)}
       onpointercancel={() => hold(false)}
       onpointerleave={() => hold(false)}
-      oncontextmenu={(e) => e.preventDefault()}>
+      oncontextmenu={(e) => e.preventDefault()}
+    >
       <Photo {asset} labelClass="tag" handleClass="handle" />
       {#if tool === 'crop'}<div class="crop" aria-hidden="true"></div>{/if}
     </div>
@@ -74,7 +82,8 @@
             role="switch"
             aria-checked={!protoEdit.off[group.key]}
             aria-label={`${group.label} on`}
-            onclick={() => protoEdit.toggleGroup(group.key)}><span class="knob"></span></button>
+            onclick={() => protoEdit.toggleGroup(group.key)}><span class="knob"></span></button
+          >
         {/if}
       </div>
 
@@ -82,7 +91,11 @@
         <div class="row">
           {#each PRESETS as p (p.name)}
             <button type="button" class="thumb" onclick={() => protoEdit.applyPreset(p.name)}>
-              <img src={thumb} alt="" style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)} />
+              <img
+                src={thumb}
+                alt=""
+                style:filter={protoEdit.filter(protoEdit.withPreset(protoEdit.current, p.name), false)}
+              />
               <span class="thumb-name">{p.name}</span>
               {#if p.name === DEFAULT_PRESET}<span class="thumb-sub accent">Default</span>{/if}
             </button>
@@ -91,7 +104,12 @@
       {:else if tool === 'film'}
         <div class="row">
           {#each FILMS as f (f.name)}
-            <button type="button" class="thumb" class:on={protoEdit.current.film === f.name} onclick={() => protoEdit.setFilm(f.name)}>
+            <button
+              type="button"
+              class="thumb"
+              class:on={protoEdit.current.film === f.name}
+              onclick={() => protoEdit.setFilm(f.name)}
+            >
               <img src={thumb} alt="" style:filter={protoEdit.filter({ ...protoEdit.current, film: f.name }, false)} />
               <span class="thumb-name">{stockName(f.name)}</span>
               {#if f.iso}<span class="thumb-sub">{f.iso}</span>{/if}
@@ -102,8 +120,14 @@
           {#each group!.controls as c (c.key)}<StudioSlider {look} control={c} disabled={protoEdit.off.film} />{/each}
         </div>
       {:else if tool === 'crop'}
-        <div class="chips">{#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button" class:on={r === 'Original'}>{r}</button>{/each}</div>
-        <div class="sliders"><StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} /></div>
+        <div class="chips">
+          {#each ['Original', '1:1', '4:5', '3:2', '16:9'] as r (r)}<button type="button" class:on={r === 'Original'}
+              >{r}</button
+            >{/each}
+        </div>
+        <div class="sliders">
+          <StudioSlider {look} control={GROUPS.find((g) => g.key === 'geometry')!.controls[0]} />
+        </div>
       {:else if tool === 'masks'}
         <div class="chips">
           <button type="button" onclick={() => protoEdit.addMask('Brush')}>Brush</button>
@@ -112,13 +136,19 @@
         </div>
         <div class="sliders">
           {#each protoEdit.current.masks as m (m.id)}
-            <p class="mask">{m.name} <button type="button" onclick={() => protoEdit.removeMask(m.id)}>Remove</button></p>
+            <p class="mask">
+              {m.name} <button type="button" onclick={() => protoEdit.removeMask(m.id)}>Remove</button>
+            </p>
             <input type="range" min="-3" max="3" step="0.1" bind:value={m.exposure} aria-label="Mask exposure" />
           {/each}
         </div>
       {:else if group}
         <div class="sliders">
-          {#each group.controls as c (c.key)}<StudioSlider {look} control={c} disabled={protoEdit.off[group.key]} />{/each}
+          {#each group.controls as c (c.key)}<StudioSlider
+              {look}
+              control={c}
+              disabled={protoEdit.off[group.key]}
+            />{/each}
         </div>
       {/if}
     </section>
@@ -145,7 +175,9 @@
     flex-direction: column;
     overflow: hidden;
     border-radius: 36px;
-    box-shadow: 0 0 0 10px #050403, 0 30px 80px rgb(0 0 0 / 0.6);
+    box-shadow:
+      0 0 0 10px #050403,
+      0 30px 80px rgb(0 0 0 / 0.6);
     background: var(--bg);
     color: var(--ink);
     font-family: var(--sans);
@@ -419,22 +451,62 @@
     margin: 0;
     border-radius: 0;
   }
-  [data-look='gallery'] .sw {
+  [data-look^='gallery'] .sw {
     border: 0;
     background: var(--line-strong);
   }
-  [data-look='gallery'] .sw.on {
+  [data-look^='gallery'] .sw.on {
     background: var(--accent);
   }
-  [data-look='gallery'] .sw.on .knob {
+  [data-look^='gallery'] .sw.on .knob {
     background: var(--on-accent);
   }
-  [data-look='gallery'] .thumb {
+  [data-look^='gallery'] .thumb {
     flex-basis: 96px;
   }
-  [data-look='gallery'] .thumb img {
+  [data-look^='gallery'] .thumb img {
     width: 96px;
     height: 64px;
     border-radius: 5px;
+  }
+
+  [data-look='resolve'] .tool-head {
+    align-items: center;
+    padding: 8px var(--pad);
+    margin-bottom: 8px;
+    background: var(--head-bar);
+    border-bottom: 1px solid var(--line);
+  }
+  [data-look='resolve'] .thumb img {
+    width: 84px;
+    height: 56px;
+    border-radius: 2px;
+  }
+  [data-look='resolve'] .thumb {
+    flex-basis: 84px;
+    font-size: 12px;
+  }
+  [data-look='resolve'] .chips button {
+    border-radius: 3px;
+  }
+  [data-look='resolve'] .done {
+    border-radius: 4px;
+  }
+  [data-look='resolve'] .sw {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border-color: var(--muted);
+  }
+  [data-look='resolve'] .knob {
+    top: 4px;
+    left: 4px;
+    width: 8px;
+    height: 8px;
+    background: transparent;
+  }
+  [data-look='resolve'] .sw.on .knob {
+    transform: none;
+    background: var(--accent);
   }
 </style>

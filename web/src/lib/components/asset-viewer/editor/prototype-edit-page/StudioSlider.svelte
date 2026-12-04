@@ -1,7 +1,8 @@
 <script lang="ts">
   // PROTOTYPE, throwaway (XDGFX/immich#17). One slider in the three round-3 looks. Double-click
   // resets; release records one history step; the fill runs from zero.
-  import { protoEdit, type Control, type Look } from './prototype-state.svelte.ts';
+  import type { StudioLook as Look } from './looks.ts';
+  import { protoEdit, type Control } from './prototype-state.svelte.ts';
 
   let { control, look, disabled = false }: { control: Control; look: Look; disabled?: boolean } = $props();
 
@@ -13,12 +14,16 @@
   const hue = $derived(control.max === 360);
 </script>
 
-<label class={['sl', `l-${look}`, changed && 'changed', disabled && 'disabled']} ondblclick={() => protoEdit.reset(control.key)}>
+<label
+  class={['sl', `l-${look === 'gallery-neutral' ? 'gallery' : look}`, changed && 'changed', disabled && 'disabled']}
+  ondblclick={() => protoEdit.reset(control.key)}
+>
   <span class="name">{control.label}</span>
   <span class="val">{protoEdit.fmt(value)}</span>
   <span class="track">
     <span class={['rail', hue && 'hue']}></span>
-    {#if !hue}<span class="fill" style:left={`${Math.min(zero, at)}%`} style:width={`${Math.abs(at - zero)}%`}></span>{/if}
+    {#if !hue}<span class="fill" style:left={`${Math.min(zero, at)}%`} style:width={`${Math.abs(at - zero)}%`}
+      ></span>{/if}
     {#if control.min < 0}<span class="zero" style:left={`${zero}%`}></span>{/if}
     <input
       type="range"
@@ -29,7 +34,8 @@
       {disabled}
       aria-label={control.label}
       oninput={(e) => protoEdit.set(control.key, Number(e.currentTarget.value))}
-      onchange={() => protoEdit.done(control.key)} />
+      onchange={() => protoEdit.done(control.key)}
+    />
   </span>
 </label>
 
@@ -234,5 +240,63 @@
   }
   .l-gallery input:focus-visible::-webkit-slider-thumb {
     box-shadow: 0 0 0 4px rgb(232 213 181 / 0.25);
+  }
+
+  /* Resolve: one line per control, a thin grey rail, a small knob, the value in an inset field. */
+  .l-resolve {
+    grid-template-columns: 96px 1fr 46px;
+    grid-template-areas: 'name track val';
+    align-items: center;
+    column-gap: 10px;
+    height: 26px;
+    font-size: 12px;
+  }
+  .l-resolve .val {
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: var(--field);
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+  }
+  .l-resolve.changed .val {
+    color: var(--accent);
+  }
+  .l-resolve .track,
+  .l-resolve input {
+    height: 18px;
+  }
+  .l-resolve .rail {
+    top: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--line-strong);
+  }
+  .l-resolve .fill {
+    top: 8px;
+    height: 2px;
+    background: var(--muted);
+  }
+  .l-resolve .zero {
+    top: 5px;
+    width: 1px;
+    height: 8px;
+    background: var(--muted);
+  }
+  .l-resolve input::-webkit-slider-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #bdbdbd;
+  }
+  .l-resolve input::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border: 0;
+    border-radius: 50%;
+    background: #bdbdbd;
+  }
+  .l-resolve input:hover::-webkit-slider-thumb,
+  .l-resolve input:focus-visible::-webkit-slider-thumb {
+    background: #e6e6e6;
   }
 </style>
