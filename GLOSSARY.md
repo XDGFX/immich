@@ -52,6 +52,10 @@ _Avoid_: XMP (one possible format, not the concept), metadata file
 An image file produced by applying an edit to an original, saved next to it without a manual export step.
 _Avoid_: Export (the manual, one-off action), output, derivative
 
+**Preview**:
+The image the editor shows while an edit is being made, drawn on the device doing the editing and never stored.
+_Avoid_: Render (say rendered copy for a stored one), thumbnail, proxy
+
 **Lightroom edit**:
 The settings Lightroom left in an original's sidecar before this editor existed.
 _Avoid_: Legacy edit, import
