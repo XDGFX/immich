@@ -137,3 +137,56 @@ RUN . /opt/emsdk/emsdk_env.sh >/dev/null 2>&1 \
  && rm -rf /tmp/libraw.tar.gz /tmp/lcms2.tar.gz "/tmp/LibRaw-${LIBRAW_VERSION}" "/tmp/lcms2-${LCMS2_VERSION}"
 ENV EMSDK_ROOT=/opt/emsdk \
     FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu
+
+# immich-render (engine/render/README.md): Fotufilm's C host library, built here from the repo,
+# behind a Node server that shares the browser's request translator (engine/request). Node is the
+# release the repo pins (.nvmrc), checked by its published checksum.
+FROM linux AS render-build
+ARG NODE_VERSION=24.22.1
+ARG NODE_SHA256=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e
+RUN curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz" \
+ && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
+ && mkdir -p /opt/node && tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 \
+ && rm /tmp/node.tar.xz
+COPY fotufilm /opt/immich-render/fotufilm
+# The library finds its resource bundle at the path it was built at, so the runtime image keeps
+# this scratch path.
+RUN swift build -c release --product FotufilmHost --package-path /opt/immich-render/fotufilm \
+      --scratch-path /opt/immich-render/swift \
+ && mkdir -p /opt/immich-render/lib \
+ && cp /opt/immich-render/swift/release/libFotufilmHost.so /opt/immich-render/lib/
+COPY render /opt/immich-render/render
+RUN clang++ -std=c++17 -O2 -shared -fPIC -I/opt/node/include/node \
+      -I/opt/immich-render/fotufilm/Sources/CFotufilmHost/include /opt/immich-render/render/addon.cpp \
+      -L/opt/immich-render/lib -lFotufilmHost \
+      -Wl,-rpath,/opt/immich-render/lib:/opt/halide/lib:/opt/libraw/lib:/opt/ultrahdr/lib \
+      -o /opt/immich-render/render/immich_render.node
+
+# The runtime: the toolchain's own base (its Swift runtime and image libraries are the library's
+# dependencies), without the compilers' build trees. Run as an unprivileged user; the state
+# directory remembers the films in use between starts.
+FROM base AS render
+COPY --from=libraw /opt/libraw/lib /opt/libraw/lib
+COPY --from=libraw /opt/libraw/COPYRIGHT /opt/libraw/LICENSE.LGPL /opt/libraw/
+COPY --from=ultrahdr /opt/ultrahdr/lib /opt/ultrahdr/lib
+COPY --from=halide /opt/halide/lib /opt/halide/lib
+COPY --from=render-build /opt/node /opt/node
+COPY --from=render-build /opt/immich-render/lib /opt/immich-render/lib
+COPY --from=render-build /opt/immich-render/swift/release/Fotufilm_FotufilmCore.resources \
+     /opt/immich-render/swift/release/Fotufilm_FotufilmCore.resources
+COPY --from=render-build /opt/immich-render/render /opt/immich-render/render
+COPY request /opt/immich-render/request
+COPY fotufilm/web/src /opt/immich-render/fotufilm/web/src
+COPY fotufilm/web/package.json /opt/immich-render/fotufilm/web/package.json
+COPY fotufilm/LICENSE fotufilm/NOTICE fotufilm/THIRD_PARTY_NOTICES.md /opt/immich-render/fotufilm/
+COPY fotufilm/licenses /opt/immich-render/fotufilm/licenses
+RUN useradd --system --no-create-home --uid 10001 render \
+ && mkdir -p /var/lib/immich-render && chown render /var/lib/immich-render
+USER render
+ENV IMMICH_RENDER_PORT=3010 IMMICH_RENDER_ORIGINALS=/photos IMMICH_RENDER_PROFILES=/profiles \
+    IMMICH_RENDER_STATE=/var/lib/immich-render
+EXPOSE 3010
+VOLUME /var/lib/immich-render
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10m --retries=3 \
+  CMD ["/opt/node/bin/node", "-e", "fetch('http://127.0.0.1:3010/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["/opt/node/bin/node", "/opt/immich-render/render/server.mjs"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Golden renders per process version (ADR 0002), rendered by the Linux host library. The goldens
 // live outside git in the fixtures directory; engine/goldens/pv<N>.json holds, per golden, the
-// original, the render request, the size and the PNG's SHA-256.
+// original, the engine request, the size and the PNG's SHA-256.
 //
 //   goldens.mjs check
 //       Renders every golden afresh and fails if one differs from its file by more than one
@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.mjs'
 import { goldenSet } from '../goldens/sets.mjs'
+import { fotufilmRequest } from '../request/engine-request.mjs'
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const build = join(engine, 'build', 'goldens')
@@ -50,7 +51,7 @@ if (command === 'check') {
         `/fixtures/originals/${golden.original}`,
         `/engine/build/goldens/pv${manifest.processVersion}/${golden.file}`,
         String(golden.maxEdge),
-        JSON.stringify(golden.request),
+        JSON.stringify(fotufilmRequest(golden.request, 'linux')),
         `/fixtures/goldens/pv${manifest.processVersion}/${golden.file}`,
       ])
   }
@@ -68,7 +69,7 @@ if (command === 'check') {
       `/fixtures/originals/${golden.original}`,
       `/engine/build/goldens/pv${version}/${golden.file}`,
       String(golden.maxEdge),
-      JSON.stringify(golden.request),
+      JSON.stringify(fotufilmRequest(golden.request, 'linux')),
     ]),
   )
   if (status) fail('Rendering failed; nothing was approved.')

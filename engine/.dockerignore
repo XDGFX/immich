@@ -6,3 +6,18 @@
 !fotufilm/tools/webgpu-parity/reference-math.wgsl
 !fotufilm/tools/webgpu-parity/HALIDE-LICENSE.txt
 !docker/patches/*.patch
+# immich-render (the render stages): the engine's sources, the request translator and the server.
+!fotufilm/Package.swift
+!fotufilm/Package.resolved
+!fotufilm/Sources
+!fotufilm/Tests
+!fotufilm/licenses
+!fotufilm/LICENSE
+!fotufilm/NOTICE
+!fotufilm/THIRD_PARTY_NOTICES.md
+!fotufilm/web/src
+!fotufilm/web/package.json
+!request/*.mjs
+!request/*.json
+!render/*.mjs
+!render/addon.cpp

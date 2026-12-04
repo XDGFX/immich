@@ -14,8 +14,11 @@ None of the build output is committed, and the web app and server build and test
 |---|---|
 | `fotufilm/` | Fotufilm at upstream `98f36ef8` (DhaliwalX/fotufilm-engine, 2 Dec 2026), without its other apps, docs, CI and branding. Licence files are verbatim. Changed files say so at the top or at the change (Apache-2.0 §4(b)); see "Changes to Fotufilm" below. |
 | `fotufilm/Sources/FotufilmHalide/Immich/Hooks.h` | The two hooks (ours). |
+| `fotufilm/Sources/FotufilmHalide/Immich/Stages.h` | Our stages behind them: Contrast, Whites and Blacks before the film, grain after the print (ours). |
+| `request/` | The engine request: the contract (`README.md`), its schema, examples, the parity set, and `engine-request.mjs`, which both hosts render a request through (ours). |
+| `render/` | `immich-render`: the Node server, its Node-API addon and its PNG writer (ours). |
 | `fotufilm/Sources/CFotufilmCodecs/Immich*.{hpp,cpp}` | Input fixes 1, 2, 4, 5 and 6 (ours). |
-| `docker/Dockerfile` | Toolchain images: `codecs`, `linux`, `wasm`. Every pin is here. |
+| `docker/Dockerfile` | Toolchain images `codecs`, `linux`, `wasm`, and the `render` image (`immich-render`). Every pin is here. |
 | `scripts/` | Build and test commands (below). `scripts/wasm/` runs inside the `wasm` image. |
 | `tools/packs/` | `engine-packs`: Fotufilm's pack and stage export, for Linux (ours, over Fotufilm's package). |
 | `web/` | The browser entry the web app loads (`immich-engine.js`) and its bundler. |
@@ -42,8 +45,19 @@ node engine/scripts/goldens.mjs approve 1   # (re)write goldens: see ADR 0002 be
 engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web/public, bundle → web/static/engine
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
-node engine/scripts/compare-browser-linux.mjs   # browser renders of the golden requests vs the goldens (report only)
+
+node --test engine/request/ engine/render/  # the request translator and immich-render's PNG writer
+engine/scripts/render.sh build              # immich-render's image (engine/render/README.md)
+node engine/scripts/test-parity.mjs [--cpu] # browser build against the real immich-render, full size
 ```
+
+Run the parity test whenever kernels, decoders, the request translator or the Lensfun pin change.
+It fails if any sample of any case is more than one 8-bit level apart, and it checks that Immich's
+thumbnail code keeps the colour of a real render.
+
+The browser runs in Playwright's own Chromium. The flags that give it a WebGPU adapter (Apple
+Metal on this Mac, headless) are `--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-gpu`;
+the WebGPU gate, the parity test and the check page's spec launch it with them.
 
 A cold `build-wasm.sh` takes about 1.5 hours here, nearly all of it Halide generating the 81
 SIMD kernels and `wasm-opt` on the SIMD module (give Docker 8 GB). The bundle is about 1.5 GB,
@@ -61,20 +75,40 @@ Prettier and ESLint), served at `/engine/`. The web app imports it at runtime th
 `EngineUnavailableError`. `/utilities/engine` is a check page (no menu entry) that renders an
 original with a film.
 
-The API (`ENGINE_API_VERSION` 1): `stocks()`, `filmEdit(stock)`, `openOriginal(file)`,
-`createSession()`, `render(session, image, edit, { maxEdge })` → `{ canvas, pixels, width,
-height, backend }`. Developing runs in a worker; `backend` is `webgpu`, or `simd` for the CPU.
-The engine also logs `[engine] developing on WebGPU` (or `on the CPU (wasm simd)`) to the console
-whenever the path changes. No threads: no cross-origin isolation is needed.
+The API is `ENGINE_API_VERSION` 2, listed in `request/README.md`: `render(session, image,
+request, { maxEdge })` takes the engine request. Developing runs in a worker; `backend` is
+`webgpu`, or `simd` for the CPU. The engine also logs `[engine] developing on WebGPU` (or `on the
+CPU (wasm simd)`) to the console whenever the path changes. No threads: no cross-origin isolation
+is needed.
 
-`filmEdit(stock)` is Fotufilm's editor's default edit with that film; its JSON, as `{"edit": …}`,
-is also the request the Linux library's `fotufilm_render` takes, so both sides render the same
-request.
+A film's pack is fetched when a render first uses it. A page load fetches the bundle's script,
+the two wasm modules (55 MB SIMD, 27 MB WebGPU) when the engine starts, the stock index and, for
+the WebGPU warm-up, two films' packs. The whole bundle is about 1.5 GB on disk, and Immich's image
+build copies whatever `web/static/engine` holds into the web build (see the hand-off notes).
+
+## Browser and Linux parity
+
+Both hosts run the same kernels on the same configuration, so they agree only if they hand the
+kernels the same numbers. `request/engine-request.mjs` turns a request into Fotufilm's edit for
+either host; the Linux host's choices that used to differ from the browser's now follow the browser's
+(`FilmEngineInvocation.immichSizeLadder`, set by the C host):
+
+- an unstated medium is the film's own (`PrintPaper.default`), as the browser's base pack;
+- the gauge is the film's own, not the camera sensor's;
+- spatial slots are solved at the browser pack's nearest size rung (3% apart), with the frame's
+  own size only in the frame-size slots;
+- an HDR source gets no automatic highlight shaping for its headroom;
+- white balance arrives as the browser's RGB gains (`immichWhiteBalance`), not a spectral shift;
+- an Ultra HDR JPEG's HDR rendition is scaled to its SDR base by the same pixels and median.
+
+Two browser-side fixes go with them: Film off takes the bounded delivery knee (it compressed every
+value as x/(x+1)), and the Ultra HDR metering reads the SDR base at full size in Display P3.
 
 ## Hooks: adding a Halide stage
 
-Both hooks are in `Immich/Hooks.h` and are identity today. Every backend (Linux JIT, wasm SIMD,
-WebGPU) builds from `Sources/FotufilmHalide`, so a stage added there reaches all of them.
+Both hooks are in `Immich/Hooks.h`; the stages they call are in `Immich/Stages.h`. Every backend
+(Linux JIT, wasm SIMD, WebGPU) builds from `Sources/FotufilmHalide`, so a stage added there reaches
+all of them.
 
 - **`pre_film`**: scene-linear Rec.2020, after Fotufilm's creative controls and before the film.
   Called at the end of `creative_exposure` (`Stages/Exposure.h`), which every film and film-off
@@ -82,14 +116,29 @@ WebGPU) builds from `Sources/FotufilmHalide`, so a stage added there reaches all
 - **`post_film`**: linear Display P3 after the print, before Fotufilm's colour grade. Per-pixel form
   for the film-off print (`plain_print`, `Stages/Exposure.h`); Func form for the film print
   (`build_print`, `Graph/Frame.h`), which is the per-pixel form applied to the display Func.
-  While `kPostFilmIsIdentity` is true the film path's graph is exactly Fotufilm's. The first
-  post-film stage clears it and stores `display` (`b.store`) in `build_print`.
+  It takes the pixel in the buffer being developed; slots 0 and 1 of our block say where that
+  buffer sits in the frame (the hosts write them per tile), so a position-dependent stage such as
+  grain matches across tiles.
 
-A stage's parameters need configuration slots: extend `FotufilmConfigLayout.h` /
-`config-layout.json` the way Fotufilm adds a control, and fill them from the edit. A stage that
-reads neighbouring pixels (clarity, sharpening, noise reduction) needs a Func-level hook in
-`Graph/Frame.h` instead of these per-pixel ones. A stage that changes the look of existing edits
-needs a process version (ADR 0002).
+Our stages read the `FOTUFILM_CONFIG_IMMICH` block (`config-layout.json`, appended after
+Fotufilm's own; run `tools/generate-config-layout.py` and `tools/export-web-constants.py` in the
+`wasm` image after changing it). Every stage is the identity, bit for bit, at zero.
+
+Adding a control:
+
+1. The request field: `request/schema.json` and the table in `request/README.md`, in its own
+   commit (the contract), with Lightroom's parameter and range (ADR 0003).
+2. Its slot: the next free slot of the `IMMICH` block, or a larger block.
+3. Its value on both hosts: `engine-request.mjs` writes it into the edit's params as an
+   `immich…` key; `web/src/engine.js` `applyControls` (browser) and `WebNativeEdit.options`
+   (Linux) put it in the slot.
+4. The stage in `Immich/Stages.h`, called from a hook; identity at its default.
+5. A golden case in `goldens/sets.mjs` and a parity case in `request/parity.mjs`; approve the
+   goldens deliberately (ADR 0002), rebuild the browser engine, and run the parity test.
+
+A stage that reads neighbouring pixels (clarity, sharpening, noise reduction) needs a Func-level
+hook in `Graph/Frame.h` instead of these per-pixel ones. A stage that changes the look of existing
+edits needs a process version (ADR 0002).
 
 ## Pins
 
@@ -117,11 +166,20 @@ the input fixes change: `CFotufilmCodecs/RawDecode.cpp`, `Codecs.cpp`,
 scope at `98f36ef8` (a syntax error that stops any bundler), renamed. Fotufilm's CLI is not
 changed: `tools/packs` does its pack export on Linux.
 
+For our stages and parity (#31): `Stages/Exposure.h` (`plain_print` takes the pixel),
+`Pipeline/Cpu.h`, `Pipeline/Gpu.h`, `Graph/Frame.h` (the post-film hook's call and its stored
+display), `config-layout.json` and its generated lock, header and `web/src/engine-constants.js`,
+`FotufilmHalide.cpp`, `web/engine/fotufilm_wasm.cpp` and `fotufilm_wasm_cpu.cpp` (the tile's place
+in our slots), `FotufilmCore/FilmEngine.swift` and `Pipeline.swift` (our slots, the browser's white
+balance, the size ladder, the CPU Film-off develop), `FotufilmEditModel/WebNativeEdit.swift`,
+`FotufilmHost/HostEngine.swift`, `HostService.swift`, `HostDeveloper.swift` and `CInterface.swift`
+(the browser's medium, gauge and HDR choices, Film off on the CPU, the 16-bit target),
+`CFotufilmHost/include/fotufilm.h`, `CFotufilmCodecs/ImmichUltraHDR.cpp` (ours, its median), and
+`web/src/engine.js`, `photo-import.js` and `hdr-color.js` (our slots, the Film-off knee, the Ultra
+HDR metering).
+
 ## Known gaps
 
-- Fotufilm's Linux host renders no film-off edit without a GPU ("Developing with no film needs a
-  GPU developer"), so there is no film-off golden.
-- The browser and Linux renders of the same request are far apart today
-  (`compare-browser-linux.mjs`); parity is a later ticket's test.
+- `film.strength` and `film.halation` are accepted but not rendered (`request/README.md`).
 - The browser's profile builder (`profile/builder.wasm`, Swift wasm SDK) is not built: lens
   correction and film settings in the browser need it. The film settings catalogue is built.

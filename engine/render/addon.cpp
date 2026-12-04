@@ -1,0 +1,174 @@
+// Immich fork: immich-render's binding to Fotufilm's C host library (fotufilm.h), as a Node-API
+// addon. One engine per process; a render runs on libuv's thread pool so the server keeps
+// answering health checks while it develops. The server (server.mjs) renders one at a time.
+//
+//   const engine = addon.create()                       // throws on failure
+//   addon.describe(engine)                              // the engine's JSON description
+//   await addon.render(engine, path, requestJson)       // { width, height, pixels: Buffer }
+//
+// `pixels` is 16-bit RGBA Display P3 (sRGB transfer), FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, at the
+// original's full size. A failed render rejects with an Error whose `code` is 'open' (the file
+// could not be decoded) or 'render'.
+#include <node_api.h>
+
+#include "fotufilm.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+namespace {
+
+#define CHECK(call)                                                                          \
+    do {                                                                                     \
+        if ((call) != napi_ok) {                                                             \
+            napi_throw_error(env, nullptr, "immich-render: Node-API call failed: " #call);    \
+            return nullptr;                                                                  \
+        }                                                                                    \
+    } while (0)
+
+std::string take(char *text) {
+    std::string value = text ? text : "";
+    fotufilm_free(text);
+    return value;
+}
+
+std::string string_argument(napi_env env, napi_value value) {
+    size_t length = 0;
+    napi_get_value_string_utf8(env, value, nullptr, 0, &length);
+    std::string text(length, '\0');
+    napi_get_value_string_utf8(env, value, text.data(), length + 1, &length);
+    return text;
+}
+
+fotufilm_engine *engine_argument(napi_env env, napi_value value) {
+    void *engine = nullptr;
+    napi_get_value_external(env, value, &engine);
+    return static_cast<fotufilm_engine *>(engine);
+}
+
+napi_value create(napi_env env, napi_callback_info) {
+    char *error = nullptr;
+    fotufilm_engine *engine = fotufilm_engine_create(&error);
+    if (!engine) {
+        napi_throw_error(env, nullptr, take(error).c_str());
+        return nullptr;
+    }
+    napi_value handle;
+    CHECK(napi_create_external(
+        env, engine, [](napi_env, void *data, void *) {
+            fotufilm_engine_destroy(static_cast<fotufilm_engine *>(data));
+        }, nullptr, &handle));
+    return handle;
+}
+
+napi_value describe(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    const std::string text = take(fotufilm_engine_describe(engine_argument(env, argv[0])));
+    napi_value result;
+    CHECK(napi_create_string_utf8(env, text.c_str(), text.size(), &result));
+    return result;
+}
+
+struct RenderWork {
+    napi_async_work work = nullptr;
+    napi_deferred deferred = nullptr;
+    fotufilm_engine *engine = nullptr;
+    std::string path, request, error, code;
+    uint8_t *pixels = nullptr;
+    size_t bytes = 0;
+    uint32_t width = 0, height = 0;
+};
+
+void execute(napi_env, void *data) {
+    auto *job = static_cast<RenderWork *>(data);
+    char *error = nullptr;
+    fotufilm_image *image = fotufilm_image_open(job->engine, job->path.c_str(), &error);
+    if (!image) {
+        job->code = "open";
+        job->error = take(error);
+        return;
+    }
+    fotufilm_render_size(image, 0, &job->width, &job->height);
+    job->bytes = size_t(job->width) * job->height * 8;
+    job->pixels = static_cast<uint8_t *>(std::malloc(job->bytes));
+    if (!job->pixels) {
+        fotufilm_image_release(image);
+        job->code = "render";
+        job->error = "Out of memory for the rendered image.";
+        return;
+    }
+    fotufilm_render_target target{0, FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, job->pixels,
+                                  size_t(job->width) * 8, job->bytes};
+    fotufilm_render_info rendered{};
+    const int32_t status = fotufilm_render(job->engine, image, job->request.c_str(), &target,
+                                           &rendered, &error);
+    fotufilm_image_release(image);
+    if (status != FOTUFILM_OK) {
+        job->code = "render";
+        job->error = take(error);
+        std::free(job->pixels);
+        job->pixels = nullptr;
+        return;
+    }
+    job->width = rendered.width;
+    job->height = rendered.height;
+}
+
+void complete(napi_env env, napi_status, void *data) {
+    auto *job = static_cast<RenderWork *>(data);
+    if (!job->pixels) {
+        napi_value message, code, error;
+        napi_create_string_utf8(env, job->error.c_str(), job->error.size(), &message);
+        napi_create_string_utf8(env, job->code.c_str(), job->code.size(), &code);
+        napi_create_error(env, code, message, &error);
+        napi_reject_deferred(env, job->deferred, error);
+    } else {
+        napi_value result, width, height, buffer;
+        napi_create_object(env, &result);
+        napi_create_uint32(env, job->width, &width);
+        napi_create_uint32(env, job->height, &height);
+        // The buffer takes the malloc'd pixels and frees them when Node collects it.
+        napi_create_external_buffer(
+            env, size_t(job->width) * job->height * 8, job->pixels,
+            [](napi_env, void *pixels, void *) { std::free(pixels); }, nullptr, &buffer);
+        napi_set_named_property(env, result, "width", width);
+        napi_set_named_property(env, result, "height", height);
+        napi_set_named_property(env, result, "pixels", buffer);
+        napi_resolve_deferred(env, job->deferred, result);
+    }
+    napi_delete_async_work(env, job->work);
+    delete job;
+}
+
+napi_value render(napi_env env, napi_callback_info info) {
+    size_t argc = 3;
+    napi_value argv[3];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    auto *job = new RenderWork;
+    job->engine = engine_argument(env, argv[0]);
+    job->path = string_argument(env, argv[1]);
+    job->request = string_argument(env, argv[2]);
+    napi_value promise, name;
+    CHECK(napi_create_promise(env, &job->deferred, &promise));
+    CHECK(napi_create_string_utf8(env, "immich-render", NAPI_AUTO_LENGTH, &name));
+    CHECK(napi_create_async_work(env, nullptr, name, execute, complete, job, &job->work));
+    CHECK(napi_queue_async_work(env, job->work));
+    return promise;
+}
+
+napi_value init(napi_env env, napi_value exports) {
+    napi_property_descriptor properties[] = {
+        {"create", nullptr, create, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"describe", nullptr, describe, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"render", nullptr, render, nullptr, nullptr, nullptr, napi_default, nullptr},
+    };
+    napi_define_properties(env, exports, 3, properties);
+    return exports;
+}
+
+} // namespace
+
+NAPI_MODULE(immich_render, init)

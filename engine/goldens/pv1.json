@@ -10,945 +10,208 @@
       "original": "pixel10.dng",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "fd1766c26bdaf84d78afe4de3506dfa1bebc9f43a8128c7e449cadaa7a4d325d"
+      "sha256": "ee413807d1fa3259c6d89fd5a9da379befa6cec3715acaa2b63bf290a7b8f96b"
     },
     {
       "file": "pixel10-ultrahdr-jpg--portra400.png",
       "original": "pixel10-ultrahdr.jpg",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "ae019a143bb711c3c87a8fcb298b6e30b667453e1521fc60f7b199d728bfbab3"
+      "sha256": "f080b59e8f1da18d7b73f37d3f641736fa8947b9cdfdd6b7b20bdb26351763cb"
     },
     {
       "file": "dji-dng--portra400.png",
       "original": "dji.dng",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "8a77b2cf3edca975622fc1eb75428bbc831db122c63bd1543908939823a31562"
+      "sha256": "2a1aae49c29d7fd02bca6a02218832733b8d08e40b06ee4e1dc0750a196e5bb2"
     },
     {
       "file": "gh5-rw2--portra400.png",
       "original": "gh5.rw2",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "173a9d013c500c9569d3ec3b092c313cf0347cacbae8a2aac31677d3d8db8872"
+      "sha256": "cd4f7a30dd0a08490a70e01b5023a2b90420aa91027b4e8beef3a1ac604fb13f"
     },
     {
       "file": "d3200-nef--portra400.png",
       "original": "d3200.nef",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "d317fd6faf9fb5a4afca392d7a0470705ae2e2da30f6a03f401eae83a156c5ee"
+      "sha256": "f7cfb471ff0d8aed58698f2e8bdeadb511582759c34d035d49cd3e7bf61871c7"
     },
     {
       "file": "gh5-jpg--portra400.png",
       "original": "gh5.jpg",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "0f76b45883dd0d5274fe81b1280779dafa8699570a6e347a7145b9270021f00a"
+      "sha256": "01f9ff207a641ad622e9db86db998d2e4caa056a38c28efdea7cd6026d073fda"
     },
     {
       "file": "canon-cr2--portra400.png",
       "original": "canon.cr2",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "portra400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "portra400"
         }
       },
-      "sha256": "e781ab8b3f04f8bd60d28ef60a6f12c711a300481ca38732f582f50aceeccddd"
+      "sha256": "34222f369fd52232482806ef9cf0df6a19906d6cbe4b925837cd95775ab677de"
     },
     {
       "file": "gh5-rw2--trix400.png",
       "original": "gh5.rw2",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "trix400",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "trix400"
         }
       },
-      "sha256": "99aaf3d59565e90fdf4cec51ccca2abfc3907a7b846b2b07517c7e4446872835"
+      "sha256": "ddcccc517fa3f61a15b870813733bc457a865e93d119f1c2d83bf6067b56b9e3"
     },
     {
       "file": "pixel10-dng--velvia50.png",
       "original": "pixel10.dng",
       "maxEdge": 1024,
       "request": {
-        "edit": {
-          "stock": "velvia50",
-          "format": null,
-          "profile": {},
-          "filters": [],
-          "lens": {
-            "enabled": false,
-            "amount": 1,
-            "profileID": null,
-            "distortion": 0,
-            "vignetting": 0,
-            "redCyan": 0,
-            "blueYellow": 0
-          },
-          "filterMetering": "throughTheLens",
-          "medium": null,
-          "mediumFollowsFilm": false,
-          "rawCorrections": true,
-          "printFrame": "none",
-          "printFrameMargin": 1,
-          "printFrameEdgePrinting": true,
-          "printFrameNumber": 1,
-          "printFrameFraming": [
-            0,
-            0
-          ],
-          "printFrameCount": 1,
-          "printFrameCamera": "panoramic",
-          "digitalReference": "auto-levels",
-          "video": {
-            "encoding": "standard",
-            "trimStart": 0,
-            "trimEnd": null,
-            "audio": true,
-            "frameRate": null
-          },
-          "halationModel": "legacy",
-          "sceneLight": "unspecified",
-          "selective": null,
-          "params": {
-            "cameraPreflash": 0,
-            "sceneLightKelvin": 6504,
-            "ev": 0,
-            "highlights": 0,
-            "shadows": 0,
-            "temperature": 6504,
-            "tint": 0,
-            "saturation": 1,
-            "vibrance": 0,
-            "grain": 1,
-            "gradeShadowsWarmth": 0,
-            "gradeShadowsTint": 0,
-            "gradeShadowsLevel": 0,
-            "gradeMidtonesWarmth": 0,
-            "gradeMidtonesTint": 0,
-            "gradeMidtonesLevel": 0,
-            "gradeHighlightsWarmth": 0,
-            "gradeHighlightsTint": 0,
-            "gradeHighlightsLevel": 0
-          },
-          "gradeSpace": false,
-          "localTone": true,
-          "seed": 0,
-          "rotation": 0,
-          "flip": false,
-          "straighten": 0,
-          "perspectiveV": 0,
-          "perspectiveH": 0,
-          "cropShape": "rectangle",
-          "crop": [
-            [
-              0,
-              0
-            ],
-            [
-              1,
-              0
-            ],
-            [
-              1,
-              1
-            ],
-            [
-              0,
-              1
-            ]
-          ],
-          "ratio": "free",
-          "negative": null
-        },
-        "profileRequest": {
-          "controls": {},
-          "format": null,
-          "medium": null,
-          "filters": [],
-          "filterMetering": "throughTheLens"
+        "film": {
+          "stock": "velvia50"
         }
       },
-      "sha256": "a7f7d55ca9a4f3ee5d1f6176bd4a0e58e45411b8282fde2f40e633eeaafabda2"
+      "sha256": "b33a2c77863d225b9e5e59384e10d79f971462055a31938763ffd234807ef714"
+    },
+    {
+      "file": "d3200-nef--film-off.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        }
+      },
+      "sha256": "e119f5d958c3774a0c0d0013b30d3fc0da4b21252addd30d90c95ee26d1bf6fe"
+    },
+    {
+      "file": "d3200-nef--contrast-whites-blacks.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "contrast": 60,
+          "whites": -40,
+          "blacks": 30
+        }
+      },
+      "sha256": "6ce5953167a33164ba79fe69b7a6a6cffc9b6957c4539936fc04ff1abeff5b1a"
+    },
+    {
+      "file": "gh5-rw2--film-off-tone.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "light": {
+          "contrast": -50,
+          "whites": 40,
+          "blacks": -30
+        }
+      },
+      "sha256": "7701de3d24dc1047c2ea8a45277624bcc9e852e0f062f6201ade6979e22515a0"
+    },
+    {
+      "file": "canon-cr2--grain-film-off.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "grain": {
+          "amount": 50,
+          "size": 30,
+          "roughness": 70
+        },
+        "seed": 11
+      },
+      "sha256": "facb83d50b44c21b30ac32e1f43a7a2a75a208fb63344c624a4af527160b4df6"
+    },
+    {
+      "file": "dji-dng--trix400-grain.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "trix400"
+        },
+        "grain": {
+          "amount": 35,
+          "size": 60,
+          "roughness": 20
+        },
+        "seed": 5
+      },
+      "sha256": "9b52e5b44543b913a700c0b2383608d72f97bf63a939d5fff434e7a7eea8f3a9"
+    },
+    {
+      "file": "pixel10-dng--portra400-light-colour-grade.png",
+      "original": "pixel10.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "temperature": 5200,
+          "tint": 12,
+          "exposure": 0.4,
+          "highlights": -0.5,
+          "shadows": 0.3
+        },
+        "colour": {
+          "vibrance": 0.25,
+          "saturation": 0.9
+        },
+        "grade": {
+          "shadows": {
+            "warmth": -0.2,
+            "tint": 0.1,
+            "level": 0.05
+          },
+          "highlights": {
+            "warmth": 0.3
+          }
+        }
+      },
+      "sha256": "c01ca6d49a9141f6f73193cfedc2b6ff036d33aec32dd4e5cd7373f95a7357a1"
     }
   ]
 }
