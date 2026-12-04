@@ -131,7 +131,8 @@ let package = Package(
         .target(name: "CFotufilmCodecs",
                 dependencies: [.target(name: "COpenEXR", condition: .when(platforms: [.linux]))],
                 cxxSettings: [.unsafeFlags(["-std=c++17"])],
-                linkerSettings: ["raw_r", "lcms2", "jpeg", "png", "tiff", "heif"].map {
+                // Immich fork (Apache-2.0 §4(b) change notice): uhdr, for Ultra HDR JPEGs (fix 4).
+                linkerSettings: ["raw_r", "lcms2", "jpeg", "png", "tiff", "heif", "uhdr"].map {
                     .linkedLibrary($0, .when(platforms: [.linux]))
                 }),
         // Movies where there is no AVFoundation (Linux), through the system's FFmpeg, loaded

@@ -1,7 +1,11 @@
 // The C interface: which codec a file needs, and the decoded or encoded result.
 // Apple platforms decode and encode through ImageIO; this target builds empty there.
+//
+// Changed in the Immich fork (Apache-2.0 §4(b)): engine input fix 4, Ultra HDR JPEGs decode with
+// their gain map (ImmichUltraHDR.hpp).
 #if !defined(__APPLE__)
 #include "Codecs.hpp"
+#include "ImmichUltraHDR.hpp"
 
 #if __has_include(<libraw/libraw.h>)
 #include <libraw/libraw.h>
@@ -117,6 +121,9 @@ extern "C" int32_t ffc_decode(const char *path, uint32_t options, uint32_t raw_l
         std::vector<float> rgba = sceneLinear(raster, options & FFC_DECODE_LINEAR_SAMPLES);
         raster.data = {};
         uint32_t width = raster.width, height = raster.height;
+        // Immich fork, fix 4.
+        if (kind == Kind::JPEG)
+            immich_fixes::applyUltraHDR(readFile(path), rgba, width, height, out->content_headroom);
         orient(rgba, width, height, raster.orientation);
         out->rgba = static_cast<float *>(std::malloc(rgba.size() * sizeof(float)));
         if (!out->rgba) throw std::bad_alloc();
