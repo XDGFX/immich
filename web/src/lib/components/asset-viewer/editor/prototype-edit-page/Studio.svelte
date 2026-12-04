@@ -7,7 +7,7 @@
   //   gallery    – a print on the wall: one grotesk, larger type, soft bars, paper accent
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
-  import FilmReel from './FilmReel.svelte';
+  import FilmPrints from './FilmPrints.svelte';
   import Photo from './Photo.svelte';
   import Scopes from './Scopes.svelte';
   import StudioIcon from './StudioIcon.svelte';
@@ -284,7 +284,7 @@
                       {#if stock.iso}<span class="stock-now-iso">{stock.iso}</span>{/if}
                     </p>
                     {#if sl}
-                      <FilmReel />
+                      <FilmPrints {thumb} />
                     {/if}
                     <div class="stocks" hidden={sl}>
                       {#each FILMS as f (f.name)}

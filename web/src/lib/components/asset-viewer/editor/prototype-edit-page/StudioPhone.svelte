@@ -4,7 +4,7 @@
   // rows, hold the photo to see the original. 412×915 frame on desktop; full screen under 600 px.
   import type { AssetResponseDto } from '@immich/sdk';
   import AccentPicker from './AccentPicker.svelte';
-  import FilmCanister from './FilmCanister.svelte';
+  import FilmPrints from './FilmPrints.svelte';
   import Photo from './Photo.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import StudioSlider from './StudioSlider.svelte';
@@ -118,18 +118,7 @@
           {/each}
         </div>
       {:else if tool === 'film' && sl}
-        <div class="row cans">
-          {#each FILMS as f (f.name)}
-            <button
-              type="button"
-              class="can-btn"
-              class:on={protoEdit.current.film === f.name}
-              aria-label={f.name === 'None' ? 'No film' : f.name}
-              aria-pressed={protoEdit.current.film === f.name}
-              onclick={() => protoEdit.setFilm(f.name)}><FilmCanister stock={f} size={1.3} /></button
-            >
-          {/each}
-        </div>
+        <FilmPrints {thumb} layout="row" />
         <div class="sliders">
           {#each group!.controls as c (c.key)}<StudioSlider {look} control={c} disabled={protoEdit.off.film} />{/each}
         </div>
@@ -605,34 +594,6 @@
     border-radius: 50%;
     background: var(--accent);
     box-shadow: 0 0 6px var(--accent);
-  }
-  /* Same as desktop: straight on the panel, still; the chosen one at full light over a safelight rule. */
-  .cans {
-    gap: 6px;
-    padding-top: 4px;
-    padding-bottom: 12px;
-  }
-  .can-btn {
-    position: relative;
-    flex: none;
-    padding-bottom: 10px;
-  }
-  .can-btn :global(.can) {
-    filter: brightness(0.72);
-  }
-  .can-btn.on :global(.can) {
-    filter: none;
-  }
-  .can-btn.on::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    width: 18px;
-    height: 2px;
-    margin-left: -9px;
-    border-radius: 1px;
-    background: var(--accent);
   }
   [data-look='gallery-safelight'] .tool {
     height: 292px;
