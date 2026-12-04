@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { StorageCore } from 'src/cores/storage.core.js';
-import { AssetFileType, AssetType } from 'src/enum.js';
+import { AssetFileType, AssetType, JobName, JobStatus } from 'src/enum.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
@@ -120,5 +120,56 @@ describe('the render seam', () => {
 
     await expect(editedFiles(ctx, asset.id)).resolves.toEqual(before);
     expect(before.every(({ path }) => existsSync(path))).toBe(true);
+  });
+
+  it("never calls immich-render from the original's own thumbnail job, and keeps the edited files", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    const { asset } = await editedOriginal(ctx, folder.path);
+    const render = ctx.getMock(FotufilmRenderRepository).render;
+    render.mockResolvedValue(await rendered());
+    await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+    const edited = await editedFiles(ctx, asset.id);
+    const { thumbhash } = (await ctx.get(AssetRepository).getById(asset.id))!;
+    render.mockReset();
+    render.mockRejectedValue(new Error('immich-render is down'));
+
+    await expect(sut.handleGenerateThumbnails({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+    expect(render).not.toHaveBeenCalled();
+    await expect(editedFiles(ctx, asset.id)).resolves.toEqual(edited);
+    const originals = await ctx.database
+      .selectFrom('asset_file')
+      .select('type')
+      .where('assetId', '=', asset.id)
+      .where('isEdited', '=', false)
+      .orderBy('type')
+      .execute();
+    expect(originals.map(({ type }) => type)).toEqual([AssetFileType.Preview, AssetFileType.Thumbnail]);
+    await expect(ctx.get(AssetRepository).getById(asset.id)).resolves.toMatchObject({ thumbhash });
+  });
+
+  it('renders an edited original once when every thumbnail is regenerated', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    const { asset } = await editedOriginal(ctx, folder.path);
+    const render = ctx.getMock(FotufilmRenderRepository).render;
+    render.mockResolvedValue(await rendered());
+    const queueAll = ctx.getMock(JobRepository).queueAll;
+    queueAll.mockResolvedValue();
+
+    await sut.handleQueueGenerateThumbnails({ force: true });
+    const jobs = queueAll.mock.calls
+      .flatMap(([items]) => items)
+      .filter((item) => (item.data as { id?: string } | undefined)?.id === asset.id);
+    for (const job of jobs) {
+      if (job.name === JobName.AssetGenerateThumbnails) {
+        await sut.handleGenerateThumbnails(job.data);
+      } else if (job.name === JobName.AssetEditThumbnailGeneration) {
+        await sut.handleAssetEditThumbnailGeneration(job.data);
+      }
+    }
+
+    expect(render).toHaveBeenCalledTimes(1);
   });
 });

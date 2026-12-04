@@ -4,17 +4,38 @@ import { dirname, extname, join, parse } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { OnEvent } from 'src/decorators.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
-import { FotufilmEditSaveDto, FotufilmEditsResponseDto } from 'src/dtos/fotufilm.dto.js';
+import { FotufilmEditSaveDto, FotufilmEditsResponseDto, FotufilmErrorCode } from 'src/dtos/fotufilm.dto.js';
 import { AssetFileType, AssetType, JobName, Permission } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
+
+/** A save refused because its sidecar cannot be parsed, naming the sidecar. */
+export class FotufilmSidecarUnreadableException extends ConflictException {
+  constructor(message: string, sidecarPath: string) {
+    super({ message, code: FotufilmErrorCode.SidecarUnreadable, sidecarPath });
+  }
+}
 
 /** Where an original's edits live: `NAME.xmp` beside a raw, `NAME.ext.xmp` beside anything else. */
 export const sidecarPathFor = (originalPath: string) =>
   mimeTypes.isRaw(originalPath)
     ? join(dirname(originalPath), `${parse(originalPath).name}.xmp`)
     : `${originalPath}.xmp`;
+
+export class OriginalWriteError extends Error {
+  constructor(target: string) {
+    super(`Refusing to write ${target}: the editor writes sidecars only, never an original`);
+    this.name = 'OriginalWriteError';
+  }
+}
+
+/** The one rule for every file the fork writes: an `.xmp` sidecar, and never the original. */
+export const assertSidecarTarget = (target: string, originalPath: string) => {
+  if (target.toLowerCase() === originalPath.toLowerCase() || !target.toLowerCase().endsWith('.xmp')) {
+    throw new OriginalWriteError(target);
+  }
+};
 
 /** The stem-named sidecar a new `NAME.ext.xmp` would hide from Immich (a raw+JPEG pair's). */
 const stemSidecarFor = (originalPath: string) =>
@@ -65,10 +86,17 @@ export class FotufilmService extends BaseService {
       text = writeSidecar(host, { edits, currentId: edit.id }, { seed });
     } catch (error) {
       if (error instanceof SidecarWriteError) {
-        throw new ConflictException(`The sidecar ${sidecarPath} cannot be written: ${error.message}`);
+        // Never destroy what we cannot parse: the cached edit stays, and the photo is flagged.
+        const reason = `The sidecar ${sidecarPath} is not well-formed XML, so it was not written: ${error.message}`;
+        await this.fotufilmEditRepository.setState(id, {
+          unreadableReason: reason,
+          sidecarModifiedAt: await this.modifiedAt(sidecarPath),
+        });
+        throw new FotufilmSidecarUnreadableException(reason, sidecarPath);
       }
       throw error;
     }
+    assertSidecarTarget(sidecarPath, asset.originalPath);
     await this.storageRepository.createOrOverwriteFile(sidecarPath, Buffer.from(text, 'utf8'));
 
     await this.fotufilmEditRepository.replaceAll(id, { edits, currentId: edit.id });

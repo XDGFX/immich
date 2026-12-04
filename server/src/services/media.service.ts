@@ -162,7 +162,8 @@ export class MediaService extends BaseService {
       return JobStatus.Failed;
     }
 
-    const generated = await this.generateEditedThumbnails(asset, config);
+    // Immich fork: only this job renders an edit of ours, through immich-render (the render seam).
+    const generated = await this.generateEditedThumbnails(asset, config, await this.renderFotufilmEdit(asset));
     await this.syncFiles(
       asset.files.filter((file) => file.isEdited),
       generated?.files ?? [],
@@ -215,15 +216,21 @@ export class MediaService extends BaseService {
       return JobStatus.Skipped;
     }
 
-    const editedGenerated = await this.generateEditedThumbnails(asset, config);
+    // Immich fork: an edit of ours is rendered only by the edited-thumbnail job, so this job leaves
+    // its edited files and thumbhash alone and never waits on immich-render.
+    const isFotufilmEdited = await this.fotufilmEditRepository.hasCurrent(asset.id);
+    const editedGenerated = isFotufilmEdited ? undefined : await this.generateEditedThumbnails(asset, config);
     if (editedGenerated) {
       generated.files.push(...editedGenerated.files);
     }
 
-    await this.syncFiles(asset.files, generated.files);
+    await this.syncFiles(
+      isFotufilmEdited ? asset.files.filter((file) => !file.isEdited) : asset.files,
+      generated.files,
+    );
     const thumbhash = editedGenerated?.thumbhash || generated.thumbhash;
 
-    if (!asset.thumbhash || Buffer.compare(asset.thumbhash, thumbhash) !== 0) {
+    if (!isFotufilmEdited && (!asset.thumbhash || Buffer.compare(asset.thumbhash, thumbhash) !== 0)) {
       await this.assetRepository.update({ id: asset.id, thumbhash });
     }
 
@@ -841,9 +848,8 @@ export class MediaService extends BaseService {
     }
   }
 
-  private async generateEditedThumbnails(asset: ThumbnailAsset, config: SystemConfig) {
-    // Immich fork: an edit of ours is rendered upright by immich-render, then made into Immich's files.
-    const rendered = asset.type === AssetType.Image ? await this.renderFotufilmEdit(asset) : undefined;
+  private async generateEditedThumbnails(asset: ThumbnailAsset, config: SystemConfig, rendered?: Buffer) {
+    // Immich fork: `rendered` is immich-render's upright image of an edit of ours.
     if (asset.type !== AssetType.Image || (asset.files.length === 0 && asset.edits.length === 0 && !rendered)) {
       return;
     }
@@ -880,6 +886,9 @@ export class MediaService extends BaseService {
   }
 
   private async renderFotufilmEdit(asset: ThumbnailAsset) {
+    if (asset.type !== AssetType.Image) {
+      return;
+    }
     const edit = await this.fotufilmEditRepository.getCurrent(asset.id);
     return edit && this.fotufilmRenderRepository.render({ originalPath: asset.originalPath, edit });
   }

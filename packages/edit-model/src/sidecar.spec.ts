@@ -43,6 +43,27 @@ describe('ff: sidecars', () => {
     });
   });
 
+  it('matches ff: by its namespace URI, whatever prefix another app bound it to', () => {
+    const xml = fixture('lightroom-classic-rewrite-of-ours.xmp')
+      .replace(
+        'xmlns:ff="https://github.com/XDGFX/immich/ns/fotufilm/1/"',
+        'xmlns:fotu="https://github.com/XDGFX/immich/ns/fotufilm/1/"',
+      )
+      .replaceAll(/(<\/?|\s)ff:/g, '$1fotu:');
+
+    expect(xml).not.toMatch(/\bff:/);
+    expect(readSidecar(xml)).toEqual({ kind: 'edits', edits: [plain(), gold()], currentId: gold().id });
+  });
+
+  it('ignores ff: names bound to another namespace', () => {
+    const xml = fixture('lightroom-classic-rewrite-of-ours.xmp').replace(
+      'xmlns:ff="https://github.com/XDGFX/immich/ns/fotufilm/1/"',
+      'xmlns:ff="https://example.com/not-ours/"',
+    );
+
+    expect(readSidecar(xml)).toEqual({ kind: 'none' });
+  });
+
   it("round-trips through Lightroom's rewritten sidecar and keeps all of its crs: settings", () => {
     const host = fixture('lightroom-classic-rewrite-of-ours.xmp');
     const changed = gold();

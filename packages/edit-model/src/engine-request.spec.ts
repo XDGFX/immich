@@ -65,6 +65,17 @@ describe('toEngineRequest', () => {
     expect(request.processVersion).toBe(1);
   });
 
+  it('keeps our grain with Film off', () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    edit.parts.film.enabled = false;
+    Object.assign(edit.parts.grain, { amount: 40, size: 35, roughness: 60 });
+
+    expect(toEngineRequest(edit)).toMatchObject({
+      film: { enabled: false },
+      grain: { enabled: true, amount: 40, size: 35, roughness: 60 },
+    });
+  });
+
   it('renders a new edit with no film chosen as Film off', () => {
     expect(toEngineRequest(newEdit({ id: 'e', name: 'n' })).film).toMatchObject({ stock: null });
   });

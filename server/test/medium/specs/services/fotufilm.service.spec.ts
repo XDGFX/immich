@@ -3,6 +3,7 @@ import { Kysely } from 'kysely';
 import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FotufilmErrorCode } from 'src/dtos/fotufilm.dto.js';
 import { AssetType, JobName } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
@@ -15,7 +16,7 @@ import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MetadataRepository } from 'src/repositories/metadata.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { DB } from 'src/schema/index.js';
-import { FotufilmService } from 'src/services/fotufilm.service.js';
+import { FotufilmService, FotufilmSidecarUnreadableException } from 'src/services/fotufilm.service.js';
 import { newMediumService } from 'test/medium.factory.js';
 import { factory } from 'test/small.factory.js';
 import { getKyselyDB } from 'test/utils.js';
@@ -213,6 +214,26 @@ describe(FotufilmService.name, () => {
         unreadableReason: null,
       });
       expect(readSidecar(await readFile(sidecar, 'utf8')).kind).toBe('edits');
+    });
+
+    it('refuses to save over a sidecar that is not XML, keeps the cached edit and flags the photo', async () => {
+      await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-'));
+      const { sut, ctx } = setup();
+      const { auth, asset } = await newOriginal(ctx, folder.path, 'P1000006.RW2');
+      const sidecar = join(folder.path, 'P1000006.xmp');
+      const saved = sessionEdit('session-1', 0.5);
+      await sut.saveEdit(auth, asset.id, { edit: saved });
+      const broken = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF>half a file';
+      await writeFile(sidecar, broken);
+
+      const refusal = await sut.saveEdit(auth, asset.id, { edit: sessionEdit('session-2', 1) }).catch((error) => error);
+
+      expect(refusal).toBeInstanceOf(FotufilmSidecarUnreadableException);
+      expect(refusal.getResponse()).toMatchObject({ code: FotufilmErrorCode.SidecarUnreadable, sidecarPath: sidecar });
+      expect(await readFile(sidecar, 'utf8')).toBe(broken);
+      const flagged = await sut.getEdits(auth, asset.id);
+      expect(flagged).toMatchObject({ edits: [saved], currentId: saved.id });
+      expect(flagged.unreadableReason).toContain(sidecar);
     });
   });
 });

@@ -69,3 +69,9 @@ const FotufilmEditsResponseSchema = z
 
 export class FotufilmEditSaveDto extends createZodDto(FotufilmEditSaveSchema) {}
 export class FotufilmEditsResponseDto extends createZodDto(FotufilmEditsResponseSchema) {}
+
+/** Immich fork: why the editor's API refused a request, in the error body's `code`. */
+export enum FotufilmErrorCode {
+  /** The sidecar is not well-formed XML, so writing would destroy what is in it. */
+  SidecarUnreadable = 'fotufilm-sidecar-unreadable',
+}

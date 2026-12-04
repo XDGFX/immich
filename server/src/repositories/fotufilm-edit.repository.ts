@@ -22,6 +22,16 @@ export class FotufilmEditRepository {
     return { edits: rows.map((row) => row.edit), currentId: rows.find((row) => row.isCurrent)?.edit.id ?? null };
   }
 
+  async hasCurrent(assetId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('fotufilm_edit')
+      .select('assetId')
+      .where('assetId', '=', assetId)
+      .where('isCurrent', '=', true)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   async getCurrent(assetId: string): Promise<Edit | undefined> {
     const row = await this.db
       .selectFrom('fotufilm_edit')

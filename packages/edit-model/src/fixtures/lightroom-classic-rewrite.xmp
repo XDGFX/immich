@@ -132,7 +132,7 @@
    crs:CropConstrainToUnitSquare="1"
    crs:HasCrop="True"
    crs:AlreadyApplied="False"
-   crs:RawFileName="P1566480.RW2">
+   crs:RawFileName="CAM_0001.RW2">
    <ff:Stages>
     <rdf:Seq>
      <rdf:li>develop</rdf:li>
