@@ -101,8 +101,16 @@ either host; the Linux host's choices that used to differ from the browser's now
 - white balance arrives as the browser's RGB gains (`immichWhiteBalance`), not a spectral shift;
 - an Ultra HDR JPEG's HDR rendition is scaled to its SDR base by the same pixels and median.
 
-Two browser-side fixes go with them: Film off takes the bounded delivery knee (it compressed every
-value as x/(x+1)), and the Ultra HDR metering reads the SDR base at full size in Display P3.
+Then the decoders: the browser's raw decoder hands JavaScript the native development's floats
+(it handed 16-bit codes scaled by the frame's peak, clipping negatives); LibRaw, libultrahdr and
+our codecs are built for Linux with `-ffp-contract=off`, since WebAssembly makes no fused
+multiply-adds and AHD demosaicing otherwise decides differently at scattered pixels; and both
+sides meter an Ultra HDR rendition against the SDR base as libultrahdr decodes it, with one median.
+Film off in the browser takes the bounded delivery knee (it compressed every value as x/(x+1)).
+
+The parity test compares the two sides' 16-bit renders, each rounded to 8 bits: the browser's
+8-bit preview adds a one-step triangular dither, which alone accounts for differences of one level
+and, with a float's last bit, the odd two.
 
 ## Hooks: adding a Halide stage
 
@@ -176,7 +184,9 @@ balance, the size ladder, the CPU Film-off develop), `FotufilmEditModel/WebNativ
 (the browser's medium, gauge and HDR choices, Film off on the CPU, the 16-bit target),
 `CFotufilmHost/include/fotufilm.h`, `CFotufilmCodecs/ImmichUltraHDR.cpp` (ours, its median), and
 `web/src/engine.js`, `photo-import.js` and `hdr-color.js` (our slots, the Film-off knee, the Ultra
-HDR metering). For the as-shot white: `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`,
+HDR metering), and `web/engine/hdr_wasm.cpp`, `tools/build-hdr-wasm.sh` and `web/src/hdr-worker.js`
+(the SDR base the HDR rendition is metered against), `Package.swift` (no fused multiply-adds in
+the codecs). For the as-shot white and the decoder's floats: `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`,
 `raw-import.js`, `FotufilmHost/HostCodecs+Portable.swift` and `CInterface.swift`. For immich-render's
 memory: `FotufilmCore/HalideBackend.swift` (the Linux host's tile budget) and the hand-over of the
 decoded scene in `HostEngine.swift` and `HostDeveloper.swift`. `FotufilmCore/Stocks/aerochrome1443.json`'s
