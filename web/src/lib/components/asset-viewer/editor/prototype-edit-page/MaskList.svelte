@@ -37,6 +37,61 @@
   </div>
 {/snippet}
 
+{#snippet toolSlider(label: string, value: number, min: number, max: number, set: (v: number) => void, done?: () => void)}
+  <label class="ts">
+    <span class="ts-name">{label}</span>
+    <input
+      type="range"
+      {min}
+      {max}
+      step="1"
+      {value}
+      style:--at={`${((value - min) / (max - min)) * 100}%`}
+      oninput={(e) => set(Number(e.currentTarget.value))}
+      onchange={() => done?.()}
+    />
+    <span class="ts-val">{Math.round(value)}</span>
+  </label>
+{/snippet}
+
+<!-- The picked tool's own settings, kept with the tools so they never read as develop sliders. -->
+{#snippet toolSettings()}
+  {#if ms.tool === 'brush' || (ms.tool === null && ms.comp?.kind === 'brush')}
+    {@const s = ms.settings}
+    <div class="settings">
+      {@render toolSlider('Size', s.size, 1, 100, (v) => (s.size = v))}
+      {@render toolSlider('Feather', s.feather, 0, 100, (v) => (s.feather = v))}
+      {@render toolSlider('Flow', s.flow, 1, 100, (v) => (s.flow = v))}
+      {@render toolSlider('Density', s.density, 1, 100, (v) => (s.density = v))}
+    </div>
+  {:else if ms.tool === null && (ms.comp?.kind === 'radial' || ms.comp?.kind === 'linear')}
+    {@const c = ms.comp}
+    <div class="settings">
+      {#if c.kind === 'radial'}
+        {@render toolSlider(
+          'Feather',
+          c.feather,
+          0,
+          100,
+          (v) => (c.feather = v),
+          () => ms.commit('Radial feather'),
+        )}
+      {/if}
+      <label class="ts check">
+        <span class="ts-name">Invert</span>
+        <input
+          type="checkbox"
+          checked={c.invert}
+          onchange={() => {
+            c.invert = !c.invert;
+            ms.commit('Invert component');
+          }}
+        />
+      </label>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet newButton()}
   <button type="button" class="new" title="New mask" aria-label="New mask" onclick={() => ms.newMask()}>
     <StudioIcon name="plus" size={14} /><kbd>N</kbd>
@@ -150,6 +205,7 @@
     </header>
     {#if !collapsed}
       {@render tools()}
+      {@render toolSettings()}
       {#if ms.masks.length}
         <div class="list">
           {#each ms.masks as m (m.id)}
@@ -168,6 +224,7 @@
       {@render newButton()}
     </header>
     {@render tools()}
+    {@render toolSettings()}
     {#if ms.masks.length}
       <div class="list">
         {#each ms.masks as m (m.id)}
@@ -182,6 +239,7 @@
   <div class="strip">
     <div class="strip-tools">
       {@render tools()}
+      {@render toolSettings()}
       {@render showOverlay()}
     </div>
     <div class="cards">
@@ -256,6 +314,63 @@
     color: var(--ink);
     border-color: var(--accent);
     box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  /* Tool settings: one line each, a bare hairline, nothing like the develop sliders. */
+  .settings {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border-radius: var(--r-sm, 4px);
+    background: rgb(255 255 255 / 0.04);
+  }
+  .ts {
+    display: grid;
+    grid-template-columns: 56px 1fr 26px;
+    align-items: center;
+    gap: 8px;
+    height: 22px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .ts.check {
+    grid-template-columns: 56px auto;
+  }
+  .ts-val {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .ts input[type='range'] {
+    appearance: none;
+    width: 100%;
+    height: 14px;
+    margin: 0;
+    background: linear-gradient(
+        90deg,
+        var(--ink) 0 var(--at),
+        rgb(255 255 255 / 0.18) var(--at) 100%
+      )
+      center / 100% 1px no-repeat;
+    cursor: ew-resize;
+  }
+  .ts input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .ts input[type='range']::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .ts input[type='checkbox'] {
+    accent-color: var(--accent);
   }
   .new {
     display: inline-flex;

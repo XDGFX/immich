@@ -29,7 +29,6 @@
     MASK_VARIANTS,
     maskState as ms,
     maskUi,
-    type BrushSettings,
   } from './mask-state.svelte.ts';
   import Photo from './Photo.svelte';
   import ProcessCompare from './ProcessCompare.svelte';
@@ -61,20 +60,12 @@
     film: true,
     light: true,
     colour: true,
-    'm-brush': true,
-    'm-gradient': true,
     'm-mask': true,
     'm-Light': true,
     'm-Colour': true,
   });
   type IconName = Parameters<typeof StudioIcon>[1]['name'];
   const MASK_GROUP_ICON: Record<string, IconName> = { Light: 'light', Colour: 'colour', Effects: 'grade', Detail: 'detail' };
-  const BRUSH_CONTROLS: { key: keyof BrushSettings; label: string; min: number; max: number; home: number }[] = [
-    { key: 'size', label: 'Size', min: 1, max: 100, home: 30 },
-    { key: 'feather', label: 'Feather', min: 0, max: 100, home: 60 },
-    { key: 'flow', label: 'Flow', min: 1, max: 100, home: 100 },
-    { key: 'density', label: 'Density', min: 1, max: 100, home: 100 },
-  ];
   let historyOpen = $state(false);
   let browsing = $state(false);
 
@@ -153,24 +144,6 @@
       </div>
     </div>
   </section>
-{/snippet}
-
-{#snippet invertSwitch()}
-  {@const c = ms.comp!}
-  <button
-    type="button"
-    class="constrain"
-    role="switch"
-    aria-checked={c.invert}
-    onclick={() => {
-      c.invert = !c.invert;
-      ms.commit('Invert component');
-    }}
-  >
-    <span class="constrain-icon"><StudioIcon name={c.kind} size={14} /></span>
-    <span class="constrain-text"><span>Invert</span></span>
-    <span class="sw" class:on={c.invert}><span class="knob"></span></span>
-  </button>
 {/snippet}
 
 {#snippet toggle(key: string, label: string)}
@@ -445,42 +418,6 @@
               </section>
             {:else if protoEdit.mode === 'mask'}
               {#if maskUi.variant === 'B'}<MaskList layout="panel" />{/if}
-              {#if ms.tool === 'brush' || ms.comp?.kind === 'brush'}
-                {@const s = ms.settings}
-                {#snippet brushBody()}
-                  <div class="sliders">
-                    {#each BRUSH_CONTROLS as c (c.key)}
-                      <StudioSlider {look} control={c} value={s[c.key]} home={c.home} onset={(v) => (s[c.key] = v)} />
-                    {/each}
-                  </div>
-                {/snippet}
-                {@render maskPanel(
-                  'm-brush',
-                  ms.erasing ? 'Eraser' : 'Brush',
-                  ms.erasing ? 'eraser' : 'brush',
-                  0,
-                  brushBody,
-                )}
-              {:else if ms.comp?.kind === 'radial'}
-                {@const c = ms.comp}
-                {#snippet radialBody()}
-                  <div class="sliders">
-                    <StudioSlider
-                      {look}
-                      control={{ key: 'feather', label: 'Feather', min: 0, max: 100 }}
-                      value={c.feather}
-                      home={50}
-                      onset={(v) => (c.feather = v)}
-                      ondone={() => ms.commit('Radial feather')}
-                    />
-                  </div>
-                  {@render invertSwitch()}
-                {/snippet}
-                {@render maskPanel('m-gradient', 'Radial gradient', 'radial', 0, radialBody)}
-              {:else if ms.comp?.kind === 'linear'}
-                {#snippet linearBody()}{@render invertSwitch()}{/snippet}
-                {@render maskPanel('m-gradient', 'Linear gradient', 'linear', 0, linearBody)}
-              {/if}
               {#if ms.mask}
                 {@const m = ms.mask}
                 {#snippet amountBody()}
