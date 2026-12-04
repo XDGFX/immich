@@ -16,15 +16,23 @@
     type FilmGroup,
   } from './prototype-state.svelte.ts';
 
-  // A maker's published logo (brands/*.svg, from Wikimedia Commons) wins over the mark cut from a
-  // canister photo (brands/*.webp); without either, the heading is the maker's name.
-  const MARKS = import.meta.glob('./brands/*.{svg,webp}', {
+  // Each maker's logo, pre-rendered white and trimmed to its edges (brands/*.webp; sources and
+  // provenance in brands/). A maker without one is headed by its name.
+  const MARKS = import.meta.glob('./brands/*.webp', {
     eager: true,
     query: '?url',
     import: 'default',
   }) as Record<string, string>;
-  const markOf = (brand: string) =>
-    MARKS[`./brands/${brand.toLowerCase()}.svg`] ?? MARKS[`./brands/${brand.toLowerCase()}.webp`];
+  const markOf = (brand: string) => MARKS[`./brands/${brand.toLowerCase()}.webp`];
+
+  // Optical sizing: logos are given equal area rather than equal height, so a long, light wordmark
+  // and a short, heavy one carry about the same weight. Height = √(area ÷ aspect), within bounds.
+  const LOGO_AREA = 1560;
+  function sizeLogo(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    const aspect = img.naturalWidth / img.naturalHeight;
+    img.style.height = `${Math.min(22, Math.max(13, Math.sqrt(LOGO_AREA / aspect)))}px`;
+  }
   const speedOf = (n: string) => n.match(/\d+\w?$/)?.[0] ?? '';
   // The speed, unless the name already carries it ("800T", "C200").
   const extraSpeed = (title: string, n: string) => {
@@ -124,7 +132,7 @@
       {@const mark = markOf(s.b)}
       <section>
         <h4 class="maker" aria-label={s.b}>
-          {#if mark}<img src={mark} alt="" />{:else}{s.b}{/if}
+          {#if mark}<img src={mark} alt="" onload={sizeLogo} />{:else}{s.b}{/if}
         </h4>
         <div class="grid">
           {#each s.items as f (f.id)}
@@ -288,21 +296,16 @@
   .maker {
     display: flex;
     align-items: center;
-    height: 18px;
+    height: 22px;
     margin: 0 0 10px;
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--ink);
   }
-  /* Logos arrive in their makers' colours; drawn as solid white so every heading matches the type. */
   .maker img {
-    filter: brightness(0) invert(1);
-    height: 100%;
+    height: 18px;
     width: auto;
-    max-width: 60%;
-    object-fit: contain;
-    object-position: left center;
   }
   .grid {
     display: grid;
