@@ -6,6 +6,7 @@
   },
   "goldens": [
     {
+      "name": "pixel10-dng--portra400",
       "file": "pixel10-dng--portra400.png",
       "original": "pixel10.dng",
       "maxEdge": 1024,
@@ -17,6 +18,7 @@
       "sha256": "ee413807d1fa3259c6d89fd5a9da379befa6cec3715acaa2b63bf290a7b8f96b"
     },
     {
+      "name": "pixel10-ultrahdr-jpg--portra400",
       "file": "pixel10-ultrahdr-jpg--portra400.png",
       "original": "pixel10-ultrahdr.jpg",
       "maxEdge": 1024,
@@ -28,6 +30,7 @@
       "sha256": "3862f688ac34071254cdc876d9b00d23b91395d7a39bf19a6ae9704010f23db5"
     },
     {
+      "name": "dji-dng--portra400",
       "file": "dji-dng--portra400.png",
       "original": "dji.dng",
       "maxEdge": 1024,
@@ -39,6 +42,7 @@
       "sha256": "6e8a459b7c0b5233781d8e48f475d51ff0c55a1dfcbe9926b4b5c0aff0e39887"
     },
     {
+      "name": "gh5-rw2--portra400",
       "file": "gh5-rw2--portra400.png",
       "original": "gh5.rw2",
       "maxEdge": 1024,
@@ -50,6 +54,7 @@
       "sha256": "8a85a6e09ab2277a3f7ce082eb9adb765c7d9781350229d482d421cb77b62f91"
     },
     {
+      "name": "d3200-nef--portra400",
       "file": "d3200-nef--portra400.png",
       "original": "d3200.nef",
       "maxEdge": 1024,
@@ -61,6 +66,7 @@
       "sha256": "bb10e595a2ee66ca29eead8f396bb5fec5cb0f83fe7a1bf0d7fc9cc656c2e42b"
     },
     {
+      "name": "gh5-jpg--portra400",
       "file": "gh5-jpg--portra400.png",
       "original": "gh5.jpg",
       "maxEdge": 1024,
@@ -72,6 +78,7 @@
       "sha256": "01f9ff207a641ad622e9db86db998d2e4caa056a38c28efdea7cd6026d073fda"
     },
     {
+      "name": "canon-cr2--portra400",
       "file": "canon-cr2--portra400.png",
       "original": "canon.cr2",
       "maxEdge": 1024,
@@ -83,6 +90,7 @@
       "sha256": "fe9696aa528d2362cfedaa741c239bda758547c7a569bb7ae3a6b3c5fd18300b"
     },
     {
+      "name": "gh5-rw2--trix400",
       "file": "gh5-rw2--trix400.png",
       "original": "gh5.rw2",
       "maxEdge": 1024,
@@ -94,6 +102,7 @@
       "sha256": "70f0b2b2041050c49b5622d294d97c1aba627760d01fcd72ef959f605bddb984"
     },
     {
+      "name": "pixel10-dng--velvia50",
       "file": "pixel10-dng--velvia50.png",
       "original": "pixel10.dng",
       "maxEdge": 1024,
@@ -105,6 +114,7 @@
       "sha256": "20338cb6245f91c812a7b3e034423f510455af454e13eed4ca4b1739020c5a19"
     },
     {
+      "name": "d3200-nef--film-off",
       "file": "d3200-nef--film-off.png",
       "original": "d3200.nef",
       "maxEdge": 1024,
@@ -116,6 +126,33 @@
       "sha256": "03a4b4a3e51ff268009b3030fa1dacea9d1ae7c5c8cb1c00cfdde1aca0d908e1"
     },
     {
+      "name": "gh5-jpg--film-off-grade",
+      "file": "gh5-jpg--film-off-grade.png",
+      "original": "gh5.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "grade": {
+          "shadows": {
+            "warmth": 0.3,
+            "level": -0.1
+          },
+          "midtones": {
+            "tint": -0.25,
+            "level": 0.2
+          },
+          "highlights": {
+            "tint": 0.3,
+            "level": -0.15
+          }
+        }
+      },
+      "sha256": "c78a88688f93307e3a66649f434fd65e602e194e2222de91d2b221e4a08b5d71"
+    },
+    {
+      "name": "d3200-nef--contrast-whites-blacks",
       "file": "d3200-nef--contrast-whites-blacks.png",
       "original": "d3200.nef",
       "maxEdge": 1024,
@@ -132,6 +169,7 @@
       "sha256": "e7ab074a06004d94e6172b00ca964cf3c624ed0c16b91a2239fa81e386e58b22"
     },
     {
+      "name": "gh5-rw2--film-off-tone",
       "file": "gh5-rw2--film-off-tone.png",
       "original": "gh5.rw2",
       "maxEdge": 1024,
@@ -148,6 +186,7 @@
       "sha256": "d158196c2fb47701c70cc53a21f00622a3c6431100d2e55f0af514b245bfe1dd"
     },
     {
+      "name": "canon-cr2--grain-film-off",
       "file": "canon-cr2--grain-film-off.png",
       "original": "canon.cr2",
       "maxEdge": 1024,
@@ -165,12 +204,14 @@
       "sha256": "213810827f4bb8dc52bdbc215e2757a3d1f02fbceb1f09972bf0a67f36a6fa4c"
     },
     {
+      "name": "dji-dng--trix400-grain",
       "file": "dji-dng--trix400-grain.png",
       "original": "dji.dng",
       "maxEdge": 1024,
       "request": {
         "film": {
-          "stock": "trix400"
+          "stock": "trix400",
+          "grain": 0.6
         },
         "grain": {
           "amount": 35,
@@ -179,9 +220,65 @@
         },
         "seed": 5
       },
-      "sha256": "dbbc602362bfb340fdc491b20e8925f7d371356dbc5612e0c545a763624d265f"
+      "sha256": "f72d1b71c37a092d280fc2eb1077a11edc3e71cc549905c430435ed7ac6d62dd"
     },
     {
+      "name": "d3200-nef--portra400-strength-50",
+      "file": "d3200-nef--portra400-strength-50.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400",
+          "strength": 50
+        }
+      },
+      "sha256": "432781a4da9aee714e350583eb561bc9253c1a2df02898ff2f88e1c615ff8667"
+    },
+    {
+      "name": "gh5-rw2--velvia50-strength-160",
+      "file": "gh5-rw2--velvia50-strength-160.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "velvia50",
+          "strength": 160
+        },
+        "light": {
+          "exposure": 0.3
+        }
+      },
+      "sha256": "ab21b6f252ab69c4287a644b352bbac120a4784b9e382eff6bd2abbf1020e80f"
+    },
+    {
+      "name": "canon-cr2--portra400-halation-3",
+      "file": "canon-cr2--portra400-halation-3.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400",
+          "halation": 3
+        }
+      },
+      "sha256": "ed2dc751728ac397a149d1359f38ab85bdca669be24251466700816cd24463cc"
+    },
+    {
+      "name": "pixel10-ultrahdr-jpg--cinestill800t-halation-off",
+      "file": "pixel10-ultrahdr-jpg--cinestill800t-halation-off.png",
+      "original": "pixel10-ultrahdr.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "cinestill800t",
+          "halation": -6
+        }
+      },
+      "sha256": "256eaa88c6b17fc828d3f84f3498723da9656c4d7c98da62c5e35357004d7e02"
+    },
+    {
+      "name": "pixel10-dng--portra400-light-colour-grade",
       "file": "pixel10-dng--portra400-light-colour-grade.png",
       "original": "pixel10.dng",
       "maxEdge": 1024,
@@ -206,12 +303,70 @@
             "tint": 0.1,
             "level": 0.05
           },
+          "midtones": {
+            "warmth": 0.15,
+            "tint": 0.2,
+            "level": -0.1
+          },
           "highlights": {
-            "warmth": 0.3
+            "warmth": 0.3,
+            "tint": -0.2,
+            "level": 0.1
           }
         }
       },
-      "sha256": "45ecf2c6e78bee3bb969f8462fad19ef580577a0593e3e583f57ada88fad8a2f"
+      "sha256": "6faf046641a4e241ad3364a864f177709d7712cf059c4269c092d97aa988ae7f"
+    },
+    {
+      "name": "dji-dng--gold200-global-tone",
+      "file": "dji-dng--gold200-global-tone.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "gold200"
+        },
+        "light": {
+          "localTone": false,
+          "highlights": -0.7,
+          "shadows": 0.6,
+          "temperature": 7400,
+          "tint": -20
+        }
+      },
+      "sha256": "084555ef352a66d028f314605204a908f31b45437ff8045f3629049fac9d1e40"
+    },
+    {
+      "name": "gh5-rw2--panels-off",
+      "file": "gh5-rw2--panels-off.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "trix400",
+          "strength": 150
+        },
+        "light": {
+          "enabled": false,
+          "exposure": 2,
+          "contrast": 100
+        },
+        "colour": {
+          "enabled": false,
+          "saturation": 0
+        },
+        "grade": {
+          "enabled": false,
+          "midtones": {
+            "level": 1
+          }
+        },
+        "grain": {
+          "enabled": false,
+          "amount": 100
+        }
+      },
+      "sha256": "ffa76cc493563c16a060b7d8612903ae795e1b569614330fcff578e8724d24e0"
     }
   ]
 }

@@ -50,8 +50,24 @@ dependencies), LibRaw 0.22.2, libultrahdr 2.0.2, Halide's shared library (the JI
 Cal's. Building it needs the `linux` toolchain stages (`engine/README.md`), whose LLVM stage is the
 large one; see the hand-off notes for the sizes measured.
 
-## Memory and time
+## Memory, limits and time
 
-A film's first render after start-up compiles it, 13–25 s; the start-up warm-up renders a 4000 ×
-3000 synthetic frame through each film in use and Film off so a request does not wait for that.
-Measured figures for full-size renders are in the hand-off notes.
+Measured in the container under `--memory 2g` on this Mac:
+
+| What | Figure |
+|---|---|
+| The engine loaded, no film compiled | 0.14 GB |
+| Five films compiled (Portra 400, Tri-X 400, CineStill 800T, Velvia 50, Gold 200) and Film off | 0.95 GB; each further film 0–0.18 GB (films share compiled variants) |
+| Decoding the largest fixture, a 24.2-megapixel D3200 raw | 0.74 GB more at its peak (30.6 bytes a pixel) |
+| Rendering it at full size, five films compiled | 1.75 GB peak, steady over six renders of three films |
+| Its render time | 3.8–7.4 s; a 20-megapixel GH5 raw 3.2–5.2 s, a 12-megapixel DJI DNG 2.1 s |
+| A film's first compile | 18–37 s (0.3 s for a film sharing a compiled variant; Film off 1.3 s) |
+
+So a render costs about 33 bytes a pixel over the compiled films, and with five films compiled
+2 GB holds 31 megapixels. The server refuses originals over **30 megapixels** with
+`original-too-large` before decoding them (`IMMICH_RENDER_MAX_MEGAPIXELS`; read from a raw's header
+by LibRaw, or a JPEG's or PNG's; a TIFF or HEIF is not checked). Larger originals need a larger
+cap: about 33 MB more per megapixel.
+
+The start-up warm-up renders a 4000 × 3000 synthetic frame through each film in use and Film off,
+so a request does not wait for a compile.

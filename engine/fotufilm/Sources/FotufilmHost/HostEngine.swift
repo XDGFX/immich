@@ -97,6 +97,23 @@ public final class HostImage {
         return DisplayEncoding.encode8(display, width: width, height: height, knee: 1, seed: 0)
     }
 
+    /// Immich fork (Apache-2.0 §4(b) change notice): as `init(rgba:…)`, taking the caller's array
+    /// rather than sharing it, so flattening its alpha does not copy the whole frame (a 24-megapixel
+    /// raw's decode must fit immich-render's 2 GB). `rgba` is left empty.
+    init(taking rgba: inout [Float], width: Int, height: Int, contentHeadroom: Float) {
+        precondition(rgba.count >= width * height * 4)
+        var scene: [Float] = []
+        swap(&scene, &rgba)
+        PremultipliedAlpha.flatten(&scene, over: .zero)
+        self.scene = scene
+        self.width = width
+        self.height = height
+        sceneWidth = width
+        sceneHeight = height
+        self.contentHeadroom = contentHeadroom
+        frames = nil
+    }
+
     public init(rgba: [Float], width: Int, height: Int, contentHeadroom: Float) {
         precondition(rgba.count >= width * height * 4)
         var scene = rgba

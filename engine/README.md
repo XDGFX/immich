@@ -48,7 +48,7 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/ engine/render/  # the request translator and immich-render's PNG writer
+node --test engine/request/*.test.mjs engine/render/*.test.mjs  # translator, immich-render's API and PNG writer
 engine/scripts/render.sh build              # immich-render's image (engine/render/README.md)
 node engine/scripts/test-parity.mjs [--cpu] # browser build against the real immich-render, full size
 ```
@@ -181,32 +181,65 @@ behaviour stays in code.
 
 ## Changes to Fotufilm
 
-Every change is marked in the file. Beyond the two hooks (`Stages/Exposure.h`, `Graph/Frame.h`),
-the input fixes change: `CFotufilmCodecs/RawDecode.cpp`, `Codecs.cpp`,
-`include/fotufilm_codecs.h`, `FotufilmCore/DNGOpcodes.swift`, `FotufilmEditModel/WebLensRequest.swift`,
-`FotufilmHost/HostService.swift`, `FotufilmHost/HostCodecs+Portable.swift`, `Package.swift`,
-`web/engine/raw_wasm.cpp` and `web/src/raw-worker.js`; the path log changes
-`web/src/background-developer.js`; and `web/src/render-session.js` declares `measured` twice in one
-scope at `98f36ef8` (a syntax error that stops any bundler), renamed. Fotufilm's CLI is not
-changed: `tools/packs` does its pack export on Linux.
+ADR 0001 meant the two hooks to be the only change to Fotufilm's own files. The input fixes (#29)
+and browser–Linux parity (#31) needed more; every changed file below is marked in place
+(Apache-2.0 §4(b)). Our own files inside Fotufilm's tree (`Immich/`, `CFotufilmCodecs/Immich*`)
+are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against the import.
 
-For our stages and parity (#31): `Stages/Exposure.h` (`plain_print` takes the pixel),
-`Pipeline/Cpu.h`, `Pipeline/Gpu.h`, `Graph/Frame.h` (the post-film hook's call and its stored
-display), `config-layout.json` and its generated lock, header and `web/src/engine-constants.js`,
-`FotufilmHalide.cpp`, `web/engine/fotufilm_wasm.cpp` and `fotufilm_wasm_cpu.cpp` (the tile's place
-in our slots), `FotufilmCore/FilmEngine.swift` and `Pipeline.swift` (our slots, the browser's white
-balance, the size ladder, the CPU Film-off develop), `FotufilmEditModel/WebNativeEdit.swift`,
-`FotufilmHost/HostEngine.swift`, `HostService.swift`, `HostDeveloper.swift` and `CInterface.swift`
-(the browser's medium, gauge and HDR choices, Film off on the CPU, the 16-bit target),
-`CFotufilmHost/include/fotufilm.h`, `CFotufilmCodecs/ImmichUltraHDR.cpp` (ours, its median), and
-`web/src/engine.js`, `photo-import.js` and `hdr-color.js` (our slots, the Film-off knee, the Ultra
-HDR metering), and `web/engine/hdr_wasm.cpp`, `tools/build-hdr-wasm.sh` and `web/src/hdr-worker.js`
-(the SDR base the HDR rendition is metered against), `Package.swift` (no fused multiply-adds in
-the codecs). For the as-shot white and the decoder's floats: `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`,
-`raw-import.js`, `FotufilmHost/HostCodecs+Portable.swift` and `CInterface.swift`. For immich-render's
-memory: `FotufilmCore/HalideBackend.swift` (the Linux host's tile budget) and the hand-over of the
-decoded scene in `HostEngine.swift` and `HostDeveloper.swift`. `FotufilmCore/Stocks/aerochrome1443.json`'s
-subtitle names its maker, Kodak, first, as every other profile does.
+| File | Why |
+|---|---|
+| `Package.swift` | Input fixes' sources; no fused multiply-adds in the codecs (parity). |
+| `CFotufilmCodecs/Codecs.cpp`, `RawDecode.cpp`, `include/fotufilm_codecs.h` | Input fixes 1, 2, 4, 5, 6. |
+| `CFotufilmHost/include/fotufilm.h`, `FotufilmHost/CInterface.swift` | The 16-bit Display P3 target; the as-shot white. |
+| `FotufilmCore/DNGOpcodes.swift`, `FotufilmEditModel/WebLensRequest.swift` | Input fix 3. |
+| `FotufilmCore/FilmEngine.swift` | Our slots; the browser's white-balance gains; the size ladder (parity). |
+| `FotufilmCore/Pipeline.swift` | `Options.immich…`; the CPU Film-off develop. |
+| `FotufilmCore/HalideBackend.swift` | The Linux host's smaller CPU tiles (immich-render's 2 GB). |
+| `FotufilmCore/Stocks/aerochrome1443.json` | Its subtitle names its maker first, as every other profile does. |
+| `FotufilmEditModel/WebNativeEdit.swift` | Our slots' values from the request. |
+| `FotufilmHost/HostEngine.swift` | Parity: no sensor-following gauge, the film's own medium, no HDR highlight shaping; no start-up preparation of every film; the 16-bit target; the scene handed to the developer. |
+| `FotufilmHost/HostService.swift` | Input fix 3; no sensor-following gauge (the editor path). |
+| `FotufilmHost/HostCodecs+Portable.swift` | Input fix 7; the as-shot white. |
+| `FotufilmHost/HostDeveloper.swift` | Film off on the CPU; the scene let go after its planar copy; strips. |
+| `FotufilmHalide/Stages/Exposure.h`, `Graph/Frame.h` | The hooks; the film's strength in the print; the display held for the hook. |
+| `FotufilmHalide/Pipeline/Cpu.h`, `Pipeline/Gpu.h` | `plain_print` takes the pixel; the print takes the scene (strength). |
+| `FotufilmHalide/FotufilmHalide.cpp` | The tile's place in our slots; the scene to the print. |
+| `FotufilmHalide/config-layout.json`, its lock and `include/FotufilmConfigLayout.h` | Our slot block, appended. |
+| `tools/build-hdr-wasm.sh`, `web/engine/hdr_wasm.cpp`, `web/src/hdr-worker.js`, `hdr-color.js`, `photo-import.js` | Ultra HDR metered against libultrahdr's own SDR base (parity). |
+| `web/engine/fotufilm_wasm.cpp`, `fotufilm_wasm_cpu.cpp` | The tile's place in our slots; the scene to the print. |
+| `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`, `raw-import.js` | Fixes 1 and 7; floats rather than 16-bit codes (parity); the as-shot white. |
+| `web/src/engine.js`, `engine-constants.js` | Our slots; the Film-off delivery knee (parity); generated constants. |
+| `web/src/render-session.js` | A duplicate declaration renamed (a syntax error at `98f36ef8`); runtime profiles solved at the size rung (parity). |
+| `web/src/background-developer.js` | The log of which developer ran. |
+
+Fotufilm's CLI is not changed: `tools/packs` does its pack export on Linux.
+
+## Building, sizes and where to build
+
+Measured on this Mac (M-series, 12 cores, OrbStack with 8 GB for Docker):
+
+| Image or step | Size | Time |
+|---|---|---|
+| `immich-engine-llvm` (the Swift base, LLVM 22.1.8, a 1.7 GB download) | 20.5 GB | about 10 min, mostly the download |
+| `immich-engine-linux` (Halide built twice, LibRaw, libultrahdr) | 5.8 GB | about 5 min over `llvm` |
+| `immich-engine-wasm` (Emscripten, wasm LibRaw and lcms2, the Swift wasm SDK) | 8.6 GB | about 10 min over `linux` |
+| `immich-render`, the runtime image | 6.1 GB | about 5 min over `linux` |
+| `build-linux.sh` | 51 MB library | 1.5 min (10 s for a Swift-only change) |
+| `build-wasm.sh` | 1.5 GB bundle | about 1.5 h, nearly all of it the 81 SIMD kernels and `wasm-opt`, which takes about 6 GB: Docker needs 8 GB (`docker.sh` asks for 8 GB, `IMMICH_ENGINE_MEMORY`) |
+
+Docker's build cache holds 25–37 GB after a browser build. uluru (an 8 GB M2, with OrbStack
+given 4 GB) can neither build the browser engine nor comfortably build the toolchain images, so
+build elsewhere and move the image:
+
+```sh
+engine/scripts/render.sh save ~/immich-render-image        # builds, then immich-render.tar.gz (1.45 GB, 31 s)
+# copy it to uluru, then there:
+gunzip -c immich-render.tar.gz | docker load
+```
+
+uluru needs only `immich-render` (the runtime image, arm64). Immich's own image needs the browser
+bundle in `web/static/engine` at its build; Immich's web build copies it whole (1.5 GB). No image
+goes to any registry.
 
 ## Known gaps
 

@@ -392,8 +392,6 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     out.content_headroom = 1;
     if (uint64_t(width) * height > std::numeric_limits<size_t>::max() / (4 * sizeof(float)))
         throw Failure("The RAW output exceeds the addressable size.");
-    out.rgba = static_cast<float *>(std::malloc(size_t(width) * height * 4 * sizeof(float)));
-    if (!out.rgba) throw Failure("Out of memory.");
     // Immich fork, fix 5: the developed camera RGB in float, where a rebuilt highlight can rise
     // past the level its channel clipped at. Each channel clipped at the sensor's white times its
     // share of the largest white-balance multiplier (LibRaw's scaling with highlight = 1).
@@ -409,6 +407,13 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
             immich_fixes::reconstructHighlights(camera.data(), image->width, image->height, clip);
         }
     }
+    // Immich fork (Apache-2.0 §4(b) change notice): LibRaw's buffers and its 16-bit image are let
+    // go before the output is allocated, so the decode holds 28 rather than 44 bytes a pixel at
+    // its peak (immich-render renders a 24-megapixel raw within 2 GB).
+    image.reset();
+    raw->recycle();
+    out.rgba = static_cast<float *>(std::malloc(size_t(width) * height * 4 * sizeof(float)));
+    if (!out.rgba) throw Failure("Out of memory.");
     const float *pixels = camera.data();
     float *rgba = out.rgba;
     const bool resize = width != cropWidth || height != cropHeight;

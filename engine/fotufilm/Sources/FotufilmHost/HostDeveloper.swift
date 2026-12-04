@@ -113,6 +113,23 @@ struct HalideCPUDeveloper: HostDeveloper {
         var options = options
         options.seed &+= pace.frameIndex
         let engine = FotufilmEngine(stock: stock, options: options)
+        // Immich fork (Apache-2.0 §4(b) change notice): on the Linux host the output is handed
+        // over band by band as the CPU develops it, never held whole (immich-render's 2 GB).
+        if FilmEngineInvocation.immichSizeLadder, options.transportConstruction(for: stock) == nil {
+            var strip: [Float] = []
+            try engine.processBands(linearRGB: linear, noFilm: noFilm) { rows, red, green, blue in
+                let count = rows.count * width
+                if strip.count < count * 4 { strip = [Float](repeating: 1, count: count * 4) }
+                for i in 0..<count {
+                    strip[i * 4] = red[i]
+                    strip[i * 4 + 1] = green[i]
+                    strip[i * 4 + 2] = blue[i]
+                }
+                strip.withUnsafeBufferPointer { deliver($0, rows, false) }
+            }
+            guard shouldContinue() else { throw HostEngine.Failure(description: "Cancelled.", cancelled: true) }
+            return
+        }
         let out = noFilm ? try engine.processNoFilmChecked(linearRGB: linear)
             : try engine.processChecked(linearRGB: linear)
         guard shouldContinue() else { throw HostEngine.Failure(description: "Cancelled.", cancelled: true) }

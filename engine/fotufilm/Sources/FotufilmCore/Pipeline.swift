@@ -500,6 +500,21 @@ public struct FotufilmEngine {
     /// Immich fork (Apache-2.0 §4(b) change notice): Film off on the CPU — the creative controls,
     /// the delivery basis and the grade through the Halide no-film kernel, as the browser's CPU
     /// and WebGPU builds develop it. Display-linear Display P3 out.
+    /// Immich fork (Apache-2.0 §4(b) change notice): the CPU develop, film or none, its output
+    /// handed over a band of rows at a time (rows, then the three display-linear planes) and never
+    /// held whole: immich-render's 2 GB.
+    public func processBands(linearRGB image: ImageBuffer, noFilm: Bool,
+                             bands: (Range<Int>, UnsafePointer<Float>, UnsafePointer<Float>,
+                                     UnsafePointer<Float>) -> Void) throws {
+        var plain = stock; plain.layeredTransport = nil
+        guard try withoutActuallyEscaping(bands, do: { bands in
+            try HalideBackend.process(image: image, stock: plain, options: options, noFilm: noFilm,
+                                      bands: bands)
+        }) != nil else {
+            throw TransportError.backend(Self.missingEngineMessage)
+        }
+    }
+
     public func processNoFilmChecked(linearRGB image: ImageBuffer) throws -> ImageBuffer {
         var plain = stock; plain.layeredTransport = nil
         guard let output = try HalideBackend.process(image: image, stock: plain, options: options,

@@ -142,8 +142,9 @@ struct PortableImageDecoder: HostImageDecoder {
     /// With FFC_DECODE_SENSOR_AREA, a RAW's whole visible sensor area, for RAW Corrections off;
     /// LibRaw corrects no lens either way.
     private static func decode(_ url: URL, options: UInt32) throws -> HostImage {
-        let scene = try Self.scene(url, rawLongEdge: 0, options: options)
-        let image = HostImage(rgba: scene.rgba, width: scene.width, height: scene.height,
+        var scene = try Self.scene(url, rawLongEdge: 0, options: options)
+        // Immich fork (Apache-2.0 §4(b) change notice): the frame moved into the image, not copied.
+        let image = HostImage(taking: &scene.rgba, width: scene.width, height: scene.height,
                               contentHeadroom: scene.contentHeadroom)
         image.lensShot = scene.lensShot
         image.captureMetadata = scene.exif.map { ["exif": $0] }

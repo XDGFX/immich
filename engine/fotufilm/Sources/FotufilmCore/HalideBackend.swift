@@ -54,7 +54,12 @@ enum HalideBackend {
                         memoryBudget: Int = defaultMemoryBudget,
                         noFilm: Bool = false,
                         outputTransform: FilmOutputTransform? = nil,
-                        additionalRecordExposure: FilmRecordExposure? = nil) throws -> ImageBuffer? {
+                        additionalRecordExposure: FilmRecordExposure? = nil,
+                        // Immich fork (Apache-2.0 §4(b) change notice): with `bands`, each band of
+                        // rows is handed over as it finishes (rows, then the three planes) and the
+                        // frame's output planes are never held whole; the result is then empty.
+                        bands: ((Range<Int>, UnsafePointer<Float>, UnsafePointer<Float>,
+                                 UnsafePointer<Float>) -> Void)? = nil) throws -> ImageBuffer? {
         try image.validate()
         let width = image.width, height = image.height
         guard width > 0, height > 0 else {
@@ -89,7 +94,7 @@ enum HalideBackend {
             invocation.flareMean = measuredGlare(image: image, invocation: invocation)
         }
 
-        let count = width * height
+        let count = width * (bands == nil ? height : min(tile.height, height))
         var red = [Float](repeating: 0, count: count)
         var green = [Float](repeating: 0, count: count)
         var blue = [Float](repeating: 0, count: count)
@@ -103,6 +108,8 @@ enum HalideBackend {
                                 var result: Int32 = 0
                                 var top = 0
                                 while top < height && result == 0 {
+                                    // Immich fork: a band's planes stand for its rows of the frame.
+                                    let bandBase = bands == nil ? 0 : top * width
                                     let bottom = min(height, top + tile.height)
                                     let from = max(0, top - apron)
                                     let to = min(height, bottom + apron)
@@ -124,8 +131,8 @@ enum HalideBackend {
                                                     }
                                                     return records.withUnsafeBufferPointer { records in
                                                         return fotufilm_halide_process_tile_with_exposure(
-                                                            r, g, b, outputR.baseAddress, outputG.baseAddress,
-                                                            outputB.baseAddress, Int32(end - start), Int32(to - from),
+                                                            r, g, b, outputR.baseAddress! - bandBase, outputG.baseAddress! - bandBase,
+                                                            outputB.baseAddress! - bandBase, Int32(end - start), Int32(to - from),
                                                             Int32(width), Int32(height), Int32(start), Int32(from),
                                                             Int32(left - start), Int32(top - from),
                                                             Int32(right - left), Int32(bottom - top),
@@ -136,8 +143,8 @@ enum HalideBackend {
                                                 } catch { exposureFailure = error; return -1 }
                                             }
                                             return fotufilm_halide_process_tile(
-                                                r, g, b, outputR.baseAddress, outputG.baseAddress,
-                                                outputB.baseAddress, Int32(end - start), Int32(to - from),
+                                                r, g, b, outputR.baseAddress! - bandBase, outputG.baseAddress! - bandBase,
+                                                outputB.baseAddress! - bandBase, Int32(end - start), Int32(to - from),
                                                 Int32(width), Int32(height), Int32(start), Int32(from),
                                                 Int32(left - start), Int32(top - from),
                                                 Int32(right - left), Int32(bottom - top),
@@ -165,6 +172,10 @@ enum HalideBackend {
                                         }
                                         left = right
                                     }
+                                    if result == 0, let bands {
+                                        bands(top..<bottom, outputR.baseAddress!, outputG.baseAddress!,
+                                              outputB.baseAddress!)
+                                    }
                                     top = bottom
                                 }
                                 return result
@@ -179,6 +190,7 @@ enum HalideBackend {
             throw TransportError.backend("CPU backend could not apply additional photographic record exposure")
         }
         guard status == 0 else { return nil }
+        if bands != nil { return ImageBuffer(width: 0, height: 0) }
         return ImageBuffer(width: width, height: height, planes: [red, green, blue])
     }
 

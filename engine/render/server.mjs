@@ -15,13 +15,14 @@ import { encodePNG16 } from './png16.mjs'
 
 /**
  * What the server refuses (engine/request/README.md). The pixel limit keeps a render inside the
- * container's 2 GB: measured, a 24.2-megapixel raw with five films compiled peaked at 1.97 GB
- * (engine/render/README.md), about 45 bytes a pixel over a 0.9 GB base.
+ * container's 2 GB (engine/render/README.md): measured, a 24.2-megapixel raw with five films
+ * compiled peaks at 1.75 GB, 33 bytes a pixel over a 0.95 GB base, which leaves room for 31
+ * megapixels; 30 keeps a margin. More films compiled lower it (up to 0.18 GB each).
  */
 export const LIMITS = {
   bodyBytes: 64 * 1024,
   queue: 8,
-  megapixels: Number(process.env.IMMICH_RENDER_MAX_MEGAPIXELS || 25),
+  megapixels: Number(process.env.IMMICH_RENDER_MAX_MEGAPIXELS || 30),
 }
 
 const env = (name, fallback) => process.env[name] || fallback
