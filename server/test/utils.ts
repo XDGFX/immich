@@ -38,6 +38,8 @@ import { DownloadRepository } from 'src/repositories/download.repository.js';
 import { DuplicateRepository } from 'src/repositories/duplicate.repository.js';
 import { EmailRepository } from 'src/repositories/email.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
+import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
+import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 import { IntegrityRepository } from 'src/repositories/integrity.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LibraryRepository } from 'src/repositories/library.repository.js';
@@ -298,6 +300,8 @@ export type ServiceOverrides = {
   webAuthn: WebAuthnRepository;
   websocket: WebsocketRepository;
   workflow: WorkflowRepository;
+  fotufilmEdit: FotufilmEditRepository;
+  fotufilmRender: FotufilmRenderRepository;
 };
 
 type As<T> = T extends RepositoryInterface<infer U> ? U : never;
@@ -392,6 +396,8 @@ export const getMocks = () => {
     // eslint-disable-next-line no-sparse-arrays
     websocket: automock(WebsocketRepository, { args: [, loggerMock], strict: false }),
     workflow: automock(WorkflowRepository, { strict: true }),
+    fotufilmEdit: automock(FotufilmEditRepository, { strict: false }),
+    fotufilmRender: automock(FotufilmRenderRepository, { strict: false }),
   };
 
   // every new user gets a cluster group, which is incidental to most tests
@@ -466,6 +472,8 @@ export const newTestService = <T extends BaseService>(
     overrides.webAuthn || (mocks.webAuthn as As<WebAuthnRepository>),
     overrides.websocket || (mocks.websocket as As<WebsocketRepository>),
     overrides.workflow || (mocks.workflow as As<WorkflowRepository>),
+    overrides.fotufilmEdit || (mocks.fotufilmEdit as As<FotufilmEditRepository>),
+    overrides.fotufilmRender || (mocks.fotufilmRender as As<FotufilmRenderRepository>),
   );
 
   return {

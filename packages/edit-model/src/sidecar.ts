@@ -25,9 +25,7 @@ const LR_NS = 'http://ns.adobe.com/lightroom/1.0/';
 export type SidecarEdits = { edits: Edit[]; currentId: string };
 
 export type SidecarRead =
-  | { kind: 'none' }
-  | ({ kind: 'edits' } & SidecarEdits)
-  | { kind: 'unreadable'; reason: string };
+  { kind: 'none' } | ({ kind: 'edits' } & SidecarEdits) | { kind: 'unreadable'; reason: string };
 
 class Unreadable extends Error {}
 
@@ -75,8 +73,7 @@ const decodeField = (field: Field, value: RdfValue | undefined, what: string) =>
     return field.default;
   }
   switch (field.kind) {
-    case 'number':
-    case 'optional-number': {
+    case 'number': {
       return toNumber(text, what);
     }
     case 'boolean': {
@@ -213,7 +210,10 @@ const ourDescription = ({ edits, currentId }: SidecarEdits) => {
   if (!edits.some((edit) => edit.id === currentId)) {
     throw new SidecarWriteError(`The current edit ${currentId} is not among the edits`);
   }
-  const entries = edits.map((edit) => `     <rdf:li rdf:parseType="Resource">\n${writeFields('ff', encodeEntry(edit, edit.id === currentId), '      ')}     </rdf:li>\n`);
+  const entries = edits.map(
+    (edit) =>
+      `     <rdf:li rdf:parseType="Resource">\n${writeFields('ff', encodeEntry(edit, edit.id === currentId), '      ')}     </rdf:li>\n`,
+  );
   return (
     `  <rdf:Description rdf:about=""\n    xmlns:rdf="${RDF_NS}"\n    xmlns:ff="${FF_NS}">\n` +
     `   <ff:Edits>\n    <rdf:Seq>\n${entries.join('')}    </rdf:Seq>\n   </ff:Edits>\n  </rdf:Description>\n`
@@ -310,7 +310,8 @@ export const writeSidecar = (
     }
   }
 
-  let text = host.slice(0, rdf.closeStart).replace(/[ \t]*$/, '') + ours + host.slice(rdf.closeStart).replace(/^[ \t]*/, ' ');
+  let text =
+    host.slice(0, rdf.closeStart).replace(/[ \t]*$/, '') + ours + host.slice(rdf.closeStart).replace(/^[ \t]*/, ' ');
   for (const cut of [...cuts].sort((a, b) => b.start - a.start)) {
     text = text.slice(0, cut.start) + text.slice(cut.end);
   }

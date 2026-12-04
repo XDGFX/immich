@@ -38,6 +38,8 @@ import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { DuplicateRepository } from 'src/repositories/duplicate.repository.js';
 import { EmailRepository } from 'src/repositories/email.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
+import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
+import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 import { IntegrityRepository } from 'src/repositories/integrity.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LibraryRepository } from 'src/repositories/library.repository.js';
@@ -544,7 +546,8 @@ const newRealRepository = <T extends BaseServiceDeps[number]>(key: T, db: Kysely
     case UserRepository:
     case VersionHistoryRepository:
     case ViewRepository:
-    case WorkflowRepository: {
+    case WorkflowRepository:
+    case FotufilmEditRepository: {
       return new key(db) as InstanceType<T>;
     }
 
@@ -613,7 +616,8 @@ const newMockRepository = <T>(key: ClassConstructor<T>) => {
     case UserRepository:
     case VersionHistoryRepository:
     case TagRepository:
-    case WorkflowRepository: {
+    case WorkflowRepository:
+    case FotufilmRenderRepository: {
       return automock(key);
     }
 

@@ -7219,6 +7219,118 @@
         "x-immich-state": "Stable"
       }
     },
+    "/fotufilm/assets/{id}/edits": {
+      "get": {
+        "description": "Every saved edit of the original, which one is current, and whether its sidecar is unreadable.",
+        "operationId": "getFotufilmEdits",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmEditsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get an original's edits",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      },
+      "put": {
+        "description": "Writes the edit to the original's sidecar and makes it current. An edit whose id the original already has replaces it; any other adds a new edit.",
+        "operationId": "saveFotufilmEdit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmEditSaveDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmEditsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Save an edit",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
     "/jobs": {
       "get": {
         "deprecated": true,
@@ -23027,6 +23139,350 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "FotufilmColourPart": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "saturation": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "vibrance": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "saturation",
+          "vibrance"
+        ],
+        "type": "object"
+      },
+      "FotufilmEdit": {
+        "properties": {
+          "formatVersion": {
+            "description": "Sidecar format version",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "id": {
+            "description": "Edit ID, made by the editor when a session starts",
+            "minLength": 1,
+            "type": "string"
+          },
+          "importedFrom": {
+            "description": "crs: digest of the Lightroom edit this was imported from",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "Edit name",
+            "type": "string"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/FotufilmParts"
+          },
+          "processVersion": {
+            "description": "Process version the edit renders with",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "formatVersion",
+          "id",
+          "importedFrom",
+          "name",
+          "parts",
+          "processVersion"
+        ],
+        "type": "object"
+      },
+      "FotufilmEditSaveDto": {
+        "properties": {
+          "edit": {
+            "$ref": "#/components/schemas/FotufilmEdit",
+            "description": "The edit to save and make current"
+          }
+        },
+        "required": [
+          "edit"
+        ],
+        "type": "object"
+      },
+      "FotufilmEditsResponseDto": {
+        "properties": {
+          "currentId": {
+            "description": "ID of the current edit, null when there is none",
+            "nullable": true,
+            "type": "string"
+          },
+          "edits": {
+            "description": "Every saved edit of the original, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmEdit"
+            },
+            "type": "array"
+          },
+          "unreadableReason": {
+            "description": "Why the sidecar's ff: could not be read; the cached edits are shown until the next save",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentId",
+          "edits",
+          "unreadableReason"
+        ],
+        "type": "object"
+      },
+      "FotufilmFilmPart": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "grain": {
+            "format": "double",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          },
+          "halation": {
+            "format": "double",
+            "maximum": 6,
+            "minimum": -6,
+            "type": "number"
+          },
+          "stock": {
+            "nullable": true,
+            "type": "string"
+          },
+          "strength": {
+            "format": "double",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "grain",
+          "halation",
+          "stock",
+          "strength"
+        ],
+        "type": "object"
+      },
+      "FotufilmGradePart": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "highlightsLevel": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "highlightsTint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "highlightsWarmth": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "midtonesLevel": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "midtonesTint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "midtonesWarmth": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "shadowsLevel": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "shadowsTint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "shadowsWarmth": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "highlightsLevel",
+          "highlightsTint",
+          "highlightsWarmth",
+          "midtonesLevel",
+          "midtonesTint",
+          "midtonesWarmth",
+          "shadowsLevel",
+          "shadowsTint",
+          "shadowsWarmth"
+        ],
+        "type": "object"
+      },
+      "FotufilmGrainPart": {
+        "properties": {
+          "amount": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "roughness": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "size": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "amount",
+          "enabled",
+          "roughness",
+          "size"
+        ],
+        "type": "object"
+      },
+      "FotufilmLightPart": {
+        "properties": {
+          "blacks": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "contrast": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "exposure": {
+            "format": "double",
+            "maximum": 5,
+            "minimum": -5,
+            "type": "number"
+          },
+          "highlights": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "shadows": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "temperature": {
+            "format": "double",
+            "maximum": 12000,
+            "minimum": 2500,
+            "type": "number"
+          },
+          "tint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "whites": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          }
+        },
+        "required": [
+          "blacks",
+          "contrast",
+          "enabled",
+          "exposure",
+          "highlights",
+          "shadows",
+          "temperature",
+          "tint",
+          "whites"
+        ],
+        "type": "object"
+      },
+      "FotufilmParts": {
+        "description": "Parts of the edit, keyed by panel in engine order",
+        "properties": {
+          "colour": {
+            "$ref": "#/components/schemas/FotufilmColourPart"
+          },
+          "film": {
+            "$ref": "#/components/schemas/FotufilmFilmPart"
+          },
+          "grade": {
+            "$ref": "#/components/schemas/FotufilmGradePart"
+          },
+          "grain": {
+            "$ref": "#/components/schemas/FotufilmGrainPart"
+          },
+          "light": {
+            "$ref": "#/components/schemas/FotufilmLightPart"
+          }
+        },
+        "required": [
+          "colour",
+          "film",
+          "grade",
+          "grain",
+          "light"
+        ],
         "type": "object"
       },
       "HlsVideoResolution": {

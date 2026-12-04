@@ -142,7 +142,7 @@
          ff:Enabled="True"
          ff:Strength="100"
          ff:Grain="100"
-         ff:Halation="100"/>
+         ff:Halation="0"/>
        <ff:Light
          ff:Enabled="True"
          ff:Exposure="0"
@@ -185,7 +185,7 @@
          ff:Stock="kodak-gold-200"
          ff:Strength="80"
          ff:Grain="100"
-         ff:Halation="100"/>
+         ff:Halation="0"/>
        <ff:Light
          ff:Enabled="True"
          ff:Temperature="5600"

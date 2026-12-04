@@ -21,6 +21,12 @@ RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store pnpm --filter @immi
 COPY ./packages/sdk ./packages/sdk/
 RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store pnpm --filter @immich/sdk build
 
+# Immich fork: the edit model, shared by the server and the web app.
+COPY ./packages/edit-model/package.json ./packages/edit-model/package.json
+RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store pnpm --filter @immich/edit-model install --frozen-lockfile
+COPY ./packages/edit-model ./packages/edit-model/
+RUN --mount=type=cache,id=pnpm,target=/buildcache/pnpm-store pnpm --filter @immich/edit-model build
+
 FROM sdk AS plugin-sdk
 
 COPY ./packages/plugin-sdk/package.json ./packages/plugin-sdk/package.json

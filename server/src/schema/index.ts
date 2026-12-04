@@ -54,6 +54,8 @@ import { AuthChallengeTable } from 'src/schema/tables/auth-challenge.table.js';
 import { ClusterGroupRequestTable } from 'src/schema/tables/cluster-group-request.table.js';
 import { ClusterGroupTable } from 'src/schema/tables/cluster-group.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
+import { FotufilmEditTable } from 'src/schema/tables/fotufilm-edit.table.js';
+import { FotufilmOriginalTable } from 'src/schema/tables/fotufilm-original.table.js';
 import { GeodataPlacesTable } from 'src/schema/tables/geodata-places.table.js';
 import { IntegrityReportTable } from 'src/schema/tables/integrity-report.table.js';
 import { LibraryTable } from 'src/schema/tables/library.table.js';
@@ -171,6 +173,9 @@ export class ImmichDatabase {
     PluginMethodTable,
     WorkflowTable,
     WorkflowStepTable,
+    // Immich fork
+    FotufilmEditTable,
+    FotufilmOriginalTable,
   ];
 
   functions = [
@@ -313,4 +318,8 @@ export interface DB {
   workflow: WorkflowTable;
   workflow_step: WorkflowStepTable;
   workflow_log: WorkflowLogTable;
+
+  // Immich fork
+  fotufilm_edit: FotufilmEditTable;
+  fotufilm_original: FotufilmOriginalTable;
 }

@@ -96,7 +96,10 @@ describe('ff: sidecars', () => {
       ['two edits marked current', ours().replace('<ff:Current>False<', '<ff:Current>True<')],
       ['no edit marked current', ours().replace('<ff:Current>True<', '<ff:Current>False<')],
       ['an edit with no id', ours().replace(/<ff:Id>0a9e[^<]*<\/ff:Id>/, '')],
-      ['a format version newer than this build', ours().replace('<ff:FormatVersion>1<', `<ff:FormatVersion>${FORMAT_VERSION + 1}<`)],
+      [
+        'a format version newer than this build',
+        ours().replace('<ff:FormatVersion>1<', `<ff:FormatVersion>${FORMAT_VERSION + 1}<`),
+      ],
     ])('reads %s as unreadable, without throwing', (_, xml) => {
       expect(readSidecar(xml).kind, reason(readSidecar(xml))).toBe('unreadable');
     });
@@ -130,7 +133,12 @@ describe('format-version migrations', () => {
     const old = writeSidecar(undefined, { edits: [gold()], currentId: gold().id })
       .replace('<ff:FormatVersion>1<', '<ff:FormatVersion>0<')
       .replace('<ff:Exposure>0.35</ff:Exposure>', '<ff:Ev>0.35</ff:Ev>');
-    const rename = { 0: (entry: Record<string, Record<string, string>>) => ({ ...entry, Light: { ...entry.Light, Exposure: entry.Light.Ev } }) };
+    const rename = {
+      0: (entry: Record<string, Record<string, string>>) => ({
+        ...entry,
+        Light: { ...entry.Light, Exposure: entry.Light.Ev },
+      }),
+    };
 
     expect(readSidecar(old).kind).toBe('unreadable');
     expect(readSidecar(old, rename as never)).toEqual({ kind: 'edits', edits: [gold()], currentId: gold().id });
