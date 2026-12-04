@@ -94,7 +94,7 @@ class MaskState {
   /** Photoshop's selection modifiers while the pointer goes down: Alt subtracts, Shift+Alt intersects. */
   alt = $state(false);
   shift = $state(false);
-  /** Lightroom's "Show overlay" (O): keeps it on. Otherwise it shows only while drawing or hovering a pin or thumbnail. */
+  /** Lightroom's "Show overlay" (O): keeps it on. Otherwise it shows while a tool is picked or you hover a pin or thumbnail. */
   showOverlay = $state(false);
   overlayColour = $state(0);
   pins = $state(true);
@@ -254,7 +254,8 @@ class MaskState {
 
   overlayFor(): number | null {
     if (this.hoverMask !== null) return this.hoverMask;
-    return this.busy || this.showOverlay ? this.selMask : null;
+    // Lightroom keeps it up while a tool is picked, so you can see what you're adding to.
+    return this.busy || this.tool !== null || this.showOverlay ? this.selMask : null;
   }
 }
 
