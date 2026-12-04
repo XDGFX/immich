@@ -38,7 +38,7 @@
     try {
       status = `Opening ${file.name}…`;
       const image = await engine.openOriginal(file, { onProgress: (text) => (status = text) });
-      const rendered = await engine.render(session, image, engine.filmEdit(film || null), {
+      const rendered = await engine.render(session, image, { film: { stock: film || null } }, {
         maxEdge: 1600,
         onProgress: (text) => (status = text),
       });

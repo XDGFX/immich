@@ -172,19 +172,26 @@ COPY --from=ultrahdr /opt/ultrahdr/lib /opt/ultrahdr/lib
 COPY --from=halide /opt/halide/lib /opt/halide/lib
 COPY --from=render-build /opt/node /opt/node
 COPY --from=render-build /opt/immich-render/lib /opt/immich-render/lib
-COPY --from=render-build /opt/immich-render/swift/release/Fotufilm_FotufilmCore.resources \
-     /opt/immich-render/swift/release/Fotufilm_FotufilmCore.resources
+COPY --from=render-build /opt/immich-render/swift/aarch64-unknown-linux-gnu/release/Fotufilm_FotufilmCore.resources \
+     /opt/immich-render/swift/aarch64-unknown-linux-gnu/release/Fotufilm_FotufilmCore.resources
 COPY --from=render-build /opt/immich-render/render /opt/immich-render/render
 COPY request /opt/immich-render/request
 COPY fotufilm/web/src /opt/immich-render/fotufilm/web/src
 COPY fotufilm/web/package.json /opt/immich-render/fotufilm/web/package.json
 COPY fotufilm/LICENSE fotufilm/NOTICE fotufilm/THIRD_PARTY_NOTICES.md /opt/immich-render/fotufilm/
 COPY fotufilm/licenses /opt/immich-render/fotufilm/licenses
-RUN useradd --system --no-create-home --uid 10001 render \
+RUN printf '/opt/libraw/lib\n/opt/ultrahdr/lib\n/opt/halide/lib\n/opt/immich-render/lib\n' \
+      > /etc/ld.so.conf.d/immich-render.conf && ldconfig \
+ && useradd --system --no-create-home --uid 10001 render \
  && mkdir -p /var/lib/immich-render && chown render /var/lib/immich-render
 USER render
+# glibc's malloc tuned for one large render at a time under a 2 GB cap: two arenas rather than one
+# per thread, and every allocation of a megabyte or more mapped and returned on free rather than
+# kept in the heap (measured: a 24-megapixel raw with five films compiled peaks at 1.97 GB with
+# these, 2.2 GB without).
 ENV IMMICH_RENDER_PORT=3010 IMMICH_RENDER_ORIGINALS=/photos IMMICH_RENDER_PROFILES=/profiles \
-    IMMICH_RENDER_STATE=/var/lib/immich-render
+    IMMICH_RENDER_STATE=/var/lib/immich-render \
+    MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_TRIM_THRESHOLD_=1048576
 EXPOSE 3010
 VOLUME /var/lib/immich-render
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10m --retries=3 \

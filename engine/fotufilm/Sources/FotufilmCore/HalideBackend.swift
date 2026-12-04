@@ -204,7 +204,9 @@ enum HalideBackend {
 
     /// What the engine's own intermediates may use, over and above the
     /// caller's frame-sized input and output.
-    static let defaultMemoryBudget = 192 << 20
+    // Immich fork (Apache-2.0 §4(b) change notice): a third of the intermediates on the Linux host,
+    // whose renders must fit immich-render's 2 GB; tiles carry their aprons, so the frame is the same.
+    static var defaultMemoryBudget: Int { FilmEngineInvocation.immichSizeLadder ? 64 << 20 : 192 << 20 }
 
     /// Peak live intermediate bytes per pixel handed to the engine, across
     /// the fused develop-and-print pipeline.

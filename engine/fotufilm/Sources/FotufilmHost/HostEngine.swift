@@ -20,7 +20,7 @@ public final class HostImage {
     var captureMetadata: [String: Any]?
     /// Scene-linear RGBA in the engine's working space, alpha flattened over black: the
     /// photograph, or a working copy of it (`decodeLarger`).
-    private let scene: [Float]
+    private var scene: [Float]  // Immich fork: var, for `takeScene`
     /// The scene's own size: the photograph's, or its working copy's.
     private let sceneWidth: Int, sceneHeight: Int
     /// Where the scene is a working copy smaller than the photograph, as a phone holds a camera
@@ -144,6 +144,18 @@ public final class HostImage {
         AreaResample.size(width: width, height: height, maxEdge: maxEdge)
     }
 
+    /// Immich fork (Apache-2.0 §4(b) change notice): the scene at its own size, handed over and no
+    /// longer held here, so the render that takes it is the only owner and can let it go. The
+    /// image is spent afterwards; empty if it already was, or if the size is not the scene's own.
+    func takeScene(width targetWidth: Int, height targetHeight: Int) -> [Float] {
+        lock.lock()
+        defer { lock.unlock() }
+        guard frames == nil, targetWidth == sceneWidth, targetHeight == sceneHeight else { return [] }
+        var taken: [Float] = []
+        swap(&taken, &scene)
+        return taken
+    }
+
     /// The photograph reduced to a size, kept for the next ask. A `draft` is reduced by area from
     /// the smallest reduction already made that covers it, where there is one.
     func scene(width targetWidth: Int, height targetHeight: Int, draft: Bool = false) -> [Float] {
@@ -244,7 +256,9 @@ public final class HostEngine {
         guard !loadedStocks.isEmpty else {
             throw Failure(description: "No film stocks are installed.")
         }
-        warmUp(FilmStock.presetIDs)
+        // Immich fork (Apache-2.0 §4(b) change notice): immich-render compiles the films in use
+        // itself; preparing every film's tables at start-up would hold memory it has to spare.
+        if !FilmEngineInvocation.immichSizeLadder { warmUp(FilmStock.presetIDs) }
     }
 
     private var stocks: [String: FilmStock] {
@@ -393,6 +407,21 @@ public final class HostEngine {
         guard target.rowBytes >= width * bytesPerPixel,
               target.capacity >= target.rowBytes * (height - 1) + width * bytesPerPixel else {
             throw Failure(description: "The target holds less than \(width)x\(height).")
+        }
+        // Immich fork (Apache-2.0 §4(b) change notice): a 16-bit render (immich-render's) hands
+        // the CPU developer the decoded scene to own, which it drops once it has its planar copy,
+        // and spends the image; a render must fit in 2 GB.
+        if target.format == .rgba16DisplayP3, developer is HalideCPUDeveloper {
+            let handOver = HostSceneHandOver()
+            handOver.rgba = image.takeScene(width: width, height: height)
+            guard handOver.rgba.count == width * height * 4 else {
+                throw Failure(description: "This image was spent by a 16-bit render; open it again.")
+            }
+            HalideCPUDeveloper.sceneHandOver = handOver
+            defer { HalideCPUDeveloper.sceneHandOver = nil }
+            try develop([], width: width, height: height, contentHeadroom: image.contentHeadroom,
+                        edit: edit, into: target)
+            return (width, height)
         }
         try develop(image.scene(width: width, height: height), width: width, height: height,
                     contentHeadroom: image.contentHeadroom, edit: edit, into: target)

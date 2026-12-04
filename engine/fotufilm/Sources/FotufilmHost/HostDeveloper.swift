@@ -70,8 +70,16 @@ extension HostDeveloper {
     }
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): a scene handed to the CPU developer to own
+/// (`HostEngine.render` into the 16-bit target).
+final class HostSceneHandOver { var rgba: [Float] = [] }
+
 /// The portable developer: the Halide CPU pipeline, whole frame at once.
 struct HalideCPUDeveloper: HostDeveloper {
+    /// Immich fork: set by `HostEngine.render` for the length of one 16-bit render, under its
+    /// render lock; the scene argument is then empty and this holds the scene instead.
+    nonisolated(unsafe) static var sceneHandOver: HostSceneHandOver?
+
     /// What stands for a scan sample that is not a number: brighter than any clear film, so a
     /// reading cannot place it and it prints black, where a dark one would be the holder.
     static let unreadable: Float = 1e30
@@ -86,14 +94,21 @@ struct HalideCPUDeveloper: HostDeveloper {
                  options: FotufilmEngine.Options, pace: HostDevelopPace, encode: Bool, knee: Float?,
                  shouldContinue: @escaping () -> Bool,
                  deliver: (UnsafeBufferPointer<Float>, Range<Int>, Bool) -> Void) throws {
-        // Immich fork (Apache-2.0 §4(b) change notice): Film off develops on the CPU too.
+        // Immich fork (Apache-2.0 §4(b) change notice): Film off develops on the CPU too; and a
+        // handed-over scene is let go as soon as its planar copy is made.
+        var owned: [Float] = []
+        if scene.isEmpty, let handOver = Self.sceneHandOver { swap(&owned, &handOver.rgba) }
         var linear = ImageBuffer(width: width, height: height)
-        for i in 0..<(width * height) {
-            for channel in 0..<3 {
-                let value = scene[i * 4 + channel]
-                linear.planes[channel][i] = value.isFinite ? value : 0
+        func planar(_ source: [Float]) {
+            for i in 0..<(width * height) {
+                for channel in 0..<3 {
+                    let value = source[i * 4 + channel]
+                    linear.planes[channel][i] = value.isFinite ? value : 0
+                }
             }
         }
+        planar(scene.isEmpty ? owned : scene)
+        owned = []
         // The CPU pipeline has no frame index; a movie's grain moves with the seed instead.
         var options = options
         options.seed &+= pace.frameIndex
@@ -101,13 +116,20 @@ struct HalideCPUDeveloper: HostDeveloper {
         let out = noFilm ? try engine.processNoFilmChecked(linearRGB: linear)
             : try engine.processChecked(linearRGB: linear)
         guard shouldContinue() else { throw HostEngine.Failure(description: "Cancelled.", cancelled: true) }
-        var developed = [Float](repeating: 1, count: width * height * 4)
-        for i in 0..<(width * height) {
-            developed[i * 4] = out.planes[0][i]
-            developed[i * 4 + 1] = out.planes[1][i]
-            developed[i * 4 + 2] = out.planes[2][i]
+        // Immich fork (Apache-2.0 §4(b) change notice): handed over in strips of rows rather than
+        // as a third whole-frame copy, so a 24-megapixel render fits immich-render's 2 GB.
+        let strip = 256
+        var developed = [Float](repeating: 1, count: width * min(strip, height) * 4)
+        for top in stride(from: 0, to: height, by: strip) {
+            let rows = top..<min(height, top + strip)
+            for i in 0..<(rows.count * width) {
+                let source = top * width + i
+                developed[i * 4] = out.planes[0][source]
+                developed[i * 4 + 1] = out.planes[1][source]
+                developed[i * 4 + 2] = out.planes[2][source]
+            }
+            developed.withUnsafeBufferPointer { deliver($0, rows, false) }
         }
-        developed.withUnsafeBufferPointer { deliver($0, 0..<height, false) }
     }
 
     /// The whole frame at once through the CPU print stage, as the GPU's banded print does it.
