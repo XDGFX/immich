@@ -69,11 +69,11 @@
   });
   type IconName = Parameters<typeof StudioIcon>[1]['name'];
   const MASK_GROUP_ICON: Record<string, IconName> = { Light: 'light', Colour: 'colour', Effects: 'grade', Detail: 'detail' };
-  const BRUSH_CONTROLS: { key: keyof BrushSettings; label: string; min: number; max: number }[] = [
-    { key: 'size', label: 'Size', min: 1, max: 100 },
-    { key: 'feather', label: 'Feather', min: 0, max: 100 },
-    { key: 'flow', label: 'Flow', min: 1, max: 100 },
-    { key: 'density', label: 'Density', min: 1, max: 100 },
+  const BRUSH_CONTROLS: { key: keyof BrushSettings; label: string; min: number; max: number; home: number }[] = [
+    { key: 'size', label: 'Size', min: 1, max: 100, home: 30 },
+    { key: 'feather', label: 'Feather', min: 0, max: 100, home: 60 },
+    { key: 'flow', label: 'Flow', min: 1, max: 100, home: 100 },
+    { key: 'density', label: 'Density', min: 1, max: 100, home: 100 },
   ];
   let historyOpen = $state(false);
   let browsing = $state(false);
@@ -168,10 +168,7 @@
     }}
   >
     <span class="constrain-icon"><StudioIcon name={c.kind} size={14} /></span>
-    <span class="constrain-text">
-      <span>Invert</span>
-      <span class="note">Affects everything outside the {c.kind === 'radial' ? 'ellipse' : 'gradient'}.</span>
-    </span>
+    <span class="constrain-text"><span>Invert</span></span>
     <span class="sw" class:on={c.invert}><span class="knob"></span></span>
   </button>
 {/snippet}
@@ -448,35 +445,22 @@
               </section>
             {:else if protoEdit.mode === 'mask'}
               {#if maskUi.variant === 'B'}<MaskList layout="panel" />{/if}
-              {#if ms.tool && ms.tool !== 'brush'}
-                <p class="note mask-cue">
-                  Drag on the photo to place the {KIND_NAME[ms.tool].toLowerCase()}. Esc cancels.
-                </p>
-              {/if}
               {#if ms.tool === 'brush' || ms.comp?.kind === 'brush'}
-                {@const s = ms.brushes[ms.brush]}
+                {@const s = ms.settings}
                 {#snippet brushBody()}
-                  <SegControl
-                    label="Brush"
-                    value={ms.altErase ? 'erase' : ms.brush}
-                    onchange={(v) => {
-                      ms.brush = v;
-                      ms.tool = 'brush';
-                    }}
-                    options={[
-                      { value: 'A', label: 'A', title: 'Brush A' },
-                      { value: 'B', label: 'B', title: 'Brush B' },
-                      { value: 'erase', label: 'Erase', title: 'Erase (hold Alt)' },
-                    ]}
-                  />
                   <div class="sliders">
                     {#each BRUSH_CONTROLS as c (c.key)}
-                      <StudioSlider {look} control={c} value={s[c.key]} onset={(v) => (s[c.key] = v)} />
+                      <StudioSlider {look} control={c} value={s[c.key]} home={c.home} onset={(v) => (s[c.key] = v)} />
                     {/each}
                   </div>
-                  <p class="note">Alt erases. Scroll or [ ] for size, with ⇧ for feather.</p>
                 {/snippet}
-                {@render maskPanel('m-brush', 'Brush', 'brush', 0, brushBody)}
+                {@render maskPanel(
+                  'm-brush',
+                  ms.erasing ? 'Eraser' : 'Brush',
+                  ms.erasing ? 'eraser' : 'brush',
+                  0,
+                  brushBody,
+                )}
               {:else if ms.comp?.kind === 'radial'}
                 {@const c = ms.comp}
                 {#snippet radialBody()}
@@ -485,6 +469,7 @@
                       {look}
                       control={{ key: 'feather', label: 'Feather', min: 0, max: 100 }}
                       value={c.feather}
+                      home={50}
                       onset={(v) => (c.feather = v)}
                       ondone={() => ms.commit('Radial feather')}
                     />
@@ -502,9 +487,10 @@
                   <div class="sliders">
                     <StudioSlider
                       {look}
-                      control={{ key: 'amount', label: 'Amount', min: -100, max: 100 }}
-                      value={m.amount - 100}
-                      onset={(v) => (m.amount = v + 100)}
+                      control={{ key: 'amount', label: 'Amount', min: 0, max: 100 }}
+                      value={m.amount}
+                      home={100}
+                      onset={(v) => (m.amount = v)}
                       ondone={() => ms.commit('Mask amount')}
                     />
                   </div>
@@ -535,8 +521,6 @@
                 <div class="foot">
                   <button type="button" class="link" onclick={() => ms.resetAdj()}>Reset mask</button>
                 </div>
-              {:else if !ms.tool}
-                <p class="note mask-cue">Pick a tool to start a mask: K brush, M linear, ⇧M radial.</p>
               {/if}
             {:else}
               {#each GROUPS as g (g.key)}
@@ -1262,9 +1246,6 @@
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
-  }
-  .mask-cue {
-    padding: 14px var(--pad);
   }
   .foot {
     display: flex;

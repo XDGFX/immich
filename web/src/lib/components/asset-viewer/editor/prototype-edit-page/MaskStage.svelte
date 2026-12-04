@@ -75,18 +75,23 @@
   function onDown(e: PointerEvent) {
     if (e.button !== 0) return;
     const p = toPt(e);
+    ms.alt = e.altKey;
+    ms.shift = e.shiftKey;
     if (ms.tool === 'brush') {
+      // Paint or erase into the selected brush. Erasing anything else subtracts a new brush from it.
       const c = ms.comp;
-      const target = ms.pendingOp !== null || c?.kind !== 'brush' ? ms.place({ kind: 'brush', strokes: [] }) : c;
-      if (target.kind === 'brush') {
-        target.strokes.push({ ...ms.settings, erase: ms.erasing, pts: [p] });
+      if (c?.kind === 'brush') {
+        c.strokes.push({ ...ms.settings, erase: ms.erasing, pts: [p] });
+      } else {
+        const n = ms.place({ kind: 'brush', strokes: [] }, ms.erasing ? 'subtract' : 'add');
+        if (n.kind === 'brush') n.strokes.push({ ...ms.settings, erase: false, pts: [p] });
       }
       begin(e, { kind: 'paint' });
     } else if (ms.tool === 'linear') {
-      ms.place({ kind: 'linear', a: p, b: p });
+      ms.place({ kind: 'linear', a: p, b: p }, ms.op);
       begin(e, { kind: 'new-linear', from: p });
     } else if (ms.tool === 'radial') {
-      ms.place({ kind: 'radial', c: p, rx: 0.001, ry: 0.001, angle: 0, feather: 50 });
+      ms.place({ kind: 'radial', c: p, rx: 0.001, ry: 0.001, angle: 0, feather: 50 }, ms.op);
       begin(e, { kind: 'new-radial', from: p });
     }
   }
@@ -167,16 +172,19 @@
     }
   }
 
+  // Proportional to the scroll, so a trackpad's many small deltas move it gently.
   function onWheel(e: WheelEvent) {
     if (ms.tool !== 'brush') return;
     e.preventDefault();
     const s = ms.settings;
-    if (e.shiftKey) s.feather = Math.min(100, Math.max(0, s.feather - Math.sign(e.deltaY) * 4));
-    else s.size = Math.min(100, Math.max(1, s.size - Math.sign(e.deltaY) * 2));
+    const d = -e.deltaY * (e.deltaMode === 1 ? 1 : 0.025);
+    if (e.shiftKey) s.feather = Math.min(100, Math.max(0, s.feather + d));
+    else s.size = Math.min(100, Math.max(1, s.size + d));
   }
 
   function onKey(e: KeyboardEvent) {
-    ms.altErase = e.altKey && ms.tool === 'brush';
+    ms.alt = e.altKey;
+    ms.shift = e.shiftKey;
   }
 
   /* --- Handle geometry ---------------------------------------------------------------------- */
@@ -259,7 +267,7 @@
         onwheel={onWheel}
       >
         <!-- Handles for the selected gradient, when no tool is armed. -->
-        {#if ms.comp && ms.tool === null}
+        {#if ms.comp && (ms.tool === null || drag?.kind === 'new-linear' || drag?.kind === 'new-radial')}
           {@const c = ms.comp}
           {#if c.kind === 'linear'}
             {@const mid = { x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2 }}
@@ -280,6 +288,8 @@
             {@const P = px(mid)}
             <circle
               class="pin on"
+              onpointerenter={() => (ms.hoverMask = ms.selMask)}
+              onpointerleave={() => (ms.hoverMask = null)}
               cx={P.x}
               cy={P.y}
               r="7"
@@ -298,6 +308,8 @@
             <circle class="handle rot" cx={g.rot.x} cy={g.rot.y} r="5" role="presentation" onpointerdown={(e) => begin(e, { kind: 'radial-rotate' })} />
             <circle
               class="pin on"
+              onpointerenter={() => (ms.hoverMask = ms.selMask)}
+              onpointerleave={() => (ms.hoverMask = null)}
               cx={g.C.x}
               cy={g.C.y}
               r="7"
@@ -317,6 +329,8 @@
                   <circle
                     class="pin"
                     class:on={c.id === ms.selComp}
+                    onpointerenter={() => (ms.hoverMask = m.id)}
+                    onpointerleave={() => (ms.hoverMask = null)}
                     cx={P.x}
                     cy={P.y}
                     r="6"

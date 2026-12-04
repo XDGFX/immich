@@ -11,6 +11,7 @@
     look,
     disabled = false,
     value: given,
+    home,
     onset,
     ondone,
   }: {
@@ -18,6 +19,7 @@
     look: Look;
     disabled?: boolean;
     value?: number;
+    home?: number;
     onset?: (v: number) => void;
     ondone?: () => void;
   } = $props();
@@ -32,7 +34,7 @@
 </script>
 
 {#if skin === 'safelight'}
-  <CuratedSlider {control} {disabled} value={given} {onset} {ondone} />
+  <CuratedSlider {control} {disabled} value={given} {home} {onset} {ondone} />
 {:else}<label
     class={['sl', `l-${skin}`, changed && 'changed', disabled && 'disabled']}
     ondblclick={() => protoEdit.reset(control.key)}

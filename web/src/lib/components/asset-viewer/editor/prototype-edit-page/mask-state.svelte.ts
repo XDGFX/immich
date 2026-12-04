@@ -8,7 +8,7 @@
 export type Op = 'add' | 'subtract' | 'intersect';
 export type Kind = 'brush' | 'linear' | 'radial';
 export type Pt = { x: number; y: number };
-export type BrushName = 'A' | 'B' | 'erase';
+export type BrushName = 'paint' | 'erase';
 export type BrushSettings = { size: number; feather: number; flow: number; density: number };
 export type Stroke = BrushSettings & { pts: Pt[]; erase: boolean };
 
@@ -83,23 +83,20 @@ class MaskState {
   masks = $state<Mask[]>([]);
   selMask = $state<number | null>(null);
   selComp = $state<number | null>(null);
-  /** The tool the next drag on the photo uses. A brush stays armed; a gradient disarms once drawn. */
+  /** The tool the next drag on the photo uses. It always works on the selected mask. */
   tool = $state<Kind | null>(null);
-  /** What that tool's component does: start a new mask, or join the selected one. */
-  pendingOp = $state<Op | 'new' | null>(null);
-  brush = $state<BrushName>('A');
+  /** The brush paints or erases; Alt held flips it, as in Photoshop. */
+  brush = $state<BrushName>('paint');
   brushes = $state<Record<BrushName, BrushSettings>>({
-    A: { size: 30, feather: 60, flow: 60, density: 100 },
-    B: { size: 12, feather: 20, flow: 100, density: 100 },
+    paint: { size: 30, feather: 60, flow: 100, density: 100 },
     erase: { size: 30, feather: 60, flow: 100, density: 100 },
   });
-  /** Alt held while painting erases, as in Lightroom. */
-  altErase = $state(false);
-  /** Lightroom's "Show overlay" (O). Shift+O cycles its colour. */
-  showOverlay = $state(true);
+  /** Photoshop's selection modifiers while the pointer goes down: Alt subtracts, Shift+Alt intersects. */
+  alt = $state(false);
+  shift = $state(false);
+  /** Lightroom's "Show overlay" (O): keeps it on. Otherwise it shows only while drawing or hovering a pin or thumbnail. */
+  showOverlay = $state(false);
   overlayColour = $state(0);
-  /** Lightroom hides the overlay once you move a slider, and brings it back when you draw or pick a mask. */
-  overlayAwake = $state(true);
   pins = $state(true);
   hoverMask = $state<number | null>(null);
   busy = $state(false);
@@ -117,11 +114,15 @@ class MaskState {
   get comp() {
     return this.mask?.comps.find((c) => c.id === this.selComp) ?? null;
   }
-  get settings() {
-    return this.brushes[this.altErase ? 'erase' : this.brush];
-  }
   get erasing() {
-    return this.altErase || this.brush === 'erase';
+    return this.tool === 'brush' && (this.brush === 'erase') !== this.alt;
+  }
+  get settings() {
+    return this.brushes[this.erasing ? 'erase' : 'paint'];
+  }
+  /** What a new gradient or brush component does, from the modifiers held. */
+  get op(): Op {
+    return this.alt ? (this.shift ? 'intersect' : 'subtract') : 'add';
   }
 
   commit(label: string) {
@@ -148,31 +149,41 @@ class MaskState {
     if (this.cursor < this.history.length - 1) this.restore(this.cursor + 1);
   }
 
-  /** Arm a tool. 'new' starts a mask with it; add, subtract and intersect join the selected mask. */
-  arm(kind: Kind, op: Op | 'new' | null = 'new') {
+  /** Pick a tool. Picking the one already on puts it down. */
+  pick(kind: Kind, brush: BrushName = 'paint') {
+    if (this.tool === kind && (kind !== 'brush' || this.brush === brush)) {
+      this.tool = null;
+      return;
+    }
     this.tool = kind;
-    this.overlayAwake = true;
-    this.pendingOp = op === null || op === 'new' || this.mask ? op : 'new';
-    if (kind === 'brush' && this.brush === 'erase') this.brush = 'A';
+    this.brush = brush;
   }
   disarm() {
     this.tool = null;
   }
 
-  /** Make the component the armed tool draws into, creating its mask if need be. */
-  place(comp: Omit<BrushComp, 'id' | 'op' | 'invert'> | Omit<LinearComp, 'id' | 'op' | 'invert'> | Omit<RadialComp, 'id' | 'op' | 'invert'>) {
-    const op: Op = this.pendingOp === 'new' || this.pendingOp === null ? 'add' : this.pendingOp;
-    const c = { ...comp, id: this.nextId++, op, invert: false } as Comp;
-    if (this.pendingOp === 'new' || !this.mask) {
-      const m: Mask = { id: this.nextId++, name: `Mask ${this.masks.length + 1}`, visible: true, amount: 100, comps: [c], adj: noAdj() };
-      m.adj.exposure = 0.5; // a visible starting point, as Lightroom's last-used settings would give
-      this.masks.push(m);
-      this.selMask = m.id;
-    } else {
-      this.mask.comps.push(c);
+  /** Start a new, empty mask; the next drag with a tool fills it. */
+  newMask() {
+    const m: Mask = { id: this.nextId++, name: `Mask ${this.masks.length + 1}`, visible: true, amount: 100, comps: [], adj: noAdj() };
+    m.adj.exposure = 0.5; // a visible starting point, as Lightroom's last-used settings would give
+    this.masks.push(m);
+    this.selMask = m.id;
+    this.selComp = null;
+    this.commit('New mask');
+  }
+
+  /** Add a component to the selected mask (or a new one), doing `op`. */
+  place(
+    comp: Omit<BrushComp, 'id' | 'op' | 'invert'> | Omit<LinearComp, 'id' | 'op' | 'invert'> | Omit<RadialComp, 'id' | 'op' | 'invert'>,
+    op: Op,
+  ) {
+    if (!this.mask) {
+      this.newMask();
     }
+    const m = this.mask!;
+    const c = { ...comp, id: this.nextId++, op: m.comps.length ? op : 'add', invert: false } as Comp;
+    m.comps.push(c);
     this.selComp = c.id;
-    this.pendingOp = null;
     return this.comp!;
   }
 
@@ -180,9 +191,15 @@ class MaskState {
     this.selMask = maskId;
     const m = this.mask!;
     this.selComp = compId ?? m.comps.at(-1)?.id ?? null;
-    this.overlayAwake = true;
-    this.pendingOp = null;
-    this.tool = this.comp?.kind === 'brush' ? 'brush' : null;
+    if (this.comp?.kind !== 'brush' && this.tool === 'brush') this.tool = null;
+  }
+
+  /** Cycle a component between add, subtract and intersect. The first always adds. */
+  cycleOp(id: number) {
+    const c = this.mask?.comps.find((x) => x.id === id);
+    if (!c || this.mask!.comps[0] === c) return;
+    c.op = c.op === 'add' ? 'subtract' : c.op === 'subtract' ? 'intersect' : 'add';
+    this.commit('Change component');
   }
 
   deleteMask(id: number) {
@@ -223,11 +240,10 @@ class MaskState {
       c.invert = !c.invert;
       c.op = c.op === 'subtract' ? 'intersect' : c.op === 'intersect' ? 'subtract' : c.op;
     }
-    m.comps[0].op = 'add';
+    if (m.comps[0]) m.comps[0].op = 'add';
     this.commit('Invert mask');
   }
   setAdj(key: string, v: number) {
-    this.overlayAwake = false;
     if (this.mask) this.mask.adj[key] = v;
   }
   resetAdj() {
@@ -238,8 +254,7 @@ class MaskState {
 
   overlayFor(): number | null {
     if (this.hoverMask !== null) return this.hoverMask;
-    if (!this.showOverlay || !this.overlayAwake) return null;
-    return this.selMask;
+    return this.busy || this.showOverlay ? this.selMask : null;
   }
 }
 
@@ -262,40 +277,46 @@ function canvas(w: number, h: number) {
   return c;
 }
 
+/**
+ * One stroke as a smooth path: a round-capped line through the points' midpoints, so it never shows
+ * dabs. Feather is a blur on that line, drawn as the shadow of a copy off the canvas, which every
+ * browser supports (unlike a 2D context's `filter`). Flow and density set how much it lays down.
+ */
 function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number) {
   const tmp = canvas(w, h);
   const t = tmp.getContext('2d')!;
   const r = brushRadius(s.size) * w;
-  const hard = Math.max(0, Math.min(0.999, 1 - s.feather / 100));
-  const a = s.flow / 100;
-  const dab = (x: number, y: number) => {
-    const g = t.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, `rgba(255,255,255,${a})`);
-    g.addColorStop(hard, `rgba(255,255,255,${a})`);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    t.fillStyle = g;
-    t.beginPath();
-    t.arc(x, y, r, 0, Math.PI * 2);
-    t.fill();
-  };
-  const step = Math.max(1, r * 0.25);
-  let prev: Pt | null = null;
-  for (const p of s.pts) {
-    const x = p.x * w;
-    const y = p.y * h;
-    if (!prev) {
-      dab(x, y);
-    } else {
-      const px = prev.x * w;
-      const py = prev.y * h;
-      const d = Math.hypot(x - px, y - py);
-      for (let i = step; i <= d; i += step) dab(px + ((x - px) * i) / d, py + ((y - py) * i) / d);
-      if (d < step) continue;
+  const f = Math.min(0.95, s.feather / 100);
+  const core = r * (1 - f);
+  const pts = s.pts.map((p) => ({ x: p.x * w, y: p.y * h }));
+  if (!pts.length) return;
+  const off = f > 0 ? w * 3 : 0;
+  t.translate(-off, 0);
+  t.beginPath();
+  t.moveTo(pts[0].x, pts[0].y);
+  if (pts.length === 1) {
+    t.lineTo(pts[0].x + 0.01, pts[0].y);
+  } else {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) / 2;
+      const my = (pts[i].y + pts[i + 1].y) / 2;
+      t.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
     }
-    prev = p;
+    t.lineTo(pts.at(-1)!.x, pts.at(-1)!.y);
   }
+  t.lineCap = 'round';
+  t.lineJoin = 'round';
+  t.strokeStyle = '#fff';
+  // The blur spreads the edge both ways, so the line sits midway between the hard core and the rim.
+  t.lineWidth = core + r;
+  if (off) {
+    t.shadowColor = '#fff';
+    t.shadowBlur = (r - core) / 2;
+    t.shadowOffsetX = off;
+  }
+  t.stroke();
   ctx.save();
-  ctx.globalAlpha = s.density / 100;
+  ctx.globalAlpha = (s.flow / 100) * (s.density / 100);
   ctx.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over';
   ctx.drawImage(tmp, 0, 0);
   ctx.restore();

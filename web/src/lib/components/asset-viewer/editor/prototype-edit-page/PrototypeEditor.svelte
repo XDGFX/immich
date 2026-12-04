@@ -27,11 +27,12 @@
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     const masking = protoEdit.mode === 'mask';
-    // Masks (#22): Lightroom's keys. K brush, M linear, ⇧M radial, O overlay, ⇧O its colour,
+    // Masks (#22): K brush, E eraser, M linear, ⇧M radial, N new mask, O overlay (⇧O colour),
     // H pins, [ ] brush size (⇧ feather), Delete removes the selected component.
-    if (!mod && !e.altKey && (key === 'k' || key === 'm')) {
+    if (!mod && !e.altKey && (key === 'k' || key === 'm' || (masking && key === 'e'))) {
       protoEdit.mode = 'mask';
-      maskState.arm(key === 'k' ? 'brush' : e.shiftKey ? 'radial' : 'linear', key === 'k' && maskState.comp?.kind === 'brush' ? null : 'new');
+      if (key === 'm') maskState.pick(e.shiftKey ? 'radial' : 'linear');
+      else maskState.pick('brush', key === 'e' ? 'erase' : 'paint');
       return;
     }
     if (masking && mod && key === 'z') {
@@ -44,10 +45,10 @@
       const s = maskState.settings;
       if (key === 'o') {
         if (e.shiftKey) maskState.overlayColour = (maskState.overlayColour + 1) % OVERLAY_COLOURS.length;
-        else {
-          maskState.showOverlay = !maskState.showOverlay;
-          maskState.overlayAwake = true;
-        }
+        else maskState.showOverlay = !maskState.showOverlay;
+        return;
+      } else if (key === 'n') {
+        maskState.newMask();
         return;
       } else if (key === 'h') {
         maskState.pins = !maskState.pins;

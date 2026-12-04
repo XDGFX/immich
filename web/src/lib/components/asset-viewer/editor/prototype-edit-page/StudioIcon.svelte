@@ -33,6 +33,8 @@
       | 'expand'
       | 'collapse'
       | 'eye'
+      | 'eraser'
+      | 'plus'
       | 'eye-off';
     size?: number;
   } = $props();
@@ -92,6 +94,10 @@
     /><circle cx="7" cy="11.5" r="1.4" fill="currentColor" />
   {:else if name === 'crop'}
     <path d="M4.5 1.5v10h10M1.5 4.5h10v10" />
+  {:else if name === 'eraser'}
+    <path d="M6 13.5h7.5" /><path d="M9.5 2.8l3.7 3.7-6.6 6.6H4.2L2.3 11.2a1 1 0 010-1.4z" /><path d="M6.2 6.1l3.7 3.7" />
+  {:else if name === 'plus'}
+    <path d="M8 3v10M3 8h10" />
   {:else if name === 'brush'}
     <path d="M13.5 2.5L7.5 8.5" /><path
       d="M7.5 8.5c-1-1-3-.5-3.5 1.5-.4 1.6-1.5 2-2.5 2.5 2 1.3 5 1.3 6.5-.5.9-1 .6-2.4-.5-3.5z"

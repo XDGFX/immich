@@ -1,113 +1,87 @@
 <script lang="ts">
-  // PROTOTYPE, throwaway (XDGFX/immich#22). The list of masks and their components, in one of
-  // three places: floating over the photo (A, Lightroom's way), at the top of the right panel (B),
-  // or as a strip under the photo where the filmstrip was (C). Same content, same actions.
-  import StudioIcon from './StudioIcon.svelte';
+  // PROTOTYPE, throwaway (XDGFX/immich#22). The masks: one row of tools that always work on the
+  // selected mask, then the masks with their components. Photoshop's modifiers pick what a new
+  // component does (Alt subtracts, Shift+Alt intersects); the mark beside a component cycles it.
+  // Floating over the photo (A), at the top of the right panel (B), or a strip under the photo (C).
   import MaskCanvas from './MaskCanvas.svelte';
-  import { KIND_NAME, maskState as ms, OP_NAME, type Kind, type Op } from './mask-state.svelte.ts';
+  import StudioIcon from './StudioIcon.svelte';
+  import { KIND_NAME, maskState as ms, OP_NAME, type BrushName, type Kind, type Op } from './mask-state.svelte.ts';
 
   let { layout }: { layout: 'float' | 'panel' | 'strip' } = $props();
 
-  const KINDS: { k: Kind; icon: 'brush' | 'linear' | 'radial'; name: string; key: string }[] = [
-    { k: 'brush', icon: 'brush', name: 'Brush', key: 'K' },
-    { k: 'linear', icon: 'linear', name: 'Linear', key: 'M' },
-    { k: 'radial', icon: 'radial', name: 'Radial', key: '⇧M' },
+  type Tool = { kind: Kind; brush?: BrushName; icon: 'brush' | 'eraser' | 'linear' | 'radial'; name: string; key: string };
+  const TOOLS: Tool[] = [
+    { kind: 'brush', brush: 'paint', icon: 'brush', name: 'Brush', key: 'K' },
+    { kind: 'brush', brush: 'erase', icon: 'eraser', name: 'Eraser', key: 'E' },
+    { kind: 'linear', icon: 'linear', name: 'Linear gradient', key: 'M' },
+    { kind: 'radial', icon: 'radial', name: 'Radial gradient', key: '⇧M' },
   ];
   const OP_MARK: Record<Op, string> = { add: '+', subtract: '−', intersect: '∩' };
+  const on = (t: Tool) => ms.tool === t.kind && (t.kind !== 'brush' || ms.erasing === (t.brush === 'erase'));
 
   let collapsed = $state(false);
-  let opening = $state<Op | null>(null);
   let renaming = $state<number | null>(null);
   let menu = $state<number | null>(null);
   const tw = $derived(layout === 'strip' ? 52 : 36);
   const th = $derived(layout === 'strip' ? 36 : 26);
-
-  const armed = (k: Kind, op: Op | 'new') => ms.tool === k && ms.pendingOp === op;
 </script>
 
-{#snippet thumb(id: number)}
-  {@const m = ms.masks.find((x) => x.id === id)}
-  <span class="thumb"
-    >{#if m}<MaskCanvas mask={m} kind="thumb" width={tw} height={th} />{/if}</span
-  >
-{/snippet}
-
-{#snippet newMask()}
-  <div class="new" role="group" aria-label="New mask">
-    {#each KINDS as t (t.k)}
-      <button
-        type="button"
-        class="tool"
-        class:on={armed(t.k, 'new')}
-        title={`New mask: ${t.name} (${t.key})`}
-        onclick={() => (armed(t.k, 'new') ? ms.disarm() : ms.arm(t.k, 'new'))}
-      >
+{#snippet tools()}
+  <div class="tools" role="toolbar" aria-label="Mask tools">
+    {#each TOOLS as t (t.name)}
+      <button type="button" class="tool" class:on={on(t)} title={t.name} aria-label={t.name} onclick={() => ms.pick(t.kind, t.brush)}>
         <StudioIcon name={t.icon} size={16} />
-        {#if layout !== 'strip'}<span>{t.name}</span>{/if}
+        <kbd>{t.key}</kbd>
       </button>
     {/each}
   </div>
 {/snippet}
 
+{#snippet newButton()}
+  <button type="button" class="new" title="New mask" aria-label="New mask" onclick={() => ms.newMask()}>
+    <StudioIcon name="plus" size={14} /><kbd>N</kbd>
+  </button>
+{/snippet}
+
 {#snippet comps()}
   {@const m = ms.mask!}
-  <ul class="comps">
-    {#each m.comps as c, i (c.id)}
-      <li class:on={c.id === ms.selComp}>
-        <button type="button" class="comp" onclick={() => ms.select(m.id, c.id)}>
-          <span class="op" title={OP_NAME[i === 0 ? 'add' : c.op]}>{OP_MARK[i === 0 ? 'add' : c.op]}</span>
-          <StudioIcon name={c.kind} size={14} />
-          <span class="cname">{KIND_NAME[c.kind]}</span>
-          {#if c.invert}<span class="badge">inverted</span>{/if}
-        </button>
-        <button
-          type="button"
-          class="x"
-          title="Delete component"
-          aria-label="Delete component"
-          onclick={() => ms.deleteComp(c.id)}>×</button
-        >
-      </li>
-    {/each}
-  </ul>
-  <div class="ops">
-    {#each ['add', 'subtract', 'intersect'] as const as op (op)}
-      <button type="button" class="opbtn" class:on={opening === op} onclick={() => (opening = opening === op ? null : op)}
-        >{OP_NAME[op]}</button
-      >
-    {/each}
-  </div>
-  {#if opening}
-    <div class="new sub" role="group" aria-label={`${OP_NAME[opening]} to mask`}>
-      {#each KINDS as t (t.k)}
-        <button
-          type="button"
-          class="tool"
-          class:on={armed(t.k, opening)}
-          title={`${OP_NAME[opening]}: ${t.name}`}
-          onclick={() => {
-            ms.arm(t.k, opening!);
-            opening = null;
-          }}
-        >
-          <StudioIcon name={t.icon} size={14} /><span>{t.name}</span>
-        </button>
+  {#if m.comps.length}
+    <ul class="comps">
+      {#each m.comps as c, i (c.id)}
+        <li class:on={c.id === ms.selComp}>
+          {#if i === 0}
+            <span class="op first">{OP_MARK.add}</span>
+          {:else}
+            <button type="button" class="op" title={OP_NAME[c.op]} aria-label={OP_NAME[c.op]} onclick={() => ms.cycleOp(c.id)}
+              >{OP_MARK[c.op]}</button
+            >
+          {/if}
+          <button type="button" class="comp" onclick={() => ms.select(m.id, c.id)}>
+            <StudioIcon name={c.kind} size={14} />
+            <span class="cname">{KIND_NAME[c.kind]}</span>
+            {#if c.invert}<span class="inv" title="Inverted">⊘</span>{/if}
+          </button>
+          <button type="button" class="x" title="Delete" aria-label="Delete component" onclick={() => ms.deleteComp(c.id)}
+            >×</button
+          >
+        </li>
       {/each}
-    </div>
+    </ul>
   {/if}
 {/snippet}
 
 {#snippet row(id: number)}
   {@const m = ms.masks.find((x) => x.id === id)!}
-  <div
-    class="mask"
-    class:on={m.id === ms.selMask}
-    role="presentation"
-    onpointerenter={() => (ms.hoverMask = m.id === ms.selMask ? null : m.id)}
-    onpointerleave={() => (ms.hoverMask = null)}
-  >
+  <div class="mask" class:on={m.id === ms.selMask}>
     <button type="button" class="pick" onclick={() => ms.select(m.id)}>
-      {@render thumb(m.id)}
+      <span
+        class="thumb"
+        style:width={`${tw}px`}
+        style:height={`${th}px`}
+        role="presentation"
+        onpointerenter={() => (ms.hoverMask = m.id)}
+        onpointerleave={() => (ms.hoverMask = null)}><MaskCanvas mask={m} kind="thumb" width={tw} height={th} /></span
+      >
       {#if renaming === m.id}
         <!-- svelte-ignore a11y_autofocus -->
         <input
@@ -116,6 +90,7 @@
           value={m.name}
           onclick={(e) => e.stopPropagation()}
           onkeydown={(e) => {
+            e.stopPropagation();
             if (e.key === 'Enter' || e.key === 'Escape') (e.currentTarget as HTMLInputElement).blur();
           }}
           onblur={(e) => {
@@ -132,7 +107,7 @@
       type="button"
       class="icon"
       class:off={!m.visible}
-      title={m.visible ? 'Hide this mask’s effect' : 'Show this mask’s effect'}
+      title={m.visible ? 'Hide' : 'Show'}
       aria-label="Toggle mask"
       onclick={() => (m.visible = !m.visible)}
     >
@@ -155,10 +130,10 @@
 {/snippet}
 
 {#snippet showOverlay()}
-  <!-- Lightroom's one overlay control. O toggles it, ⇧O changes its colour. -->
-  <label class="overlay-check" title="Show overlay (O). ⇧O changes its colour.">
+  <label class="overlay-check">
     <input type="checkbox" bind:checked={ms.showOverlay} />
     <span>Show overlay</span>
+    <kbd>O</kbd>
   </label>
 {/snippet}
 
@@ -166,40 +141,47 @@
   <div class="float" class:collapsed>
     <header>
       <span class="title">Masks</span>
-      <button type="button" class="icon" onclick={() => (collapsed = !collapsed)} title="Collapse (⇧W)"
-        >{collapsed ? '▸' : '▾'}</button
-      >
+      <span class="head-actions">
+        {@render newButton()}
+        <button type="button" class="icon" onclick={() => (collapsed = !collapsed)} aria-label="Collapse"
+          ><span class="chev" class:open={!collapsed}><StudioIcon name="chevron" size={12} /></span></button
+        >
+      </span>
     </header>
     {#if !collapsed}
-      {@render newMask()}
+      {@render tools()}
+      {#if ms.masks.length}
+        <div class="list">
+          {#each ms.masks as m (m.id)}
+            {@render row(m.id)}
+            {#if m.id === ms.selMask}{@render comps()}{/if}
+          {/each}
+        </div>
+      {/if}
+      {@render showOverlay()}
+    {/if}
+  </div>
+{:else if layout === 'panel'}
+  <section class="panel">
+    <header>
+      <span class="title">Masks</span>
+      {@render newButton()}
+    </header>
+    {@render tools()}
+    {#if ms.masks.length}
       <div class="list">
         {#each ms.masks as m (m.id)}
           {@render row(m.id)}
           {#if m.id === ms.selMask}{@render comps()}{/if}
         {/each}
       </div>
-      {@render showOverlay()}
     {/if}
-  </div>
-{:else if layout === 'panel'}
-  <section class="panel">
-    <h3>Masks</h3>
-    {@render newMask()}
-    <div class="list">
-      {#each ms.masks as m (m.id)}
-        {@render row(m.id)}
-        {#if m.id === ms.selMask}{@render comps()}{/if}
-      {:else}
-        <p class="note">No masks yet. Pick a tool and paint or drag on the photo.</p>
-      {/each}
-    </div>
     {@render showOverlay()}
   </section>
 {:else}
   <div class="strip">
-    <div class="strip-new">
-      <span class="title">New</span>
-      {@render newMask()}
+    <div class="strip-tools">
+      {@render tools()}
       {@render showOverlay()}
     </div>
     <div class="cards">
@@ -208,9 +190,8 @@
           {@render row(m.id)}
           {#if m.id === ms.selMask}<div class="card-comps">{@render comps()}</div>{/if}
         </div>
-      {:else}
-        <p class="note">No masks yet. Pick a tool and paint or drag on the photo.</p>
       {/each}
+      {@render newButton()}
     </div>
   </div>
 {/if}
@@ -220,32 +201,53 @@
     color: inherit;
     font: inherit;
   }
-  .title,
-  h3 {
+  .title {
     font-size: var(--title-size, 14px);
     font-weight: var(--title-weight, 600);
     color: var(--ink);
   }
-  .note {
-    color: var(--muted);
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
-  /* --- shared rows ---------------------------------------------------------------------------- */
-  .new {
-    display: flex;
-    gap: 6px;
+  /* Blender-style key labels: quiet, in the button's corner. */
+  kbd {
+    font: inherit;
+    font-size: 10px;
+    line-height: 1;
+    color: var(--muted);
+    opacity: 0.7;
+  }
+
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
   }
   .tool {
-    display: inline-flex;
-    flex: 1;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 7px 8px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 36px;
     border: 1px solid var(--line-strong);
     border-radius: var(--r-sm, 4px);
     color: var(--muted);
-    transition: color 120ms, border-color 120ms;
+    transition:
+      color 120ms,
+      border-color 120ms;
+  }
+  .tool kbd {
+    position: absolute;
+    right: 4px;
+    bottom: 3px;
   }
   .tool:hover {
     color: var(--ink);
@@ -255,6 +257,20 @@
     border-color: var(--accent);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
+  .new {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 6px;
+    color: var(--muted);
+    border-radius: var(--r-xs, 3px);
+  }
+  .new:hover {
+    color: var(--ink);
+    background: rgb(255 255 255 / 0.06);
+  }
+
   .list {
     display: flex;
     flex-direction: column;
@@ -283,8 +299,6 @@
   .thumb {
     position: relative;
     flex: none;
-    width: 36px;
-    height: 26px;
     overflow: hidden;
     border-radius: 2px;
     background: #000;
@@ -320,6 +334,13 @@
   .icon.off {
     opacity: 0.45;
   }
+  .chev {
+    display: inline-flex;
+    transition: transform var(--t-fold, 340ms) var(--ease-out, ease);
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
   .menu {
     position: absolute;
     top: 100%;
@@ -350,7 +371,7 @@
     flex-direction: column;
     gap: 1px;
     margin: 2px 0 4px 22px;
-    padding-left: 10px;
+    padding-left: 6px;
     border-left: 1px solid var(--line-strong);
   }
   .comps li {
@@ -361,24 +382,33 @@
   .comps li.on {
     background: rgb(255 255 255 / 0.05);
   }
+  .op {
+    width: 20px;
+    height: 22px;
+    text-align: center;
+    color: var(--accent);
+    border-radius: var(--r-xs, 3px);
+  }
+  button.op:hover {
+    background: rgb(255 255 255 / 0.08);
+  }
+  .op.first {
+    display: grid;
+    place-items: center;
+    opacity: 0.5;
+  }
   .comp {
     display: flex;
     flex: 1;
     align-items: center;
     gap: 8px;
-    padding: 4px 6px;
+    padding: 4px 4px;
     color: var(--muted);
   }
   li.on .comp {
     color: var(--ink);
   }
-  .op {
-    width: 12px;
-    text-align: center;
-    color: var(--accent);
-  }
-  .badge {
-    font-size: 11px;
+  .inv {
     color: var(--muted);
   }
   .x {
@@ -389,30 +419,6 @@
   .comps li:hover .x {
     opacity: 1;
   }
-  .ops {
-    display: flex;
-    gap: 4px;
-    margin: 0 0 6px 32px;
-  }
-  .opbtn {
-    padding: 3px 8px;
-    color: var(--muted);
-    border-radius: 999px;
-    border: 1px solid transparent;
-  }
-  .opbtn:hover,
-  .opbtn.on {
-    color: var(--ink);
-    border-color: var(--line-strong);
-  }
-  .sub {
-    margin: 0 0 8px 32px;
-  }
-  .sub .tool {
-    padding: 5px 6px;
-    font-size: 12px;
-  }
-
   .overlay-check {
     display: flex;
     align-items: center;
@@ -423,13 +429,11 @@
     color: var(--muted);
     font-size: 12px;
   }
+  .overlay-check kbd {
+    margin-left: auto;
+  }
   .overlay-check input {
     accent-color: var(--accent);
-  }
-  .strip .overlay-check {
-    border-top: 0;
-    margin-top: 0;
-    padding-top: 0;
   }
 
   /* --- A: floating over the photo, Lightroom's way --------------------------------------------- */
@@ -448,12 +452,6 @@
     border-radius: var(--r-lg, 8px);
     box-shadow: 0 12px 40px rgb(0 0 0 / 0.55);
   }
-  .float header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-  }
   .float.collapsed header {
     margin: 0;
   }
@@ -462,9 +460,6 @@
   .panel {
     padding: 4px var(--pad, 22px) 18px;
     border-bottom: 1px solid var(--line);
-  }
-  .panel h3 {
-    margin-bottom: 12px;
   }
 
   /* --- C: a strip under the photo ---------------------------------------------------------- */
@@ -475,17 +470,12 @@
     padding: 12px var(--pad, 22px) 14px;
     border-top: 1px solid var(--line);
   }
-  .strip-new {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  .strip-tools {
     flex: none;
+    width: 190px;
   }
-  .strip .tool {
-    flex: none;
-    width: 38px;
-    height: 34px;
-    padding: 0;
+  .strip .overlay-check {
+    border-top: 0;
   }
   .cards {
     display: flex;
@@ -509,15 +499,7 @@
   .card .mask.on {
     background: none;
   }
-  .card .thumb {
-    width: 52px;
-    height: 36px;
-  }
   .card-comps .comps {
     margin-left: 14px;
-  }
-  .card-comps .ops,
-  .card-comps .sub {
-    margin-left: 24px;
   }
 </style>

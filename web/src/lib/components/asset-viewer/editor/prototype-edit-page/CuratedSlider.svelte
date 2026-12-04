@@ -11,12 +11,15 @@
     control,
     disabled = false,
     value: given,
+    home: rest = 0,
     onset,
     ondone,
   }: {
     control: Control;
     disabled?: boolean;
     value?: number;
+    /** Where a given value rests; double-click returns it there. */
+    home?: number;
     onset?: (v: number) => void;
     ondone?: () => void;
   } = $props();
@@ -25,11 +28,11 @@
   const value = $derived(given ?? protoEdit.current.values[control.key]);
   const pct = (v: number) => ((v - control.min) / (control.max - control.min)) * 100;
   // Where the control rests by default, marked by a small dot above the ramp.
-  const home = $derived(pct(own ? defaultOf(control.key) : 0));
-  const changed = $derived(own ? !protoEdit.isDefault(control.key) : value !== 0);
+  const home = $derived(pct(own ? defaultOf(control.key) : rest));
+  const changed = $derived(own ? !protoEdit.isDefault(control.key) : value !== rest);
   const set = (v: number) => (own ? protoEdit.set(control.key, v) : onset?.(v));
   const done = () => (own ? protoEdit.done(control.key) : ondone?.());
-  const reset = () => (own ? protoEdit.reset(control.key) : (onset?.(0), ondone?.()));
+  const reset = () => (own ? protoEdit.reset(control.key) : (onset?.(rest), ondone?.()));
 
   const SPECTRUM = '#c5584c,#c79a4f,#8fb05a,#55a99f,#5d7fc4,#9a62b8,#c5584c';
   const CONIC = `conic-gradient(${SPECTRUM})`;
@@ -75,7 +78,7 @@
 
 <label class={['cs', changed && 'changed', disabled && 'disabled']} ondblclick={reset}>
   <span class="name">{control.label}</span>
-  <span class="val">{protoEdit.fmt(value)}</span>
+  <span class="val">{own || control.min < 0 ? protoEdit.fmt(value) : Math.round(value)}</span>
   <span class="row">
     <span class="cap" style:background={ramp.capL ?? ramp.stops[0]}></span>
     <span class="track">
