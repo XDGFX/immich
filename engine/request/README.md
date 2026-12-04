@@ -102,7 +102,7 @@ the engine request:
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
-| `render(session, image, request, { maxEdge, onProgress })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels, and `backend` `webgpu`, `simd` or `reference`. Rejects with `EngineRequestError` for a request that breaks the schema. |
+| `render(session, image, request, { maxEdge, onProgress, bitDepth })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. Rejects with `EngineRequestError` for a request that breaks the schema. |
 
 A film's pack is fetched the first time a render uses it, not at page load.
 
