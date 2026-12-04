@@ -29,6 +29,18 @@
   let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
   let historyOpen = $state(false);
   let browsing = $state(false);
+
+  // History rows carry the icon of what they changed: the panel a slider belongs to, the film, a
+  // preset, a mask, or a reset.
+  type HistIcon = 'film' | 'geometry' | 'light' | 'colour' | 'detail' | 'grade' | 'preset' | 'mask' | 'reset';
+  function histIcon(label: string): HistIcon {
+    if (label.startsWith('Film:')) return 'film';
+    if (label.startsWith('Preset:') || label.startsWith('Default preset')) return 'preset';
+    if (label.startsWith('Add ') || label === 'Delete mask') return 'mask';
+    if (label.startsWith('Reset')) return 'reset';
+    const group = GROUPS.find((g) => g.controls.some((c) => label.startsWith(`${c.label} `)));
+    return (group?.key as HistIcon) ?? 'light';
+  }
   const stock = $derived(FILMS.find((f) => f.name === protoEdit.current.film) ?? FILMS[0]);
   const FRAMES = Array.from({ length: 16 }, (_, i) => i);
   const CURRENT_FRAME = 5;
@@ -178,7 +190,8 @@
                     type="button"
                     class:on={i === protoEdit.cursor}
                     class:future={i > protoEdit.cursor}
-                    onclick={() => protoEdit.jump(i)}>{h.label}</button
+                    onclick={() => protoEdit.jump(i)}
+                    ><span class="hicon"><StudioIcon name={histIcon(h.label)} size={13} /></span>{h.label}</button
                   >
                 </li>
               {/each}
@@ -621,12 +634,22 @@
     list-style: none;
   }
   .hist button {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     text-align: left;
-    padding: 3px 8px;
+    padding: 4px 8px;
     color: var(--muted);
     border-radius: var(--r-sm, 3px);
+  }
+  .hicon {
+    flex: none;
+    opacity: 0.75;
+  }
+  .hist button.on .hicon {
+    opacity: 1;
+    color: var(--accent);
   }
   .hist button.on {
     color: var(--ink);

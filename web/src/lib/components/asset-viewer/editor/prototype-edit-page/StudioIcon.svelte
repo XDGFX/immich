@@ -16,6 +16,9 @@
       | 'colour'
       | 'detail'
       | 'grade'
+      | 'preset'
+      | 'mask'
+      | 'reset'
       | 'expand'
       | 'collapse';
     size?: number;
@@ -58,6 +61,12 @@
       stroke="none"
       opacity="0.35"
     />
+  {:else if name === 'preset'}
+    <rect x="2.5" y="4.5" width="9" height="9" rx="1.5" /><path d="M5 2.5h7a1.5 1.5 0 011.5 1.5v7" />
+  {:else if name === 'mask'}
+    <circle cx="8" cy="8" r="5.5" stroke-dasharray="2 1.8" /><circle cx="8" cy="8" r="2" />
+  {:else if name === 'reset'}
+    <path d="M3 8a5 5 0 105-5H5.5" /><path d="M7 1L5 3l2 2" />
   {:else if name === 'expand'}
     <path d="M5 6l3-3 3 3M5 10l3 3 3-3" />
   {:else if name === 'collapse'}
