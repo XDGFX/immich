@@ -6,7 +6,7 @@ export type Stock = { id: string; name: string; maker: string | null; kind: Film
 
 export const STOCKS: Record<string, Stock> = {
   acros100: { id: 'acros100', name: 'Acros 100 II', maker: 'Fujifilm', kind: 'black-and-white' },
-  aerochrome1443: { id: 'aerochrome1443', name: 'Kodak Aerochrome 1443', maker: 'AR-5', kind: 'slide' },
+  aerochrome1443: { id: 'aerochrome1443', name: 'Kodak Aerochrome 1443', maker: 'Kodak', kind: 'slide' },
   aerocolor2460: { id: 'aerocolor2460', name: 'Aerocolor IV 2460', maker: 'Kodak', kind: 'colour-negative' },
   agfachrome100: { id: 'agfachrome100', name: 'Agfachrome RSX II 100', maker: 'Agfa', kind: 'slide' },
   agfachrome200: { id: 'agfachrome200', name: 'Agfachrome RSX II 200', maker: 'Agfa', kind: 'slide' },
