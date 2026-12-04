@@ -5,18 +5,25 @@
 export type Control = { key: string; label: string; min: number; max: number; step?: number };
 export type Group = { key: string; label: string; controls: Control[] };
 
-export type FilmStock = { name: string; iso: number; kind: 'colour' | 'slide' | 'mono' | 'tungsten'; code: string };
+/** `id` is Fotufilm's stock id (its profile's file name); canister photos are keyed by it. */
+export type FilmStock = {
+  id: string;
+  name: string;
+  iso: number;
+  kind: 'colour' | 'slide' | 'mono' | 'tungsten';
+  code: string;
+};
 
-/** Placeholder stocks: the engine's real list replaces these. */
+/** Seven of Fotufilm's 47 stocks, enough to judge the browser; the engine's full list replaces these. */
 export const FILMS: FilmStock[] = [
-  { name: 'None', iso: 0, kind: 'colour', code: '—' },
-  { name: 'Colour negative 400', iso: 400, kind: 'colour', code: 'CN 400' },
-  { name: 'Colour negative 100', iso: 100, kind: 'colour', code: 'CN 100' },
-  { name: 'Consumer colour 200', iso: 200, kind: 'colour', code: 'CC 200' },
-  { name: 'Slide 50', iso: 50, kind: 'slide', code: 'E6 50' },
-  { name: 'Tungsten 800', iso: 800, kind: 'tungsten', code: 'T 800' },
-  { name: 'B&W 400', iso: 400, kind: 'mono', code: 'BW 400' },
-  { name: 'B&W 3200', iso: 3200, kind: 'mono', code: 'BW 3200' },
+  { id: 'none', name: 'None', iso: 0, kind: 'colour', code: '—' },
+  { id: 'portra400', name: 'Portra 400', iso: 400, kind: 'colour', code: 'CN 400' },
+  { id: 'ektar100', name: 'Ektar 100', iso: 100, kind: 'colour', code: 'CN 100' },
+  { id: 'gold200', name: 'Gold 200', iso: 200, kind: 'colour', code: 'CC 200' },
+  { id: 'velvia50', name: 'Velvia 50', iso: 50, kind: 'slide', code: 'E6 50' },
+  { id: 'cinestill800t', name: 'CineStill 800T', iso: 800, kind: 'tungsten', code: 'T 800' },
+  { id: 'trix400', name: 'Tri-X 400', iso: 400, kind: 'mono', code: 'BW 400' },
+  { id: 'delta3200', name: 'Delta 3200', iso: 3200, kind: 'mono', code: 'BW 3200' },
 ];
 
 /** In panel order: Film first, then the engine's order. */
@@ -105,13 +112,13 @@ export type Preset = { name: string; apply: Record<string, number>; film?: strin
 export const PRESETS: Preset[] = [
   {
     name: 'Everyday',
-    film: 'Colour negative 400',
+    film: 'Portra 400',
     apply: { temp: 12, highlights: -25, shadows: 18, grain: 22, halation: 15 },
   },
-  { name: 'Soft daylight', film: 'Colour negative 100', apply: { highlights: -40, shadows: 30, contrast: -10 } },
-  { name: 'Contrasty mono', film: 'B&W 400', apply: { contrast: 35, blacks: -20, grain: 45 } },
-  { name: 'Slide punch', film: 'Slide 50', apply: { contrast: 15, vibrance: 20 } },
-  { name: 'Night tungsten', film: 'Tungsten 800', apply: { temp: -25, halation: 60 } },
+  { name: 'Soft daylight', film: 'Ektar 100', apply: { highlights: -40, shadows: 30, contrast: -10 } },
+  { name: 'Contrasty mono', film: 'Tri-X 400', apply: { contrast: 35, blacks: -20, grain: 45 } },
+  { name: 'Slide punch', film: 'Velvia 50', apply: { contrast: 15, vibrance: 20 } },
+  { name: 'Night tungsten', film: 'CineStill 800T', apply: { temp: -25, halation: 60 } },
   { name: 'Lift shadows', apply: { shadows: 40, blacks: 10 }, partial: true },
   {
     name: 'Warm grade',

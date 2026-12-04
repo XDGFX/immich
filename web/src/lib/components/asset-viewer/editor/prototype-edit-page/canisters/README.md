@@ -1,30 +1,24 @@
 # Canister photos (prototype, XDGFX/immich#17)
 
-Drop one image per stock here, named as below. `FilmCanister.svelte` picks it up on reload; a stock
-without one falls back to the tinted `canister.webp`. Any of `.webp`, `.png` or `.jpg`; Cal crops are
-fine, they're fitted to the same frame.
+One photo per Fotufilm stock, named by its stock id (the profile's file name in Fotufilm's
+`licenses/FILM-PROFILES.txt`, e.g. `portra400`, `velvia50`), as `.webp`, `.png` or `.jpg`.
+`FilmCanister.svelte` picks them up on reload; a stock without one falls back to a tinted canister.
 
-| File | Stock in the prototype | Suggested real label |
-| --- | --- | --- |
-| `colour-negative-400` | Colour negative 400 | Kodak Portra 400 |
-| `colour-negative-100` | Colour negative 100 | Kodak Ektar 100 |
-| `consumer-colour-200` | Consumer colour 200 | Kodak Gold 200 |
-| `slide-50` | Slide 50 | Fujichrome Velvia 50 |
-| `tungsten-800` | Tungsten 800 | CineStill 800T |
-| `b-w-400` | B&W 400 | Kodak Tri-X 400 |
-| `b-w-3200` | B&W 3200 | Ilford Delta 3200 |
+Each shows the real film's label, as a vintage, recovered roll. Done so far: `portra400`, `ektar100`,
+`velvia50`, `delta3200` (Cal, Nano Banana). Still to make for the prototype's sample: `gold200`,
+`cinestill800t`, `trix400`. The other 40 come when the browser shows the engine's full list.
 
-## Generating them
+## Generating one
 
-Give Nano Banana `_reference.png` as the reference image so every canister has the same tin, angle,
+Give Nano Banana `_reference.png` as the reference image, so every canister has the same tin, angle,
 light and frame, and change only the label:
 
 > Edit this photo. Keep the canister, its steel caps, the film leader, the camera angle, the lighting,
 > the framing and the pure black background exactly as they are. Replace only the blank paper label
-> with the original **{real label}** 35 mm cassette label, in its real layout, colours and type,
+> with the original **{real film}** 35 mm cassette label, in its real layout, colours and type,
 > wrapping around the cylinder. Make it a vintage, recovered roll: the label faded and slightly
 > sun-bleached, fine scratches and scuffs, a worn edge, a small tear or crease, light grime. Keep the
 > printing legible. Photorealistic, same resolution and aspect ratio.
 
 Keep the background pure black and the canister in the same place; the editor shows them on black
-with no frame, so any grey or offset shows.
+with no frame, so any grey or offset shows. Convert with `cwebp -q 86 -resize 0 600`.

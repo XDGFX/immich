@@ -9,15 +9,18 @@
 
   type Art = { body: string; ink: string; band: string; word: string };
   const ART: Record<string, Art> = {
-    'Colour negative 400': { body: '#b3372b', ink: '#fff3e4', band: '#e9b44c', word: 'NEG' },
-    'Colour negative 100': { body: '#e2b852', ink: '#2a1b0c', band: '#b3372b', word: 'NEG' },
-    'Consumer colour 200': { body: '#2f7756', ink: '#f6efdd', band: '#e9c44c', word: 'COL' },
-    'Slide 50': { body: '#24477d', ink: '#f1f3f8', band: '#dcd3b8', word: 'E6' },
-    'Tungsten 800': { body: '#2c6571', ink: '#eef5f2', band: '#dcb46d', word: 'TUNG' },
-    'B&W 400': { body: '#efebe1', ink: '#151515', band: '#151515', word: 'PAN' },
-    'B&W 3200': { body: '#1a1a1a', ink: '#f3f3f3', band: '#e0533d', word: 'PAN' },
+    portra400: { body: '#b3372b', ink: '#fff3e4', band: '#e9b44c', word: 'NEG' },
+    ektar100: { body: '#e2b852', ink: '#2a1b0c', band: '#b3372b', word: 'NEG' },
+    gold200: { body: '#2f7756', ink: '#f6efdd', band: '#e9c44c', word: 'COL' },
+    velvia50: { body: '#24477d', ink: '#f1f3f8', band: '#dcd3b8', word: 'E6' },
+    cinestill800t: { body: '#2c6571', ink: '#eef5f2', band: '#dcb46d', word: 'TUNG' },
+    trix400: { body: '#efebe1', ink: '#151515', band: '#151515', word: 'PAN' },
+    delta3200: { body: '#1a1a1a', ink: '#f3f3f3', band: '#e0533d', word: 'PAN' },
   };
-  const art = $derived(ART[stock.name]);
+  // Tinted stand-in for a stock without its own photo yet; any Fotufilm stock gets a neutral one.
+  const art = $derived(
+    stock.id === 'none' ? undefined : (ART[stock.id] ?? { body: '#3a3a3a', ink: '#eee', band: '#777', word: '' }),
+  );
 
   // A real photo per stock, when one has been dropped into ./canisters (see its README).
   const PHOTOS = import.meta.glob('./canisters/*.{webp,png,jpg,jpeg}', {
@@ -25,10 +28,7 @@
     query: '?url',
     import: 'default',
   }) as Record<string, string>;
-  const slug = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
-  const photo = $derived(
-    Object.entries(PHOTOS).find(([path]) => path.replace(/^.*\/|\.\w+$/g, '') === slug(stock.name))?.[1],
-  );
+  const photo = $derived(Object.entries(PHOTOS).find(([path]) => path.replace(/^.*\/|\.\w+$/g, '') === stock.id)?.[1]);
 </script>
 
 <span class="can" class:empty={!art} style:--s={size} aria-hidden="true">

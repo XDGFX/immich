@@ -996,7 +996,7 @@
     border-radius: 4px;
     margin-bottom: 6px;
   }
-  /* Name on one line, speed beneath, so "Colour negative 100" and "400" tell apart and rows line up. */
+  /* Name on one line, speed beneath, so "Tri-X" and "Delta" read with their speeds and rows line up. */
   [data-look^='gallery'] .stock-name {
     font-size: 12.5px;
     white-space: nowrap;
