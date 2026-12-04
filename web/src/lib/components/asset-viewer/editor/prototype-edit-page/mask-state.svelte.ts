@@ -460,3 +460,8 @@ export function paintMask(
   ctx.globalCompositeOperation = 'destination-in';
   ctx.drawImage(mask, 0, 0, w, h);
 }
+
+// A hot swap of this module would leave components holding the old singleton, so reload instead.
+if (import.meta.hot) {
+  import.meta.hot.accept(() => window.location.reload());
+}
