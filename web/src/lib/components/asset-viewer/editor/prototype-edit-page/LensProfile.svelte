@@ -166,8 +166,9 @@
   .model {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 34px;
+    gap: 10px;
+    height: 42px;
+    padding: 0 10px 0 12px;
     text-align: left;
   }
   .ic {

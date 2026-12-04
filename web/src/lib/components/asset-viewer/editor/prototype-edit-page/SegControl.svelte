@@ -21,7 +21,7 @@
   );
 </script>
 
-<div class={['seg', size]} role="radiogroup" aria-label={label} style:--n={options.length} style:--i={index}>
+<div class={['seg', size, options.some((o) => !o.icon) && 'words']} role="radiogroup" aria-label={label} style:--n={options.length} style:--i={index}>
   <span class="thumb" aria-hidden="true"></span>
   {#each options as o (o.value)}
     <button
@@ -54,6 +54,17 @@
   .seg.sm {
     --w: 34px;
     --h: 26px;
+  }
+  /* Words fill the row in equal segments instead of fixed icon cells. */
+  .seg.words {
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  }
+  .seg.words .thumb {
+    width: calc((100% - 4px) / var(--n));
+    transform: translateX(calc(var(--i) * 100%));
+  }
+  .seg.words .text {
+    padding: 0 10px;
   }
   /* The thumb travels to the chosen segment on the editor's arrival curve. */
   .thumb {
