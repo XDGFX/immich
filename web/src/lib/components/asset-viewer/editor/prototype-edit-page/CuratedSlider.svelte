@@ -1,17 +1,17 @@
 <script lang="ts">
   // PROTOTYPE, throwaway (XDGFX/immich#17), round 7. The safelight slider, curated: a hairline ramp
   // that shows what the control does, a swatch at each end naming the extremes, a fine tick scale
-  // with the zero marked, and a small turned knob whose pip goes safelight red once moved.
+  // with a dot above at the default, and a ring knob that goes safelight red once moved.
   // Every ramp uses one palette: ~55% saturation, so no single control shouts.
   // Double-click resets; release records one history step.
-  import { protoEdit, type Control } from './prototype-state.svelte.ts';
+  import { defaultOf, protoEdit, type Control } from './prototype-state.svelte.ts';
 
   let { control, disabled = false }: { control: Control; disabled?: boolean } = $props();
 
   const value = $derived(protoEdit.current.values[control.key]);
   const pct = (v: number) => ((v - control.min) / (control.max - control.min)) * 100;
-  const bipolar = $derived(control.min < 0);
-  const zero = $derived(pct(Math.min(control.max, Math.max(control.min, 0))));
+  // Where the control rests by default, marked by a small dot above the ramp.
+  const home = $derived(pct(defaultOf(control.key)));
   const changed = $derived(!protoEdit.isDefault(control.key));
 
   const SPECTRUM = '#c5584c,#c79a4f,#8fb05a,#55a99f,#5d7fc4,#9a62b8,#c5584c';
@@ -67,7 +67,7 @@
       </span>
       <span class="ticks" aria-hidden="true">
         {#each TICKS as t (t)}<i style:left={`${t}%`}></i>{/each}
-        {#if bipolar}<i class="zero" style:left={`${zero}%`}></i>{/if}
+        <i class="home" style:left={`${home}%`}></i>
       </span>
       <input
         type="range"
@@ -187,10 +187,14 @@
     margin-left: -0.5px;
     background: rgb(255 255 255 / 0.13);
   }
-  .ticks i.zero {
-    top: -10px;
-    height: 12px;
-    background: rgb(255 255 255 / 0.32);
+  /* The default: a small dot riding just above the ramp, clear of the knob's ring. */
+  .ticks i.home {
+    top: -13px;
+    width: 3px;
+    height: 3px;
+    margin-left: -1.5px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.38);
   }
   input {
     position: absolute;

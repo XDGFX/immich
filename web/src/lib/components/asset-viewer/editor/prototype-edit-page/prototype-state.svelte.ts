@@ -91,7 +91,7 @@ export const GROUPS: Group[] = [
 ];
 
 const ALL = GROUPS.flatMap((g) => g.controls);
-const defaultOf = (key: string) => (key === 'filmStrength' ? 100 : 0);
+export const defaultOf = (key: string) => (key === 'filmStrength' ? 100 : 0);
 
 export type Mask = {
   id: number;
