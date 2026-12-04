@@ -1,0 +1,314 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway (XDGFX/immich#19): how do presets name themselves? Open this file in a browser.
+     Four naming schemes side by side on the same presets; sliders and Save to try your own and see clashes. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preset Names</title>
+<style>
+  :root { --bg:#111214; --panel:#1a1c1f; --line:#2a2d31; --text:#e8e6e1; --dim:#8b8f96; --acc:#e0a458; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 -apple-system, system-ui, sans-serif; }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 4px; font-size:17px; font-weight:600; }
+  header p { margin:0; color:var(--dim); max-width:900px; }
+  main { display:grid; grid-template-columns: 300px 1fr; gap:0; }
+  aside { padding:16px 20px; border-right:1px solid var(--line); background:var(--panel); }
+  aside label { display:grid; grid-template-columns: 92px 1fr 38px; align-items:center; gap:6px; font-size:12px; color:var(--dim); margin:3px 0; }
+  aside input[type=range] { width:100%; accent-color:var(--acc); }
+  aside select { width:100%; background:#000; color:var(--text); border:1px solid var(--line); padding:4px; margin:4px 0 10px; }
+  aside output { text-align:right; color:var(--text); font-variant-numeric: tabular-nums; }
+  button { background:var(--acc); color:#111; border:0; padding:7px 12px; border-radius:6px; font-weight:600; cursor:pointer; margin:10px 6px 0 0; }
+  button.ghost { background:transparent; color:var(--dim); border:1px solid var(--line); }
+  section { padding:16px 20px; overflow-x:auto; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:4px 0 10px; font-weight:600; }
+  .schemes { display:grid; grid-template-columns: repeat(4, minmax(170px,1fr)); gap:10px; margin-bottom:22px; }
+  .scheme { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .scheme .t { font-size:11px; color:var(--acc); text-transform:uppercase; letter-spacing:.06em; }
+  .scheme .how { font-size:12px; color:var(--dim); margin:2px 0 8px; min-height:34px; }
+  .name { font-size:18px; font-weight:600; letter-spacing:-.01em; }
+  .film { font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); margin-top:1px; }
+  .alts { font-size:12px; color:var(--dim); margin-top:6px; }
+  table { border-collapse:collapse; width:100%; min-width:900px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); font-weight:600; }
+  td.n { font-weight:600; font-size:15px; }
+  td.n small { display:block; font-weight:400; font-size:10.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; }
+  td.d { color:var(--dim); font-size:12px; max-width:220px; }
+  tr.new td { background:#e0a45814; }
+  .clash { color:var(--acc); font-size:11px; font-weight:400; }
+  .filmmode { margin:0 0 14px; color:var(--dim); font-size:12px; }
+  .filmmode label { margin-right:12px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>How do presets name themselves?</h1>
+  <p>Four schemes name the same presets. Each works out the look's <b>traits</b> (warm, soft, gritty and so on) from the settings, then picks words for them. The plain description under each row is the hover detail. Move the sliders to see what the current settings would be called, and press Save to add them to the list and see how a clash is resolved: a clash takes the next word on the list, never a numeral until the list runs out. Reload to reset.</p>
+</header>
+<main>
+<aside>
+  <h2>Settings</h2>
+  <select id="film"></select>
+  <div id="sliders"></div>
+  <button id="save">Save as preset</button><button class="ghost" id="reset">Zero</button>
+  <h2 style="margin-top:18px">Traits read</h2>
+  <div id="traits" style="font-size:12px;color:var(--dim)"></div>
+</aside>
+<section>
+  <div class="filmmode">Film shows as:
+    <label><input type="radio" name="fm" value="sub" checked> a line under the name</label>
+    <label><input type="radio" name="fm" value="in"> part of the name</label>
+    <label><input type="radio" name="fm" value="off"> hover only</label>
+  </div>
+  <h2>These settings would be called</h2>
+  <div class="schemes" id="live"></div>
+  <h2>Presets</h2>
+  <table><thead id="thead"></thead><tbody id="rows"></tbody></table>
+</section>
+</main>
+<script>
+const FILMS = [
+  ['', 'No film', 'none'], ['Portra 400','Portra 400','colour'], ['Ektar 100','Ektar 100','colour'], ['Gold 200','Gold 200','colour'],
+  ['Superia 400','Superia 400','colour'], ['Velvia 50','Velvia 50','slide'], ['Provia 100F','Provia 100F','slide'],
+  ['Kodachrome 64','Kodachrome 64','slide'], ['Tri-X 400','Tri-X 400','mono'], ['HP5 Plus 400','HP5 Plus 400','mono'],
+  ['Acros 100','Acros 100','mono'], ['Delta 3200','Delta 3200','mono'], ['CineStill 800T','CineStill 800T','tungsten'],
+  ['Vision3 250D','Vision3 250D','colour'], ['Instax Mini','Instax Mini','colour'], ['LomoChrome Purple','LomoChrome Purple','colour'],
+];
+const filmKind = (f) => (FILMS.find((x) => x[0] === f) || [,,'none'])[2];
+
+const CONTROLS = [
+  ['exposure',-2,2,0.1], ['contrast',-50,50,1], ['highlights',-60,60,1], ['shadows',-60,60,1], ['blacks',-40,40,1],
+  ['temp',-50,50,1], ['vibrance',-50,50,1], ['saturation',-60,60,1], ['grain',0,100,1], ['halation',0,100,1],
+  ['gradeShadowHue',0,360,5], ['gradeShadowAmt',0,50,1], ['gradeHighHue',0,360,5], ['gradeHighAmt',0,50,1],
+];
+
+const SAMPLES = [
+  { film:'Portra 400', apply:{ temp:12, highlights:-25, shadows:18, grain:22, halation:15 } },
+  { film:'Portra 400', apply:{ temp:14, highlights:-30, shadows:22, contrast:-8 } },
+  { film:'Ektar 100', apply:{ temp:18, highlights:-15, shadows:20, contrast:-10 } },
+  { film:'Gold 200', apply:{ temp:22, vibrance:20, saturation:8 } },
+  { film:'Tri-X 400', apply:{ contrast:35, blacks:-20, grain:45 } },
+  { film:'HP5 Plus 400', apply:{ contrast:-15, highlights:-30, shadows:25 } },
+  { film:'Velvia 50', apply:{ contrast:15, vibrance:25 } },
+  { film:'CineStill 800T', apply:{ temp:-25, halation:60 } },
+  { film:'Superia 400', apply:{ temp:-14, highlights:-20, shadows:15, saturation:-10 } },
+  { film:'Kodachrome 64', apply:{ saturation:-25, contrast:10, grain:20 } },
+  { film:'Provia 100F', apply:{ exposure:0.7, contrast:-10 } },
+  { film:'Delta 3200', apply:{ exposure:-0.8, grain:70, contrast:20 } },
+  { film:'Vision3 250D', apply:{ gradeShadowHue:200, gradeShadowAmt:25, gradeHighHue:40, gradeHighAmt:15, contrast:10 } },
+  { film:'', apply:{ shadows:40, blacks:10 } },
+  { film:'', apply:{ gradeShadowHue:290, gradeShadowAmt:20, gradeHighHue:60, gradeHighAmt:12 } },
+];
+
+// ---- traits --------------------------------------------------------------
+const g = (s,k) => s[k] || 0;
+const c01 = (n) => Math.max(0, Math.min(1, n));
+const HUE = [[15,'rose'],[45,'amber'],[70,'gold'],[150,'olive'],[210,'teal'],[250,'blue'],[300,'violet'],[345,'magenta'],[360,'rose']];
+const hue = (h) => HUE.find(([m]) => ((h%360)+360)%360 <= m)[1];
+
+function traits(s, film) {
+  const t = {
+    warm: g(s,'temp') >= 8 ? c01(g(s,'temp')/25) : 0,
+    cool: g(s,'temp') <= -8 ? c01(-g(s,'temp')/30) : 0,
+    soft: (g(s,'highlights') <= -10 || g(s,'shadows') >= 10 || g(s,'contrast') <= -10) ? c01((g(s,'shadows') - g(s,'highlights') - g(s,'contrast'))/70) : 0,
+    hard: (g(s,'contrast') >= 15 || g(s,'blacks') <= -15) ? c01((g(s,'contrast') - g(s,'blacks'))/60) : 0,
+    vivid: g(s,'vibrance') + g(s,'saturation') >= 12 ? c01((g(s,'vibrance') + g(s,'saturation'))/30) : 0,
+    muted: (g(s,'saturation') <= -12 || g(s,'vibrance') <= -15) ? c01(-(g(s,'saturation') + g(s,'vibrance'))/40) : 0,
+    bright: g(s,'exposure') >= 0.4 ? c01(g(s,'exposure')/1.2) : 0,
+    dark: g(s,'exposure') <= -0.4 ? c01(-g(s,'exposure')/1.2) : 0,
+    gritty: g(s,'grain') >= 35 ? c01(g(s,'grain')/60) : 0,
+    glow: g(s,'halation') >= 35 ? c01(g(s,'halation')/60) : 0,
+  };
+  const sh = g(s,'gradeShadowAmt'), hi = g(s,'gradeHighAmt');
+  const split = sh >= 5 && hi >= 5 && hue(g(s,'gradeShadowHue')) !== hue(g(s,'gradeHighHue'))
+    ? { a: hue(g(s,'gradeShadowHue')), b: hue(g(s,'gradeHighHue')) } : null;
+  const mono = filmKind(film) === 'mono';
+  // Colour family: what colour the look is. Light family: what the light is doing.
+  const colour = mono ? 'mono' : split ? 'split' : t.vivid >= 0.6 ? 'vivid' : t.muted >= 0.5 ? 'muted'
+    : t.warm ? 'warm' : t.cool ? 'cool' : 'neutral';
+  const lightKeys = ['glow','gritty','hard','soft','bright','dark'];
+  const light = lightKeys.map((k) => [k, t[k]]).filter(([,v]) => v > 0.15).sort((a,b) => b[1]-a[1])[0]?.[0] || 'plain';
+  return { t, colour, light, split, mono };
+}
+
+// ---- schemes -------------------------------------------------------------
+const HUE_THING = { rose:'Rosewater', amber:'Marmalade', gold:'Mustard', olive:'Gumleaf', teal:'Seaglass', blue:'Cornflower', violet:'Jacaranda', magenta:'Bougainvillea' };
+
+const PAINT = {
+  'warm-soft':   ['Honey on Toast','Sunday Arvo','Apricot Jam','Biscuit Tin','Peach Fuzz','Late Lunch'],
+  'warm-hard':   ['Red Dirt','Terracotta','Rust Bucket','Brick Kiln'],
+  'warm-glow':   ['Candle Wax','Lamp Glow','Embers'],
+  'warm-gritty': ['Sandpaper','Gravel Rash','Dusty Road'],
+  'warm':        ['Toffee Apple','Copper Pot','Marmalade','Caramel Slice'],
+  'cool-soft':   ['Sea Fog','Wet Pavement','Dove Grey','Morning Frost'],
+  'cool-glow':   ['Night Bus','Servo at 2am','Neon Noodle','Last Tram'],
+  'cool-hard':   ['Cold Snap','Steel Wool','Ice Bucket'],
+  'cool':        ['Harbour Blue','Gum Shadow','Slate Roof'],
+  'mono-hard':   ['Coal Scuttle','Wet Slate','Liquorice','Ink Blot'],
+  'mono-soft':   ['Pewter','Silver Spoon','Pencil Shavings','Fog Horn'],
+  'mono-gritty': ['Pencil Lead','Iron Filings','Static'],
+  'mono-dark':   ['Blackout Blind','Coal Mine','Cellar Door'],
+  'mono':        ['Newsprint','Chalk and Cheese','Salt and Pepper'],
+  'vivid':       ['Fruit Salad','Boiled Lolly','Lorikeet','Paddle Pop'],
+  'muted':       ['Old Postcard','Weak Tea','Faded Denim','Op-Shop Find','Dusty Shelf'],
+  'neutral-bright':['Bleached Bones','Sunscreen','Whitewash','Salt Flat'],
+  'neutral-dark': ['After Hours','Cellar Door','Blackout'],
+  'neutral-soft': ['Linen Cupboard','Oat Milk','Cotton Wool'],
+  'neutral':     ['House White','Plain Toast','Weeknight'],
+};
+const paint = ({ colour, light, split }) => split
+  ? [`${HUE_THING[split.a]} and ${HUE_THING[split.b]}`, `${HUE_THING[split.b]} and ${HUE_THING[split.a]}`]
+  : [...(PAINT[`${colour}-${light}`] || []), ...(PAINT[colour] || PAINT.neutral)];
+
+const PLACES = {
+  warm:['Broome','Byron','Uluru','Noosa','Kalgoorlie','Margaret River'], cool:['Hobart','Katoomba','Ballarat','Cradle Mountain','Albany'],
+  neutral:['Canberra','Adelaide','Geelong','Toowoomba'], mono:['Flinders Lane','Fremantle','Port Arthur','Hosier Lane'],
+  vivid:['the Daintree','Cairns','Rottnest','the Reef'], muted:['Broken Hill','Silverton','Hill End','Beechworth'],
+  glow:['Kings Cross','Chinatown','the Valley','Northbridge'],
+};
+const TIMES = {
+  soft:['at Dusk','Late Arvo','after Rain','in Winter'], hard:['at Noon','in January','Midday'], glow:['at 2am','after Dark','Last Train'],
+  gritty:['in a Dust Storm','on Old Stock','in the Wet'], bright:['at Ten','in Summer','Morning'], dark:['at Midnight','by Torchlight','Blackout'],
+  plain:['on a Tuesday','Midweek','Mid-morning'],
+};
+function place({ colour, light, split }) {
+  const ps = light === 'glow' ? PLACES.glow : PLACES[split ? (['teal','blue','violet'].includes(split.a) ? 'cool' : 'warm') : colour];
+  const ts = TIMES[light];
+  const out = [];
+  for (let i = 0; i < Math.max(ps.length, ts.length) * 2; i++) out.push(`${ps[i % ps.length]} ${ts[Math.floor(i / ps.length) % ts.length]}`);
+  return [...new Set(out.map((n) => n[0].toUpperCase() + n.slice(1)))];
+}
+
+const PUNS = {
+  'Portra 400':     { warm:['Portra Wine','Import Portra'], any:['Portra-bello','Portra-it Mode'] },
+  'Ektar 100':      { any:['Ektar Nectar','Hektar of Sun'] },
+  'Gold 200':       { warm:['Gold Rush','Gold Coast'], any:["Fool's Gold",'Pot of Gold'] },
+  'Superia 400':    { any:['Superia Complex','Superia Inferior'] },
+  'Velvia 50':      { any:['Velvia Underground','Crushed Velvia'] },
+  'Provia 100F':    { any:['Divine Provia-dence','Provia-sional'] },
+  'Kodachrome 64':  { muted:['Kodachrome Home'], any:['Mama Kodachrome','Kodachrome Dome'] },
+  'Tri-X 400':      { hard:['Tri-X and Treats','Bag of Tri-X'], any:['Tri-X of the Light','Hat Tri-X'] },
+  'HP5 Plus 400':   { any:['HP Sauce','HP Sauce Light'] },
+  'Acros 100':      { any:['Acros the Universe','Acros the Ditch'] },
+  'Delta 3200':     { any:['Delta Blues','Delta Force'] },
+  'CineStill 800T': { glow:['CineStill Life','CineStill Awake'], any:['CineStill Dreaming'] },
+  'Vision3 250D':   { any:['Tunnel Vision','Double Vision'] },
+  'Instax Mini':    { any:['Instax Return','Instax Haven'] },
+  'LomoChrome Purple': { any:['Purple Patch','Purple Prose'] },
+};
+function pun(tr, film, gen) {
+  const p = PUNS[film];
+  if (!p) return gen.map((x) => film ? `${x}` : x); // no film, no pun: fall back to the generated pair
+  const keys = [tr.light, tr.colour];
+  return [...keys.flatMap((k) => p[k] || []), ...p.any, ...gen.map((x) => `${film.split(' ')[0]} ${x.split(' ')[1]}`)];
+}
+
+const ADJ = {
+  warm:['Honey','Toffee','Apricot','Copper','Caramel','Marmalade'], cool:['Slate','Harbour','Denim','Steel','Glacier','Gumleaf'],
+  neutral:['Linen','Oat','Pebble','Chalk','Driftwood'], mono:['Charcoal','Graphite','Silver','Ink','Pewter'],
+  vivid:['Sherbet','Mango','Lorikeet','Lolly'], muted:['Dusty','Faded','Weathered','Sun-bleached'],
+};
+const NOUN = {
+  soft:['Haze','Hush','Afternoon','Drift','Whisper'], hard:['Edge','Snap','Glare','Noon'], glow:['Glow','Halo','Lantern','Neon'],
+  gritty:['Grit','Gravel','Static','Sand'], bright:['Morning','Daylight','Bloom'], dark:['Midnight','Shadow','Cellar'],
+  plain:['Day','Hour','Light'],
+};
+function pair({ colour, light, split }) {
+  const as = split ? [HUE_THING[split.a], HUE_THING[split.b]] : ADJ[colour];
+  const ns = NOUN[light];
+  const out = [];
+  for (let i = 0; i < ns.length; i++) for (let j = 0; j < as.length; j++) out.push(`${as[(i + j) % as.length]} ${ns[i]}`);
+  return out;
+}
+
+const SCHEMES = [
+  { key:'paint', title:'A · Paint chart', how:'Curated list per look (colour × light). Film stays out of the name.', gen:(tr) => paint(tr) },
+  { key:'place', title:'B · Place and hour', how:'Australian place for the colour, time of day for the light.', gen:(tr) => place(tr) },
+  { key:'pun',   title:'C · Film pun', how:'Curated puns per film, chosen by trait; falls back to film + light word.', gen:(tr, film) => pun(tr, film, pair(tr)) },
+  { key:'pair',  title:'D · Generated pair', how:'Colour word + light word from two vocabularies. Never runs out.', gen:(tr) => pair(tr) },
+];
+
+// ---- plain description (the hover detail) ---------------------------------
+const MOVES = [
+  ['exposure','brighter','darker',1],['contrast','more contrast','softer contrast',30],['highlights','brighter highlights','held highlights',30],
+  ['shadows','open shadows','deep shadows',30],['blacks','lifted blacks','inky blacks',20],['temp','warm','cool',20],
+  ['vibrance','vivid','muted',20],['saturation','saturated','desaturated',20],['grain','grain','grain',40],['halation','halation','halation',40],
+];
+function detail(s, film, tr) {
+  const out = MOVES.filter(([k,,,sc]) => Math.abs(g(s,k))/sc >= 0.4).map(([k,u,d]) => g(s,k) > 0 ? u : d);
+  if (tr.split) out.push(`${tr.split.a} and ${tr.split.b} split`);
+  return [film, ...out].filter(Boolean).join(' · ');
+}
+
+// ---- naming with clash handling ------------------------------------------
+const NUM = ['', ' II', ' III', ' IV'];
+function nameAll(list) {
+  const taken = Object.fromEntries(SCHEMES.map((s) => [s.key, new Set()]));
+  return list.map((p) => {
+    const tr = traits(p.apply, p.film);
+    const names = {};
+    for (const sc of SCHEMES) {
+      const cands = sc.gen(tr, p.film);
+      const free = cands.findIndex((c) => !taken[sc.key].has(c));
+      let name = free >= 0 ? cands[free] : NUM.map((n) => cands[0] + n).find((c) => !taken[sc.key].has(c));
+      taken[sc.key].add(name);
+      names[sc.key] = { name, clash: free > 0, alts: cands.filter((c) => !taken[sc.key].has(c)).slice(0, 2) };
+    }
+    return { ...p, tr, names, detail: detail(p.apply, p.film, tr) };
+  });
+}
+
+// ---- UI ------------------------------------------------------------------
+const saved = [...SAMPLES];
+const cur = Object.fromEntries(CONTROLS.map(([k]) => [k, 0]));
+let curFilm = 'Portra 400';
+let lastNew = -1;
+const fm = () => document.querySelector('input[name=fm]:checked').value;
+const esc = (s) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+function nameHtml(n, film, cls = 'name') {
+  const mode = fm();
+  const main = mode === 'in' && film ? `${n} <span style="color:var(--dim);font-weight:400">${esc(film)}</span>` : esc(n);
+  return `<div class="${cls}">${main}</div>${mode === 'sub' && film ? `<div class="film">${esc(film)}</div>` : ''}`;
+}
+
+function render() {
+  const all = nameAll([...saved, { film: curFilm, apply: { ...cur } }]);
+  const live = all.pop();
+  document.getElementById('traits').innerHTML =
+    `colour: <b style="color:var(--text)">${live.tr.colour}</b> · light: <b style="color:var(--text)">${live.tr.light}</b><br>` +
+    Object.entries(live.tr.t).filter(([,v]) => v > 0).map(([k,v]) => `${k} ${v.toFixed(2)}`).join(', ');
+  document.getElementById('live').innerHTML = SCHEMES.map((sc) => {
+    const n = live.names[sc.key];
+    return `<div class="scheme" title="${esc(live.detail)}"><div class="t">${sc.title}</div><div class="how">${sc.how}</div>
+      ${nameHtml(n.name, live.film)}${n.clash ? '<div class="clash">first choice taken</div>' : ''}
+      <div class="alts">${n.alts.length ? 'or: ' + n.alts.map(esc).join(' · ') : ''}</div></div>`;
+  }).join('') ;
+  document.getElementById('thead').innerHTML = `<tr>${SCHEMES.map((s) => `<th>${s.title}</th>`).join('')}<th>Plain description (hover)</th></tr>`;
+  document.getElementById('rows').innerHTML = all.map((p, i) => `<tr class="${i === lastNew ? 'new' : ''}" title="${esc(p.detail)}">${
+    SCHEMES.map((sc) => `<td class="n">${nameHtml(p.names[sc.key].name, p.film, '')}${p.names[sc.key].clash ? '<span class="clash">clash: next word</span>' : ''}</td>`).join('')
+  }<td class="d">${esc(p.detail)}</td></tr>`).join('');
+}
+
+const fsel = document.getElementById('film');
+fsel.innerHTML = FILMS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+fsel.value = curFilm;
+fsel.onchange = () => { curFilm = fsel.value; render(); };
+document.getElementById('sliders').innerHTML = CONTROLS.map(([k, mn, mx, st]) =>
+  `<label>${k}<input type="range" id="s-${k}" min="${mn}" max="${mx}" step="${st}" value="0"><output id="o-${k}">0</output></label>`).join('');
+for (const [k] of CONTROLS) {
+  const el = document.getElementById(`s-${k}`);
+  el.oninput = () => { cur[k] = +el.value; document.getElementById(`o-${k}`).textContent = el.value; render(); };
+}
+document.getElementById('save').onclick = () => { saved.push({ film: curFilm, apply: { ...cur } }); lastNew = saved.length - 1; render(); };
+document.getElementById('reset').onclick = () => { for (const [k] of CONTROLS) { cur[k] = 0; document.getElementById(`s-${k}`).value = 0; document.getElementById(`o-${k}`).textContent = 0; } render(); };
+document.querySelectorAll('input[name=fm]').forEach((r) => (r.onchange = render));
+// Start the sliders on the first sample so the live panel shows something.
+Object.assign(cur, SAMPLES[0].apply);
+for (const [k] of CONTROLS) { document.getElementById(`s-${k}`).value = cur[k]; document.getElementById(`o-${k}`).textContent = cur[k]; }
+render();
+</script>
+</body>
+</html>
