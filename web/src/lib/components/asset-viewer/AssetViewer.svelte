@@ -7,11 +7,11 @@
   import NextAssetAction from '#lib/components/asset-viewer/actions/NextAssetAction.svelte';
   import PreviousAssetAction from '#lib/components/asset-viewer/actions/PreviousAssetAction.svelte';
   import type { Action, OnAction, PreAction } from '#lib/components/asset-viewer/actions/action.ts';
+  import Darkroom from '#lib/components/darkroom/Darkroom.svelte';
   import { AssetAction, ProjectionType } from '#lib/constants.ts';
   import { activityManager } from '#lib/managers/activity-manager.svelte.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
-  import { EditToolType, editManager } from '#lib/managers/edit/edit-manager.svelte.ts';
   import { eventManager } from '#lib/managers/event-manager.svelte.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import { getAssetActions } from '#lib/services/asset.service.ts';
@@ -52,8 +52,6 @@
   import SlideshowBar from './SlideshowBar.svelte';
   import SlideshowMetadataOverlay from './SlideshowMetadataOverlay.svelte';
   import VideoViewer from './VideoWrapperViewer.svelte';
-  import EditorPanel from './editor/EditorPanel.svelte';
-  import CropArea from './editor/transform-tool/CropArea.svelte';
 
   export type AssetCursor = {
     current: AssetResponseDto;
@@ -223,9 +221,11 @@
     onClose?.(asset.id);
   };
 
-  const closeEditor = async () => {
-    if (editManager.hasAppliedEdits) {
-      const refreshedAsset = await getAssetInfo({ id: asset.id });
+  // Immich fork: the darkroom replaces Immich's editor. A save re-renders the edited files, so the
+  // viewer re-reads the asset it closes on.
+  const closeEditor = async (photo: AssetResponseDto, saved: boolean) => {
+    if (saved || photo.id !== asset.id) {
+      const refreshedAsset = await getAssetInfo({ id: photo.id });
       onAssetChange?.(refreshedAsset);
       assetViewerManager.setAsset(refreshedAsset);
     }
@@ -444,9 +444,6 @@
     ) {
       return 'ImagePanaramaViewer';
     }
-    if (assetViewerManager.isShowEditor && editManager.selectedTool?.type === EditToolType.Transform) {
-      return 'CropArea';
-    }
     return 'PhotoViewer';
   });
 
@@ -577,8 +574,6 @@
       />
     {:else if viewerKind === 'ImagePanaramaViewer'}
       <ImagePanoramaViewer {asset} />
-    {:else if viewerKind === 'CropArea'}
-      <CropArea {asset} />
     {:else if viewerKind === 'PhotoViewer'}
       <PhotoViewer cursor={{ ...cursor, current: asset }} {sharedLink} {onSwipe} />
     {:else if viewerKind === 'VideoViewer'}
@@ -626,21 +621,14 @@
     </div>
   {/if}
 
-  {#if showDetailPanel || assetViewerManager.isShowEditor}
+  {#if showDetailPanel}
     <div
       transition:fly={{ duration: 150 }}
       data-testid="detail-panel"
-      class={[
-        'row-span-4 row-start-1 overflow-y-auto bg-light transition-all dark:border-l dark:border-s-immich-dark-gray',
-        showDetailPanel ? 'w-90' : 'w-100',
-      ]}
+      class="row-span-4 row-start-1 w-90 overflow-y-auto bg-light transition-all dark:border-l dark:border-s-immich-dark-gray"
       translate="yes"
     >
-      {#if showDetailPanel}
-        <DetailPanel {asset} currentAlbum={album} />
-      {:else if assetViewerManager.isShowEditor}
-        <EditorPanel {asset} onClose={closeEditor} />
-      {/if}
+      <DetailPanel {asset} currentAlbum={album} />
     </div>
   {/if}
 
@@ -693,6 +681,10 @@
         assetId={asset.id}
       />
     </div>
+  {/if}
+
+  {#if assetViewerManager.isShowEditor}
+    <Darkroom {asset} onClose={closeEditor} />
   {/if}
 </section>
 

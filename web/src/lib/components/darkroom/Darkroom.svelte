@@ -1,0 +1,707 @@
+<script lang="ts">
+  // Immich fork: the editor, in the Safelight style. Presets and history on the left, the photo and
+  // its shoot's filmstrip in the centre, scopes and the develop panels in engine order on the right.
+  // It replaces Immich's crop/rotate/mirror editor (AssetViewer.svelte).
+  import { PANELS, type Control } from '#lib/darkroom/controls.ts';
+  import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
+  import { Darkroom, type CompareMode, type StepKind, type StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
+  import type { Pixels } from '#lib/darkroom/scopes.ts';
+  import { executeMutation, queryClient } from '#lib/queries/client.ts';
+  import { getFotufilmEditsQuery, saveFotufilmEditMutation } from '#lib/queries/fotufilm.query.ts';
+  import { getServerErrorMessage } from '#lib/utils/handle-error.ts';
+  import '@fontsource-variable/hanken-grotesk';
+  import { STOCKS, editName, newEdit, type Edit, type PartName } from '@immich/edit-model';
+  import { isHttpError, type AssetResponseDto } from '@immich/sdk';
+  import {
+    mdiClose,
+    mdiCompare,
+    mdiFilmstrip,
+    mdiGrain,
+    mdiImageFilterBlackWhite,
+    mdiImageOutline,
+    mdiPalette,
+    mdiRestore,
+    mdiStar,
+    mdiToggleSwitchOutline,
+    mdiTune,
+    mdiTuneVertical,
+    mdiViewSplitVertical,
+    mdiWhiteBalanceSunny,
+  } from '@mdi/js';
+  import { onMount } from 'svelte';
+  import { t } from 'svelte-i18n';
+  import CuratedSlider from './CuratedSlider.svelte';
+  import DarkroomIcon from './DarkroomIcon.svelte';
+  import DarkroomPreview from './DarkroomPreview.svelte';
+  import FilmCurrent from './FilmCurrent.svelte';
+  import Filmstrip from './Filmstrip.svelte';
+  import PanelSection from './PanelSection.svelte';
+  import Scopes from './Scopes.svelte';
+  import SegControl from './SegControl.svelte';
+
+  let {
+    asset: opened,
+    onClose,
+  }: { asset: AssetResponseDto; onClose: (photo: AssetResponseDto, saved: boolean) => void } = $props();
+
+  /** The error body's code when a save is refused because the sidecar cannot be parsed. */
+  const SIDECAR_UNREADABLE = 'fotufilm-sidecar-unreadable';
+
+  // svelte-ignore state_referenced_locally
+  let asset = $state(opened);
+  let frames = $state<AssetResponseDto[]>([]);
+  let darkroom = $state<Darkroom>();
+  let sessionId = $state(crypto.randomUUID());
+  let savedOnce = $state(false);
+  let savedAny = $state(false);
+  let saving = $state(false);
+  let saveError = $state<string>();
+  let unreadable = $state<string | null>(null);
+  let frame = $state.raw<Pixels>();
+  let historyOpen = $state(false);
+
+  const ICONS: Record<PartName, string> = {
+    film: mdiFilmstrip,
+    light: mdiWhiteBalanceSunny,
+    colour: mdiPalette,
+    grade: mdiImageFilterBlackWhite,
+    grain: mdiGrain,
+  };
+  const STEP_ICONS: Record<StepKind, string> = {
+    slider: mdiTuneVertical,
+    switch: mdiToggleSwitchOutline,
+    film: mdiFilmstrip,
+    reset: mdiRestore,
+    cull: mdiStar,
+  };
+
+  const stockName = (id: string | null) => (id ? (STOCKS[id]?.name ?? id) : undefined);
+
+  const labelText = ({ key, values, terms }: StepLabel) =>
+    $t(key, {
+      values: { ...values, ...Object.fromEntries(Object.entries(terms ?? {}).map(([name, term]) => [name, $t(term)])) },
+    });
+
+  /** Opens a photo: its current edit, as a new edit of this session, or a fresh one. */
+  const open = async (photo: AssetResponseDto) => {
+    asset = photo;
+    darkroom = undefined;
+    frame = undefined;
+    saveError = undefined;
+    sessionId = crypto.randomUUID();
+    savedOnce = false;
+    const { edits, currentId, unreadableReason } = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
+    if (photo.id !== asset.id) {
+      return;
+    }
+    unreadable = unreadableReason;
+    const current = (edits as Edit[]).find((edit) => edit.id === currentId);
+    darkroom = new Darkroom(newEdit({ id: sessionId, name: current?.name ?? '', parts: current?.parts }));
+  };
+
+  onMount(() => {
+    void open(asset);
+  });
+
+  const save = async () => {
+    if (!darkroom || saving) {
+      return;
+    }
+    saving = true;
+    saveError = undefined;
+    const edit = $state.snapshot(darkroom.edit) as Edit;
+    if (!savedOnce) {
+      edit.name = editName({
+        film: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
+        date: new Date(),
+      });
+    }
+    await executeMutation(saveFotufilmEditMutation, [{ id: asset.id, fotufilmEditSaveDto: { edit: edit as never } }], {
+      onSuccess: () => {
+        darkroom!.edit.name = edit.name;
+        savedOnce = true;
+        savedAny = true;
+        unreadable = null;
+      },
+      onError: (error) => {
+        const reason = getServerErrorMessage(error) ?? String(error);
+        saveError = $t('darkroom_save_failed', { values: { reason } });
+        const data = isHttpError(error) ? (error.data as { code?: string } | undefined) : undefined;
+        if (data?.code === SIDECAR_UNREADABLE) {
+          unreadable = reason;
+        }
+      },
+    });
+    saving = false;
+  };
+
+  const close = () => onClose(asset, savedAny);
+
+  const select = (photo: AssetResponseDto) => {
+    if (photo.id !== asset.id) {
+      void open(photo);
+    }
+  };
+
+  const step = (offset: number) => {
+    const index = frames.findIndex((photo) => photo.id === asset.id);
+    const next = frames[index + offset];
+    if (next) {
+      select(next);
+    }
+  };
+
+  const applyChange = (id: string, change: CullChange) => {
+    frames = frames.map((photo) =>
+      photo.id === id
+        ? {
+            ...photo,
+            isFavorite: change.isFavorite ?? photo.isFavorite,
+            isTrashed: change.isTrashed ?? photo.isTrashed,
+            exifInfo: 'rating' in change ? { ...photo.exifInfo, rating: change.rating ?? null } : photo.exifInfo,
+          }
+        : photo,
+    );
+  };
+
+  const cull = async (key: string) => {
+    const action = cullForKey(key);
+    if (!action || !darkroom) {
+      return;
+    }
+    const target = frames.find((photo) => photo.id === asset.id) ?? asset;
+    const room = darkroom;
+    try {
+      const result = await applyCull(target, action, (change) => applyChange(target.id, change));
+      room.recordCull(result.label, result.undo, result.redo);
+    } catch {
+      // The mutation cache has reported the failure; nothing changed, so nothing is recorded.
+    }
+  };
+
+  const setCompare = (mode: CompareMode) => {
+    if (darkroom) {
+      darkroom.compare = mode;
+    }
+  };
+
+  const toggleCompare = (shift: boolean) => {
+    if (!darkroom) {
+      return;
+    }
+    if (shift) {
+      setCompare(darkroom.compare === 'split' ? 'edit' : 'split');
+    } else {
+      setCompare(darkroom.compare === 'side' ? 'edit' : 'side');
+    }
+  };
+
+  const isTyping = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLInputElement && target.type !== 'range'));
+
+  /** What a key does in the editor, or undefined when it does nothing here. */
+  const actionFor = (event: KeyboardEvent): (() => void) | undefined => {
+    const room = darkroom!;
+    const key = event.key;
+    const inInput = event.target instanceof HTMLInputElement;
+    if (event.metaKey || event.ctrlKey) {
+      switch (key.toLowerCase()) {
+        case 'z': {
+          return () => void (event.shiftKey ? room.redo() : room.undo());
+        }
+        case 's': {
+          return () => void save();
+        }
+      }
+      return;
+    }
+    if (event.altKey) {
+      return;
+    }
+    switch (key) {
+      case 'Escape': {
+        return () => {
+          if (!room.leaveMode()) {
+            close();
+          }
+        };
+      }
+      case '\\': {
+        return () => (room.showingBefore = !room.showingBefore);
+      }
+      case 'y':
+      case 'Y': {
+        return () => toggleCompare(event.shiftKey);
+      }
+      case 'Tab': {
+        return () => (room.panelsHidden = !room.panelsHidden);
+      }
+      case 'F6': {
+        return () => (room.filmstripHidden = !room.filmstripHidden);
+      }
+      case 'ArrowLeft':
+      case 'ArrowRight': {
+        return inInput ? undefined : () => step(key === 'ArrowLeft' ? -1 : 1);
+      }
+    }
+    if (cullForKey(key) && !inInput) {
+      return () => void cull(key);
+    }
+  };
+
+  /** Lightroom's shortcuts. Every key stops here, so the viewer behind the editor never acts on one. */
+  const onkeydown = (event: KeyboardEvent) => {
+    event.stopPropagation();
+    if (isTyping(event.target)) {
+      return;
+    }
+    // While the next photo loads, only moving on and closing work.
+    if (!darkroom) {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        step(event.key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+      return;
+    }
+    const action = actionFor(event);
+    if (action) {
+      event.preventDefault();
+      action();
+    }
+  };
+
+  const changedIn = (part: PartName) =>
+    darkroom
+      ? PANELS.find((panel) => panel.part === part)!
+          .groups.flatMap((group) => group.controls)
+          .filter((control) => (darkroom!.edit.parts[part] as Record<string, unknown>)[control.key] !== control.default)
+          .length
+      : 0;
+
+  const valueOf = (control: Control) =>
+    (darkroom!.edit.parts[control.part] as Record<string, unknown>)[control.key] as number;
+</script>
+
+<svelte:window onkeydowncapture={onkeydown} />
+
+<div
+  class="darkroom"
+  data-testid="darkroom"
+  data-ready={!!darkroom}
+  role="dialog"
+  aria-label={$t('darkroom_editor')}
+  aria-modal="true"
+>
+  <header class="top">
+    <button type="button" class="ghost icon" onclick={close} aria-label={$t('darkroom_close')}
+      ><DarkroomIcon path={mdiClose} /></button
+    >
+    <span class="file">{asset.originalFileName}</span>
+    {#if darkroom?.edit.name}<span class="edit-name">{darkroom.edit.name}</span>{/if}
+    {#if unreadable}
+      <span class="status" title={unreadable} data-testid="darkroom-unreadable"
+        >{$t('darkroom_sidecar_unreadable')}</span
+      >
+    {/if}
+    <span class="spacer"></span>
+    {#if darkroom}
+      <SegControl
+        label={$t('darkroom_compare')}
+        value={darkroom.compare}
+        onchange={setCompare}
+        options={[
+          { value: 'edit', label: $t('darkroom_compare_edit'), icon: mdiImageOutline },
+          { value: 'split', label: $t('darkroom_compare_split'), icon: mdiViewSplitVertical },
+          { value: 'side', label: $t('darkroom_compare_side'), icon: mdiCompare },
+        ]}
+      />
+    {/if}
+    {#if saveError}<span class="save-error" role="alert" title={saveError} data-testid="darkroom-save-error"
+        >{saveError}</span
+      >{/if}
+    <button type="button" class="save" onclick={save} disabled={!darkroom || saving}>{$t('darkroom_save')}</button>
+  </header>
+
+  <div class="body">
+    <aside class="left" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_presets')}>
+      <div class="pane">
+        <h2 class="section">{$t('darkroom_presets')}</h2>
+        <p class="note">{$t('darkroom_no_presets')}</p>
+        <button
+          type="button"
+          class="history-head"
+          onclick={() => (historyOpen = !historyOpen)}
+          aria-expanded={historyOpen}
+        >
+          <span class="section">{$t('darkroom_history')}</span>
+          {#if darkroom?.steps.length}<span class="count">{darkroom.steps.length}</span>{/if}
+        </button>
+        <div class="fold" class:open={historyOpen} inert={!historyOpen}>
+          <div class="fold-inner">
+            <ol class="history" data-testid="darkroom-history">
+              <li data-kind="opened">
+                <button type="button" onclick={() => darkroom?.goTo(0)}
+                  ><DarkroomIcon path={mdiTune} size={14} />{$t('darkroom_history_opened')}</button
+                >
+              </li>
+              {#each darkroom?.steps ?? [] as entry, index (index)}
+                <li data-kind={entry.kind}>
+                  <button type="button" onclick={() => darkroom?.goTo(index + 1)}>
+                    <DarkroomIcon path={STEP_ICONS[entry.kind]} size={14} />{labelText(entry.label)}
+                  </button>
+                </li>
+              {/each}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="centre">
+      {#if darkroom}
+        {#key asset.id}
+          <DarkroomPreview {asset} {darkroom} onframe={(pixels) => (frame = pixels)} />
+        {/key}
+      {:else}
+        <div class="stage-placeholder"></div>
+      {/if}
+      <div class="strip-bar">
+        <button
+          type="button"
+          class="ghost small"
+          onclick={() => darkroom && (darkroom.filmstripHidden = !darkroom.filmstripHidden)}
+          >{$t(darkroom?.filmstripHidden ? 'darkroom_filmstrip_show' : 'darkroom_filmstrip_hide')}</button
+        >
+      </div>
+      <div class="fold" class:open={!darkroom?.filmstripHidden} inert={darkroom?.filmstripHidden}>
+        <div class="fold-inner">
+          <Filmstrip {asset} bind:frames onselect={select} />
+        </div>
+      </div>
+    </main>
+
+    <aside class="right" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_develop')}>
+      <div class="pane">
+        <Scopes {frame} />
+        {#if darkroom}
+          {const room = darkroom}
+          {#each PANELS as panel (panel.part)}
+            {const part = room.edit.parts[panel.part]}
+            {const changed = changedIn(panel.part)}
+            <PanelSection
+              name={panel.part}
+              label={panel.label}
+              icon={ICONS[panel.part]}
+              open={room.open[panel.part]}
+              enabled={part.enabled}
+              summary={panel.part === 'film' && !room.open.film
+                ? (stockName(room.edit.parts.film.stock) ?? $t('darkroom_no_film'))
+                : changed
+                  ? String(changed)
+                  : undefined}
+              onfold={() => (room.open[panel.part] = !room.open[panel.part])}
+              ontoggle={() => room.toggle(panel.part, panel.label)}
+            >
+              {#if panel.part === 'film'}
+                <FilmCurrent
+                  stock={room.edit.parts.film.stock}
+                  onchange={(stock) =>
+                    room.change(
+                      'film',
+                      'stock',
+                      stock,
+                      stock
+                        ? { key: 'darkroom_step_film', values: { stock: stockName(stock)! } }
+                        : { key: 'darkroom_step_film', terms: { stock: 'darkroom_no_film' } },
+                      'film',
+                    )}
+                />
+              {/if}
+              {#each panel.groups as group, index (index)}
+                {#if group.label}<h3 class="group">{$t(group.label)}</h3>{/if}
+                <div class={panel.part === 'grade' ? 'grade-band' : undefined}>
+                  {#each group.controls as control (control.key)}
+                    <CuratedSlider
+                      {control}
+                      value={valueOf(control)}
+                      disabled={!part.enabled}
+                      oninput={(value) => room.set(control.part, control.key as never, value as never)}
+                      onchange={() =>
+                        room.commit({
+                          key: 'darkroom_step_slider',
+                          terms: { panel: group.label ?? panel.label, control: control.label },
+                        })}
+                    />
+                  {/each}
+                </div>
+              {/each}
+            </PanelSection>
+          {/each}
+        {/if}
+      </div>
+    </aside>
+  </div>
+</div>
+
+<style>
+  /* Safelight: true black, one red accent used only for state, Hanken Grotesk in sentence case. */
+  .darkroom {
+    --r-xs: 3px;
+    --r-sm: 4px;
+    --r-md: 6px;
+    --r-lg: 8px;
+    --bg: #000;
+    --panel: #000;
+    --stage: #000;
+    --raised: #161616;
+    --line: rgb(255 255 255 / 0.08);
+    --line-strong: rgb(255 255 255 / 0.17);
+    --ink: #ececec;
+    --muted: #8e8e8e;
+    --accent: #e0533d;
+    --on-accent: #000;
+    --pad: 22px;
+    --title-size: 15px;
+    --title-weight: 600;
+    --body-size: 14px;
+    --right-w: 340px;
+    --left-w: 252px;
+    /* Motion: arrivals decelerate long and soft; exits are shorter, so leaving never holds you up. */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --t-fade: 180ms;
+    --t-fade-exit: 120ms;
+    --t-fold: 340ms;
+    --t-fold-exit: 220ms;
+    --t-layout: 420ms;
+    --t-layout-exit: 280ms;
+
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Hanken Grotesk Variable', sans-serif;
+    font-size: var(--body-size);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .darkroom {
+      --t-fade: 1ms;
+      --t-fade-exit: 1ms;
+      --t-fold: 1ms;
+      --t-fold-exit: 1ms;
+      --t-layout: 1ms;
+      --t-layout-exit: 1ms;
+    }
+  }
+  .darkroom :global(button) {
+    color: inherit;
+  }
+  .darkroom :global(button:focus-visible) {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 var(--pad);
+    border-bottom: 1px solid var(--line);
+  }
+  .file,
+  .edit-name {
+    color: var(--muted);
+  }
+  .edit-name::before {
+    content: '·';
+    margin-right: 8px;
+  }
+  .status {
+    padding: 2px 8px;
+    border-radius: var(--r-sm);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+    font-size: 12px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .ghost {
+    padding: 4px 8px;
+    color: var(--muted);
+    border-radius: var(--r-sm);
+  }
+  .ghost:hover {
+    color: var(--ink);
+  }
+  .ghost.icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+  }
+  .ghost.small {
+    font-size: 12px;
+  }
+  .save {
+    margin-left: 8px;
+    padding: 5px 18px;
+    border-radius: var(--r-md);
+    background: var(--ink);
+    color: var(--bg) !important;
+    font-weight: 500;
+  }
+  .save:disabled {
+    opacity: 0.5;
+  }
+  .body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  /* Side panels close to nothing on Tab; the pane inside keeps its width, so the content slides out
+     whole instead of rewrapping. */
+  .left,
+  .right {
+    flex: none;
+    overflow: hidden auto;
+    background: var(--panel);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    transition:
+      width var(--t-layout) var(--ease-out),
+      opacity var(--t-fade) ease-out,
+      border-color var(--t-fade) ease-out;
+  }
+  .left {
+    width: var(--left-w);
+    border-right: 1px solid var(--line);
+  }
+  .right {
+    width: var(--right-w);
+    border-left: 1px solid var(--line);
+  }
+  .left .pane {
+    width: var(--left-w);
+    padding: var(--pad);
+  }
+  .right .pane {
+    width: var(--right-w);
+  }
+  .left.gone,
+  .right.gone {
+    width: 0;
+    opacity: 0;
+    border-color: transparent;
+    transition:
+      width var(--t-layout-exit) var(--ease-in-out),
+      opacity var(--t-fade-exit) ease-in,
+      border-color var(--t-fade-exit) ease-in;
+  }
+  .centre {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .stage-placeholder {
+    flex: 1;
+  }
+  .strip-bar {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 var(--pad);
+  }
+  .section {
+    margin: 0;
+    font-size: var(--title-size);
+    font-weight: var(--title-weight);
+  }
+  .note {
+    margin: 8px 0 18px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .count {
+    color: var(--muted);
+  }
+  .history-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 0;
+    text-align: left;
+  }
+  .history {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .history button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 0;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+  }
+  .history button:hover {
+    color: var(--ink);
+  }
+  .history li:last-child button {
+    color: var(--ink);
+  }
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--t-fold-exit) var(--ease-in-out);
+  }
+  .fold.open {
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--t-fold) var(--ease-out);
+  }
+  .fold-inner {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .group {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .grade-band {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 10px;
+  }
+  .grade-band :global(.slider) {
+    --knob: 12px;
+  }
+  .save-error {
+    max-width: 420px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--accent);
+    font-size: 12.5px;
+  }
+</style>

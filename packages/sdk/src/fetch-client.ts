@@ -1772,6 +1772,79 @@ export type FaceDto = {
     /** Face ID */
     id: string;
 };
+export type FotufilmColourPart = {
+    enabled: boolean;
+    saturation: number;
+    vibrance: number;
+};
+export type FotufilmFilmPart = {
+    enabled: boolean;
+    grain: number;
+    halation: number;
+    stock: string | null;
+    strength: number;
+};
+export type FotufilmGradePart = {
+    enabled: boolean;
+    highlightsLevel: number;
+    highlightsTint: number;
+    highlightsWarmth: number;
+    midtonesLevel: number;
+    midtonesTint: number;
+    midtonesWarmth: number;
+    shadowsLevel: number;
+    shadowsTint: number;
+    shadowsWarmth: number;
+};
+export type FotufilmGrainPart = {
+    amount: number;
+    enabled: boolean;
+    roughness: number;
+    size: number;
+};
+export type FotufilmLightPart = {
+    blacks: number;
+    contrast: number;
+    enabled: boolean;
+    exposure: number;
+    highlights: number;
+    shadows: number;
+    temperature: number;
+    tint: number;
+    whites: number;
+};
+export type FotufilmParts = {
+    colour: FotufilmColourPart;
+    film: FotufilmFilmPart;
+    grade: FotufilmGradePart;
+    grain: FotufilmGrainPart;
+    light: FotufilmLightPart;
+};
+export type FotufilmEdit = {
+    /** Sidecar format version */
+    formatVersion: number;
+    /** Edit ID, made by the editor when a session starts */
+    id: string;
+    /** crs: digest of the Lightroom edit this was imported from */
+    importedFrom: string | null;
+    /** Edit name */
+    name: string;
+    parts: FotufilmParts;
+    /** Process version the edit renders with */
+    processVersion: number;
+};
+export type FotufilmEditsResponseDto = {
+    /** ID of the current edit, null when there is none */
+    currentId: string | null;
+    /** Every saved edit of the original, oldest first */
+    edits: FotufilmEdit[];
+    /** Why the sidecar's ff: could not be read; the cached edits are shown until the next save */
+    unreadableReason: string | null;
+};
+export type FotufilmEditSaveDto = {
+    /** The edit to save and make current */
+    edit: FotufilmEdit;
+};
 export type QueueStatisticsDto = {
     /** Number of active jobs */
     active: number;
@@ -5627,6 +5700,35 @@ export function reassignFacesById({ id, faceDto }: {
         ...opts,
         method: "PUT",
         body: faceDto
+    })));
+}
+/**
+ * Get an original's edits
+ */
+export function getFotufilmEdits({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmEditsResponseDto;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/edits`, {
+        ...opts
+    }));
+}
+/**
+ * Save an edit
+ */
+export function saveFotufilmEdit({ id, fotufilmEditSaveDto }: {
+    id: string;
+    fotufilmEditSaveDto: FotufilmEditSaveDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmEditsResponseDto;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/edits`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: fotufilmEditSaveDto
     })));
 }
 /**

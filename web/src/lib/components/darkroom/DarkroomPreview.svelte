@@ -1,0 +1,256 @@
+<script lang="ts">
+  // Immich fork: the photo, drawn live by the browser engine at screen resolution (PreviewRenderer
+  // drops to half while a slider is dragged and a frame misses its budget), with compare: before in
+  // place, a draggable split, or side by side. `\` lays the before view over any of them. Without an
+  // engine bundle it shows Immich's preview, unedited, so the editor still works.
+  import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
+  import { getEngine } from '#lib/darkroom/engine-instance.ts';
+  import { renderRequest } from '#lib/darkroom/preview-engine.ts';
+  import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
+  import type { Pixels } from '#lib/darkroom/scopes.ts';
+  import type { Engine, EngineRender } from '#lib/engine/engine.ts';
+  import { getAssetMediaUrl } from '#lib/utils.ts';
+  import { toEngineRequest } from '@immich/edit-model';
+  import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
+  import { onMount } from 'svelte';
+  import { t } from 'svelte-i18n';
+
+  let { asset, darkroom, onframe }: { asset: AssetResponseDto; darkroom: Darkroom; onframe: (frame: Pixels) => void } =
+    $props();
+
+  type Status = 'loading' | 'ready' | 'unavailable';
+  let status = $state<Status>('loading');
+  let after = $state.raw<HTMLCanvasElement>();
+  let before = $state.raw<HTMLCanvasElement>();
+  let stage = $state<HTMLElement>();
+  let resolution = $state<Resolution>('full');
+  let engine: Engine | undefined;
+  let image: unknown;
+  let beforeDrawn = false;
+
+  const fallback = $derived(
+    getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey: asset.thumbhash, edited: false }),
+  );
+
+  const fullEdge = () => {
+    const rect = stage?.getBoundingClientRect();
+    return Math.round(Math.max(rect?.width ?? 1600, rect?.height ?? 1600) * (globalThis.devicePixelRatio || 1));
+  };
+
+  const copy = (source: HTMLCanvasElement) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height;
+    canvas.getContext('2d')?.drawImage(source, 0, 0);
+    return canvas;
+  };
+
+  let renderer: PreviewRenderer<EngineRender> | undefined;
+
+  onMount(async () => {
+    try {
+      engine = await getEngine();
+      const response = await fetch(getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Original }));
+      if (!response.ok) {
+        throw new Error(`The original could not be fetched: ${response.status}`);
+      }
+      image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
+      const session = engine.createSession();
+      renderer = new PreviewRenderer<EngineRender>({
+        render: (request, maxEdge) => renderRequest(engine!, session, image, request, maxEdge),
+        fullEdge,
+        onFrame: (result, drawn) => {
+          resolution = drawn;
+          after = copy(result.canvas);
+          onframe({ pixels: result.pixels, width: result.width, height: result.height });
+        },
+      });
+      status = 'ready';
+    } catch (error) {
+      console.info('[darkroom] showing the unedited preview:', error);
+      status = 'unavailable';
+    }
+  });
+
+  $effect(() => {
+    const request = toEngineRequest($state.snapshot(darkroom.edit));
+    const dragging = darkroom.dragging;
+    if (status === 'ready') {
+      renderer?.request(request, dragging).catch((error: unknown) => console.warn('[darkroom] preview failed', error));
+    }
+  });
+
+  $effect(() => {
+    if (status !== 'ready' || beforeDrawn || (!darkroom.showingBefore && darkroom.compare === 'edit')) {
+      return;
+    }
+    beforeDrawn = true;
+    const session = engine!.createSession();
+    void renderRequest(engine!, session, image, toEngineRequest(darkroom.opened), fullEdge()).then(
+      (result) => (before = copy(result.canvas)),
+    );
+  });
+
+  const paint = (canvas: HTMLCanvasElement, source: HTMLCanvasElement | undefined) => {
+    const update = (next: HTMLCanvasElement | undefined) => {
+      if (!next) {
+        return;
+      }
+      canvas.width = next.width;
+      canvas.height = next.height;
+      canvas.getContext('2d')?.drawImage(next, 0, 0);
+    };
+    update(source);
+    return { update };
+  };
+
+  const dragSplit = (event: PointerEvent) => {
+    const frame = (event.currentTarget as HTMLElement).parentElement!;
+    const move = (moveEvent: PointerEvent) => {
+      const rect = frame.getBoundingClientRect();
+      darkroom.split = Math.min(1, Math.max(0, (moveEvent.clientX - rect.left) / rect.width));
+    };
+    const stop = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', stop);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', stop);
+    event.preventDefault();
+  };
+</script>
+
+{#snippet view(which: 'before' | 'after')}
+  {#if status === 'ready'}
+    <canvas class="photo" data-view={which} use:paint={which === 'before' ? before : after}></canvas>
+  {:else}
+    <img class="photo" data-view={which} src={fallback} alt={asset.originalFileName} draggable="false" />
+  {/if}
+{/snippet}
+
+<div
+  class="stage"
+  bind:this={stage}
+  data-testid="darkroom-preview"
+  data-engine={status}
+  data-compare={darkroom.compare}
+  data-showing={darkroom.showingBefore ? 'before' : 'after'}
+  data-resolution={resolution}
+>
+  {#if darkroom.showingBefore}
+    <div class="single">{@render view('before')}</div>
+    <span class="tag left">{$t('darkroom_before')}</span>
+  {:else if darkroom.compare === 'side'}
+    <div class="side">
+      <figure>
+        {@render view('before')}
+        <figcaption>{$t('darkroom_before')}</figcaption>
+      </figure>
+      <figure>
+        {@render view('after')}
+        <figcaption>{$t('darkroom_after')}</figcaption>
+      </figure>
+    </div>
+  {:else if darkroom.compare === 'split'}
+    <div class="split" style:--split={`${darkroom.split * 100}%`}>
+      <div class="layer">{@render view('after')}</div>
+      <div class="layer before-layer">{@render view('before')}</div>
+      <button
+        type="button"
+        class="handle"
+        aria-label={$t('darkroom_drag_split')}
+        onpointerdown={dragSplit}
+        data-testid="darkroom-split-handle"
+      ></button>
+      <span class="tag left">{$t('darkroom_before')}</span>
+      <span class="tag right">{$t('darkroom_after')}</span>
+    </div>
+  {:else}
+    <div class="single">{@render view('after')}</div>
+  {/if}
+</div>
+
+<style>
+  .stage {
+    position: relative;
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    padding: 18px;
+    background: var(--stage);
+  }
+  .single,
+  .split,
+  .side {
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+  }
+  .single,
+  .layer {
+    display: grid;
+    place-items: center;
+  }
+  .photo {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .split .layer {
+    position: absolute;
+    inset: 0;
+  }
+  .split .before-layer {
+    clip-path: inset(0 calc(100% - var(--split)) 0 0);
+  }
+  .handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--split);
+    width: 18px;
+    margin-left: -9px;
+    cursor: ew-resize;
+  }
+  .handle::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 8px;
+    width: 2px;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+  }
+  .side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  figure {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    place-items: center;
+    min-height: 0;
+    margin: 0;
+  }
+  figcaption,
+  .tag {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tag {
+    position: absolute;
+    top: 24px;
+    padding: 2px 8px;
+    border-radius: var(--r-sm);
+    background: rgb(0 0 0 / 0.55);
+    color: var(--ink);
+  }
+  .tag.left {
+    left: 24px;
+  }
+  .tag.right {
+    right: 24px;
+  }
+</style>

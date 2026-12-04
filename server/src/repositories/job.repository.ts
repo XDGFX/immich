@@ -281,6 +281,12 @@ export class JobRepository {
       case JobName.DatabaseBackup: {
         return { deduplication: { id: JobName.DatabaseBackup } };
       }
+      // Immich fork: a newer save of an original replaces its render still waiting in the queue.
+      case JobName.AssetEditThumbnailGeneration: {
+        return {
+          deduplication: { id: `${JobName.AssetEditThumbnailGeneration}/${item.data.id}`, keepLastIfActive: true },
+        };
+      }
       default: {
         return null;
       }

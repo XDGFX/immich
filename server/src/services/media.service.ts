@@ -162,7 +162,8 @@ export class MediaService extends BaseService {
       return JobStatus.Failed;
     }
 
-    const generated = await this.generateEditedThumbnails(asset, config);
+    // Immich fork: only this job renders an edit of ours, through immich-render (the render seam).
+    const generated = await this.generateEditedThumbnails(asset, config, await this.renderFotufilmEdit(asset));
     await this.syncFiles(
       asset.files.filter((file) => file.isEdited),
       generated?.files ?? [],
@@ -215,15 +216,21 @@ export class MediaService extends BaseService {
       return JobStatus.Skipped;
     }
 
-    const editedGenerated = await this.generateEditedThumbnails(asset, config);
+    // Immich fork: an edit of ours is rendered only by the edited-thumbnail job, so this job leaves
+    // its edited files and thumbhash alone and never waits on immich-render.
+    const isFotufilmEdited = await this.fotufilmEditRepository.hasCurrent(asset.id);
+    const editedGenerated = isFotufilmEdited ? undefined : await this.generateEditedThumbnails(asset, config);
     if (editedGenerated) {
       generated.files.push(...editedGenerated.files);
     }
 
-    await this.syncFiles(asset.files, generated.files);
+    await this.syncFiles(
+      isFotufilmEdited ? asset.files.filter((file) => !file.isEdited) : asset.files,
+      generated.files,
+    );
     const thumbhash = editedGenerated?.thumbhash || generated.thumbhash;
 
-    if (!asset.thumbhash || Buffer.compare(asset.thumbhash, thumbhash) !== 0) {
+    if (!isFotufilmEdited && (!asset.thumbhash || Buffer.compare(asset.thumbhash, thumbhash) !== 0)) {
       await this.assetRepository.update({ id: asset.id, thumbhash });
     }
 
@@ -253,8 +260,13 @@ export class MediaService extends BaseService {
     return { info, data, colorspace };
   }
 
-  private async extractOriginalImage(asset: ThumbnailAsset, image: SystemConfig['image'], useEdits = false) {
-    const isExtractEmbedded = image.extractEmbedded && mimeTypes.isRaw(asset.originalFileName);
+  private async extractOriginalImage(
+    asset: ThumbnailAsset,
+    image: SystemConfig['image'],
+    useEdits = false,
+    rendered?: Buffer,
+  ) {
+    const isExtractEmbedded = !rendered && image.extractEmbedded && mimeTypes.isRaw(asset.originalFileName);
     const extracted = isExtractEmbedded ? await this.extractImage(asset.originalPath, image.preview.size) : null;
     const isGenerateFullsize =
       ((image.fullsize.enabled || asset.exifInfo.projectionType === 'EQUIRECTANGULAR') &&
@@ -263,7 +275,7 @@ export class MediaService extends BaseService {
     const isConvertFullsize =
       isGenerateFullsize && (!extracted || !mimeTypes.isWebSupportedImage(` .${extracted.format}`));
 
-    const thumbSource = extracted ? extracted.buffer : asset.originalPath;
+    const thumbSource = rendered ?? (extracted ? extracted.buffer : asset.originalPath);
     const { data, info, colorspace } = await this.decodeImage(
       thumbSource,
       // only specify orientation to extracted images which don't have EXIF orientation data
@@ -273,7 +285,7 @@ export class MediaService extends BaseService {
     );
 
     let isTransparent = false;
-    if (!extracted && mimeTypes.canBeTransparent(asset.originalPath)) {
+    if (!rendered && !extracted && mimeTypes.canBeTransparent(asset.originalPath)) {
       ({ isTransparent } = await this.mediaRepository.getImageMetadata(asset.originalPath));
     }
 
@@ -288,10 +300,15 @@ export class MediaService extends BaseService {
     };
   }
 
-  private async generateImageThumbnails(asset: ThumbnailAsset, { image }: SystemConfig, useEdits: boolean = false) {
+  private async generateImageThumbnails(
+    asset: ThumbnailAsset,
+    { image }: SystemConfig,
+    useEdits: boolean = false,
+    rendered?: Buffer,
+  ) {
     // Handle embedded preview extraction for RAW files
     const { info, data, colorspace, generateFullsize, convertFullsize, extracted, isTransparent } =
-      await this.extractOriginalImage(asset, image, useEdits);
+      await this.extractOriginalImage(asset, image, useEdits, rendered);
 
     const previewFormat = image.preview.format;
     this.warnOnTransparencyLoss(isTransparent, previewFormat, asset.id);
@@ -831,12 +848,16 @@ export class MediaService extends BaseService {
     }
   }
 
-  private async generateEditedThumbnails(asset: ThumbnailAsset, config: SystemConfig) {
-    if (asset.type !== AssetType.Image || (asset.files.length === 0 && asset.edits.length === 0)) {
+  private async generateEditedThumbnails(asset: ThumbnailAsset, config: SystemConfig, rendered?: Buffer) {
+    // Immich fork: `rendered` is immich-render's upright image of an edit of ours.
+    if (asset.type !== AssetType.Image || (asset.files.length === 0 && asset.edits.length === 0 && !rendered)) {
       return;
     }
 
-    const generated = asset.edits.length > 0 ? await this.generateImageThumbnails(asset, config, true) : undefined;
+    const generated =
+      rendered || asset.edits.length > 0
+        ? await this.generateImageThumbnails(asset, config, true, rendered)
+        : undefined;
 
     const crop = asset.edits.find((e) => e.action === AssetEditAction.Crop);
     const cropBox = crop
@@ -862,6 +883,14 @@ export class MediaService extends BaseService {
     await this.ocrRepository.updateOcrVisibilities(asset.id, ocrStatuses.visible, ocrStatuses.hidden, searchText);
 
     return generated;
+  }
+
+  private async renderFotufilmEdit(asset: ThumbnailAsset) {
+    if (asset.type !== AssetType.Image) {
+      return;
+    }
+    const edit = await this.fotufilmEditRepository.getCurrent(asset.id);
+    return edit && this.fotufilmRenderRepository.render({ originalPath: asset.originalPath, edit });
   }
 
   private warnOnTransparencyLoss(isTransparent: boolean, format: ImageFormat, assetId: string) {

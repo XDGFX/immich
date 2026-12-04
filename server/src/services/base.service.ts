@@ -26,6 +26,8 @@ import { DownloadRepository } from 'src/repositories/download.repository.js';
 import { DuplicateRepository } from 'src/repositories/duplicate.repository.js';
 import { EmailRepository } from 'src/repositories/email.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
+import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
+import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 import { IntegrityRepository } from 'src/repositories/integrity.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LibraryRepository } from 'src/repositories/library.repository.js';
@@ -138,6 +140,9 @@ export const BASE_SERVICE_DEPENDENCIES = [
   WebAuthnRepository,
   WebsocketRepository,
   WorkflowRepository,
+  // Immich fork
+  FotufilmEditRepository,
+  FotufilmRenderRepository,
 ] as const;
 
 @Injectable()
@@ -204,6 +209,9 @@ export class BaseService {
     protected webAuthnRepository: WebAuthnRepository,
     protected websocketRepository: WebsocketRepository,
     protected workflowRepository: WorkflowRepository,
+    // Immich fork
+    protected fotufilmEditRepository: FotufilmEditRepository,
+    protected fotufilmRenderRepository: FotufilmRenderRepository,
   ) {
     this.logger.setContext(this.constructor.name);
     this.storageCore = StorageCore.create(
@@ -279,6 +287,8 @@ export class BaseService {
       ctx.webAuthnRepository,
       ctx.websocketRepository,
       ctx.workflowRepository,
+      ctx.fotufilmEditRepository,
+      ctx.fotufilmRenderRepository,
     );
 
     service.logger.setContext(BaseService.name);
