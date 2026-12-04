@@ -3,8 +3,8 @@
   // three places: floating over the photo (A, Lightroom's way), at the top of the right panel (B),
   // or as a strip under the photo where the filmstrip was (C). Same content, same actions.
   import StudioIcon from './StudioIcon.svelte';
-  import { KIND_NAME, maskState as ms, maskUrl, OP_NAME, type Kind, type Op } from './mask-state.svelte.ts';
-  import { protoEdit } from './prototype-state.svelte.ts';
+  import MaskCanvas from './MaskCanvas.svelte';
+  import { KIND_NAME, maskState as ms, OP_NAME, type Kind, type Op } from './mask-state.svelte.ts';
 
   let { layout }: { layout: 'float' | 'panel' | 'strip' } = $props();
 
@@ -19,16 +19,17 @@
   let opening = $state<Op | null>(null);
   let renaming = $state<number | null>(null);
   let menu = $state<number | null>(null);
+  const tw = $derived(layout === 'strip' ? 52 : 36);
+  const th = $derived(layout === 'strip' ? 36 : 26);
 
-  const url = (id: number) => {
-    const m = ms.masks.find((x) => x.id === id);
-    return m ? maskUrl(m, protoEdit.imageAspect) : '';
-  };
   const armed = (k: Kind, op: Op | 'new') => ms.tool === k && ms.pendingOp === op;
 </script>
 
 {#snippet thumb(id: number)}
-  <span class="thumb"><i style:mask-image={`url(${url(id)})`} style:-webkit-mask-image={`url(${url(id)})`}></i></span>
+  {@const m = ms.masks.find((x) => x.id === id)}
+  <span class="thumb"
+    >{#if m}<MaskCanvas mask={m} kind="thumb" width={tw} height={th} />{/if}</span
+  >
 {/snippet}
 
 {#snippet newMask()}
@@ -153,6 +154,14 @@
   </div>
 {/snippet}
 
+{#snippet showOverlay()}
+  <!-- Lightroom's one overlay control. O toggles it, ⇧O changes its colour. -->
+  <label class="overlay-check" title="Show overlay (O). ⇧O changes its colour.">
+    <input type="checkbox" bind:checked={ms.showOverlay} />
+    <span>Show overlay</span>
+  </label>
+{/snippet}
+
 {#if layout === 'float'}
   <div class="float" class:collapsed>
     <header>
@@ -169,6 +178,7 @@
           {#if m.id === ms.selMask}{@render comps()}{/if}
         {/each}
       </div>
+      {@render showOverlay()}
     {/if}
   </div>
 {:else if layout === 'panel'}
@@ -183,12 +193,14 @@
         <p class="note">No masks yet. Pick a tool and paint or drag on the photo.</p>
       {/each}
     </div>
+    {@render showOverlay()}
   </section>
 {:else}
   <div class="strip">
     <div class="strip-new">
       <span class="title">New</span>
       {@render newMask()}
+      {@render showOverlay()}
     </div>
     <div class="cards">
       {#each ms.masks as m (m.id)}
@@ -280,13 +292,6 @@
   }
   .mask.on .thumb {
     outline-color: var(--accent);
-  }
-  .thumb i {
-    position: absolute;
-    inset: 0;
-    background: #fff;
-    mask-size: 100% 100%;
-    -webkit-mask-size: 100% 100%;
   }
   .name {
     overflow: hidden;
@@ -406,6 +411,25 @@
   .sub .tool {
     padding: 5px 6px;
     font-size: 12px;
+  }
+
+  .overlay-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .overlay-check input {
+    accent-color: var(--accent);
+  }
+  .strip .overlay-check {
+    border-top: 0;
+    margin-top: 0;
+    padding-top: 0;
   }
 
   /* --- A: floating over the photo, Lightroom's way --------------------------------------------- */

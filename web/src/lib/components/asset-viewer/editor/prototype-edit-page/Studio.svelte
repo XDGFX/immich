@@ -19,11 +19,18 @@
   import FilmSignature from './FilmSignature.svelte';
   import FlagMark from './FlagMark.svelte';
   import MaskList from './MaskList.svelte';
-  import MaskSettings from './MaskSettings.svelte';
   import MaskStage from './MaskStage.svelte';
   import NoticeBar from './NoticeBar.svelte';
   import PrototypeSwitcher from '#lib/components/prototype/PrototypeSwitcher.svelte';
-  import { MASK_VARIANTS, maskUi } from './mask-state.svelte.ts';
+  import type { Snippet } from 'svelte';
+  import {
+    ADJ_GROUPS,
+    KIND_NAME,
+    MASK_VARIANTS,
+    maskState as ms,
+    maskUi,
+    type BrushSettings,
+  } from './mask-state.svelte.ts';
   import Photo from './Photo.svelte';
   import ProcessCompare from './ProcessCompare.svelte';
   import Scopes from './Scopes.svelte';
@@ -50,7 +57,24 @@
   let { asset, onClose, look }: { asset: AssetResponseDto; onClose: () => void; look: Look } = $props();
 
   const thumb = $derived(thumbUrl(asset));
-  let open = $state<Record<string, boolean>>({ film: true, light: true, colour: true });
+  let open = $state<Record<string, boolean>>({
+    film: true,
+    light: true,
+    colour: true,
+    'm-brush': true,
+    'm-gradient': true,
+    'm-mask': true,
+    'm-Light': true,
+    'm-Colour': true,
+  });
+  type IconName = Parameters<typeof StudioIcon>[1]['name'];
+  const MASK_GROUP_ICON: Record<string, IconName> = { Light: 'light', Colour: 'colour', Effects: 'grade', Detail: 'detail' };
+  const BRUSH_CONTROLS: { key: keyof BrushSettings; label: string; min: number; max: number }[] = [
+    { key: 'size', label: 'Size', min: 1, max: 100 },
+    { key: 'feather', label: 'Feather', min: 0, max: 100 },
+    { key: 'flow', label: 'Flow', min: 1, max: 100 },
+    { key: 'density', label: 'Density', min: 1, max: 100 },
+  ];
   let historyOpen = $state(false);
   let browsing = $state(false);
 
@@ -111,6 +135,46 @@
     href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Source+Sans+3:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
   />
 </svelte:head>
+
+{#snippet maskPanel(key: string, label: string, icon: IconName, n: number, body: Snippet)}
+  <!-- The develop panels' markup, so masks fold, animate and read the same. -->
+  <section class="panel">
+    <div class="panel-head">
+      <button type="button" class="panel-title" onclick={() => (open[key] = !open[key])} aria-expanded={!!open[key]}>
+        <span class="chev" class:open={open[key]}><StudioIcon name="chevron" size={12} /></span>
+        <span class="gicon"><StudioIcon name={icon} /></span>
+        <span class="title">{label}</span>
+        {#if n}<span class="count">{n}</span>{/if}
+      </button>
+    </div>
+    <div class="fold" class:open={open[key]} inert={!open[key]}>
+      <div class="fold-inner">
+        <div class="panel-body">{@render body()}</div>
+      </div>
+    </div>
+  </section>
+{/snippet}
+
+{#snippet invertSwitch()}
+  {@const c = ms.comp!}
+  <button
+    type="button"
+    class="constrain"
+    role="switch"
+    aria-checked={c.invert}
+    onclick={() => {
+      c.invert = !c.invert;
+      ms.commit('Invert component');
+    }}
+  >
+    <span class="constrain-icon"><StudioIcon name={c.kind} size={14} /></span>
+    <span class="constrain-text">
+      <span>Invert</span>
+      <span class="note">Affects everything outside the {c.kind === 'radial' ? 'ellipse' : 'gradient'}.</span>
+    </span>
+    <span class="sw" class:on={c.invert}><span class="knob"></span></span>
+  </button>
+{/snippet}
 
 {#snippet toggle(key: string, label: string)}
   <button
@@ -384,7 +448,96 @@
               </section>
             {:else if protoEdit.mode === 'mask'}
               {#if maskUi.variant === 'B'}<MaskList layout="panel" />{/if}
-              <MaskSettings />
+              {#if ms.tool && ms.tool !== 'brush'}
+                <p class="note mask-cue">
+                  Drag on the photo to place the {KIND_NAME[ms.tool].toLowerCase()}. Esc cancels.
+                </p>
+              {/if}
+              {#if ms.tool === 'brush' || ms.comp?.kind === 'brush'}
+                {@const s = ms.brushes[ms.brush]}
+                {#snippet brushBody()}
+                  <SegControl
+                    label="Brush"
+                    value={ms.altErase ? 'erase' : ms.brush}
+                    onchange={(v) => {
+                      ms.brush = v;
+                      ms.tool = 'brush';
+                    }}
+                    options={[
+                      { value: 'A', label: 'A', title: 'Brush A' },
+                      { value: 'B', label: 'B', title: 'Brush B' },
+                      { value: 'erase', label: 'Erase', title: 'Erase (hold Alt)' },
+                    ]}
+                  />
+                  <div class="sliders">
+                    {#each BRUSH_CONTROLS as c (c.key)}
+                      <StudioSlider {look} control={c} value={s[c.key]} onset={(v) => (s[c.key] = v)} />
+                    {/each}
+                  </div>
+                  <p class="note">Alt erases. Scroll or [ ] for size, with ⇧ for feather.</p>
+                {/snippet}
+                {@render maskPanel('m-brush', 'Brush', 'brush', 0, brushBody)}
+              {:else if ms.comp?.kind === 'radial'}
+                {@const c = ms.comp}
+                {#snippet radialBody()}
+                  <div class="sliders">
+                    <StudioSlider
+                      {look}
+                      control={{ key: 'feather', label: 'Feather', min: 0, max: 100 }}
+                      value={c.feather}
+                      onset={(v) => (c.feather = v)}
+                      ondone={() => ms.commit('Radial feather')}
+                    />
+                  </div>
+                  {@render invertSwitch()}
+                {/snippet}
+                {@render maskPanel('m-gradient', 'Radial gradient', 'radial', 0, radialBody)}
+              {:else if ms.comp?.kind === 'linear'}
+                {#snippet linearBody()}{@render invertSwitch()}{/snippet}
+                {@render maskPanel('m-gradient', 'Linear gradient', 'linear', 0, linearBody)}
+              {/if}
+              {#if ms.mask}
+                {@const m = ms.mask}
+                {#snippet amountBody()}
+                  <div class="sliders">
+                    <StudioSlider
+                      {look}
+                      control={{ key: 'amount', label: 'Amount', min: -100, max: 100 }}
+                      value={m.amount - 100}
+                      onset={(v) => (m.amount = v + 100)}
+                      ondone={() => ms.commit('Mask amount')}
+                    />
+                  </div>
+                {/snippet}
+                {@render maskPanel('m-mask', m.name, 'mask', 0, amountBody)}
+                {#each ADJ_GROUPS as g (g.label)}
+                  {#snippet adjBody()}
+                    <div class="sliders">
+                      {#each g.controls as c (c.key)}
+                        <StudioSlider
+                          {look}
+                          control={c}
+                          value={m.adj[c.key]}
+                          onset={(v) => ms.setAdj(c.key, v)}
+                          ondone={() => ms.commit(`Mask ${c.label.toLowerCase()}`)}
+                        />
+                      {/each}
+                    </div>
+                  {/snippet}
+                  {@render maskPanel(
+                    `m-${g.label}`,
+                    g.label,
+                    MASK_GROUP_ICON[g.label],
+                    g.controls.filter((c) => m.adj[c.key] !== 0).length,
+                    adjBody,
+                  )}
+                {/each}
+                <div class="foot">
+                  <button type="button" class="link" onclick={() => ms.resetAdj()}>Reset mask</button>
+                </div>
+              {:else if !ms.tool}
+                <p class="note mask-cue">Pick a tool to start a mask: K brush, M linear, ⇧M radial.</p>
+              {/if}
             {:else}
               {#each GROUPS as g (g.key)}
                 {@const n = protoEdit.changedCount(g)}
@@ -1109,6 +1262,9 @@
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
+  }
+  .mask-cue {
+    padding: 14px var(--pad);
   }
   .foot {
     display: flex;

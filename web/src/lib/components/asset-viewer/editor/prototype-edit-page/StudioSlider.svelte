@@ -5,7 +5,22 @@
   import type { StudioLook as Look } from './looks.ts';
   import { protoEdit, type Control } from './prototype-state.svelte.ts';
 
-  let { control, look, disabled = false }: { control: Control; look: Look; disabled?: boolean } = $props();
+  // `value`, `onset` and `ondone` drive something other than protoEdit, such as a mask (#22).
+  let {
+    control,
+    look,
+    disabled = false,
+    value: given,
+    onset,
+    ondone,
+  }: {
+    control: Control;
+    look: Look;
+    disabled?: boolean;
+    value?: number;
+    onset?: (v: number) => void;
+    ondone?: () => void;
+  } = $props();
 
   const value = $derived(protoEdit.current.values[control.key]);
   const pct = (v: number) => ((v - control.min) / (control.max - control.min)) * 100;
@@ -17,7 +32,7 @@
 </script>
 
 {#if skin === 'safelight'}
-  <CuratedSlider {control} {disabled} />
+  <CuratedSlider {control} {disabled} value={given} {onset} {ondone} />
 {:else}<label
     class={['sl', `l-${skin}`, changed && 'changed', disabled && 'disabled']}
     ondblclick={() => protoEdit.reset(control.key)}

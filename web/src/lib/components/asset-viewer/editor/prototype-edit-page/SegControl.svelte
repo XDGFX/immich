@@ -4,7 +4,7 @@
   // thumb that slides to the chosen segment rather than jumping.
   import StudioIcon from './StudioIcon.svelte';
 
-  type Option = { value: T; label: string; icon: Parameters<typeof StudioIcon>[1]['name']; title?: string };
+  type Option = { value: T; label: string; icon?: Parameters<typeof StudioIcon>[1]['name']; title?: string };
   let {
     options,
     value,
@@ -31,12 +31,15 @@
       aria-label={o.label}
       title={o.title ?? o.label}
       class:on={o.value === value}
-      onclick={() => onchange(o.value)}><StudioIcon name={o.icon} /></button
+      onclick={() => onchange(o.value)}>{#if o.icon}<StudioIcon name={o.icon} />{:else}<span class="text">{o.label}</span>{/if}</button
     >
   {/each}
 </div>
 
 <style>
+  .text {
+    font-size: 12px;
+  }
   .seg {
     --w: 46px;
     --h: 30px;

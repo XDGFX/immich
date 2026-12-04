@@ -7,17 +7,15 @@
   import {
     brushRadius,
     localFilter,
-    localWashes,
     maskState as ms,
     OVERLAY_COLOURS,
     pinOf,
-    maskUrl,
     type Comp,
     type LinearComp,
-    type Mask,
     type Pt,
     type RadialComp,
   } from './mask-state.svelte.ts';
+  import MaskCanvas from './MaskCanvas.svelte';
   import { protoEdit } from './prototype-state.svelte.ts';
 
   let { asset, interactive }: { asset: AssetResponseDto; interactive: boolean } = $props();
@@ -33,7 +31,16 @@
     return { x: (bw - w) / 2, y: (bh - h) / 2, w, h };
   });
 
-  const urls = $derived(Object.fromEntries(ms.masks.map((m) => [m.id, maskUrl(m, protoEdit.imageAspect)])));
+  // The photo, decoded once, for the mask layers to paint from.
+  let photo = $state<HTMLImageElement | null>(null);
+  $effect(() => {
+    const img = new Image();
+    img.src = src;
+    img.decode().then(
+      () => (photo = img),
+      () => {},
+    );
+  });
 
   const overlayId = $derived(interactive ? ms.overlayFor() : null);
   const overlayMask = $derived(ms.masks.find((m) => m.id === overlayId) ?? null);
@@ -210,32 +217,29 @@
   <div class="frame" style:left={`${rect.x}px`} style:top={`${rect.y}px`} style:width={`${rect.w}px`} style:height={`${rect.h}px`}>
     {#if !protoEdit.showBefore}
       {#each ms.masks as m (m.id)}
-        {#if m.visible && urls[m.id]}
-          <div class="layer" style:mask-image={`url(${urls[m.id]})`} style:-webkit-mask-image={`url(${urls[m.id]})`}>
-            <img {src} alt="" draggable="false" style:filter={`${protoEdit.filter()} ${localFilter(m)}`} />
-            {#each localWashes(m) as w, i (i)}
-              <span class="wash" style:background={w.colour} style:opacity={w.opacity} style:mix-blend-mode={w.blend}></span>
-            {/each}
-          </div>
+        {#if m.visible}
+          <MaskCanvas
+            mask={m}
+            kind="layer"
+            {photo}
+            width={rect.w}
+            height={rect.h}
+            filter={`${protoEdit.filter()} ${localFilter(m)}`}
+          />
         {/if}
       {/each}
     {/if}
 
-    {#if overlayMask && urls[overlayMask.id]}
-      {#if ms.overlay === 'colour'}
-        <div
-          class="layer"
-          style:background={OVERLAY_COLOURS[ms.overlayColour]}
-          style:opacity={ms.overlayOpacity / 100}
-          style:mask-image={`url(${urls[overlayMask.id]})`}
-          style:-webkit-mask-image={`url(${urls[overlayMask.id]})`}
-        ></div>
-      {:else}
-        <div class="layer" style:background={ms.overlay === 'black' ? '#000' : '#fff'}></div>
-        <div class="layer" style:mask-image={`url(${urls[overlayMask.id]})`} style:-webkit-mask-image={`url(${urls[overlayMask.id]})`}>
-          <img {src} alt="" draggable="false" style:filter={`${protoEdit.filter()} ${localFilter(overlayMask)}`} />
-        </div>
-      {/if}
+    {#if overlayMask}
+      <!-- Lightroom's overlay: the mask in a flat colour at half strength. -->
+      <MaskCanvas
+        mask={overlayMask}
+        kind="overlay"
+        colour={OVERLAY_COLOURS[ms.overlayColour]}
+        opacity={0.5}
+        width={rect.w}
+        height={rect.h}
+      />
     {/if}
 
     {#if interactive}
@@ -366,27 +370,13 @@
   }
   .frame {
     position: absolute;
-  }
-  .layer {
-    position: absolute;
-    inset: 0;
-    mask-size: 100% 100%;
-    -webkit-mask-size: 100% 100%;
-  }
-  .layer img {
-    width: 100%;
-    height: 100%;
-    object-fit: fill;
-  }
-  .wash {
-    position: absolute;
-    inset: 0;
+    overflow: hidden;
   }
   .hit {
     position: absolute;
     inset: 0;
     pointer-events: auto;
-    overflow: visible;
+    overflow: hidden;
     touch-action: none;
   }
   .hit.painting {

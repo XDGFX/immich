@@ -44,7 +44,10 @@
       const s = maskState.settings;
       if (key === 'o') {
         if (e.shiftKey) maskState.overlayColour = (maskState.overlayColour + 1) % OVERLAY_COLOURS.length;
-        else maskState.overlay = maskState.overlay === 'off' ? 'colour' : 'off';
+        else {
+          maskState.showOverlay = !maskState.showOverlay;
+          maskState.overlayAwake = true;
+        }
         return;
       } else if (key === 'h') {
         maskState.pins = !maskState.pins;

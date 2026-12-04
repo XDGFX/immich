@@ -69,7 +69,6 @@ const noAdj = () => Object.fromEntries(ADJ_ALL.map((c) => [c.key, 0]));
 export const KIND_NAME: Record<Kind, string> = { brush: 'Brush', linear: 'Linear gradient', radial: 'Radial gradient' };
 export const OP_NAME: Record<Op, string> = { add: 'Add', subtract: 'Subtract', intersect: 'Intersect' };
 export const OVERLAY_COLOURS = ['#e0533d', '#4fbf6a', '#4f86e0', '#f2f2f2'];
-export type OverlayMode = 'colour' | 'black' | 'white' | 'off';
 
 /** Which layout the mask list takes: ?masks=A floating, B in the right panel, C a strip under the photo. */
 export const MASK_VARIANTS = [
@@ -96,11 +95,11 @@ class MaskState {
   });
   /** Alt held while painting erases, as in Lightroom. */
   altErase = $state(false);
-  overlay = $state<OverlayMode>('colour');
+  /** Lightroom's "Show overlay" (O). Shift+O cycles its colour. */
+  showOverlay = $state(true);
   overlayColour = $state(0);
-  overlayOpacity = $state(50);
-  /** Show the overlay only while painting, dragging or hovering a mask in the list. */
-  autoOverlay = $state(false);
+  /** Lightroom hides the overlay once you move a slider, and brings it back when you draw or pick a mask. */
+  overlayAwake = $state(true);
   pins = $state(true);
   hoverMask = $state<number | null>(null);
   busy = $state(false);
@@ -152,6 +151,7 @@ class MaskState {
   /** Arm a tool. 'new' starts a mask with it; add, subtract and intersect join the selected mask. */
   arm(kind: Kind, op: Op | 'new' | null = 'new') {
     this.tool = kind;
+    this.overlayAwake = true;
     this.pendingOp = op === null || op === 'new' || this.mask ? op : 'new';
     if (kind === 'brush' && this.brush === 'erase') this.brush = 'A';
   }
@@ -180,6 +180,7 @@ class MaskState {
     this.selMask = maskId;
     const m = this.mask!;
     this.selComp = compId ?? m.comps.at(-1)?.id ?? null;
+    this.overlayAwake = true;
     this.pendingOp = null;
     this.tool = this.comp?.kind === 'brush' ? 'brush' : null;
   }
@@ -226,6 +227,7 @@ class MaskState {
     this.commit('Invert mask');
   }
   setAdj(key: string, v: number) {
+    this.overlayAwake = false;
     if (this.mask) this.mask.adj[key] = v;
   }
   resetAdj() {
@@ -235,9 +237,8 @@ class MaskState {
   }
 
   overlayFor(): number | null {
-    if (this.overlay === 'off') return null;
     if (this.hoverMask !== null) return this.hoverMask;
-    if (this.autoOverlay && !this.busy) return null;
+    if (!this.showOverlay || !this.overlayAwake) return null;
     return this.selMask;
   }
 }
@@ -339,8 +340,8 @@ function drawComp(c: Comp, w: number, h: number) {
   return cv;
 }
 
-/** The mask as a PNG data URL: white, with the mask in its alpha. */
-export function renderMask(m: Mask, aspect: number): string {
+/** The mask as a canvas: white, with the mask in its alpha. */
+function renderMask(m: Mask, aspect: number): HTMLCanvasElement {
   const w = MASK_W;
   const h = Math.max(1, Math.round(MASK_W / aspect));
   const out = canvas(w, h);
@@ -350,7 +351,7 @@ export function renderMask(m: Mask, aspect: number): string {
     ctx.globalCompositeOperation = op === 'add' ? 'source-over' : op === 'subtract' ? 'destination-out' : 'destination-in';
     ctx.drawImage(drawComp(c, w, h), 0, 0);
   });
-  return out.toDataURL();
+  return out;
 }
 
 /** A CSS filter standing in for the mask's local adjustments, scaled by its amount. */
@@ -384,12 +385,57 @@ export function pinOf(c: Comp): Pt {
 }
 
 // Render each mask once per change of its shape; the stage and the list's thumbnails share it.
-const cache = new Map<number, { key: string; url: string }>();
-export function maskUrl(m: Mask, aspect: number) {
+// Drawn straight to canvases, never through an image URL, so nothing waits on a decode and flickers.
+const cache = new Map<number, { key: string; cv: HTMLCanvasElement }>();
+export function maskCanvas(m: Mask, aspect: number) {
   const key = JSON.stringify(m.comps) + aspect;
   const hit = cache.get(m.id);
-  if (hit?.key === key) return hit.url;
-  const url = renderMask(m, aspect || 1.5);
-  cache.set(m.id, { key, url });
-  return url;
+  if (hit?.key === key) return hit.cv;
+  const cv = renderMask(m, aspect || 1.5);
+  cache.set(m.id, { key, cv });
+  return cv;
+}
+
+/**
+ * Paint one mask onto a visible canvas, sized to it.
+ * - layer: the photo with the mask's colour washes, cut out by the mask (CSS filters do the rest)
+ * - overlay: the mask in a flat colour
+ * - thumb: the mask in white on black, for the list
+ */
+export function paintMask(
+  target: HTMLCanvasElement,
+  m: Mask,
+  aspect: number,
+  how: { kind: 'layer'; photo: HTMLImageElement } | { kind: 'overlay'; colour: string } | { kind: 'thumb' },
+) {
+  const w = target.width;
+  const h = target.height;
+  const ctx = target.getContext('2d')!;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, w, h);
+  const mask = maskCanvas(m, aspect);
+  if (how.kind === 'thumb') {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(mask, 0, 0, w, h);
+    return;
+  }
+  if (how.kind === 'overlay') {
+    ctx.drawImage(mask, 0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = how.colour;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+  ctx.drawImage(how.photo, 0, 0, w, h);
+  for (const wash of localWashes(m)) {
+    ctx.globalCompositeOperation = wash.blend as GlobalCompositeOperation;
+    ctx.globalAlpha = wash.opacity;
+    ctx.fillStyle = wash.colour;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(mask, 0, 0, w, h);
 }
