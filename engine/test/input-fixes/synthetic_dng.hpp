@@ -42,6 +42,7 @@ struct DNG {
     uint16_t illuminant = 21;                     // D65
     std::vector<uint8_t> opcodeList2, opcodeList3;
     uint32_t black = 512, white = 65535;
+    std::string make = "Immich", model = "Synthetic";
     // Camera-RGB signal for a pixel's channel, as a fraction of the range above black; clipped
     // at the white level.
     std::function<double(uint32_t x, uint32_t y, int channel)> signal =
@@ -54,8 +55,8 @@ struct DNG {
             numbers(254, LONG, {0}), numbers(256, LONG, {double(width)}),
             numbers(257, LONG, {double(height)}),
             numbers(258, SHORT, std::vector<double>(channels, 16)), numbers(259, SHORT, {1}),
-            numbers(262, SHORT, {mosaic ? 32803.0 : 34892.0}), text(271, "Immich"),
-            text(272, "Synthetic"), numbers(273, LONG, {0}), numbers(274, SHORT, {1}),
+            numbers(262, SHORT, {mosaic ? 32803.0 : 34892.0}), text(271, make),
+            text(272, model), numbers(273, LONG, {0}), numbers(274, SHORT, {1}),
             numbers(277, SHORT, {double(channels)}), numbers(278, LONG, {double(height)}),
             numbers(279, LONG, {double(dataBytes)}), numbers(284, SHORT, {1}),
             numbers(50706, BYTE, {1, 4, 0, 0}), numbers(50707, BYTE, {1, 1, 0, 0}),
@@ -178,6 +179,20 @@ inline std::vector<uint8_t> gainMapOpcodes(uint32_t width, uint32_t height,
     f64(0); f64(0);                            // MapOriginV, MapOriginH
     u32(1);                                    // MapPlanes
     for (const auto &row : gains) for (double gain : row) f32(float(gain));
+    return out;
+}
+
+// An opcode list with one WarpRectilinear opcode (ID 1, DNG 1.7.1 p. 106): one plane, radial
+// coefficients kr0..kr3, no tangential terms, and the optical centre (relative to the image).
+inline std::vector<uint8_t> warpOpcodes(const double kr[4], double cx, double cy) {
+    std::vector<uint8_t> out;
+    auto u32 = [&](uint32_t v) { for (int i = 3; i >= 0; --i) out.push_back((v >> (8 * i)) & 0xff); };
+    auto f64 = [&](double v) { uint64_t b; std::memcpy(&b, &v, 8); for (int i = 7; i >= 0; --i) out.push_back((b >> (8 * i)) & 0xff); };
+    u32(1); u32(1); u32(0x01030000); u32(0); u32(4 + 8 * 8);
+    u32(1);
+    for (int i = 0; i < 4; ++i) f64(kr[i]);
+    f64(0); f64(0);
+    f64(cx); f64(cy);
     return out;
 }
 

@@ -1441,8 +1441,16 @@ public final class HostService {
         if let shot = image.lensShot {
             request["shot"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(shot))
         }
+        // Immich fork (Apache-2.0 §4(b) change notice), fix 3: with no profile, a camera RAW read
+        // in place offers its own correction (a DNG's WarpRectilinear), as the browser's does.
+        var embedded: DNGOpcodes.Embedded?
+        if profile == nil, image.isRAW, let file = image.originalFile,
+           let data = try? Data(contentsOf: file, options: .mappedIfSafe) {
+            embedded = DNGOpcodes.read(data, deliveredSize: SIMD2(Float(image.width), Float(image.height)))
+        }
         return try JSONDecoder().decode(WebLensRequest.self,
-                                        from: JSONSerialization.data(withJSONObject: request)).plan()
+                                        from: JSONSerialization.data(withJSONObject: request))
+            .plan(embedded: embedded)
     }
 
     /// Framed scenes, least recently used first: the preview, the detail view and the film

@@ -1,0 +1,15 @@
+--- a/src/Target.cpp
++++ b/src/Target.cpp
+@@ -10,6 +10,12 @@
+ #include "Util.h"
+ #include "WasmExecutor.h"
+ 
++// Immich fork: glibc declares getauxval noexcept. Seen first, it lets runtime/auxv_ops.h's
++// redeclaration inherit that; in the other order clang refuses the mismatch on arm64 Linux.
++#if defined(__linux__) && defined(__aarch64__)
++#include <sys/auxv.h>
++#endif
++
+ #include "runtime/arm_cpu_detect.h"
+ #include "runtime/auxv_ops.h"
+ #include "runtime/powerpc_cpu_detect.h"

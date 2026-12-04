@@ -9,7 +9,11 @@ TARGET="$1"
 shift
 FIXTURES="${IMMICH_ENGINE_FIXTURES:-$HOME/.cache/immich-engine-fixtures}"
 mkdir -p "$FIXTURES" "$ENGINE/build"
-docker build --quiet --target "$TARGET" -t "immich-engine-$TARGET" -f "$ENGINE/docker/Dockerfile" "$ENGINE" >/dev/null
+# IMMICH_ENGINE_LLVM_URL: a mirror of the pinned LLVM release (its checksum is still checked).
+BUILD_ARGS=()
+[[ -n "${IMMICH_ENGINE_LLVM_URL:-}" ]] && BUILD_ARGS+=(--build-arg "LLVM_URL=$IMMICH_ENGINE_LLVM_URL")
+docker build --quiet ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} --target "$TARGET" -t "immich-engine-$TARGET" \
+  -f "$ENGINE/docker/Dockerfile" "$ENGINE" >/dev/null
 TTY=()
 [[ -t 0 && -t 1 ]] && TTY=(-t)
 exec docker run --rm -i ${TTY[@]+"${TTY[@]}"} --memory "${IMMICH_ENGINE_MEMORY:-8g}" \

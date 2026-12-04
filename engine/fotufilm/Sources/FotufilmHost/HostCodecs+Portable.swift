@@ -24,6 +24,9 @@ enum PortableCodecs {
         /// white were mixed into Rec. 2020 with, nine values by rows; nil where unknown.
         var white: [Float]?
         var cameraMatrix: [Float]?
+        /// Immich fork, fix 7: a DNG developed through its own illuminant-dependent calibrations,
+        /// which takes no camera profile correction on top (`ffc_image.dng_colour`).
+        var dngColour = false
         var camera: CameraIdentity?
         var lensShot: LensShot?
         var sensorFrame: SensorFrame?
@@ -86,6 +89,7 @@ enum PortableCodecs {
         }
         let matrix = withUnsafeBytes(of: image.camera_matrix) { Array($0.bindMemory(to: Float.self)) }
         if matrix.contains(where: { $0 != 0 }) { decoded.cameraMatrix = matrix }
+        decoded.dngColour = image.dng_colour != 0
         decoded.sensorFrame = sensorFrame(capture)
         if let exif = capture.exif, capture.exif_length > 0 {
             decoded.exif = Data(bytes: exif, count: capture.exif_length)
@@ -189,7 +193,7 @@ struct PortableImageDecoder: HostImageDecoder {
     private static func rawScene(_ url: URL, longEdge: Int) throws
         -> (decoded: PortableCodecs.Decoded, width: Int, height: Int)? {
         guard var raw = try PortableCodecs.decodeRAW(url, longEdge: longEdge) else { return nil }
-        if let corrected = CameraProfileCorrection.resolve(
+        if !raw.decoded.dngColour, let corrected = CameraProfileCorrection.resolve(
             camera: raw.decoded.camera, sceneKelvin: raw.decoded.sceneKelvin) {
             CameraProfileCorrection.apply(corrected.matrix, toRGBA: &raw.decoded.rgba)
         }
@@ -200,7 +204,7 @@ struct PortableImageDecoder: HostImageDecoder {
     private static func scene(_ url: URL, rawLongEdge: Int,
                               options: UInt32 = UInt32(FFC_DECODE_SCENE)) throws -> PortableCodecs.Decoded {
         var scene = try PortableCodecs.decode(url, options: options, rawLongEdge: rawLongEdge)
-        if scene.isRAW, let corrected = CameraProfileCorrection.resolve(
+        if scene.isRAW, !scene.dngColour, let corrected = CameraProfileCorrection.resolve(
             camera: scene.camera, sceneKelvin: scene.sceneKelvin) {
             CameraProfileCorrection.apply(corrected.matrix, toRGBA: &scene.rgba)
         }

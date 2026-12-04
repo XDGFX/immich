@@ -23,7 +23,9 @@ public struct WebLensRequest: Decodable {
         public var identity: Bool
     }
 
-    public func plan() throws -> Plan {
+    /// Immich fork (Apache-2.0 §4(b) change notice), fix 3: `embedded` is a native host's reading
+    /// of the whole file (`DNGOpcodes.read`), used like `embeddedTIFF` where no profile matched.
+    public func plan(embedded native: DNGOpcodes.Embedded? = nil) throws -> Plan {
         let values = [adjustment.distortion, adjustment.vignetting,
                       adjustment.redCyan, adjustment.blueYellow]
         guard values.allSatisfy({ $0.isFinite && (-1...1).contains($0) }),
@@ -46,7 +48,8 @@ public struct WebLensRequest: Decodable {
                                                aperture: shot?.aperture).scaled(by: amount ?? 1))
             measurement = "profile"
             note = profile.model
-        } else if let embeddedTIFF, let embedded = DNGOpcodes.read(embeddedTIFF, deliveredSize: dimensions) {
+        } else if let embedded = native
+                    ?? embeddedTIFF.flatMap({ DNGOpcodes.read($0, deliveredSize: dimensions) }) {
             declined = embedded.declined
             if !embedded.correction.isIdentity {
                 stages.append(embedded.correction.scaled(by: amount ?? 1))

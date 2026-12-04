@@ -64,6 +64,10 @@ typedef struct ffc_image {
      * with: nine values by rows, each row adding up to one. All zero when unknown. */
     float camera_matrix[9];
     ffc_capture capture;
+    /* Immich fork (Apache-2.0 §4(b) change notice), fix 7: 1 when a DNG developed through its own
+     * calibrations, which already depend on the illuminant, so no camera profile correction
+     * belongs on top. */
+    int32_t dng_colour;
 } ffc_image;
 
 /* Decodes `path`. A RAW is demosaiced no larger than needed for `raw_long_edge` (0 for full size).

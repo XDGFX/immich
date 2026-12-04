@@ -323,6 +323,7 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     float matrix[9];
     Matrix dng{};
     if (isDNG && dngColour(data.color, dng, out)) {
+        out.dng_colour = 1; // Immich fork, fix 7.
         for (int k = 0; k < 9; ++k) matrix[k] = float(dng[k]);
     } else {
         // Camera RGB (white balanced) to linear sRGB by LibRaw's matrix, then to Rec. 2020.

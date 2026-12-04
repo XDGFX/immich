@@ -1,0 +1,162 @@
+// Engine input fixes 3 and 7, tested through Fotufilm's C host interface (fotufilm.h), the seam
+// immich-render calls.
+//   host_test SCRATCH_DIR FIXTURES_DIR
+#include "fotufilm.h"
+#include "../input-fixes/synthetic_dng.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace {
+
+int failures = 0, passes = 0;
+std::string scratch, fixtures;
+fotufilm_engine *engine = nullptr;
+
+struct Failed {
+    std::string message;
+};
+
+void expect(bool ok, const std::string &message) {
+    if (!ok) throw Failed{message};
+}
+
+void test(const char *name, const std::function<void()> &body) {
+    try {
+        body();
+        ++passes;
+        std::printf("ok   %s\n", name);
+    } catch (const Failed &failure) {
+        ++failures;
+        std::printf("FAIL %s\n     %s\n", name, failure.message.c_str());
+    }
+}
+
+std::string call(const std::string &method, const std::string &params) {
+    fotufilm_answer answer{};
+    char *error = nullptr;
+    const int status = fotufilm_host_call(engine, method.c_str(), params.c_str(), nullptr, 0, &answer, &error);
+    const std::string message = error ? error : "";
+    fotufilm_free(error);
+    expect(status == FOTUFILM_OK, method + " failed: " + message);
+    std::string json = answer.json ? answer.json : "";
+    fotufilm_answer_free(&answer);
+    return json;
+}
+
+long number(const std::string &json, const std::string &key) {
+    const auto at = json.find("\"" + key + "\"");
+    expect(at != std::string::npos, "no " + key + " in " + json.substr(0, 200));
+    return std::strtol(json.c_str() + json.find(':', at) + 1, nullptr, 10);
+}
+
+std::string text(const std::string &json, const std::string &key) {
+    const auto at = json.find("\"" + key + "\"");
+    expect(at != std::string::npos, "no " + key + " in " + json.substr(0, 200));
+    const auto open = json.find('"', json.find(':', at) + 1);
+    return json.substr(open + 1, json.find('"', open + 1) - open - 1);
+}
+
+std::vector<double> triple(const std::string &json) {
+    std::vector<double> values;
+    const char *p = json.c_str();
+    while (*p && values.size() < 3) {
+        if ((*p >= '0' && *p <= '9') || *p == '-') {
+            char *end;
+            values.push_back(std::strtod(p, &end));
+            p = end;
+        } else ++p;
+    }
+    expect(values.size() == 3, "not three numbers: " + json);
+    return values;
+}
+
+long open(const std::string &path) {
+    return number(call("importPath", "{\"path\": \"" + path + "\"}"), "handle");
+}
+
+std::string original(const std::string &id) {
+    const std::string path = fixtures + "/originals/" + id;
+    expect(std::ifstream(path).good(), "missing fixture " + path +
+           ". Run engine/scripts/fixtures.mjs fetch --photos <photos share> first.");
+    return path;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    if (argc != 3) {
+        std::fprintf(stderr, "usage: host_test SCRATCH_DIR FIXTURES_DIR\n");
+        return 2;
+    }
+    scratch = argv[1];
+    fixtures = argv[2];
+    char *error = nullptr;
+    engine = fotufilm_engine_create(&error);
+    if (!engine) {
+        std::fprintf(stderr, "engine: %s\n", error ? error : "?");
+        return 1;
+    }
+
+    // Fix 3. With no lens profile, the native host corrects a DNG with the WarpRectilinear its
+    // camera stored, here 0.13% off centre as the Pixel 8 Pro's is.
+    const std::string lens = ", \"lens\": {\"enabled\": true, \"amount\": 1, \"distortion\": 0, "
+                             "\"vignetting\": 0, \"redCyan\": 0, \"blueYellow\": 0}}";
+    test("fix 3: a DNG takes its own WarpRectilinear, slightly off centre, when no profile matches", [&] {
+        synthetic::DNG dng;
+        dng.mosaic = false;
+        const double kr[4] = {0.98971, 0.02857, -0.05583, 0.03775};
+        dng.opcodeList3 = synthetic::warpOpcodes(kr, 0.50089, 0.49874);
+        const std::string path = scratch + "/fix3.dng";
+        dng.write(path);
+        const std::string plan = call("lensPlan", "{\"handle\": " + std::to_string(open(path)) + lens);
+        expect(text(plan, "measurement") == "embedded",
+               "measurement " + text(plan, "measurement") + ": " + text(plan, "note"));
+    });
+
+    // The Pixel 10's own warp sits 5% off centre: the native host now reads it, and declines it
+    // (a centred warp would smear one side) until the lens correction supports the offset.
+    test("fix 3: the Pixel 10 DNG's warp is read natively and declined for its off-centre optics", [&] {
+        const std::string plan = call("lensPlan", "{\"handle\": " + std::to_string(open(original("pixel10.dng"))) + lens);
+        expect(text(plan, "measurement") == "none", "measurement " + text(plan, "measurement"));
+        const auto at = plan.find("\"declined\":[");
+        expect(at != std::string::npos && plan[at + 12] != ']', "no declined correction in " + text(plan, "note"));
+    });
+
+    // Fix 7. A DNG develops through its own two calibrations, so a camera with a measured spectral
+    // profile must come out the same as one without: no second illuminant correction on top.
+    test("fix 7: a DNG from a profiled camera takes no camera profile correction", [] {
+        std::vector<double> samples[2];
+        for (int profiled = 0; profiled < 2; ++profiled) {
+            synthetic::DNG dng;
+            dng.mosaic = false;
+            dng.asShotNeutral = {2.234, 1, 0.282}; // tungsten (CIE A) on an sRGB-like camera
+            dng.signal = [&dng](uint32_t, uint32_t, int c) { return std::vector<double>{0.05, 0.12, 0.02}[c] / dng.asShotNeutral[c] * 0.4; };
+            if (profiled) {
+                dng.make = "Canon";
+                dng.model = "EOS-1Ds Mark III";
+            }
+            const std::string path = scratch + "/fix7-" + std::to_string(profiled) + ".dng";
+            dng.write(path);
+            const long handle = open(path);
+            samples[profiled] = triple(call("sampleScene",
+                "{\"point\": [0.5, 0.5], \"render\": {\"handle\": " + std::to_string(handle) +
+                ", \"edit\": {\"params\": {}}, \"profileRequest\": {\"controls\": {}}}}"));
+        }
+        for (int c = 0; c < 3; ++c) {
+            char message[160];
+            std::snprintf(message, sizeof message, "channel %d: profiled %.5f, unprofiled %.5f", c,
+                          samples[1][c], samples[0][c]);
+            expect(std::fabs(samples[1][c] - samples[0][c]) <= 1e-4 * std::max(1.0, std::fabs(samples[0][c])), message);
+        }
+    });
+
+    fotufilm_engine_destroy(engine);
+    std::printf("\n%d passed, %d failed\n", passes, failures);
+    return failures ? 1 : 0;
+}

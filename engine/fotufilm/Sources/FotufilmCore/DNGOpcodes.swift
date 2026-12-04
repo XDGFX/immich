@@ -105,7 +105,12 @@ public enum DNGOpcodes {
     /// frame. A hundredth of a percent is a rounding difference in how the camera wrote 0.5; a
     /// tenth of a percent is six pixels on a full-frame sensor, which would be visible as a smear on
     /// one side of the picture if it were applied about the middle instead.
-    private static let centreTolerance = 0.001
+    ///
+    /// Immich fork (Apache-2.0 §4(b) change notice), fix 3: a fifth of a percent, so a warp
+    /// about 0.13% off centre (the Pixel 8 Pro's) is applied about the middle rather than refused:
+    /// the centred warp is much closer to the lens than none. Warps further off (the Pixel 10's
+    /// is 5% off) wait for off-centre support in the lens correction itself.
+    private static let centreTolerance = 0.002
 
     /// `WarpRectilinear`: per plane, a radial scale factor as an even polynomial in radius, plus
     /// tangential terms and the optical centre.
