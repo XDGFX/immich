@@ -5,13 +5,15 @@
   import { onMount } from 'svelte';
   import LensIcon from './LensIcon.svelte';
   import SegControl from './SegControl.svelte';
-  import { bounds, LENSES, type Lens } from './lens-icons.ts';
+  import StudioIcon from './StudioIcon.svelte';
+  import { LENSES, bounds, type Lens } from './lens-icons.ts';
   import { lensUi, setLensUi } from './lens-ui.svelte.ts';
 
   let { lens, matched }: { lens: Lens; matched: boolean } = $props();
 
   const SCALE = 0.3;
   let tab = $state<'profile' | 'manual'>('profile');
+  let dir = $state(1);
   let enabled = $state(true);
   let open = $state(false);
   let menu = $state<HTMLElement>();
@@ -47,72 +49,83 @@
     size="sm"
     label="Lens corrections"
     value={tab}
-    onchange={(v) => (tab = v)}
+    onchange={(v) => {
+      dir = v === 'manual' ? 1 : -1;
+      tab = v;
+    }}
     options={[
       { value: 'profile', label: 'Profile' },
       { value: 'manual', label: 'Manual' },
     ]}
   />
 
-  {#if tab === 'profile'}
-    <label class="check"><input type="checkbox" bind:checked={enabled} /> Profile corrections</label>
+  {#key tab}
+    <div class="tab-view" style:--dir={dir}>
+      {#if tab === 'profile'}
+        <label class="check"><input type="checkbox" bind:checked={enabled} /> Profile corrections</label>
 
-    <div class="grid" class:dim={!enabled}>
-      <span class="k">Make</span>
-      <select
-        value={lens.maker}
-        disabled={!enabled}
-        onchange={(e) => pick(LENSES.find((l) => l.maker === (e.currentTarget as HTMLSelectElement).value)!)}
-      >
-        {#each makes as m (m)}<option>{m}</option>{/each}
-      </select>
+        <div class="grid" class:dim={!enabled}>
+          <span class="k">Make</span>
+          <select
+            value={lens.maker}
+            disabled={!enabled}
+            onchange={(e) => pick(LENSES.find((l) => l.maker === (e.currentTarget as HTMLSelectElement).value)!)}
+          >
+            {#each makes as m (m)}<option>{m}</option>{/each}
+          </select>
 
-      <span class="k">Model</span>
-      <div class="menu" bind:this={menu}>
-        <button
-          type="button"
-          class="field model"
-          disabled={!enabled}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          onclick={() => (open = !open)}
-        >
-          <span class="ic" style:width="{col}px"><LensIcon {lens} scale={SCALE} detail="outline" /></span>
-          <span class="txt">{lens.short}</span>
-          <span class="caret" aria-hidden="true"></span>
-        </button>
-        {#if open}
-          <ul class="list" role="listbox" aria-label="Lens model">
-            {#each inMake as l (l.id)}
-              <li role="option" aria-selected={l.id === lens.id}>
-                <button type="button" class:on={l.id === lens.id} onclick={() => pick(l)}>
-                  <span class="ic" style:width="{col}px"
-                    ><LensIcon lens={l} scale={SCALE} detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail} /></span
-                  >
-                  <span class="txt">
-                    <span>{l.short}</span>
-                    <span class="sub">{l.mount}</span>
-                  </span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
+          <span class="k">Model</span>
+          <div class="menu" bind:this={menu}>
+            <button
+              type="button"
+              class="field model"
+              disabled={!enabled}
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              onclick={() => (open = !open)}
+            >
+              <span class="ic" style:width="{col}px"><LensIcon {lens} scale={SCALE} detail="outline" /></span>
+              <span class="txt">{lens.short}</span>
+              <span class="chev" class:open aria-hidden="true"><StudioIcon name="chevron" size={12} /></span>
+            </button>
+            {#if open}
+              <ul class="list" role="listbox" aria-label="Lens model">
+                {#each inMake as l (l.id)}
+                  <li role="option" aria-selected={l.id === lens.id}>
+                    <button type="button" class:on={l.id === lens.id} onclick={() => pick(l)}>
+                      <span class="ic" style:width="{col}px"
+                        ><LensIcon
+                          lens={l}
+                          scale={SCALE}
+                          detail={lensUi.detail === 'drawing' ? 'engraved' : lensUi.detail}
+                        /></span
+                      >
+                      <span class="txt">
+                        <span>{l.short}</span>
+                        <span class="sub">{l.mount}</span>
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
 
-      <span class="k">Profile</span>
-      <select bind:value={profile} disabled={!enabled}>
-        {#each profiles as p, i (p)}<option value={i}>{p}</option>{/each}
-      </select>
+          <span class="k">Profile</span>
+          <select bind:value={profile} disabled={!enabled}>
+            {#each profiles as p, i (p)}<option value={i}>{p}</option>{/each}
+          </select>
+        </div>
+
+        <p class="note">
+          {#if !matched}Not in the photo's metadata; picked by hand{:else if lens.mount === 'Micro Four Thirds' && profile === 0}Built-in
+            lens profile applied{:else}Matched from the photo's metadata{/if}
+        </p>
+      {:else}
+        <p class="note">Manual distortion and vignetting below.</p>
+      {/if}
     </div>
-
-    <p class="note">
-      {#if !matched}Not in the photo's metadata; picked by hand{:else if lens.mount === 'Micro Four Thirds' && profile === 0}Built-in
-        lens profile applied{:else}Matched from the photo's metadata{/if}
-    </p>
-  {:else}
-    <p class="note">Manual distortion and vignetting below.</p>
-  {/if}
+  {/key}
 </div>
 
 <style>
@@ -184,26 +197,57 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .caret {
+  /* Motion as the edit menu and the Develop / Crop / Masks switch have it. */
+  .chev {
     flex: none;
-    width: 6px;
-    height: 6px;
-    margin-right: 2px;
-    border-right: 1px solid var(--muted);
-    border-bottom: 1px solid var(--muted);
-    transform: translateY(-2px) rotate(45deg);
+    display: inline-flex;
+    color: var(--muted);
+    transform: rotate(90deg);
+    transition: transform var(--t-fade) var(--ease-out);
+  }
+  .chev.open {
+    transform: rotate(-90deg);
+  }
+  .tab-view {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: tab-in var(--t-fold) var(--ease-out) both;
+  }
+  @keyframes tab-in {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--dir, 1) * 18px));
+    }
   }
   .list {
     position: absolute;
-    z-index: 20;
-    top: calc(100% + 4px);
+    z-index: 41;
+    top: calc(100% + 6px);
     right: 0;
     left: 0;
-    padding: 4px;
+    padding: 6px;
     border: 1px solid var(--line-strong);
-    border-radius: var(--r-md, 6px);
-    background: var(--raised, #161616);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.6);
+    border-radius: var(--r-lg, 8px);
+    background: #0b0b0b;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.6);
+    animation: drop var(--t-fold) var(--ease-out);
+  }
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tab-view {
+      animation: tab-fade var(--t-fade) ease-out both;
+    }
+  }
+  @keyframes tab-fade {
+    from {
+      opacity: 0;
+    }
   }
   .list button {
     display: flex;
@@ -215,11 +259,11 @@
     color: var(--ink);
     text-align: left;
     font-size: 13px;
-    --panel: var(--raised, #161616);
+    --panel: #0b0b0b;
   }
   .list button:hover {
-    background: rgb(255 255 255 / 0.06);
-    --panel: #232323;
+    background: var(--raised);
+    --panel: var(--raised);
   }
   .list button.on .ic {
     color: var(--ink);
