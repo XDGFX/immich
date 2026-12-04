@@ -17,7 +17,7 @@
   import FilmPrints from './FilmPrints.svelte';
   import FilmSignature from './FilmSignature.svelte';
   import FlagMark from './FlagMark.svelte';
-  import LensCurrent from './LensCurrent.svelte';
+  import LensProfile from './LensProfile.svelte';
   import LensIcon from './LensIcon.svelte';
   import LensLineup from './LensLineup.svelte';
   import LensPicker from './LensPicker.svelte';
@@ -116,8 +116,6 @@
   // XDGFX/immich#26: the photo's lens from EXIF, or the one picked in the prototype pill. The
   // other frames pretend the shoot swapped lenses at frames 3 and 9.
   const lens = $derived(lensUi.lens ? lensById(lensUi.lens) : (lensForExif(asset.exifInfo?.lensModel) ?? LENSES[0]));
-  const focal = $derived(asset.exifInfo?.focalLength ?? undefined);
-  const fNumber = $derived(asset.exifInfo?.fNumber ?? undefined);
   const frameLens = (i: number) =>
     i < 3 ? LENSES[(LENSES.indexOf(lens) + 3) % LENSES.length] : i < 9 ? lens : LENSES[(LENSES.indexOf(lens) + 1) % LENSES.length];
   const stockName = (name: string) => (name === 'None' ? 'No film' : name.replace(/ \d+$/, ''));
@@ -539,7 +537,7 @@
                             {/each}
                           </div>
                         {/if}
-                        {#if sl && g.key === 'geometry'}<LensCurrent {lens} {focal} {fNumber} />{/if}
+                        {#if sl && g.key === 'geometry'}<LensProfile {lens} matched={!lensUi.lens && !!lensForExif(asset.exifInfo?.lensModel)} />{/if}
                         <div class="sliders">
                           {#each g.controls as c (c.key)}
                             {@const flag = es === 'B' ? edits.flagFor(c.key) : undefined}
