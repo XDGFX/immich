@@ -440,7 +440,7 @@
     color: var(--ink);
     background: rgb(0 0 0 / 0.55);
     padding: 2px 8px;
-    border-radius: 3px;
+    border-radius: var(--r-sm, 3px);
   }
   :global(.studio .handle) {
     background: var(--ink);
@@ -503,7 +503,7 @@
   .save {
     margin-left: 8px;
     padding: 5px 18px;
-    border-radius: 5px;
+    border-radius: var(--r-md, 5px);
     background: var(--ink);
     color: var(--bg);
     font-weight: 500;
@@ -683,7 +683,7 @@
     text-align: left;
     padding: 3px 8px;
     color: var(--muted);
-    border-radius: 3px;
+    border-radius: var(--r-sm, 3px);
   }
   .hist button.on {
     color: var(--ink);
@@ -770,7 +770,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 2px;
+    border-radius: var(--r-sm, 2px);
   }
   .strip-show {
     align-self: center;
@@ -861,7 +861,7 @@
   .modes button {
     flex: 1;
     padding: 5px 0;
-    border-radius: 5px;
+    border-radius: var(--r-md, 5px);
     color: var(--muted);
   }
   .modes button:hover {
@@ -1227,7 +1227,7 @@
     height: 68px;
   }
   [data-look^='gallery'] .frame img {
-    border-radius: 3px;
+    border-radius: var(--r-sm, 3px);
   }
 
   /* ---------- gallery on black: one raised step for anything pressed or hovered ---------- */

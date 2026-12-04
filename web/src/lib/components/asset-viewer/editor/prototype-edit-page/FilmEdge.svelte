@@ -89,7 +89,8 @@
     display: block;
     width: 100%;
     background: var(--base);
-    border-radius: 2px;
+    border-radius: var(--r-md, 6px);
+    overflow: hidden;
   }
   /* Every preview stays at full light. The chosen strip is marked on the film itself: its edge print
      is printed in safelight red with a dot, the rest sit quieter. */
@@ -190,7 +191,7 @@
     display: block;
     aspect-ratio: 3 / 2;
     overflow: hidden;
-    border-radius: 1px;
+    border-radius: var(--r-sm, 4px);
   }
   /* The signature, kept small and quiet: a column of six tiny patches and a hairline grey scale,
      there to glance at, not to read. */
@@ -212,11 +213,11 @@
     gap: 3px;
   }
   .patch {
-    border-radius: 1px;
+    border-radius: 2px;
   }
   /* White at the top to black at the bottom in eleven steps. */
   .ramp {
-    border-radius: 1px;
+    border-radius: 2px;
     background: linear-gradient(
       #fff 0 9.09%,
       #e6e6e6 0 18.18%,
