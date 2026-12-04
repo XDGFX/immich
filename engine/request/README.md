@@ -139,7 +139,7 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 403 | `outside-originals` | `original` is not under an originals root. |
 | 404 | `original-not-found` | No readable file at `original`. |
 | 413 | `body-too-large` | The body is over 64 KiB. |
-| 422 | `original-too-large` | The original is over 25 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering. Checked from the file's header before decoding, for raws, JPEGs and PNGs. |
+| 422 | `original-too-large` | The original is over 30 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering, with up to five films compiled (`engine/render/README.md` has the measurement). Checked from the file's header before decoding, for raws, JPEGs and PNGs. |
 | 422 | `undecodable-original` | The engine cannot decode the file. |
 | 500 | `render-failed` | The engine failed while rendering. |
 | 503 | `starting` | The engine library is still loading (seconds after start). Retry later. |
