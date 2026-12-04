@@ -7,8 +7,12 @@
 // D65) matrix rather than Apple's profiles; Apple's per-camera exposure offsets, crops and lens
 // corrections for non-DNG files are not applied; temperatures are McCamy's.
 // Apple platforms decode and encode through ImageIO; this target builds empty there.
+//
+// Changed in the Immich fork (Apache-2.0 §4(b)): engine input fixes 1, 2, 5 and 6 (as-shot white
+// from AsShotWhiteXY, DNG GainMaps, highlight reconstruction, ForwardMatrix); see ImmichRawFixes.hpp.
 #if !defined(__APPLE__) || defined(FFC_PORTABLE_CODECS)
 #include "Codecs.hpp"
+#include "ImmichRawFixes.hpp"
 
 #if __has_include(<libraw/libraw.h>)
 #include <libraw/libraw.h>
@@ -128,10 +132,16 @@ bool dngColour(const libraw_colordata_t &color, Matrix &toWide, ffc_image &out) 
         return c[0] > 0 && c[4] > 0 && c[8] > 0 ? c : Matrix{1, 0, 0, 0, 1, 0, 0, 0, 1};
     };
     Matrix cm1 = matrix(one.colormatrix), cm2 = matrix(two.colormatrix);
+    // Immich fork, fix 6: the ForwardMatrix tags, LibRaw's rows of XYZ by camera channel.
+    auto forward = [](const float m[3][4]) {
+        return Matrix{m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2]};
+    };
+    Matrix fm1 = forward(one.forwardmatrix), fm2 = forward(two.forwardmatrix);
     auto usable = [](const Matrix &m) { return std::fabs(m[0]) + std::fabs(m[4]) + std::fabs(m[8]) > 0; };
     if (!usable(cm1) && !usable(cm2)) return false;
-    if (!usable(cm2) || k2 <= 0) { cm2 = cm1; k2 = k1; }
-    if (!usable(cm1) || k1 <= 0) { cm1 = cm2; k1 = k2; }
+    if (!usable(cm2) || k2 <= 0) { cm2 = cm1; fm2 = fm1; k2 = k1; }
+    if (!usable(cm1) || k1 <= 0) { cm1 = cm2; fm1 = fm2; k1 = k2; }
+    const bool hasForward = usable(fm1) && usable(fm2);
     Matrix cc1 = calibration(one.calibration), cc2 = calibration(two.calibration);
     const auto &levels = color.dng_levels;
     Matrix ab{1, 0, 0, 0, 1, 0, 0, 0, 1};
@@ -142,7 +152,7 @@ bool dngColour(const libraw_colordata_t &color, Matrix &toWide, ffc_image &out) 
         if (!(color.cam_mul[c] > 0)) return false;
         neutral[c] = color.cam_mul[1] / color.cam_mul[c];
     }
-    if (k1 > k2) { std::swap(cm1, cm2); std::swap(cc1, cc2); std::swap(k1, k2); }
+    if (k1 > k2) { std::swap(cm1, cm2); std::swap(cc1, cc2); std::swap(fm1, fm2); std::swap(k1, k2); }
     auto blend = [&](const Matrix &a, const Matrix &b, double kelvin) {
         double w = k1 == k2 || kelvin <= k1 ? 1 : kelvin >= k2 ? 0
             : (1 / kelvin - 1 / k2) / (1 / k1 - 1 / k2);
@@ -173,6 +183,21 @@ bool dngColour(const libraw_colordata_t &color, Matrix &toWide, ffc_image &out) 
     // XYZ, and carry the as-shot white onto D65.
     Matrix unbalance{neutral[0], 0, 0, 0, neutral[1], 0, 0, 0, neutral[2]};
     Matrix toXYZ = multiply(bradford(x, y, 0.3127, 0.3290), inverse(cameraFromXYZ));
+    if (hasForward) {
+        // Immich fork, fix 6: DNG 1.7.1 p. 102, the method the specification recommends when
+        // ForwardMatrix is present: CameraToXYZ(D50) = FM . D . inverse(AB . CC), with D the
+        // inverse of the reference neutral, then D50 carried onto D65.
+        const Matrix abcc = multiply(ab, blend(cc1, cc2, kelvin));
+        const Matrix abccInverse = inverse(abcc);
+        double reference[3];
+        for (int r = 0; r < 3; ++r)
+            reference[r] = abccInverse[r * 3] * neutral[0] + abccInverse[r * 3 + 1] * neutral[1]
+                + abccInverse[r * 3 + 2] * neutral[2];
+        if (!(reference[0] > 0 && reference[1] > 0 && reference[2] > 0)) return false;
+        const Matrix d{1 / reference[0], 0, 0, 0, 1 / reference[1], 0, 0, 0, 1 / reference[2]};
+        const Matrix cameraToD50 = multiply(blend(fm1, fm2, kelvin), multiply(d, abccInverse));
+        toXYZ = multiply(bradford(0.3457, 0.3585, 0.3127, 0.3290), cameraToD50);
+    }
     toWide = multiply(xyzToRec2020(), multiply(toXYZ, unbalance));
     // Neutral to Y = 1, as LibRaw's own matrix normalises white.
     double white = toWide[3] + toWide[4] + toWide[5];
@@ -194,6 +219,8 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     const int opened = file.empty() ? LIBRAW_FILE_UNSUPPORTED : raw->open_buffer(file.data(), file.size());
     if (opened == LIBRAW_FILE_UNSUPPORTED) throw UnsupportedRaw{};
     check(opened, "Could not read raw file");
+    // Immich fork, fix 1.
+    immich_fixes::seedAsShotWhite(*raw, file);
 
     auto &data = raw->imgdata;
     const uint64_t sensorPixels = uint64_t(data.sizes.raw_width) * data.sizes.raw_height;
@@ -250,7 +277,9 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     params.use_camera_matrix = 1;
     // Keep the sensor range while balancing white; restore its scale in float below. Clipping
     // the balanced channels at diffuse white discards exposure latitude before film development.
-    params.highlight = options & FFC_DECODE_SCAN ? 1 : 2;
+    // Immich fork, fix 5: unclipped (1) for a scene too; clipped highlights are rebuilt in float
+    // below rather than by dcraw's blend (2).
+    params.highlight = 1;
     params.user_qual = 3; // AHD for Bayer, three-pass interpolation for X-Trans
     params.user_flip = -1;
     const uint32_t nativeLong = uint32_t(std::max(nativeWidth, nativeHeight));
@@ -281,6 +310,8 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     const auto &unpacked = data.rawdata;
     checkWorkingMemory(params.half_size && data.idata.filters && !unpacked.color4_image
         && !unpacked.color3_image && !unpacked.float4_image && !unpacked.float3_image);
+    // Immich fork, fix 2.
+    immich_fixes::applyGainMaps(*raw);
     check(raw->dcraw_process(), "Could not develop raw file");
     int status = 0;
     std::unique_ptr<libraw_processed_image_t, void (*)(libraw_processed_image_t *)> image(
@@ -362,7 +393,22 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
         throw Failure("The RAW output exceeds the addressable size.");
     out.rgba = static_cast<float *>(std::malloc(size_t(width) * height * 4 * sizeof(float)));
     if (!out.rgba) throw Failure("Out of memory.");
-    const auto *pixels = reinterpret_cast<const uint16_t *>(image->data);
+    // Immich fork, fix 5: the developed camera RGB in float, where a rebuilt highlight can rise
+    // past the level its channel clipped at. Each channel clipped at the sensor's white times its
+    // share of the largest white-balance multiplier (LibRaw's scaling with highlight = 1).
+    std::vector<float> camera(size_t(image->width) * image->height * 3);
+    {
+        const auto *developed = reinterpret_cast<const uint16_t *>(image->data);
+        for (size_t i = 0; i < camera.size(); ++i) camera[i] = developed[i];
+        if (!(options & FFC_DECODE_SCAN)) {
+            const float *mul = data.color.pre_mul;
+            const float largest = std::max(mul[0], std::max(mul[1], mul[2]));
+            float clip[3];
+            for (int c = 0; c < 3; ++c) clip[c] = largest > 0 ? 65535.0f * mul[c] / largest : 65535.0f;
+            immich_fixes::reconstructHighlights(camera.data(), image->width, image->height, clip);
+        }
+    }
+    const float *pixels = camera.data();
     float *rgba = out.rgba;
     const bool resize = width != cropWidth || height != cropHeight;
     // Halved or more, each delivered pixel is the mean of the developed pixels it covers: a
@@ -379,14 +425,14 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
             for (uint32_t x = 0; x < width; ++x, o += 4) {
                 float rgb[3];
                 if (!resize) {
-                    const uint16_t *pixel = pixels + ((size_t(top) + y) * stride + left + x) * 3;
+                    const float *pixel = pixels + ((size_t(top) + y) * stride + left + x) * 3;
                     for (int c = 0; c < 3; ++c) rgb[c] = pixel[c];
                 } else if (area) {
                     const uint32_t first = uint32_t(uint64_t(x) * cropWidth / width);
                     const uint32_t last = std::max(first + 1, uint32_t(uint64_t(x + 1) * cropWidth / width));
                     double sum[3] = {0, 0, 0};
                     for (uint32_t row = rowFirst; row < rowEnd; ++row) {
-                        const uint16_t *pixel = pixels + ((size_t(top) + row) * stride + left + first) * 3;
+                        const float *pixel = pixels + ((size_t(top) + row) * stride + left + first) * 3;
                         for (uint32_t column = first; column < last; ++column, pixel += 3)
                             for (int c = 0; c < 3; ++c) sum[c] += pixel[c];
                     }

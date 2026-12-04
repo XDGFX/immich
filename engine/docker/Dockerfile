@@ -39,7 +39,7 @@ RUN curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRA
 FROM base AS llvm
 ARG LLVM_VERSION=22.1.8
 ARG LLVM_SHA256=805efad2bb91cb4967fa569e0881d10c0f69c04461cf671cccbae19f547acc34
-RUN curl -fsSL -o /tmp/llvm.tar.xz \
+RUN curl -fsSL --retry 10 --retry-all-errors -C - -o /tmp/llvm.tar.xz \
       "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/LLVM-${LLVM_VERSION}-Linux-ARM64.tar.xz" \
  && echo "${LLVM_SHA256}  /tmp/llvm.tar.xz" | sha256sum -c - \
  && mkdir -p /opt/llvm && tar -xJf /tmp/llvm.tar.xz -C /opt/llvm --strip-components=1 \
