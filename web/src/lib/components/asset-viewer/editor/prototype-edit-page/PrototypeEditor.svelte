@@ -5,17 +5,15 @@
   // Variant 0 is Immich's real editor and does save.
   import type { AssetResponseDto } from '@immich/sdk';
   import { onDestroy } from 'svelte';
-  import { protoEdit, protoUi } from './prototype-state.svelte.ts';
+  import Studio from './Studio.svelte';
+  import StudioPhone from './StudioPhone.svelte';
   import VariantA from './VariantA.svelte';
   import VariantB from './VariantB.svelte';
   import VariantC from './VariantC.svelte';
   import VariantP from './VariantP.svelte';
-  import Studio from './Studio.svelte';
-  import StudioPhone from './StudioPhone.svelte';
-  import type { Look } from './prototype-state.svelte.ts';
-
-  // Round 3 (XDGFX/immich#17): D/E/F on desktop, DP/EP/FP on the phone.
-  const LOOKS: Record<string, Look> = { D: 'print', E: 'instrument', F: 'gallery' };
+  // The look (XDGFX/immich#17): D/E/F/G/R on desktop, add P for the phone (DP, GP, RP…).
+  import { LOOKS } from './looks.ts';
+  import { protoEdit, protoUi } from './prototype-state.svelte.ts';
 
   let { asset, onClose }: { asset: AssetResponseDto; onClose: () => void } = $props();
 
@@ -65,7 +63,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link
     rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400&family=Alegreya+Sans+SC:wght@400;500&family=Barlow+Semi+Condensed:wght@300;400;500&family=Manrope:wght@400;500;600&display=swap" />
+    href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400&family=Alegreya+Sans+SC:wght@400;500&family=Barlow+Semi+Condensed:wght@300;400;500&family=Manrope:wght@400;500;600&display=swap"
+  />
 </svelte:head>
 
 <div class="dark fixed inset-0 z-[1000] overflow-hidden">

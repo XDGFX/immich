@@ -86,7 +86,12 @@ export const GROUPS: Group[] = [
 const ALL = GROUPS.flatMap((g) => g.controls);
 const defaultOf = (key: string) => (key === 'filmStrength' ? 100 : 0);
 
-export type Mask = { id: number; kind: 'Brush' | 'Linear gradient' | 'Radial gradient'; name: string; exposure: number };
+export type Mask = {
+  id: number;
+  kind: 'Brush' | 'Linear gradient' | 'Radial gradient';
+  name: string;
+  exposure: number;
+};
 export type Snapshot = { values: Record<string, number>; film: string; masks: Mask[] };
 
 const defaults = (): Snapshot => ({
@@ -98,13 +103,21 @@ const defaults = (): Snapshot => ({
 export type Preset = { name: string; apply: Record<string, number>; film?: string; partial?: boolean };
 
 export const PRESETS: Preset[] = [
-  { name: 'Everyday', film: 'Colour negative 400', apply: { temp: 12, highlights: -25, shadows: 18, grain: 22, halation: 15 } },
+  {
+    name: 'Everyday',
+    film: 'Colour negative 400',
+    apply: { temp: 12, highlights: -25, shadows: 18, grain: 22, halation: 15 },
+  },
   { name: 'Soft daylight', film: 'Colour negative 100', apply: { highlights: -40, shadows: 30, contrast: -10 } },
   { name: 'Contrasty mono', film: 'B&W 400', apply: { contrast: 35, blacks: -20, grain: 45 } },
   { name: 'Slide punch', film: 'Slide 50', apply: { contrast: 15, vibrance: 20 } },
   { name: 'Night tungsten', film: 'Tungsten 800', apply: { temp: -25, halation: 60 } },
   { name: 'Lift shadows', apply: { shadows: 40, blacks: 10 }, partial: true },
-  { name: 'Warm grade', apply: { gradeShadowHue: 30, gradeShadowAmt: 25, gradeHighHue: 45, gradeHighAmt: 15 }, partial: true },
+  {
+    name: 'Warm grade',
+    apply: { gradeShadowHue: 30, gradeShadowAmt: 25, gradeHighHue: 45, gradeHighAmt: 15 },
+    partial: true,
+  },
 ];
 
 export const DEFAULT_PRESET = 'Everyday';
@@ -145,7 +158,10 @@ class PrototypeEdit {
   }
 
   private commit(label: string) {
-    this.history = [...this.history.slice(0, this.cursor + 1), { label, snap: $state.snapshot(this.current) as Snapshot }];
+    this.history = [
+      ...this.history.slice(0, this.cursor + 1),
+      { label, snap: $state.snapshot(this.current) as Snapshot },
+    ];
     this.cursor = this.history.length - 1;
   }
 
@@ -278,7 +294,10 @@ class PrototypeEdit {
     const pop = stock.kind === 'slide' ? 0.3 * s : 0;
     const maskExp = masks.reduce((a, m) => a + m.exposure * 0.3, 0);
     const grade = (v.gradeShadowAmt + v.gradeMidAmt + v.gradeHighAmt) / 300;
-    const gradeHue = (v.gradeShadowHue * v.gradeShadowAmt + v.gradeMidHue * v.gradeMidAmt + v.gradeHighHue * v.gradeHighAmt) / 300 / 10;
+    const gradeHue =
+      (v.gradeShadowHue * v.gradeShadowAmt + v.gradeMidHue * v.gradeMidAmt + v.gradeHighHue * v.gradeHighAmt) /
+      300 /
+      10;
     return [
       `brightness(${Math.pow(2, (v.exposure + maskExp) * 0.5) * (1 + (v.shadows - v.highlights) / 600)})`,
       `contrast(${1 + v.contrast / 150 + (v.whites - v.blacks) / 400 + pop})`,
@@ -299,7 +318,9 @@ class PrototypeEdit {
 
   vignette(snap: Snapshot = this.shown()) {
     const v = this.showBefore || this.off.geometry ? 0 : -snap.values.vignette;
-    return v === 0 ? 'none' : `radial-gradient(ellipse at center, transparent 45%, rgba(${v > 0 ? '0,0,0' : '255,255,255'},${Math.abs(v) / 140}) 100%)`;
+    return v === 0
+      ? 'none'
+      : `radial-gradient(ellipse at center, transparent 45%, rgba(${v > 0 ? '0,0,0' : '255,255,255'},${Math.abs(v) / 140}) 100%)`;
   }
 
   grain(snap: Snapshot = this.shown()) {
@@ -327,10 +348,14 @@ export const VARIANTS = [
   { key: 'D', name: 'Print' },
   { key: 'E', name: 'Instrument' },
   { key: 'F', name: 'Gallery' },
+  { key: 'G', name: 'Gallery, neutral grey' },
+  { key: 'R', name: 'Resolve' },
   { key: 'P', name: 'Round 2 phone' },
   { key: 'DP', name: 'Print, phone' },
   { key: 'EP', name: 'Instrument, phone' },
   { key: 'FP', name: 'Gallery, phone' },
+  { key: 'GP', name: 'Gallery neutral, phone' },
+  { key: 'RP', name: 'Resolve, phone' },
 ];
 
 export const protoUi = $state({
