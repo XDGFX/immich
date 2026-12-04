@@ -38,7 +38,7 @@ its default; an unknown field or a value outside its range is an error, never cl
 | `film.grain` | 0–2 | 1 | The film's own grain, a multiplier on the stock's measured granularity. 0 removes it. | Fotufilm (`params.grain`) |
 | `film.halation` | −6–6 | 0 | The film's halation in stops from the stock's own: 0 is the stock's look, −6 turns it off. A film setting: any value but 0 has the film's profile solved again at it, in the browser by Fotufilm's profile builder (54 MB, fetched on first use). | Fotufilm (`profile.halation`) |
 | `light.enabled` | bool | true | The Light panel's switch. `false` renders every `light` field at its default. | ours |
-| `light.temperature` | 2500–12000 | 6504 | White balance, Kelvin, relative to the scene's own light: 6504 leaves it unchanged, lower is warmer. (Fotufilm's slider reaches 2000; its Linux host clamps below 2500.) | Fotufilm (`params.temperature`) |
+| `light.temperature` | 2500–12000 | 6504 | White balance, Kelvin, relative to the scene's own light: 6504 leaves it unchanged. The light named is balanced away, as Lightroom's Temperature does: lower is cooler (4000 K gives red ×0.79, blue ×1.64), higher is warmer. Applied as RGB gains on both hosts (`whiteBalanceGains`), not as Fotufilm's native spectral shift of the scene light, which runs the other way. | Fotufilm (`params.temperature`) |
 | `light.tint` | −100–100 | 0 | Green (−) to magenta (+), Δuv × 10⁴ off the Planckian locus. | Fotufilm (`params.tint`) |
 | `light.exposure` | −5–5 | 0 | Stops. | Fotufilm (`params.ev`) |
 | `light.highlights` | −1–1 | 0 | Scene-referred shaping above mid-grey, up to 3 stops at ±1. | Fotufilm (`params.highlights`) |
