@@ -93,7 +93,11 @@
     row-gap: 6px;
     padding: 7px 0 6px;
     user-select: none;
-    --knob-pip: #8c8c8c;
+    /* The ramp and the knob's ring share one stroke; the ramp and scale are inset by half a knob so
+       the knob's centre, not its edge, lands on each tick. */
+    --stroke: 2px;
+    --knob: 14px;
+    --ring: #cfcfcf;
   }
   .name {
     font-size: 13px;
@@ -111,7 +115,7 @@
     color: var(--ink);
   }
   .changed {
-    --knob-pip: var(--accent);
+    --ring: var(--accent);
   }
   .row {
     grid-column: 1 / -1;
@@ -138,10 +142,10 @@
   }
   .ramp {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 8px;
-    height: 2px;
+    left: calc(var(--knob) / 2);
+    right: calc(var(--knob) / 2);
+    top: calc(11px - var(--stroke) / 2);
+    height: var(--stroke);
     border-radius: 1px;
     overflow: hidden;
     opacity: 0.75;
@@ -169,9 +173,9 @@
   /* A fine scale under the ramp: tenths, with zero standing taller. */
   .ticks {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 13px;
+    left: calc(var(--knob) / 2);
+    right: calc(var(--knob) / 2);
+    top: 15px;
     height: 6px;
     pointer-events: none;
   }
@@ -184,8 +188,8 @@
     background: rgb(255 255 255 / 0.13);
   }
   .ticks i.zero {
-    top: -8px;
-    height: 13px;
+    top: -10px;
+    height: 12px;
     background: rgb(255 255 255 / 0.32);
   }
   input {
@@ -201,42 +205,41 @@
   input:focus-visible {
     outline: none;
   }
-  /* A small turned knob: a lit dome, a dark seat, and a pip that shows whether it has moved. */
+  /* The knob: a ring drawn in the line's own stroke around a solid black centre, with a black collar
+     that cuts the ramp either side. The ring turns safelight red once the control has moved. */
   input::-webkit-slider-thumb {
     appearance: none;
-    width: 15px;
-    height: 15px;
-    margin-top: 0;
+    box-sizing: border-box;
+    width: var(--knob);
+    height: var(--knob);
     border-radius: 50%;
-    background:
-      radial-gradient(circle at 50% 50%, var(--knob-pip) 0 2px, transparent 2.6px),
-      radial-gradient(circle at 50% 30%, #fbfbfb, #d9d9d9 55%, #a9a9a9 100%);
-    box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.7),
-      0 2px 5px rgb(0 0 0 / 0.65),
-      inset 0 -1px 1px rgb(0 0 0 / 0.2);
-    transition: box-shadow 0.15s ease-out;
+    background: #000;
+    border: var(--stroke) solid var(--ring);
+    box-shadow: 0 0 0 2px #000;
+    transition: border-color 0.15s ease-out;
   }
   input::-moz-range-thumb {
-    width: 15px;
-    height: 15px;
-    border: 0;
+    box-sizing: border-box;
+    width: var(--knob);
+    height: var(--knob);
     border-radius: 50%;
-    background:
-      radial-gradient(circle at 50% 50%, var(--knob-pip) 0 2px, transparent 2.6px),
-      radial-gradient(circle at 50% 30%, #fbfbfb, #d9d9d9 55%, #a9a9a9 100%);
-    box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.7),
-      0 2px 5px rgb(0 0 0 / 0.65);
+    background: #000;
+    border: var(--stroke) solid var(--ring);
+    box-shadow: 0 0 0 2px #000;
   }
   input::-moz-range-track {
     background: transparent;
   }
+  .cs:hover input::-webkit-slider-thumb {
+    --ring: #fff;
+  }
+  .cs.changed:hover input::-webkit-slider-thumb {
+    --ring: color-mix(in srgb, var(--accent) 80%, #fff);
+  }
   input:focus-visible::-webkit-slider-thumb {
     box-shadow:
-      0 0 0 1px rgb(0 0 0 / 0.7),
-      0 0 0 4px color-mix(in srgb, var(--accent) 40%, transparent),
-      0 2px 5px rgb(0 0 0 / 0.65);
+      0 0 0 2px #000,
+      0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
   }
   .cs:hover .ramp {
     opacity: 1;

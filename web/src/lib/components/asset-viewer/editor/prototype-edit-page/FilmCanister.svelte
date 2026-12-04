@@ -18,11 +18,26 @@
     'B&W 3200': { body: '#1a1a1a', ink: '#f3f3f3', band: '#e0533d', word: 'PAN' },
   };
   const art = $derived(ART[stock.name]);
+
+  // A real photo per stock, when one has been dropped into ./canisters (see its README).
+  const PHOTOS = import.meta.glob('./canisters/*.{webp,png,jpg,jpeg}', {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }) as Record<string, string>;
+  const slug = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
+  const photo = $derived(
+    Object.entries(PHOTOS).find(([path]) => path.replace(/^.*\/|\.\w+$/g, '') === slug(stock.name))?.[1],
+  );
 </script>
 
 <span class="can" class:empty={!art} style:--s={size} aria-hidden="true">
-  <img class="photo" src={canisterUrl} alt="" draggable="false" />
-  {#if art}
+  {#if photo}
+    <img class="photo real" src={photo} alt="" draggable="false" />
+  {:else}
+    <img class="photo" src={canisterUrl} alt="" draggable="false" />
+  {/if}
+  {#if art && !photo}
     <span class="label" style:--body={art.body} style:--ink={art.ink} style:--band={art.band}>
       <span class="band"></span>
       <span class="print"><b>{stock.iso}</b><small>{art.word}</small></span>
@@ -95,6 +110,9 @@
   .shade {
     mix-blend-mode: multiply;
     filter: brightness(1.55) contrast(1.15) grayscale(1);
+  }
+  .real {
+    object-fit: contain;
   }
   .empty .photo {
     opacity: 0.38;
