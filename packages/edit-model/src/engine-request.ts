@@ -29,10 +29,41 @@ export type EngineRequest = {
   seed: number;
 };
 
+/** UTF-8 bytes of a string, without TextEncoder so the module needs no DOM or Node types. */
+const utf8 = (text: string) => {
+  const bytes: number[] = [];
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x1_00_00) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+  }
+  return bytes;
+};
+
+/**
+ * The grain seed the contract asks for: the 32-bit FNV-1a hash of the edit id's UTF-8 bytes, so the
+ * preview, the server's render and any re-render of one edit share a grain pattern.
+ */
+export const grainSeed = (editId: string) => {
+  let hash = 0x81_1c_9d_c5;
+  for (const byte of utf8(editId)) {
+    hash = Math.imul(hash ^ byte, 0x01_00_01_93) >>> 0;
+  }
+  return hash >>> 0;
+};
+
 /** Divides by 100 without the float noise of `x / 100` (35 / 100 is 0.35, not 0.35000000000000003). */
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
 export const toEngineRequest = ({
+  id,
   processVersion,
   parts: { film, light, colour, grade, grain },
 }: Edit): EngineRequest => ({
@@ -76,5 +107,5 @@ export const toEngineRequest = ({
     },
   },
   grain: { enabled: grain.enabled, amount: grain.amount, size: grain.size, roughness: grain.roughness },
-  seed: 0,
+  seed: grainSeed(id),
 });

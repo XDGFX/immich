@@ -1,4 +1,4 @@
-import { ENGINE_API_VERSION, ENGINE_API_VERSIONS, EngineUnavailableError, loadEngine } from '#lib/engine/engine.ts';
+import { ENGINE_API_VERSION, EngineUnavailableError, EngineVersionError, loadEngine } from '#lib/engine/engine.ts';
 
 const moduleUrl = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
 
@@ -7,15 +7,18 @@ describe('loadEngine', () => {
     await expect(loadEngine('/engine/not-built.js')).rejects.toBeInstanceOf(EngineUnavailableError);
   });
 
-  it('refuses a bundle of another API version', async () => {
-    const unknown = Math.max(...ENGINE_API_VERSIONS) + 1;
-    const other = moduleUrl(`export const ENGINE_API_VERSION = ${unknown};`);
-    await expect(loadEngine(other)).rejects.not.toBeInstanceOf(EngineUnavailableError);
-    await expect(loadEngine(other)).rejects.toThrow(String(unknown));
+  it.each([1, 3])('refuses a bundle of API version %i, naming the version it found', async (version) => {
+    const error = await loadEngine(moduleUrl(`export const ENGINE_API_VERSION = ${version};`)).catch(
+      (error_: unknown) => error_,
+    );
+
+    expect(error).toBeInstanceOf(EngineVersionError);
+    expect((error as EngineVersionError).found).toBe(version);
   });
 
-  it('loads a bundle of this API version', async () => {
-    const engine = await loadEngine(moduleUrl(`export const ENGINE_API_VERSION = ${ENGINE_API_VERSION};`));
-    expect(engine.ENGINE_API_VERSION).toBe(ENGINE_API_VERSION);
+  it('loads a bundle of API version 2, which renders the engine request', async () => {
+    expect(ENGINE_API_VERSION).toBe(2);
+    const engine = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 2;'));
+    expect(engine.ENGINE_API_VERSION).toBe(2);
   });
 });
