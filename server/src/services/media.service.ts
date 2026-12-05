@@ -1,4 +1,3 @@
-import { isUnedited } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { FACE_THUMBNAIL_SIZE, THUMBNAIL_DECODING_TIER } from 'src/constants.js';
 import { ImagePathOptions, StorageCore, ThumbnailPathEntity } from 'src/cores/storage.core.js';
@@ -29,6 +28,7 @@ import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
 import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import { BoundingBox } from 'src/repositories/machine-learning.repository.js';
 import { BaseService } from 'src/services/base.service.js';
+import { renderCurrentEdit } from 'src/services/fotufilm-render-edit.js';
 import type {
   AudioStreamInfo,
   DecodeToBufferOptions,
@@ -167,7 +167,10 @@ export class MediaService extends BaseService {
     // Immich fork: only this job renders an edit of ours, through immich-render (the render seam).
     let rendered: Buffer | undefined;
     try {
-      rendered = await this.renderFotufilmEdit(asset);
+      rendered = await renderCurrentEdit(
+        { edits: this.fotufilmEditRepository, render: this.fotufilmRenderRepository },
+        asset,
+      );
     } catch (error) {
       // A render immich-render refused, or one it could not be reached for within the retry
       // budget, ends here: the previous edited files stay, and the editor shows why.
@@ -913,24 +916,6 @@ export class MediaService extends BaseService {
     await this.ocrRepository.updateOcrVisibilities(asset.id, ocrStatuses.visible, ocrStatuses.hidden, searchText);
 
     return generated;
-  }
-
-  private async renderFotufilmEdit(asset: ThumbnailAsset) {
-    if (asset.type !== AssetType.Image) {
-      return;
-    }
-    const edit = await this.fotufilmEditRepository.getCurrent(asset.id);
-    // Camera original saved as current: Immich shows the original, with no edited files.
-    if (!edit || isUnedited(edit)) {
-      await this.fotufilmEditRepository.setProfileFallback(asset.id, null);
-      return;
-    }
-    const { image, profileFallback } = await this.fotufilmRenderRepository.render({
-      originalPath: asset.originalPath,
-      edit,
-    });
-    await this.fotufilmEditRepository.setProfileFallback(asset.id, profileFallback);
-    return image;
   }
 
   private warnOnTransparencyLoss(isTransparent: boolean, format: ImageFormat, assetId: string) {

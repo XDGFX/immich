@@ -237,4 +237,20 @@ describe('the render seam', () => {
     expect(render).not.toHaveBeenCalled();
     await expect(editedFiles(ctx, asset.id)).resolves.toEqual([]);
   });
+
+  it('leaves the fork no trace for an original with no edit of its own', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    StorageCore.setMediaLocation(join(folder.path, 'media'));
+    const originalPath = join(folder.path, 'IMG_0002.png');
+    await writeFile(originalPath, newRandomImage());
+    const { user } = await ctx.newUser();
+    const { asset } = await ctx.newAsset({ ownerId: user.id, originalPath, type: AssetType.Image });
+    await ctx.newExif({ assetId: asset.id, exifImageWidth: 1, exifImageHeight: 1 });
+
+    await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+    expect(ctx.getMock(FotufilmRenderRepository).render).not.toHaveBeenCalled();
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toBeUndefined();
+  });
 });

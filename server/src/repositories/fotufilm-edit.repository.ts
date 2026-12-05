@@ -111,6 +111,11 @@ export class FotufilmEditRepository {
 
   /** Records the camera profile the last render fell back from, or clears it (null). */
   async setProfileFallback(assetId: string, profileFallback: ProfileFallbackRecord | null): Promise<void> {
+    if (profileFallback === null) {
+      // Clearing never creates a row for an original the fork knows nothing else about.
+      await this.db.updateTable('fotufilm_original').set({ profileFallback }).where('assetId', '=', assetId).execute();
+      return;
+    }
     await this.db
       .insertInto('fotufilm_original')
       .values({ assetId, profileFallback })

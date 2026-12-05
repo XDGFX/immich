@@ -151,7 +151,11 @@ export class MetadataRepository {
     const target = join(folder.path, 'packet.xmp');
     try {
       await this.exiftool.extractBinaryTag('XMP', path, target);
-    } catch {
+    } catch (error) {
+      // exiftool writes no file when there is no XMP; anything else is a failure to say.
+      if (!/0 output files created/.test(String(error))) {
+        this.logger.warn(`Could not read the XMP in ${path}: ${error}`);
+      }
       return undefined;
     }
     return readFile(target, 'utf8');
