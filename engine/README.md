@@ -80,9 +80,18 @@ The browser runs in Playwright's own Chromium. The flags that give it a WebGPU a
 Metal on this Mac, headless) are `--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-gpu`;
 the WebGPU gate, the parity test and the check page's spec launch it with them.
 
-A cold `build-wasm.sh` takes about 1.5 hours here, nearly all of it Halide generating the 81
-SIMD kernels and `wasm-opt` on the SIMD module (give Docker 8 GB). The bundle is about 1.5 GB,
-almost all of it film packs and their output-media deltas.
+A cold `build-wasm.sh` takes about 1.4 hours here (give Docker 8 GB); each phase's time is in its
+log (`[time]` lines). Measured: pack export 17 min, the 49 SIMD develop variants (81 feature masks)
+30 min one process at a time, linking the SIMD module with `wasm-opt` 22 min, the rest 5 min. A
+rebuild keeps what has not changed, each keyed on everything that makes it: the packs (the CLI and
+engine-packs as built, the pack size, the exporter), each kernel (`scripts/wasm/kernels.sh`: the
+Halide pipeline's sources, the generators, Halide, the compiler, the variant and its mask) and the
+linked module (every kernel, its source and Emscripten). With only JavaScript, decoders or packs
+changed, the kernels and the link are kept: about 2 minutes plus whatever did change. Kernels are
+made one variant a process, which makes each the same however it is built (checked: three builds,
+one with two processes at once, gave byte-identical kernels), and one process at a time, since
+one peaks at 3.6 GB and two overran 8 GB. The bundle is about 1.5 GB, almost all of it film packs
+and their output-media deltas.
 
 The first image build compiles two Halides and downloads LLVM (1.7 GB). `IMMICH_ENGINE_LLVM_URL`
 may point `docker.sh` at a local copy of the same release; its checksum is still checked.
@@ -260,7 +269,7 @@ Measured on this Mac (M-series, 12 cores, OrbStack with 8 GB for Docker):
 | `immich-engine-wasm` (Emscripten, wasm LibRaw and lcms2, the Swift wasm SDK) | 8.6 GB | about 10 min over `linux` |
 | `immich-render`, the runtime image | 6.1 GB | about 5 min over `linux` |
 | `build-linux.sh` | 51 MB library | 1.5 min (10 s for a Swift-only change) |
-| `build-wasm.sh` | 1.5 GB bundle | about 1.5 h, nearly all of it the 81 SIMD kernels and `wasm-opt`, which takes about 6 GB: Docker needs 8 GB (`docker.sh` asks for 8 GB, `IMMICH_ENGINE_MEMORY`) |
+| `build-wasm.sh` | 1.5 GB bundle | about 1.4 h cold (packs 17 min, kernels 30 min, link and `wasm-opt` 22 min); a few minutes when kernels, link and packs are kept. `wasm-opt` takes about 6 GB: Docker needs 8 GB (`docker.sh` asks for 8 GB, `IMMICH_ENGINE_MEMORY`) |
 
 Docker's build cache holds 25–37 GB after a browser build. uluru (an 8 GB M2, with OrbStack
 given 4 GB) can neither build the browser engine nor comfortably build the toolchain images, so
