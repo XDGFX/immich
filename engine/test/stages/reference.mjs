@@ -268,7 +268,7 @@ export function scenePass(rgba, width, height, scale, values) {
   if (v('halationAmount') > 0) {
     const sigma = Math.max(0.5, ((v('halationRadius') / 1000) * shortest) / 24)
     const kept = v('halationColour')
-    const weights = [1, 0.3 + 0.7 * kept, 0.05 + 0.95 * kept]
+    const weights = [1, 0.05 + 0.95 * kept, 0.01 + 0.99 * kept]
     shaped = shaped.map((plane, c) => {
       const light = [r, g, b][c], spread = grid(light, width, height, sigma)
       return plane.map((value, i) => value + v('halationAmount') * weights[c] * (spread(...index(i)) - light[i]))

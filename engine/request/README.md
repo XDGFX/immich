@@ -152,7 +152,7 @@ every version-3 field at its default renders bit for bit as one without them.
 | `noiseReduction.colourSmoothness` | 0–100 | 50 | Higher smooths colour over a larger area. | `ColorNoiseReductionSmoothness` |
 | `effects.halation.amount` | 0–100 | 0 | The engine's Halation Return: the light a bright area returns around itself as a halo, % of its red light. 0 is none. Films measure about 3; 10–15 is the heavy glow of scanned CineStill. | none (the engine's own, `halationReturn`) |
 | `effects.halation.radius` | 0–1000 | 150 | The halo's spread, a Gaussian sigma in micrometres of a 35 mm frame (24 mm on the short edge). | none |
-| `effects.halation.colour` | 0–1 | 0 | The engine's Halo Colour: 0 is a film's red halo (green weaker, blue faint); 1 keeps the light's own colour. | none (the engine's own, `halationColour`) |
+| `effects.halation.colour` | 0–1 | 0 | The engine's Halo Colour: 0 is a colour film's red halo (green returned at 5% of red, blue at 1%); 1 keeps the light's own colour, as a black-and-white film's halo does. | none (the engine's own, `halationColour`) |
 
 The Effects panel's halation is ours and works with Film off. With a film set it adds to the film's
 own halation (`film.halation`), which is a film setting; `filmHalation(stockId)` in the browser

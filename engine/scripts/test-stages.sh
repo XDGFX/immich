@@ -65,7 +65,7 @@ clarity against the pixel not its surroundings|Immich/Detail.h|detail_test|s/sof
 dehaze takes less of the dark floor|Immich/Detail.h|detail_test|s/Expr cleared = (value - 0.9f \* amount \* dark)/Expr cleared = (value - 0.8f * amount * dark)/
 sharpening halo limit ignores detail|Immich/Detail.h|detail_test|s/(detail \* high + (1.0f - detail) \* soft(high, 0.15f))/high/
 masking slope not scaled by sigma|Immich/Detail.h|detail_test|s/Expr slope = Halide::sqrt(gx \* gx + gy \* gy) \* Halide::max(Expr(sharpen.sigma), 1.0f);/Expr slope = Halide::sqrt(gx * gx + gy * gy);/
-halation colour weights swapped|Immich/Detail.h|detail_test|s/c == 1, 0.3f + 0.7f \* kept, 0.05f + 0.95f \* kept/c == 1, 0.05f + 0.95f * kept, 0.3f + 0.7f * kept/
+halation colour weights swapped|Immich/Detail.h|detail_test|s/c == 1, 0.05f + 0.95f \* kept, 0.01f + 0.99f \* kept/c == 1, 0.01f + 0.99f * kept, 0.05f + 0.95f * kept/
 grid not anchored to the frame|Immich/Detail.h|detail_test|s/Expr fx = x + origin_x, fy = y + origin_y;/Expr fx = x, fy = y;/
 grid cells off by half a cell|Immich/Detail.h|detail_test|s/Expr sx = (Halide::cast<float>(fx) + 0.5f) \/ stride - 0.5f;/Expr sx = Halide::cast<float>(fx) \/ stride;/
 reach too short for texture|Immich/DetailPlan.h|detail_test|s/if (plan.texture()) fine = std::max(fine, plan.texture_coarse.radius);/if (plan.texture()) fine = std::max(fine, plan.texture_coarse.radius \/ 2);/

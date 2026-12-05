@@ -1,0 +1,55 @@
+// Immich fork: runs the browser's scene pass (engine/web/wasm/detail_wasm.cpp, the Halide graph
+// Immich/Detail.h compiled ahead of time) for scene-pass.js, one message at a time. Each message
+// gets one reply: the answer, or { error }.
+import { relatedAssetUrl } from '../fotufilm/web/src/runtime-assets.js'
+
+let module = null
+
+/** Copies floats into the module's heap, runs `use(pointer)`, frees them. */
+function withFloats(values, use) {
+  const at = module._malloc(Math.max(4, values.length * 4))
+  if (!at) throw new Error('Not enough memory for the scene pass.')
+  try {
+    module.HEAPF32.set(values, at / 4)
+    return use(at)
+  } finally {
+    module._free(at)
+  }
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    if (!module) {
+      const factory = (await import(/* @vite-ignore */ data.moduleURL)).default
+      module = await factory({ locateFile: (name) => relatedAssetUrl(name, data.moduleURL) })
+    }
+    if (data.kind === 'plan') {
+      const reach = withFloats(data.values, (at) => module._detail_plan(at, data.values.length, data.scale, data.width, data.height))
+      self.postMessage({ reach })
+    } else if (data.kind === 'rows') {
+      withFloats(data.pixels, (at) => module._detail_rows(at, data.top, data.rows))
+      self.postMessage({})
+    } else if (data.kind === 'finish') {
+      module._detail_finish()
+      self.postMessage({})
+    } else if (data.kind === 'run') {
+      const { pixels, x, y, width, height } = data
+      const pixelsOut = withFloats(pixels, (input) => {
+        const output = module._malloc(pixels.length * 4)
+        if (!output) throw new Error('Not enough memory for the scene pass.')
+        try {
+          const status = module._detail_run(input, x, y, width, height, output)
+          if (status !== 0) throw new Error(`The scene pass failed (${status}).`)
+          return module.HEAPF32.slice(output / 4, output / 4 + pixels.length)
+        } finally {
+          module._free(output)
+        }
+      })
+      self.postMessage({ pixels: pixelsOut }, [pixelsOut.buffer])
+    } else {
+      throw new Error(`Unknown scene pass message ${data.kind}.`)
+    }
+  } catch (error) {
+    self.postMessage({ error: error.message || String(error) })
+  }
+}

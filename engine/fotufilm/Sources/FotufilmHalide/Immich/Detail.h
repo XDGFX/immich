@@ -235,10 +235,10 @@ private:
 
         // The Effects panel's halation: the scene's light spread by the halation grid's blur, less
         // the light itself (so a flat field is untouched), returned at the amount: the red channel
-        // fully, green and blue less unless `colour` keeps the light's own.
+        // fully, green at 5% and blue at 1% of it unless `colour` keeps the light's own.
         Expr light = input(x, y, Halide::min(c, 2));
         Expr kept = v(kHalationColour);
-        Expr weight = Halide::select(c == 0, 1.0f, c == 1, 0.3f + 0.7f * kept, 0.05f + 0.95f * kept);
+        Expr weight = Halide::select(c == 0, 1.0f, c == 1, 0.05f + 0.95f * kept, 0.01f + 0.99f * kept);
         Expr halo = v(kHalationAmount) * weight * (grid_at(halation, Halide::min(c, 2), fx, fy) - light);
         Expr developed = shaped + Halide::select(v(kHalationAmount) > 0.0f, halo, 0.0f);
         output(x, y, c) = Halide::select(c < 3, developed, input(x, y, 3));

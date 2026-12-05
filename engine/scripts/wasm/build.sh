@@ -173,6 +173,29 @@ done
 phase "Building the WebGPU module"
 FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu EMSDK_ROOT=/opt/emsdk bash tools/build-webgpu-wasm.sh "$OUTPUT"
 
+phase "Building the scene pass"
+# Our scene pass (Immich/Detail.h) for the browser, in a module of its own: kept while its key
+# (keys.sh detail_inputs) is the one written when it was last built.
+DETAIL_FLAGS=(-std=c++17 -O2 -I"$HALIDE_PREFIX/include" -ISources/FotufilmHalide/include -ISources/FotufilmHalide)
+DETAIL_KEY=$(detail_inputs | key)
+DETAIL_OUT=web/public/immich
+if [[ -f "$DETAIL_OUT/.immich-key" && "$(cat "$DETAIL_OUT/.immich-key")" == "$DETAIL_KEY" ]]; then
+  echo "  scene pass: key $DETAIL_KEY, kept"
+else
+  echo "  scene pass: key $DETAIL_KEY, to build"
+  rm -rf "$DETAIL_OUT" "$OUTPUT/detail"
+  mkdir -p "$DETAIL_OUT" "$OUTPUT/detail"
+  clang++ "${DETAIL_FLAGS[@]}" /engine/scripts/wasm/generate_detail.cpp -L"$HALIDE_PREFIX/lib" -lHalide \
+    -Wl,-rpath,"$HALIDE_PREFIX/lib" -o "$OUTPUT/detail/generate"
+  "$OUTPUT/detail/generate" "$OUTPUT/detail"
+  em++ -std=c++17 -O3 -msimd128 -ffp-contract=off -ISources/FotufilmHalide -I"$OUTPUT/detail" \
+    -I"$HALIDE_PREFIX/include" /engine/web/wasm/detail_wasm.cpp "$OUTPUT/detail/immich_detail.a" \
+    -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
+    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_rows,_detail_finish,_detail_run,_malloc,_free \
+    -sEXPORTED_RUNTIME_METHODS=HEAPF32 -o "$DETAIL_OUT/detail.mjs"
+  echo "$DETAIL_KEY" > "$DETAIL_OUT/.immich-key"
+fi
+
 phase "Building the decoders"
 # The HDR decoder first: the raw and photo decoder links its libultrahdr.
 EMSDK_ROOT=/opt/emsdk bash tools/build-hdr-wasm.sh

@@ -49,6 +49,7 @@ import { pictureArea, readingRequest, readsModel } from './negative-document.js'
 import { rampCurve, toneRamp } from './tone-curve.js'
 import {
   assetUrl,
+  sizeEntryFor,
   sceneScreenMeter,
   prepareLinearSource,
   developNormal,
@@ -549,6 +550,10 @@ export class RenderSession {
     cacheSource = true,
     showMask = false,
     viewport = null,
+    // Immich fork (Apache-2.0 §4(b) change notice): our scene pass, run on the frame's scene before
+    // it develops when the edit asks for one (edit.immich.detail): `scenePass(source, values,
+    // { scale, rect })` resolves to the scene after it (engine/web/scene-pass.js).
+    scenePass = null,
     // Develops the grey ramp of tone-curve.js as this photograph would develop, for its curve.
     toneCurve = false,
     stale = () => false,
@@ -713,7 +718,16 @@ export class RenderSession {
         const preparation = plain ? await loadScanPreparation() : null
         if (stale()) return null
         const scene = (pixels) => (plain ? positiveSource(pixels, plain, preparation) : pixels)
-        const source = scene(scan)
+        // Immich fork (Apache-2.0 §4(b) change notice): our scene pass, sized by the render's pixels per
+        // pixel of the original. A whole frame passes here; a viewport's region once its film's apron
+        // is known, below.
+        const detail = scenePass && edit.immich?.detail
+        const originalEdge = Math.max(image.naturalWidth || image.width || 1, image.naturalHeight || image.height || 1)
+        const passed = (pixels, rect = null) =>
+          scenePass(pixels, detail, { scale: Math.max(pixels.width, pixels.height) / originalEdge, rect })
+        const plainSource = scene(scan)
+        const source = detail && !region ? await passed(plainSource) : plainSource
+        if (stale()) return null
         // The light over the whole strip, the photograph's own continued past its edges.
         const film = strip ? stripSource(source, strip) : source
         const sourceCanvas = plain || frameCrop ? null : prepared.canvas
@@ -762,7 +776,13 @@ export class RenderSession {
               )
             : prepared
         if (!meter || stale()) return null
-        const meterSource = scene(meter.source)
+        // Immich fork: the meter reads the scene after our pass, as the Linux host's does.
+        const meterSource = !detail
+          ? scene(meter.source)
+          : meter === prepared && !region
+            ? source
+            : await passed(scene(meter.source))
+        if (stale()) return null
         const selected = edit.stock === null ? null : stage
         const pack = dynamic
           ? parsePack(
@@ -830,9 +850,21 @@ export class RenderSession {
           if (!developed || stale()) return null
           return { toneCurve: rampCurve(developed.pixels) }
         }
+        // Immich fork: a viewport's region passes with the apron its film's tiles read around it.
+        let developing = film
+        if (detail && region) {
+          const apron = pack && !pack.transport ? sizeEntryFor(pack, film.width, film.height).spatialSupport ?? 0 : 0
+          const rect = pack?.transport ? null : (() => {
+            const x = Math.max(0, region.x - apron), y = Math.max(0, region.y - apron)
+            return { x, y, width: Math.min(film.width, region.x + region.width + apron) - x,
+                     height: Math.min(film.height, region.y + region.height + apron) - y }
+          })()
+          developing = await passed(film, rect)
+          if (stale()) return null
+        }
         const developed = developer
-          ? await developer.develop(film, controls, rendering, stale, output)
-          : await developNormal(film, controls, rendering, stale, output)
+          ? await developer.develop(developing, controls, rendering, stale, output)
+          : await developNormal(developing, controls, rendering, stale, output)
         if (!developed || stale()) return null
         let { pixels, elapsed } = developed
         if (edit.selective?.sample && !cropMode && stage === null && !negative) {
