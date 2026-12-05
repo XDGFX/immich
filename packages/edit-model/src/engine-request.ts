@@ -27,6 +27,16 @@ export type EngineRequest = {
   grade: { enabled: boolean; shadows: Band; midtones: Band; highlights: Band };
   grain: { enabled: boolean; amount: number; size: number; roughness: number };
   seed: number;
+  /** Adobe's camera profile by name; absent is Camera default. */
+  cameraProfile?: string;
+};
+
+export type EngineRequestOptions = {
+  /**
+   * The camera profile to render with, in place of the edit's: null renders Camera default. Used
+   * when the edit's profile is not available, so the fallback is the caller's and always visible.
+   */
+  cameraProfile?: string | null;
 };
 
 /** UTF-8 bytes of a string, without TextEncoder so the module needs no DOM or Node types. */
@@ -62,11 +72,22 @@ export const grainSeed = (editId: string) => {
 /** Divides by 100 without the float noise of `x / 100` (35 / 100 is 0.35, not 0.35000000000000003). */
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
-export const toEngineRequest = ({
-  id,
-  processVersion,
-  parts: { film, light, colour, grade, grain },
-}: Edit): EngineRequest => ({
+export const toEngineRequest = (
+  { id, processVersion, parts: { cameraProfile, film, light, colour, grade, grain } }: Edit,
+  options: EngineRequestOptions = {},
+): EngineRequest => {
+  const profile = options.cameraProfile === undefined ? cameraProfile.name : options.cameraProfile;
+  return {
+    ...baseRequest(id, processVersion, { film, light, colour, grade, grain }),
+    ...(profile ? { cameraProfile: profile } : {}),
+  };
+};
+
+const baseRequest = (
+  id: string,
+  processVersion: number,
+  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile'>,
+): EngineRequest => ({
   requestVersion: ENGINE_REQUEST_VERSION,
   processVersion,
   film: {

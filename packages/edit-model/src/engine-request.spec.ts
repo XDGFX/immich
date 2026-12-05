@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newEdit } from './edit.js';
+import { newEdit, PANEL_PART_NAMES } from './edit.js';
 import { grainSeed, toEngineRequest } from './engine-request.js';
 
 describe('toEngineRequest', () => {
@@ -49,7 +49,7 @@ describe('toEngineRequest', () => {
   it("passes each panel's switch, and the process version the edit was made with", () => {
     const edit = newEdit({ id: 'e', name: 'n' });
     edit.processVersion = 1;
-    for (const part of Object.values(edit.parts)) {
+    for (const part of PANEL_PART_NAMES.map((name) => edit.parts[name])) {
       part.enabled = false;
     }
 
@@ -104,5 +104,21 @@ describe('toEngineRequest', () => {
 
     expect(seedOf('session-1')).toBe(seedOf('session-1'));
     expect(seedOf('session-1')).not.toBe(seedOf('session-2'));
+  });
+
+  it('sends the camera profile by name, and leaves it out for Camera default', () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    expect(toEngineRequest(edit)).not.toHaveProperty('cameraProfile');
+
+    edit.parts.cameraProfile.name = 'Adobe Standard';
+    expect(toEngineRequest(edit).cameraProfile).toBe('Adobe Standard');
+  });
+
+  it('renders Camera default in place of a profile the caller cannot serve, without touching the edit', () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    edit.parts.cameraProfile.name = 'Adobe Color';
+
+    expect(toEngineRequest(edit, { cameraProfile: null })).not.toHaveProperty('cameraProfile');
+    expect(edit.parts.cameraProfile.name).toBe('Adobe Color');
   });
 });

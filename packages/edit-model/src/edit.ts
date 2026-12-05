@@ -8,6 +8,16 @@ export const FORMAT_VERSION = 1;
 /** The engine behaviour new edits are made with (ADR 0002). */
 export const PROCESS_VERSION = 1;
 
+/**
+ * Adobe's camera profiles an edit can name. Their files are never in this repo, an image or the
+ * bundle: immich-render reads them from a profiles folder, and an original may have none of them.
+ */
+export const CAMERA_PROFILES = ['Adobe Standard', 'Adobe Color'] as const;
+export type CameraProfileName = (typeof CAMERA_PROFILES)[number];
+
+/** The parts that are panels with a switch: every part but the camera profile. */
+export type PanelPartName = Exclude<PartName, 'cameraProfile'>;
+
 type NumberField = { kind: 'number'; default: number; min: number; max: number; step: number };
 type BooleanField = { kind: 'boolean'; default: boolean };
 type StringField = { kind: 'optional-string'; default: null };
@@ -29,6 +39,14 @@ const optionalString = (): StringField => ({ kind: 'optional-string', default: n
  * each field onto the engine request (engine/request/README.md).
  */
 export const PART_SCHEMAS = {
+  cameraProfile: {
+    /**
+     * How the original's colours are first read: one of Adobe's camera profiles by name
+     * (CAMERA_PROFILES), rendered from Adobe's own files when they are available, or null for
+     * Camera default, the raw's own colour as Fotufilm reads it.
+     */
+    name: optionalString(),
+  },
   film: {
     enabled: enabled(),
     stock: optionalString(),
@@ -82,6 +100,7 @@ export const PART_SCHEMAS = {
 
 export type PartName = keyof typeof PART_SCHEMAS;
 export const PART_NAMES = Object.keys(PART_SCHEMAS) as PartName[];
+export const PANEL_PART_NAMES = PART_NAMES.filter((name): name is PanelPartName => name !== 'cameraProfile');
 
 type ValueOf<F> = F extends NumberField ? number : F extends BooleanField ? boolean : string | null;
 
@@ -90,6 +109,7 @@ export type Part<P extends PartName> = {
 };
 export type Parts = { [P in PartName]: Part<P> };
 
+export type CameraProfilePart = Part<'cameraProfile'>;
 export type FilmPart = Part<'film'>;
 export type LightPart = Part<'light'>;
 export type ColourPart = Part<'colour'>;
@@ -119,6 +139,23 @@ export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?:
   processVersion: PROCESS_VERSION,
   importedFrom: null,
   parts: parts ?? defaultParts(),
+});
+
+/** Whether an edit was made on an older process version than `current`, and can be updated. */
+export const isOldProcess = (edit: Pick<Edit, 'processVersion'>, current: number = PROCESS_VERSION) =>
+  edit.processVersion < current;
+
+/**
+ * The edit moved to the `current` process version, as a new edit: the old one is kept as it is
+ * (ADR 0002), so updating never changes how an existing edit looks.
+ */
+export const updatedProcess = (
+  edit: Edit,
+  { id, current = PROCESS_VERSION }: { id: string; current?: number },
+): Edit => ({
+  ...(JSON.parse(JSON.stringify(edit)) as Edit),
+  id,
+  processVersion: current,
 });
 
 /** Whether a field has moved from its default: the editor marks such values in the accent colour. */
