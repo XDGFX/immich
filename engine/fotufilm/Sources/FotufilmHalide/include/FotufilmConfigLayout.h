@@ -391,9 +391,12 @@ enum {
     /// less 1). 11: the exposure gain the Film-off print takes, for the strength's blend. 12, 13:
     /// exp(-GRAIN_LAMBDA) and exp(-MOTTLE_LAMBDA), computed by the host in double precision and
     /// rounded to float, the film grain's Poisson limits (Stages/Random.h poisson_sample), so every
-    /// backend draws the same counts; zero, and the kernel computes them itself. All zero is
-    /// identity for every stage. A pack sealed before this block has none of it, and the browser
-    /// reads it as zero.
+    /// backend draws the same counts; zero, and the kernel computes them itself. FilmEngine writes
+    /// 12 and 13 for every Swift host, so every host whose configuration it builds now compares
+    /// against the host's limit (a single grain draw moves at isolated pixels against before). All
+    /// zero is identity for every other stage. A pack carries the whole configuration: one sealed
+    /// before this block grew has fewer slots, and the browser refuses it (engine.js checks the
+    /// length), so packs are exported again with the engine.
     FOTUFILM_CONFIG_IMMICH = 18532,
 };
 
