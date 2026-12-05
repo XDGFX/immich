@@ -179,6 +179,8 @@ bool dngColour(const libraw_colordata_t &color, Matrix &toWide, ffc_image &out) 
     out.as_shot_x = float(x);
     out.as_shot_y = float(y);
     out.as_shot_kelvin = float(kelvin);
+    // Immich fork: the neutral as a camera profile's ColorMatrix reads it (no AnalogBalance).
+    for (int c = 0; c < 3; ++c) out.camera_neutral[c] = float(neutral[c] / ab[c * 4]);
     // White-balanced camera RGB is the raw signal divided by the neutral: undo that, take it to
     // XYZ, and carry the as-shot white onto D65.
     Matrix unbalance{neutral[0], 0, 0, 0, neutral[1], 0, 0, 0, neutral[2]};
@@ -328,6 +330,11 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     } else {
         // Camera RGB (white balanced) to linear sRGB by LibRaw's matrix, then to Rec. 2020.
         asShotWhite(data.color, out);
+        // Immich fork: the neutral these channels were balanced on (LibRaw keeps the multipliers
+        // it applied in pre_mul), for a camera profile.
+        const float *mul = data.color.pre_mul;
+        if (mul[0] > 0 && mul[1] > 0 && mul[2] > 0)
+            for (int c = 0; c < 3; ++c) out.camera_neutral[c] = mul[1] / mul[c];
         const std::array<float, 9> toWide = toRec2020({0.64f, 0.33f, 0.30f, 0.60f, 0.15f, 0.06f,
                                                        0.3127f, 0.3290f});
         for (int r = 0; r < 3; ++r)

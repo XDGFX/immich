@@ -68,7 +68,19 @@ typedef struct ffc_image {
      * calibrations, which already depend on the illuminant, so no camera profile correction
      * belongs on top. */
     int32_t dng_colour;
+    /* Immich fork (Apache-2.0 §4(b) change notice): a RAW's camera neutral, the as-shot white in
+     * the camera's own channels (green 1), as a camera profile's ColorMatrix reads it: a DNG's
+     * AnalogBalance divided out. All zero when unknown. */
+    float camera_neutral[3];
 } ffc_image;
+
+/* Immich fork: applies a camera profile blob (engine/request/README.md, "The camera profile
+ * blob") to `count` pixels of a RAW's linear Rec. 2020, `stride` floats apart (3 or 4), in place.
+ * `camera_matrix` and `camera_neutral` are the decoded image's. Returns 0, or nonzero with a
+ * message in `error` and the pixels untouched (ImmichCameraProfile.cpp). */
+int32_t ffc_camera_profile_apply(const uint8_t *blob, size_t length, float *pixels, size_t count,
+                                 uint32_t stride, const float camera_matrix[9],
+                                 const float camera_neutral[3], char *error, size_t error_size);
 
 /* Decodes `path`. A RAW is demosaiced no larger than needed for `raw_long_edge` (0 for full size).
  * Returns 0 and fills `out` (release with ffc_image_free), or nonzero with a message in `error`. */

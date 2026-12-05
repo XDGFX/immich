@@ -12,8 +12,9 @@ exec "$ENGINE/scripts/docker.sh" linux bash -euo pipefail -c '
   check-jpeg.sh /engine/build/swift-linux/release/libFotufilmHost.so
   cp /engine/build/swift-linux/release/libFotufilmHost.so "$OUT/"
   cd /engine
-  for tool in render host_test; do
-    clang++ -std=c++17 -O2 -Ifotufilm/Sources/CFotufilmHost/include test/host/$tool.cpp \
+  for tool in render host_test camera_profile_test; do
+    clang++ -std=c++17 -O2 -Ifotufilm/Sources/CFotufilmHost/include \
+      -Ifotufilm/Sources/CFotufilmCodecs/include test/host/$tool.cpp \
       -L"$OUT" -lFotufilmHost -lpng -ltiff -Wl,-rpath,"$OUT":/opt/halide/lib -o "$OUT/$tool"
   done
   ldd "$OUT/libFotufilmHost.so" | grep -E "libraw|Halide|uhdr"

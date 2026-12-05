@@ -2,9 +2,11 @@
 // the Linux side of the engine, and the golden-render harness's renderer.
 //
 //   render LIST
-// LIST is a text file of lines "ORIGINAL<TAB>OUT.png<TAB>MAX_EDGE<TAB>REQUEST_JSON[<TAB>GOLDEN.png]".
-// Each line opens ORIGINAL, renders REQUEST_JSON at MAX_EDGE as 8-bit Display P3 (sRGB transfer),
-// and writes OUT.png with no metadata chunks. Given GOLDEN.png, it also compares the two and
+// LIST is a text file of lines
+// "ORIGINAL<TAB>OUT.png<TAB>MAX_EDGE<TAB>REQUEST_JSON[<TAB>GOLDEN.png[<TAB>PROFILE.blob]]".
+// Each line opens ORIGINAL (through the camera profile blob PROFILE.blob when given:
+// fotufilm_image_open_profiled), renders REQUEST_JSON at MAX_EDGE as 8-bit Display P3 (sRGB
+// transfer), and writes OUT.png with no metadata chunks. Given GOLDEN.png (it may be empty), it also compares the two and
 // prints the largest difference in 8-bit levels and how many samples differ. One engine renders
 // every line, so each film's Halide JIT compile is paid once.
 #include "fotufilm.h"
@@ -17,6 +19,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -92,7 +95,19 @@ int main(int argc, char **argv) {
         }
         const std::string &original = fields[0], &out = fields[1], &request = fields[3];
         const uint32_t maxEdge = uint32_t(std::strtoul(fields[2].c_str(), nullptr, 10));
-        fotufilm_image *image = fotufilm_image_open(engine, original.c_str(), &error);
+        std::vector<uint8_t> profile;
+        if (fields.size() >= 6 && !fields[5].empty()) {
+            std::ifstream blob(fields[5], std::ios::binary);
+            profile.assign(std::istreambuf_iterator<char>(blob), std::istreambuf_iterator<char>());
+            if (profile.empty()) {
+                std::fprintf(stderr, "%s: no camera profile blob\n", fields[5].c_str());
+                status = 1;
+                continue;
+            }
+        }
+        fotufilm_image *image = profile.empty()
+            ? fotufilm_image_open(engine, original.c_str(), &error)
+            : fotufilm_image_open_profiled(engine, original.c_str(), profile.data(), profile.size(), &error);
         if (!image) {
             std::fprintf(stderr, "%s: %s\n", original.c_str(), error ? error : "?");
             fotufilm_free(error);
@@ -125,7 +140,7 @@ int main(int argc, char **argv) {
             continue;
         }
         std::printf("%s -> %s %ux%u in %.2f s", original.c_str(), out.c_str(), info.width, info.height, seconds);
-        if (fields.size() >= 5) {
+        if (fields.size() >= 5 && !fields[4].empty()) {
             std::vector<uint8_t> golden;
             uint32_t gw = 0, gh = 0;
             if (!readPNG(fields[4], golden, gw, gh)) {

@@ -86,6 +86,12 @@ void fotufilm_image_release(fotufilm_image *image);
    x and y; returns 1 when the original records one, 0 otherwise. */
 int32_t fotufilm_image_as_shot_white(const fotufilm_image *image, float *x, float *y);
 
+/* Immich fork (Apache-2.0 4(b) change notice): decodes a camera RAW read through a camera profile
+   blob (engine/request/README.md) in place of its camera profile correction. NULL, with an error
+   starting "camera profile:", for an original that takes no profile or a blob that is refused. */
+fotufilm_image *fotufilm_image_open_profiled(fotufilm_engine *engine, const char *path,
+                                             const uint8_t *profile, size_t length, char **error);
+
 /* The size a render of `image` with this max_edge delivers. */
 void fotufilm_render_size(const fotufilm_image *image, uint32_t max_edge,
                           uint32_t *width, uint32_t *height);
