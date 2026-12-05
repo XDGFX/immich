@@ -44,4 +44,13 @@ for family, pattern in [('zlib', 'zlib/*/LICENSE')]:
     for source in notices:
         (output / f'{source.parent.name}-LICENSE.txt').write_bytes(source.read_bytes())
 PY
+# Both JPEG-reading decoders must carry the pinned libjpeg-turbo (/opt/wasm/jpeg), not
+# Emscripten's IJG libjpeg port. The optimiser drops its version string; its copyright line, whose
+# years are 3.0's, stays.
+for decoder in "$OUT/decoder.wasm" web/public/hdr/decoder.wasm; do
+  if ! grep -aq "Copyright (C) 1991-2024 The libjpeg-turbo Project" "$decoder"; then
+    echo "$decoder does not carry libjpeg-turbo 3.0 (/opt/wasm/jpeg)" >&2
+    exit 1
+  fi
+done
 echo "Wrote $OUT/decoder.{mjs,wasm}."

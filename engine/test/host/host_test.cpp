@@ -4,6 +4,8 @@
 #include "fotufilm.h"
 #include "../input-fixes/synthetic_dng.hpp"
 
+#include <tiffio.h>
+
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -80,6 +82,39 @@ long open(const std::string &path) {
     return number(call("importPath", "{\"path\": \"" + path + "\"}"), "handle");
 }
 
+// A flat sRGB colour as an 8-bit TIFF, JPEG-compressed (YCbCr, through the system's libtiff and
+// its libjpeg) or not.
+void writeTIFF(const std::string &path, bool jpeg) {
+    const uint32_t width = 64, height = 48;
+    TIFF *tiff = TIFFOpen(path.c_str(), "w");
+    expect(tiff, "could not write " + path);
+    TIFFSetField(tiff, TIFFTAG_IMAGEWIDTH, width);
+    TIFFSetField(tiff, TIFFTAG_IMAGELENGTH, height);
+    TIFFSetField(tiff, TIFFTAG_BITSPERSAMPLE, 8);
+    TIFFSetField(tiff, TIFFTAG_SAMPLESPERPIXEL, 3);
+    TIFFSetField(tiff, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
+    TIFFSetField(tiff, TIFFTAG_ROWSPERSTRIP, 16);
+    if (jpeg) {
+        TIFFSetField(tiff, TIFFTAG_COMPRESSION, COMPRESSION_JPEG);
+        TIFFSetField(tiff, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_YCBCR);
+        TIFFSetField(tiff, TIFFTAG_JPEGCOLORMODE, JPEGCOLORMODE_RGB);
+        TIFFSetField(tiff, TIFFTAG_JPEGQUALITY, 95);
+    } else {
+        TIFFSetField(tiff, TIFFTAG_COMPRESSION, COMPRESSION_NONE);
+        TIFFSetField(tiff, TIFFTAG_PHOTOMETRIC, PHOTOMETRIC_RGB);
+    }
+    std::vector<uint8_t> row(width * 3);
+    for (uint32_t x = 0; x < width; ++x) row[x * 3] = 180, row[x * 3 + 1] = 90, row[x * 3 + 2] = 40;
+    for (uint32_t y = 0; y < height; ++y)
+        expect(TIFFWriteScanline(tiff, row.data(), y, 0) == 1, "could not write a row of " + path);
+    TIFFClose(tiff);
+}
+
+std::vector<double> sceneAtCentre(const std::string &path) {
+    return triple(call("sampleScene", "{\"point\": [0.5, 0.5], \"render\": {\"handle\": " + std::to_string(open(path)) +
+                                          ", \"edit\": {\"params\": {}}, \"profileRequest\": {\"controls\": {}}}}"));
+}
+
 std::string original(const std::string &id) {
     const std::string path = fixtures + "/originals/" + id;
     expect(std::ifstream(path).good(), "missing fixture " + path +
@@ -154,6 +189,21 @@ int main(int argc, char **argv) {
             std::snprintf(message, sizeof message, "channel %d: profiled %.5f, unprofiled %.5f", c,
                           samples[1][c], samples[0][c]);
             expect(std::fabs(samples[1][c] - samples[0][c]) <= 1e-4 * std::max(1.0, std::fabs(samples[0][c])), message);
+        }
+    });
+
+    // The system's libtiff decodes a JPEG-compressed TIFF with the system's libjpeg 8, while our
+    // libraries carry libjpeg-turbo 3.0.4 (the 6.2 interface) hidden inside them: if one of them
+    // exported it, libtiff would bind to it and refuse the file ("Wrong JPEG library version").
+    test("a JPEG-compressed TIFF decodes to the colour of the same TIFF uncompressed", [] {
+        writeTIFF(scratch + "/flat-jpeg.tif", true);
+        writeTIFF(scratch + "/flat.tif", false);
+        const auto compressed = sceneAtCentre(scratch + "/flat-jpeg.tif");
+        const auto plain = sceneAtCentre(scratch + "/flat.tif");
+        for (int c = 0; c < 3; ++c) {
+            char message[160];
+            std::snprintf(message, sizeof message, "channel %d: JPEG %.5f, uncompressed %.5f", c, compressed[c], plain[c]);
+            expect(plain[c] > 0 && std::fabs(compressed[c] / plain[c] - 1) <= 0.015, message);
         }
     });
 

@@ -43,6 +43,7 @@ RUN curl -fsSL -o /tmp/jpeg.tar.gz \
 # at scattered pixels and the browser and Linux renders differed there.
 FROM base AS libraw
 COPY --from=jpeg /opt/jpeg /opt/jpeg
+COPY scripts/check-jpeg.sh /usr/local/bin/
 ARG LIBRAW_VERSION=0.22.2
 ARG LIBRAW_SHA256=de86b035655accff8d4010f1a221fdf50d353cb7b1422ba26f14a0db92612cfa
 RUN curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRAW_VERSION}.tar.gz" \
@@ -51,9 +52,11 @@ RUN curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRA
  && cd "/tmp/LibRaw-${LIBRAW_VERSION}" \
  && ./configure --prefix=/opt/libraw --enable-shared --disable-static --disable-examples \
       --disable-openmp --disable-lcms --enable-jpeg --enable-zlib \
-      CPPFLAGS='-I/opt/jpeg/include -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB' LDFLAGS='-L/opt/jpeg/lib' \
+      CPPFLAGS='-I/opt/jpeg/include -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB' \
+      LDFLAGS='-L/opt/jpeg/lib -Wl,--exclude-libs,libjpeg.a' \
       CFLAGS='-O2 -ffp-contract=off' CXXFLAGS='-O2 -ffp-contract=off' \
  && make -j"$(nproc)" && make install \
+ && check-jpeg.sh /opt/libraw/lib/libraw_r.so \
  && cp COPYRIGHT LICENSE.LGPL /opt/libraw/ \
  && rm -rf /tmp/libraw.tar.gz "/tmp/LibRaw-${LIBRAW_VERSION}"
 
@@ -93,6 +96,7 @@ RUN HALIDE_PATCHES="halide-webgpu-storage-limit halide-webgpu-pipeline-cache hal
 # with no fused multiply-adds, as LibRaw.
 FROM base AS ultrahdr
 COPY --from=jpeg /opt/jpeg /opt/jpeg
+COPY scripts/check-jpeg.sh /usr/local/bin/
 ARG ULTRAHDR_VERSION=2.0.2
 ARG ULTRAHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 RUN curl -fsSL -o /tmp/uhdr.tar.gz \
@@ -105,7 +109,9 @@ RUN curl -fsSL -o /tmp/uhdr.tar.gz \
       -DUHDR_BUILD_FUZZERS=OFF -DUHDR_BUILD_JAVA=OFF -DUHDR_BUILD_DEPS=OFF \
       -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
       -DJPEG_INCLUDE_DIR=/opt/jpeg/include -DJPEG_LIBRARY=/opt/jpeg/lib/libjpeg.a \
+      -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--exclude-libs,libjpeg.a \
  && cmake --build /tmp/uhdr-build && cmake --install /tmp/uhdr-build \
+ && check-jpeg.sh /opt/ultrahdr/lib/libuhdr.so \
  && cp "/tmp/libultrahdr-${ULTRAHDR_VERSION}/LICENSE" /opt/ultrahdr/ \
  && rm -rf /tmp/uhdr.tar.gz /tmp/uhdr-build "/tmp/libultrahdr-${ULTRAHDR_VERSION}"
 
@@ -114,7 +120,12 @@ FROM base AS codecs
 COPY --from=jpeg /opt/jpeg /opt/jpeg
 COPY --from=libraw /opt/libraw /opt/libraw
 COPY --from=ultrahdr /opt/ultrahdr /opt/ultrahdr
-RUN printf '/opt/libraw/lib\n/opt/ultrahdr/lib\n' > /etc/ld.so.conf.d/engine.conf && ldconfig
+COPY scripts/check-jpeg.sh /usr/local/bin/
+# -ljpeg must find only the pinned archive: the compiler driver searches the system's library
+# directories before LIBRARY_PATH, so Ubuntu's link-time libjpeg (libjpeg-turbo8-dev, which
+# libtiff-dev needs) is taken out. Its runtime libjpeg.so.8 stays, for the system's libtiff.
+RUN rm -f /usr/lib/aarch64-linux-gnu/libjpeg.so /usr/lib/aarch64-linux-gnu/libjpeg.a \
+ && printf '/opt/libraw/lib\n/opt/ultrahdr/lib\n' > /etc/ld.so.conf.d/engine.conf && ldconfig
 ENV CPATH=/opt/jpeg/include:/opt/libraw/include:/opt/ultrahdr/include \
     LIBRARY_PATH=/opt/jpeg/lib:/opt/libraw/lib:/opt/ultrahdr/lib \
     PKG_CONFIG_PATH=/opt/libraw/lib/pkgconfig:/opt/ultrahdr/lib/pkgconfig
@@ -167,7 +178,7 @@ RUN . /opt/emsdk/emsdk_env.sh >/dev/null 2>&1 \
  && for c in src/*.c; do emcc -O3 -Iinclude -c "$c" -o "obj/$(basename "$c" .c).o"; done \
  && emar rcs /opt/wasm/lcms2/lib/liblcms2.a obj/*.o && cp include/*.h /opt/wasm/lcms2/include/ \
  && cp LICENSE /opt/wasm/lcms2/ \
- && embuilder build libjpeg zlib >/dev/null \
+ && embuilder build zlib >/dev/null \
  && rm -rf /tmp/libraw.tar.gz /tmp/lcms2.tar.gz "/tmp/LibRaw-${LIBRAW_VERSION}" "/tmp/lcms2-${LCMS2_VERSION}"
 ENV EMSDK_ROOT=/opt/emsdk \
     FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu
@@ -193,7 +204,8 @@ COPY fotufilm /opt/immich-render/fotufilm
 # The library finds its resource bundle at the path it was built at, so the runtime image keeps
 # this scratch path.
 RUN swift build -c release --product FotufilmHost --package-path /opt/immich-render/fotufilm \
-      --scratch-path /opt/immich-render/swift \
+      --scratch-path /opt/immich-render/swift -Xlinker --exclude-libs=libjpeg.a \
+ && check-jpeg.sh /opt/immich-render/swift/release/libFotufilmHost.so \
  && mkdir -p /opt/immich-render/lib \
  && cp /opt/immich-render/swift/release/libFotufilmHost.so /opt/immich-render/lib/
 COPY render /opt/immich-render/render
@@ -228,8 +240,8 @@ RUN printf '/opt/libraw/lib\n/opt/ultrahdr/lib\n/opt/halide/lib\n/opt/immich-ren
 USER render
 # glibc's malloc tuned for one large render at a time under a 2 GB cap: two arenas rather than one
 # per thread, and every allocation of a megabyte or more mapped and returned on free rather than
-# kept in the heap (measured: a 24-megapixel raw with five films compiled peaks at 1.97 GB with
-# these, 2.2 GB without).
+# kept in the heap (measured: a 24-megapixel raw with five films compiled peaks at 1.75 GB with
+# these, engine/render/README.md).
 ENV IMMICH_RENDER_PORT=3010 IMMICH_RENDER_ORIGINALS=/photos IMMICH_RENDER_PROFILES=/profiles \
     IMMICH_RENDER_STATE=/var/lib/immich-render \
     MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_TRIM_THRESHOLD_=1048576

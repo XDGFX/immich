@@ -1,6 +1,7 @@
 # Build context is engine/: only what the images need.
 *
 !scripts/build-halide.sh
+!scripts/check-jpeg.sh
 !fotufilm/tools/halide-webgpu-*.patch
 !fotufilm/tools/halide-vulkan-*.patch
 !fotufilm/tools/webgpu-parity/reference-math.wgsl
