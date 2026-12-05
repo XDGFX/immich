@@ -146,7 +146,8 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 503 | `busy` | Eight renders are already accepted: one running and seven waiting. A `Retry-After` header says when to try again. |
 
 One render runs at a time, and holds its turn until its response has been sent or the caller has
-gone, so a caller that reads slowly delays the next. Requests that arrive meanwhile wait their turn
+gone, so a caller that reads slowly delays the next; a response not sent within 120 s is cut off.
+A request whose caller leaves while it waits is not rendered. Requests that arrive meanwhile wait their turn
 in order of arrival, seven at most, so a caller should allow for queueing in its timeout (a cold film can take 20 s to compile; a
 24-megapixel raw takes seconds).
 
