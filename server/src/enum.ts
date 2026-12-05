@@ -978,6 +978,10 @@ export enum JobName {
   IntegrityChecksumFilesRefresh = 'IntegrityChecksumFilesRefresh',
   IntegrityDeleteReportType = 'IntegrityDeleteReportType',
   IntegrityDeleteReports = 'IntegrityDeleteReports',
+
+  // Immich fork: rendered copies
+  FotufilmRenderedCopyWrite = 'FotufilmRenderedCopyWrite',
+  FotufilmRenderedCopyQueueAll = 'FotufilmRenderedCopyQueueAll',
 }
 
 export const JobNameSchema = z.enum(JobName).describe('Job name').meta({ id: 'JobName' });

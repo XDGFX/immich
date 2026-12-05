@@ -38,6 +38,7 @@ import {
   QueueName,
 } from 'src/enum.js';
 import { BaseService } from 'src/services/base.service.js';
+import { existingFollowersOf } from 'src/services/fotufilm-files.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { requireElevatedPermission } from 'src/utils/access.js';
 import {
@@ -363,10 +364,15 @@ export class AssetService extends BaseService {
     ];
 
     if (deleteOnDisk) {
-      files.push(assetFiles.sidecarFile?.path, asset.originalPath);
+      // Immich fork: the original's sidecar and rendered copy go with it (the share keeps all three in #recycle/).
+      const followers = await existingFollowersOf(this.storageRepository, asset.originalPath);
+      files.push(assetFiles.sidecarFile?.path, asset.originalPath, ...followers);
     }
 
-    await this.jobRepository.queue({ name: JobName.FileDelete, data: { files: files.filter(Boolean) } });
+    await this.jobRepository.queue({
+      name: JobName.FileDelete,
+      data: { files: [...new Set(files.filter(Boolean))] },
+    });
 
     return JobStatus.Success;
   }

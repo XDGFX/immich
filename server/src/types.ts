@@ -232,6 +232,20 @@ export interface IEntityJob extends IBaseJob {
   notify?: boolean;
 }
 
+/** Immich fork: `settled` writes the current edit's copy for a settled save; `job` also renders a Lightroom edit. */
+export interface IFotufilmRenderedCopyJob extends IBaseJob {
+  id: string;
+  reason: 'settled' | 'job';
+}
+
+/** Immich fork: a hand-started job's originals, a user's in a folder (and below it) and taken in a date range. */
+export interface IFotufilmRenderedCopyQueueAllJob extends IBaseJob {
+  userId: string;
+  folder?: string;
+  takenAfter?: string;
+  takenBefore?: string;
+}
+
 export interface IAssetDeleteJob extends IEntityJob {
   deleteOnDisk: boolean;
 }
@@ -455,7 +469,11 @@ export type JobItem =
   | { name: JobName.IntegrityDeleteReports; data: IIntegrityDeleteReportsJob }
 
   // Editor
-  | { name: JobName.AssetEditThumbnailGeneration; data: IEntityJob };
+  | { name: JobName.AssetEditThumbnailGeneration; data: IEntityJob }
+
+  // Immich fork: rendered copies
+  | { name: JobName.FotufilmRenderedCopyWrite; data: IFotufilmRenderedCopyJob }
+  | { name: JobName.FotufilmRenderedCopyQueueAll; data: IFotufilmRenderedCopyQueueAllJob };
 
 export type VectorExtension = (typeof VECTOR_EXTENSIONS)[number];
 

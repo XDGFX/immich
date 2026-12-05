@@ -10,5 +10,6 @@ export const newMetadataRepositoryMock = (): Mocked<RepositoryInterface<Metadata
     writeTags: vitest.fn(),
     extractBinaryTag: vitest.fn(),
     readXmpPacket: vitest.fn(),
+    writeRenderedCopyTags: vitest.fn(),
   };
 };

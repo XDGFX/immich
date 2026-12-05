@@ -18,6 +18,7 @@ import {
 } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
+import { followPath, moveFollowers } from 'src/services/fotufilm-files.js';
 import type { JobOf, StorageAsset } from 'src/types.js';
 import { getAssetFile } from 'src/utils/asset.util.js';
 import { getFilenameExtension, getLivePhotoMotionFilename } from 'src/utils/file.js';
@@ -256,8 +257,13 @@ export class StorageTemplateService extends BaseService {
             entityId: id,
             pathType: AssetFileType.Sidecar,
             oldPath: sidecarPath,
-            newPath: `${newPath}.xmp`,
+            // Immich fork: a raw's `NAME.xmp` keeps its form, so the editor still finds it.
+            newPath: followPath(sidecarPath, oldPath, newPath),
           });
+        }
+        // Immich fork: the editor's sidecar, when Immich tracks another, and the rendered copy follow.
+        if (oldPath !== newPath && (await this.storageRepository.checkFileExists(newPath))) {
+          await moveFollowers(this.storageRepository, oldPath, newPath, { except: sidecarPath });
         }
       } catch (error: any) {
         this.logger.error(`Problem applying storage template`, error?.stack, { id, oldPath, newPath });

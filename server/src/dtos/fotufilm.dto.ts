@@ -3,6 +3,7 @@
 import { PART_NAMES, PART_SCHEMAS, type Edit, type Field } from '@immich/edit-model';
 import { createZodDto } from 'nestjs-zod';
 import z from 'zod';
+import { isoDatetimeToDate } from 'src/validation.js';
 
 const pascal = (key: string) => key[0].toUpperCase() + key.slice(1);
 
@@ -76,6 +77,13 @@ const FotufilmEditSaveSchema = z
   .object({ edit: EditSchema.describe('The edit to save and make current') })
   .meta({ id: 'FotufilmEditSaveDto' });
 
+const RenderFailureSchema = z
+  .object({
+    code: z.string().describe('immich-render error code, such as original-too-large'),
+    message: z.string().describe('What immich-render said'),
+  })
+  .meta({ id: 'FotufilmRenderFailure' });
+
 const FotufilmEditsResponseSchema = z
   .object({
     edits: z.array(EditSchema).describe('Every saved edit of the original, oldest first'),
@@ -84,14 +92,9 @@ const FotufilmEditsResponseSchema = z
       .string()
       .nullable()
       .describe("Why the sidecar's ff: could not be read; the cached edits are shown until the next save"),
-    renderFailure: z
-      .object({
-        code: z.string().describe('immich-render error code, such as original-too-large'),
-        message: z.string().describe('What immich-render said'),
-      })
-      .nullable()
-      .describe('Why immich-render last refused to render the current edit; null once a render succeeds')
-      .meta({ id: 'FotufilmRenderFailure' }),
+    renderFailure: RenderFailureSchema.nullable().describe(
+      'Why immich-render last refused to render the current edit; null once a render succeeds',
+    ),
     profileFallback: z
       .object({
         profile: z.string().describe('The camera profile the current edit asks for'),
@@ -101,6 +104,9 @@ const FotufilmEditsResponseSchema = z
       .nullable()
       .describe("The camera profile the last render could not use, so Immich's files show Camera default")
       .meta({ id: 'FotufilmProfileFallback' }),
+    renderedCopyFailure: RenderFailureSchema.nullable().describe(
+      "Why the current edit's rendered copy could not be written, such as an original too large to render; null once one is",
+    ),
     processVersion: z.int().min(1).describe('The current process version: an edit on an older one can be updated'),
     lightroom: z
       .array(LightroomSourceSchema)
@@ -137,6 +143,29 @@ const FotufilmEditRenameSchema = z
   .object({ name: z.string().trim().min(1).max(200).describe('The new name') })
   .meta({ id: 'FotufilmEditRenameDto' });
 
+const FotufilmEditorPresenceSchema = z
+  .object({
+    session: z
+      .uuidv4()
+      .describe('The editor session, the same for every original it opens: each one it has had open stays present'),
+  })
+  .meta({ id: 'FotufilmEditorPresenceDto' });
+
+const FotufilmRenderedCopiesSchema = z
+  .object({
+    folder: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("A folder of originals, as Immich's paths have it; its subfolders too"),
+    takenAfter: isoDatetimeToDate.optional().describe('Originals taken at or after this time'),
+    takenBefore: isoDatetimeToDate.optional().describe('Originals taken before this time'),
+  })
+  .refine((scope) => scope.folder !== undefined || scope.takenAfter !== undefined || scope.takenBefore !== undefined, {
+    message: 'Give a folder, a date range, or both',
+  })
+  .meta({ id: 'FotufilmRenderedCopiesDto' });
+
 const FotufilmEditParamSchema = z.object({ id: z.uuidv4(), editId: z.string().min(1) });
 const FotufilmCameraProfileParamSchema = z.object({ id: z.uuidv4(), name: z.string().min(1) });
 
@@ -147,6 +176,8 @@ export class FotufilmEditsResponseDto extends createZodDto(FotufilmEditsResponse
 export class FotufilmOriginalResponseDto extends createZodDto(FotufilmOriginalResponseSchema) {}
 export class FotufilmLightroomSeenDto extends createZodDto(FotufilmLightroomSeenSchema) {}
 export class FotufilmEditRenameDto extends createZodDto(FotufilmEditRenameSchema) {}
+export class FotufilmEditorPresenceDto extends createZodDto(FotufilmEditorPresenceSchema) {}
+export class FotufilmRenderedCopiesDto extends createZodDto(FotufilmRenderedCopiesSchema) {}
 
 /** Immich fork: why the editor's API refused a request, in the error body's `code`. */
 export enum FotufilmErrorCode {

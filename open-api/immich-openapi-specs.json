@@ -7281,6 +7281,61 @@
         "x-immich-permission": "asset.read"
       }
     },
+    "/fotufilm/assets/{id}/editor-presence": {
+      "put": {
+        "description": "The editor's heartbeat. While it keeps coming, no rendered copy is written for this original or any other the same session has had open, until an hour after the last save.",
+        "operationId": "markFotufilmEditorPresent",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmEditorPresenceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Say an editor has an original open",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      }
+    },
     "/fotufilm/assets/{id}/edits": {
       "get": {
         "description": "Every saved edit of the original, which one is current, its Lightroom edits, and whether its sidecar is unreadable.",
@@ -7576,6 +7631,50 @@
           }
         ],
         "x-immich-permission": "asset.read"
+      }
+    },
+    "/fotufilm/rendered-copies": {
+      "post": {
+        "description": "Starts a job that writes the rendered copy of every original of yours in a folder or date range, including originals with only a Lightroom edit.",
+        "operationId": "writeFotufilmRenderedCopies",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmRenderedCopiesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Write rendered copies",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
       }
     },
     "/jobs": {
@@ -23545,6 +23644,20 @@
         ],
         "type": "object"
       },
+      "FotufilmEditorPresenceDto": {
+        "properties": {
+          "session": {
+            "description": "The editor session, the same for every original it opens: each one it has had open stays present",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "type": "object"
+      },
       "FotufilmEditsResponseDto": {
         "properties": {
           "currentId": {
@@ -23576,7 +23689,22 @@
             "$ref": "#/components/schemas/FotufilmProfileFallback"
           },
           "renderFailure": {
-            "$ref": "#/components/schemas/FotufilmRenderFailure"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FotufilmRenderFailure"
+              }
+            ],
+            "description": "Why immich-render last refused to render the current edit; null once a render succeeds",
+            "nullable": true
+          },
+          "renderedCopyFailure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FotufilmRenderFailure"
+              }
+            ],
+            "description": "Why the current edit's rendered copy could not be written, such as an original too large to render; null once one is",
+            "nullable": true
           },
           "unreadableReason": {
             "description": "Why the sidecar's ff: could not be read; the cached edits are shown until the next save",
@@ -23591,6 +23719,7 @@
           "processVersion",
           "profileFallback",
           "renderFailure",
+          "renderedCopyFailure",
           "unreadableReason"
         ],
         "type": "object"
@@ -23936,8 +24065,6 @@
         "type": "object"
       },
       "FotufilmRenderFailure": {
-        "description": "Why immich-render last refused to render the current edit; null once a render succeeds",
-        "nullable": true,
         "properties": {
           "code": {
             "description": "immich-render error code, such as original-too-large",
@@ -23969,6 +24096,30 @@
           "code",
           "message"
         ],
+        "type": "object"
+      },
+      "FotufilmRenderedCopiesDto": {
+        "properties": {
+          "folder": {
+            "description": "A folder of originals, as Immich's paths have it; its subfolders too",
+            "minLength": 1,
+            "type": "string"
+          },
+          "takenAfter": {
+            "description": "Originals taken at or after this time",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "takenBefore": {
+            "description": "Originals taken before this time",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "HlsVideoResolution": {
@@ -24206,7 +24357,9 @@
           "IntegrityChecksumFiles",
           "IntegrityChecksumFilesRefresh",
           "IntegrityDeleteReportType",
-          "IntegrityDeleteReports"
+          "IntegrityDeleteReports",
+          "FotufilmRenderedCopyWrite",
+          "FotufilmRenderedCopyQueueAll"
         ],
         "type": "string"
       },

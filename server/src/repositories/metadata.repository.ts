@@ -161,6 +161,55 @@ export class MetadataRepository {
     return readFile(target, 'utf8');
   }
 
+  /**
+  Immich fork: gives a rendered copy the original's EXIF and IPTC (never its XMP, which holds `crs:`),
+  upright, sized as rendered and marked by `creatorTool`. Its Display P3 profile stays, and EXIF stops
+  claiming sRGB. Throws when exiftool cannot write it.
+  */
+  async writeRenderedCopyTags(
+    originalPath: string,
+    target: string,
+    {
+      width,
+      height,
+      creatorTool,
+      rating,
+    }: { width: number; height: number; creatorTool: string; rating: number | null },
+  ): Promise<void> {
+    const ratingArgs = rating === null ? [] : [`-XMP-xmp:Rating=${rating}`];
+    await this.exiftool.write(
+      target,
+      {},
+      {
+        writeArgs: [
+          '-api',
+          'largefilesupport=1',
+          '-overwrite_original',
+          '-TagsFromFile',
+          originalPath,
+          '-EXIF:all',
+          '-IPTC:all',
+          // A raw's own IFD0 may not be EXIF (Panasonic's), so its camera is asked for by name.
+          '-Make',
+          '-Model',
+          '--Orientation',
+          '--ThumbnailImage',
+          '--PreviewImage',
+          '--ExifImageWidth',
+          '--ExifImageHeight',
+          '--ColorSpace',
+          '--InteropIndex',
+          '-Orientation#=1',
+          `-ExifImageWidth=${width}`,
+          `-ExifImageHeight=${height}`,
+          '-ColorSpace#=65535',
+          `-XMP-xmp:CreatorTool=${creatorTool}`,
+          ...ratingArgs,
+        ],
+      },
+    );
+  }
+
   async writeTags(path: string, tags: Partial<Tags>): Promise<void> {
     // If exiftool assigns a field with ^= instead of =, empty values will be written too.
     // Since exiftool-vendored doesn't support an option for this, we append the ^ to the name of the tag instead.

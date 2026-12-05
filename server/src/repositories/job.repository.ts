@@ -287,6 +287,10 @@ export class JobRepository {
           deduplication: { id: `${JobName.AssetEditThumbnailGeneration}/${item.data.id}`, keepLastIfActive: true },
         };
       }
+      // Immich fork: one rendered copy waiting per original, however often the settle check finds it.
+      case JobName.FotufilmRenderedCopyWrite: {
+        return { deduplication: { id: `${JobName.FotufilmRenderedCopyWrite}/${item.data.id}` } };
+      }
       default: {
         return null;
       }
