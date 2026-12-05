@@ -19,7 +19,7 @@ import {
 } from '../edit.js';
 import type { CrsSettings } from './crs.js';
 import { crsDigest } from './digest.js';
-import { AS_SHOT, relativeWhiteBalance, type Chromaticity } from './white-balance.js';
+import { AS_SHOT, relativeWhiteBalance, TINT_TO_EDIT, type Chromaticity } from './white-balance.js';
 
 export type FlagKind = 'exact' | 'approximated' | 'dropped';
 
@@ -45,7 +45,22 @@ export type ImportReason =
   | { code: 'bookkeeping' }
   | { code: 'not-a-number'; value: string }
   | { code: 'as-shot' }
-  | { code: 'white-balance-converted'; temperature: number; tint: number; limited: boolean }
+  | { code: 'white-balance-converted'; temperature: number; tint: number }
+  /**
+   * Converted, but beyond what the engine can show (its tint reaches Lightroom's ±30 only, its
+   * temperature 2500–12000 K relative): cut to the nearest it can. `tintCut` is how far, in
+   * Lightroom's tint steps; `kelvinFrom` and `kelvinTo` the relative temperature wanted and used.
+   */
+  | {
+      code: 'white-balance-limited';
+      temperature: number;
+      tint: number;
+      tintCut: number | null;
+      kelvinFrom: number | null;
+      kelvinTo: number | null;
+    }
+  /** A slider at a value the contract says renders as Lightroom's (Saturation −100: grey). */
+  | { code: 'exact-value'; setting: string }
   | { code: 'white-balance-no-as-shot' }
   | { code: 'white-balance-relative' }
   | { code: 'white-balance-unrecorded'; mode: string }
@@ -295,7 +310,8 @@ const cameraProfile = (settings: CrsSettings, raw: boolean): ProfileChoice => {
     });
   } else if ((CAMERA_PROFILES as readonly string[]).includes(profile)) {
     name = profile as CameraProfileName;
-    flags.push({ setting: 'CameraProfile', kind: 'exact', reason: { code: 'profile-adobe', profile: name } });
+    // Adobe's colour, but not Adobe's tone curve (engine/request/README.md, "The camera profile").
+    flags.push({ setting: 'CameraProfile', kind: 'approximated', reason: { code: 'profile-adobe', profile: name } });
   } else if (/^Embedded$/i.test(profile)) {
     flags.push({ setting: 'CameraProfile', kind: 'exact', reason: { code: 'profile-embedded' } });
   } else if (ADAPTIVE.test(profile)) {
@@ -318,7 +334,7 @@ const cameraProfile = (settings: CrsSettings, raw: boolean): ProfileChoice => {
       name = 'Adobe Color';
       flags.push({
         setting: 'Look',
-        kind: scaled ? 'approximated' : 'exact',
+        kind: 'approximated',
         reason: { code: 'look-adobe-color', amount: scaled ? Math.round(amount * 100) : null },
       });
     } else if (ADAPTIVE.test(look)) {
@@ -365,8 +381,19 @@ const whiteBalance = (settings: CrsSettings, { raw, asShotWhite }: ImportContext
   parts.light.temperature =
     Math.abs(bounded - AS_SHOT.temperature) < step / 2 ? AS_SHOT.temperature : Math.round(bounded / step) * step;
   parts.light.tint = Math.round(clamp(relative.tint, -100, 100));
-  const limited = kelvin < 2500 || kelvin > 12_000 || Math.abs(relative.tint) > 100;
-  return all('approximated', { code: 'white-balance-converted', temperature, tint, limited });
+  const tintBeyond = Math.abs(relative.tint) - 100;
+  const kelvinCut = bounded !== kelvin;
+  if (tintBeyond > 0 || kelvinCut) {
+    return all('approximated', {
+      code: 'white-balance-limited',
+      temperature,
+      tint,
+      tintCut: tintBeyond > 0 ? Math.round(tintBeyond / TINT_TO_EDIT) : null,
+      kelvinFrom: kelvinCut ? Math.round(kelvin) : null,
+      kelvinTo: kelvinCut ? parts.light.temperature : null,
+    });
+  }
+  return all('approximated', { code: 'white-balance-converted', temperature, tint });
 };
 
 /** The settings in a `crs:` block, each once: a struct's fields ("Look.Name") count as the struct. */
@@ -430,6 +457,9 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
       flag(slider.key, 'exact', { code: 'default' });
     } else if (grainOff) {
       flag(slider.key, 'exact', { code: 'grain-off' });
+    } else if (slider.key === 'Saturation' && value === -100) {
+      // The contract: a chroma multiplier, exact at −100 (grey) as at 0.
+      flag(slider.key, 'exact', { code: 'exact-value', setting: slider.key });
     } else if (EXACT_WHEN_MOVED.has(slider.key) && mapped === value) {
       flag(slider.key, 'exact', { code: 'slider', setting: slider.key, limitedTo: null });
     } else {

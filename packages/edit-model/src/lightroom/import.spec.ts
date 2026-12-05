@@ -93,11 +93,13 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     expect(parts.grain.amount).toBe(12);
   });
 
-  it('the Adobe Color look is Adobe Color, exact; the tone sliders come across approximated', () => {
+  it('the Adobe Color look is Adobe Color, approximated like the tone sliders', () => {
     const { parts, flags } = importLightroom(fixture('adobe-color-look'), raw);
 
     expect(parts.cameraProfile.name).toBe('Adobe Color');
-    expect(kindOf(flags, 'Look')).toBe('exact');
+    // Adobe's colour without Adobe's tone curve: close, not identical (the contract's camera profile).
+    expect(kindOf(flags, 'Look')).toBe('approximated');
+    expect(reasonOf(flags, 'Look')).toEqual({ code: 'look-adobe-color', amount: null });
     expect(parts.light).toMatchObject({
       exposure: 0.65,
       contrast: -40,
@@ -196,8 +198,8 @@ describe('camera profile', () => {
     importLightroom({ values, lists: {}, structs: {} }, { raw: isRaw, asShotWhite: null });
 
   it.each([
-    ['Adobe Standard', 'Adobe Standard', 'exact', 'profile-adobe'],
-    ['Adobe Color', 'Adobe Color', 'exact', 'profile-adobe'],
+    ['Adobe Standard', 'Adobe Standard', 'approximated', 'profile-adobe'],
+    ['Adobe Color', 'Adobe Color', 'approximated', 'profile-adobe'],
     ['Embedded', null, 'exact', 'profile-embedded'],
     ['Camera Standard', 'Adobe Standard', 'approximated', 'profile-camera-matching'],
     ['Fuji Superia 800 N', 'Adobe Standard', 'approximated', 'profile-vsco'],
@@ -324,5 +326,51 @@ describe('needsAsShotWhite', () => {
     expect(needsAsShotWhite(fixture('custom-white-balance'), { raw: true })).toBe(true);
     expect(needsAsShotWhite(fixture('custom-white-balance'), { raw: false })).toBe(false);
     expect(needsAsShotWhite(fixture('vsco-tri-x'), { raw: true })).toBe(false);
+  });
+});
+
+describe('the white balance the engine cannot reach', () => {
+  // As shot under CIE illuminant A (2856 K, tint 0), worked by hand from the contract: the edit's
+  // tint is Lightroom's × 10⁴/3000, so its ±100 is Lightroom's ±30.
+  const A = { x: 0.447_57, y: 0.407_45 };
+  const at = (temperature: string, tint: string) =>
+    importLightroom(
+      { values: { WhiteBalance: 'Custom', Temperature: temperature, Tint: tint }, lists: {}, structs: {} },
+      { raw: true, asShotWhite: A },
+    );
+
+  it('converts within reach as an ordinary approximation', () => {
+    const { parts, flags } = at('3500', '+15');
+    expect(parts.light.tint).toBe(50);
+    expect(reasonOf(flags, 'Tint')?.code).toBe('white-balance-converted');
+  });
+
+  it("cuts a tint beyond Lightroom's ±30 and says by how much, in Lightroom's steps", () => {
+    const { parts, flags } = at('2856', '+45');
+    expect(parts.light.tint).toBe(100);
+    expect(kindOf(flags, 'Tint')).toBe('approximated');
+    expect(reasonOf(flags, 'Tint')).toMatchObject({ code: 'white-balance-limited', tintCut: 15, kelvinFrom: null });
+  });
+
+  it('cuts a temperature beyond 12000 K relative and says from what to what', () => {
+    // 10⁶/5000 − 10⁶/2856 = −150.1 mired: 10⁶ / (153.75 − 150.1) is far beyond 12000 K.
+    const { parts, flags } = at('5000', '0');
+    expect(parts.light.temperature).toBe(12_000);
+    expect(reasonOf(flags, 'Temperature')).toMatchObject({
+      code: 'white-balance-limited',
+      kelvinTo: 12_000,
+      tintCut: null,
+    });
+  });
+});
+
+describe('a slider at a value the contract says renders exactly', () => {
+  it('takes Saturation −100 as exact: grey is grey', () => {
+    const { flags } = importLightroom(
+      { values: { Saturation: '-100', Vibrance: '+20' }, lists: {}, structs: {} },
+      { raw: true, asShotWhite: null },
+    );
+    expect(kindOf(flags, 'Saturation')).toBe('exact');
+    expect(kindOf(flags, 'Vibrance')).toBe('approximated');
   });
 });

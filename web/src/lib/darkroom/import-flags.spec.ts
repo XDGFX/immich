@@ -11,7 +11,7 @@ describe('flagRows', () => {
   it('lists approximated before dropped and never exact, one line per missing feature with its count', () => {
     const rows = flagRows(
       imported({
-        CameraProfile: 'Adobe Standard',
+        CameraProfile: 'Embedded',
         RedHue: '+10',
         Texture: '+20',
         GreenHue: '-5',
@@ -41,12 +41,39 @@ describe('flagRows', () => {
   });
 
   it("words each moved slider by what it is, and says when Lightroom's value was limited", () => {
-    const row = flagRows(imported({ CameraProfile: 'Adobe Standard', Exposure2012: '+6.00' })).find(
+    const row = flagRows(imported({ CameraProfile: 'Embedded', Exposure2012: '+6.00' })).find(
       (item) => item.code === 'slider',
     );
     expect(row).toMatchObject({
       key: 'darkroom_import_slider_exposure',
       note: { key: 'darkroom_import_limited', values: { value: 5 } },
     });
+  });
+
+  it('says a camera profile from Adobe is close, not identical', () => {
+    expect(flagRows(imported({ CameraProfile: 'Adobe Standard' }))[0]).toMatchObject({
+      kind: 'approximated',
+      key: 'darkroom_import_profile_adobe',
+    });
+  });
+
+  it('says how far a white balance beyond reach was cut', () => {
+    const flags = importLightroom(
+      {
+        values: {
+          HasSettings: 'True',
+          CameraProfile: 'Embedded',
+          WhiteBalance: 'Custom',
+          Temperature: '2856',
+          Tint: '+45',
+        },
+        lists: {},
+        structs: {},
+      },
+      { raw: true, asShotWhite: { x: 0.447_57, y: 0.407_45 } },
+    ).flags;
+    const row = flagRows(flags).find((item) => item.code === 'white-balance-limited');
+    expect(row).toMatchObject({ note: { key: 'darkroom_import_tint_cut', values: { cut: 15 } } });
+    expect(row?.also).toBeUndefined();
   });
 });

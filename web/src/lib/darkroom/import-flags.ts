@@ -19,10 +19,13 @@ export type FlagRow = {
   key: Translations;
   values: Record<string, string | number>;
   /** A second sentence, when Lightroom's value had to be limited to the editor's range. */
-  note?: { key: Translations; values: Record<string, string | number> };
+  note?: Sentence;
+  /** A third, when two things were limited. */
+  also?: Sentence;
 };
 
-type Wording = Pick<FlagRow, 'key' | 'values' | 'note'>;
+type Sentence = { key: Translations; values: Record<string, string | number> };
+type Wording = Pick<FlagRow, 'key' | 'values' | 'note' | 'also'>;
 
 const SLIDERS: Record<string, Translations> = {
   Exposure2012: 'darkroom_import_slider_exposure',
@@ -69,8 +72,28 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     }
     case 'white-balance-converted': {
       return {
-        key: reason.limited ? 'darkroom_import_white_balance_limited' : 'darkroom_import_white_balance_converted',
+        key: 'darkroom_import_white_balance_converted',
         values: { temperature: reason.temperature, tint: reason.tint },
+      };
+    }
+    case 'white-balance-limited': {
+      const values = { temperature: reason.temperature, tint: reason.tint };
+      const tintNote =
+        reason.tintCut === null
+          ? undefined
+          : ({ key: 'darkroom_import_tint_cut', values: { cut: reason.tintCut } } as const);
+      const kelvinNote =
+        reason.kelvinFrom === null
+          ? undefined
+          : ({
+              key: 'darkroom_import_temperature_cut',
+              values: { from: reason.kelvinFrom, to: reason.kelvinTo ?? 0 },
+            } as const);
+      return {
+        key: 'darkroom_import_white_balance_limited',
+        values,
+        note: tintNote ?? kelvinNote,
+        also: tintNote && kelvinNote,
       };
     }
     case 'white-balance-no-as-shot': {
@@ -102,8 +125,18 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     case 'profile-none': {
       return { key: 'darkroom_import_profile_none', values: {} };
     }
+    case 'profile-adobe': {
+      return { key: 'darkroom_import_profile_adobe', values: { profile: reason.profile } };
+    }
     case 'look-adobe-color': {
-      return { key: 'darkroom_import_look_amount', values: { amount: reason.amount ?? 100 } };
+      return {
+        key: 'darkroom_import_look_adobe_color',
+        values: {},
+        note:
+          reason.amount === null
+            ? undefined
+            : { key: 'darkroom_import_look_amount', values: { amount: reason.amount } },
+      };
     }
     case 'look-adobe': {
       return { key: 'darkroom_import_profile_unavailable', values: { profile: reason.look } };

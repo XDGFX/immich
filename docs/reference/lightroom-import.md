@@ -38,6 +38,9 @@ saved edits stand in.
 
 ## How each setting maps
 
+The contract's table of Lightroom's sliders (engine/request/README.md, "Lightroom's sliders") says
+no control renders by Adobe's own algorithm, so `EXACT_WHEN_MOVED` stays empty.
+
 Every setting gets a flag: **exact**, **approximated** or **dropped**, with a reason code and its
 values (`ImportReason`); the editor words the codes (`web/src/lib/darkroom/import-flags.ts`, the
 `darkroom_import_*` keys) and lists the settings it has no control for yet once per feature. A value whose
@@ -48,18 +51,19 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | `crs:` setting | Onto | Flag | Why |
 |---|---|---|---|
 | `WhiteBalance="As Shot"`, its `Temperature`, `Tint` | `light.temperature` 6504, `light.tint` 0 | exact | The original keeps its own white |
-| Any other white balance on a raw (Custom, Auto, a preset) | `light.temperature`, `light.tint` | approximated | Converted from the as-shot white in mireds and Δuv (DNG SDK's Robertson conversion); the engine balances in its own RGB, not with Lightroom's camera matrices |
+| Any other white balance on a raw (Custom, Auto, a preset) | `light.temperature`, `light.tint` | approximated (`white-balance-converted`) | Converted from the as-shot white in mireds and Δuv (DNG SDK's Robertson conversion); the engine balances with per-channel gains, not with Lightroom's camera matrices |
+| The same beyond the engine's reach (tint past Lightroom's ±30, or beyond 2500–12000 K relative) | cut to the nearest it can | approximated (`white-balance-limited`, with how far the tint was cut in Lightroom's steps and the temperature from and to) | The edit's tint step is Δuv 0.0001, Lightroom's 1/3000 |
 | The same with no as-shot white known | left as shot | dropped | Cannot be converted |
 | `IncrementalTemperature`, `IncrementalTint` (non-raw) | left as shot | dropped | Lightroom's relative offset has no conversion yet |
 | `Exposure2012` | `light.exposure` | approximated when moved | Same stops; the contract does not say it rolls off highlights as Lightroom's does |
 | `Contrast2012`, `Whites2012`, `Blacks2012` | `light.contrast`, `.whites`, `.blacks` | approximated when moved | Same slider; the contract does not say the response matches Lightroom's |
 | `Highlights2012`, `Shadows2012` | `light.highlights`, `.shadows` | approximated when moved | Fotufilm's scene-referred shaping, not Lightroom's recovery |
 | `Vibrance` | `colour.vibrance` | approximated when moved | Fotufilm's chroma change |
-| `Saturation` | `colour.saturation` | approximated when moved | A chroma multiplier; the contract does not say Lightroom's is one |
+| `Saturation` | `colour.saturation` | exact at −100 (grey); approximated otherwise when moved | A chroma multiplier, exact only at −100 and 0 |
 | `GrainAmount`, `GrainSize`, `GrainFrequency` | `grain.amount`, `.size`, `.roughness` | approximated when moved | Same sliders; the contract does not say the grain matches Lightroom's. Size and roughness are exact while the amount is 0 |
 | `GrainSeed` | none | approximated with grain on, exact with it off | The engine draws its own pattern from the edit |
-| `CameraProfile="Adobe Standard"` or `"Adobe Color"` | `cameraProfile.name` | exact | Rendered from Adobe's own profile, when the profiles folder has it |
-| `Look` named Adobe Color | `cameraProfile.name` Adobe Color | exact (approximated if its Amount is not 1) | |
+| `CameraProfile="Adobe Standard"` or `"Adobe Color"` | `cameraProfile.name` | approximated | Adobe's colour from its own files, but no profile tone curve; Adobe Color's look table after Adobe Standard's |
+| `Look` named Adobe Color | `cameraProfile.name` Adobe Color | approximated (its Amount, when not 1, is said too) | As above |
 | `CameraProfile="Embedded"` | Camera default | exact | The file's own colour |
 | No profile named | Camera default | approximated on a raw, exact otherwise | |
 | VSCO profiles, `ACR 4.4` (any `ACR n`), camera-matching `Camera …`, "Adobe Adaptive (beta)", any other | Adobe Standard | approximated | Not available here; the sliders are kept |

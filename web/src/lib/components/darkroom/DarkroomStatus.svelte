@@ -159,7 +159,8 @@
                   <span class="mark" class:soft={row.kind === 'dropped'}></span>
                   <span class="why"
                     >{$t(row.key, { values: row.values })}{#if row.note}
-                      {$t(row.note.key, { values: row.note.values })}{/if}</span
+                      {$t(row.note.key, { values: row.note.values })}{/if}{#if row.also}
+                      {$t(row.also.key, { values: row.also.values })}{/if}</span
                   >
                   <span class="level"
                     >{$t(row.kind === 'dropped' ? 'darkroom_flag_dropped' : 'darkroom_flag_approximated')}</span

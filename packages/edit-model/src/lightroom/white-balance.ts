@@ -108,8 +108,11 @@ export const chromaticityOf = ({ temperature, tint }: { temperature: number; tin
 /** The edit's white balance for "as shot": the engine leaves the original's own white alone. */
 export const AS_SHOT = { temperature: 6504, tint: 0 } as const;
 
-/** The edit's tint is Δuv × 10⁴; Lightroom's is Δuv × −3000 with the opposite sign of its offset. */
-const TINT_TO_EDIT = 10_000 / -TINT_SCALE;
+/**
+ * One step of the edit's tint is Δuv 0.0001, one of Lightroom's Δuv 1/3000, with the same sign
+ * (positive names a greener light): the edit's ±100 is Lightroom's ±30 (engine/request/README.md).
+ */
+export const TINT_TO_EDIT = 10_000 / -TINT_SCALE;
 
 /**
  * Lightroom's absolute Temperature and Tint as the edit's relative ones: the move from the as-shot
