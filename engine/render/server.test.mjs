@@ -3,19 +3,18 @@
 // Run: node --test engine/render/*.test.mjs
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { decodePNG16 } from './png16.mjs'
-import { LIMITS, createRenderServer, sendRender } from './server.mjs'
+import { LIMITS, createRenderServer, megapixelLimit } from './server.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'immich-render-test-'))
 const photos = join(scratch, 'photos')
 mkdirSync(photos)
-for (const name of ['small.rw2', 'huge.rw2', 'broken.rw2', 'big.rw2']) writeFileSync(join(photos, name), 'raw')
+for (const name of ['small.rw2', 'other.rw2', 'huge.rw2', 'zero.rw2', 'broken.rw2', 'big.rw2']) writeFileSync(join(photos, name), 'raw')
 writeFileSync(join(photos, 'notes.txt'), 'not an image')
 writeFileSync(join(scratch, 'secret.txt'), 'outside')
 symlinkSync(join(scratch, 'secret.txt'), join(photos, 'escape.rw2'))
@@ -38,9 +37,13 @@ const overLimit = pngHeader('over-limit.png', 6000, (LIMITS.megapixels * 1e6) / 
 const SMALL = { width: 4, height: 2, pixels: Buffer.from(Array.from({ length: 64 }, (_, i) => i * 3)) }
 const BIG = { width: 1024, height: 1024, pixels: randomBytes(1024 * 1024 * 8) }
 
-/** A fake addon: raws sized by name, renders that wait for `release`, a film whose compile fails. */
+/**
+ * A fake addon: raws sized by name, renders that wait for `releaseAll`, a film whose compile fails.
+ * `freed` lists the pixels the server let go (addon.release), and `freedAtStart` how many had been
+ * let go when each render started.
+ */
 function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
-  const fake = { active: 0, mostActive: 0, renders: [], gates: [], probed: [], onProbe: () => {} }
+  const fake = { active: 0, mostActive: 0, renders: [], gates: [], probed: [], freed: [], freedAtStart: [], onProbe: () => {} }
   fake.addon = {
     create: () => ({}),
     describe: () => JSON.stringify({ stocks: [{ id: 'portra400' }, { id: 'trix400' }, { id: failingFilm }] }),
@@ -48,8 +51,10 @@ function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
       fake.probed.push(path)
       fake.onProbe(path)
       if (!path.endsWith('.rw2')) return null
+      if (path.endsWith('zero.rw2')) return { width: 0, height: 0 }
       return path.endsWith('huge.rw2') ? { width: 10000, height: 8000 } : { width: 4, height: 2 }
     },
+    release: (pixels) => fake.freed.push(pixels),
     original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }),
     render: async (_engine, path, json) => {
       const request = JSON.parse(json)
@@ -58,6 +63,7 @@ function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
       fake.active++
       fake.mostActive = Math.max(fake.mostActive, fake.active)
       fake.renders.push(path)
+      fake.freedAtStart.push(fake.freed.length)
       await new Promise((resolve) => fake.gates.push(resolve))
       fake.active--
       return path.endsWith('big.rw2') ? BIG : SMALL
@@ -72,7 +78,10 @@ async function serve(options = {}) {
   const state = mkdtempSync(join(scratch, 'state-'))
   const instance = createRenderServer({
     loadAddon: options.loadAddon ?? (() => fake.addon),
-    config: { originals: [photos], profiles: join(scratch, 'none'), state, films: options.films ?? [], warmUpSize: [4, 2] },
+    config: {
+      originals: [photos], profiles: join(scratch, 'none'), state, films: options.films ?? [], warmUpSize: [4, 2],
+      ...(options.sendTimeoutMs ? { sendTimeoutMs: options.sendTimeoutMs } : {}),
+    },
   })
   await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve))
   const port = instance.server.address().port
@@ -88,10 +97,21 @@ async function serve(options = {}) {
   return { base, port, fake, instance, close }
 }
 
-const post = (base, body) =>
-  fetch(`${base}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) })
+const post = (base, body, signal) =>
+  fetch(`${base}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body), signal })
 const errorOf = async (response) => [response.status, (await response.json()).error]
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve))
+/** Resolves when the server's queue holds `count` accepted requests (its `queued` event). */
+const queuedTo = (instance, count) =>
+  new Promise((resolve) => instance.events.on('queued', function seen(queued) {
+    if (queued !== count) return
+    instance.events.off('queued', seen)
+    resolve()
+  }))
+/** The server's own response to the next request, as Node made it. */
+const nextResponse = (instance) => new Promise((resolve) => instance.server.once('request', (_request, response) => resolve(response)))
+// A test that would hang on a regression fails instead.
+const BOUNDED = { timeout: 10_000 }
 
 /** A POST /render whose response is not read until `read()`: a slow client. */
 function slowPost(port, body) {
@@ -111,9 +131,8 @@ function slowPost(port, body) {
     read: async () => {
       const r = await headers
       const chunks = []
-      r.on('data', (chunk) => chunks.push(chunk))
-      r.resume()
-      await new Promise((resolve) => r.on('end', resolve))
+      // Rejects if the server cut the response off before its end.
+      for await (const chunk of r) chunks.push(chunk)
       return { status: r.statusCode, body: Buffer.concat(chunks) }
     },
     abort: () => response.destroy(),
@@ -181,6 +200,9 @@ test('an original is refused before decoding when over the pixel limit, or when 
     assert.equal((await post(base, { original: atLimit, request: {} })).status, 200)
     assert.deepEqual(await errorOf(await post(base, { original: overLimit, request: {} })), [422, 'original-too-large'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'notes.txt'), request: {} })), [422, 'undecodable-original'])
+    // A size that is not positive, from LibRaw or a header, is no size.
+    assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'zero.rw2'), request: {} })), [422, 'undecodable-original'])
+    assert.deepEqual(await errorOf(await post(base, { original: pngHeader('empty.png', 0, 0), request: {} })), [422, 'undecodable-original'])
     const described = await fetch(`${base}/original?path=${encodeURIComponent(join(photos, 'notes.txt'))}`)
     assert.deepEqual(await errorOf(described), [422, 'undecodable-original'])
   } finally {
@@ -226,13 +248,9 @@ test('renders run one at a time, and a full queue answers busy with Retry-After'
   fake.renders = []
   try {
     const body = { original: join(photos, 'small.rw2'), request: { film: { stock: 'portra400' } } }
-    // Each request is sized just before it joins the queue; the turn after the last is sized, all
-    // of them are in it.
-    let sized = 0
-    const full = new Promise((resolve) => (fake.onProbe = () => ++sized === LIMITS.queue && setImmediate(resolve)))
+    const full = queuedTo(instance, LIMITS.queue)
     const queued = Array.from({ length: LIMITS.queue }, () => post(base, body))
     await full
-    fake.onProbe = () => {}
     const busy = await post(base, body)
     assert.equal(busy.headers.get('retry-after'), '30')
     assert.deepEqual(await errorOf(busy), [503, 'busy'])
@@ -247,51 +265,109 @@ test('renders run one at a time, and a full queue answers busy with Retry-After'
   }
 })
 
-test('a render holds its place until its response has been read, so a slow client delays the next', async () => {
+test('a render holds its place until its response has been read, and lets its pixels go before the next', BOUNDED, async () => {
   const { base, port, fake, instance, close } = await serve()
   await instance.ready
   fake.renders = []
+  fake.freed = []
+  fake.freedAtStart = []
   try {
     const first = slowPost(port, { original: join(photos, 'big.rw2'), request: {} })
     await first.headers
-    // The second joins the queue in the turn after it is sized: then it must still be waiting,
-    // as the first's response is not yet read.
-    let startedWhileFirstUnread
-    const queuedSecond = new Promise((resolve) => (fake.onProbe = () => setImmediate(() => resolve((startedWhileFirstUnread = fake.renders.length)))))
+    // The second is in the queue; a turn later it must still be waiting, as the first is unread.
+    const queuedSecond = queuedTo(instance, 2)
     const second = post(base, { original: join(photos, 'small.rw2'), request: {} })
     await queuedSecond
-    assert.equal(startedWhileFirstUnread, 1)
+    await nextTurn()
+    assert.equal(fake.renders.length, 1)
+    assert.equal(fake.freed.length, 0)
     const read = await first.read()
     assert.equal(read.status, 200)
     assert.equal(decodePNG16(read.body).width, BIG.width)
     assert.equal((await second).status, 200)
-    assert.equal(fake.renders.length, 2)
+    assert.deepEqual(fake.renders.map((path) => basename(path)), ['big.rw2', 'small.rw2'])
+    // The first render's pixels were let go before the second started.
+    // By identity: a failing deepEqual would spend minutes printing 8 MB.
+    assert.ok(fake.freed[0] === BIG.pixels, 'the big render pixels were let go')
+    assert.deepEqual(fake.freedAtStart, [0, 1])
   } finally {
     close()
   }
 })
 
-test('a client that goes away frees its place', async () => {
+test('a client that goes away mid-response frees its place, even while the response waits to drain', BOUNDED, async () => {
   const { base, port, fake, instance, close } = await serve()
+  await instance.ready
+  fake.freed = []
+  try {
+    // The server's own response: wait until a write reports a full socket, so it waits on drain.
+    const response = nextResponse(instance)
+    const first = slowPost(port, { original: join(photos, 'big.rw2'), request: {} })
+    const server = await response
+    const blocked = new Promise((resolve) => {
+      const write = server.write.bind(server)
+      server.write = (...args) => {
+        const flushed = write(...args)
+        if (!flushed) resolve()
+        return flushed
+      }
+    })
+    await blocked
+    first.abort()
+    assert.equal((await post(base, { original: join(photos, 'small.rw2'), request: {} })).status, 200)
+    assert.ok(fake.freed[0] === BIG.pixels, 'the big render pixels were let go')
+  } finally {
+    close()
+  }
+})
+
+test('a response not read within the send limit is cut off, and its place freed', BOUNDED, async () => {
+  const { base, port, instance, close } = await serve({ sendTimeoutMs: 300 })
   await instance.ready
   try {
     const first = slowPost(port, { original: join(photos, 'big.rw2'), request: {} })
     await first.headers
-    first.abort()
     assert.equal((await post(base, { original: join(photos, 'small.rw2'), request: {} })).status, 200)
+    await assert.rejects(first.read())
   } finally {
     close()
   }
 })
 
-test('a response whose client has gone while it waited to drain still lets its place go', async () => {
-  // As Node does when the client goes mid-response: writes stop draining, then `close`.
-  const response = new EventEmitter()
-  Object.assign(response, { destroyed: false, writeHead() {}, end() {}, write: () => false })
-  const sent = sendRender(response, BIG, 1)
-  await new Promise((resolve) => response.write = () => (setImmediate(resolve), false))
-  response.emit('close')
-  await sent
+test('a request whose client left while it waited is not rendered', BOUNDED, async () => {
+  const { base, fake, instance, close } = await serve({ autoRelease: false })
+  const warm = setInterval(fake.releaseAll, 1)
+  await instance.ready
+  clearInterval(warm)
+  fake.renders = []
+  try {
+    const first = post(base, { original: join(photos, 'small.rw2'), request: {} })
+    await queuedTo(instance, 1)
+    // The second waits behind the first; its client leaves, and the server sees it go.
+    const leaving = new AbortController()
+    const secondResponse = nextResponse(instance)
+    const second = post(base, { original: join(photos, 'other.rw2'), request: {} }, leaving.signal).catch((error) => error)
+    const serverSide = await secondResponse
+    await queuedTo(instance, 2)
+    const closed = new Promise((resolve) => serverSide.once('close', resolve))
+    leaving.abort()
+    await closed
+    assert.equal((await second).name, 'AbortError')
+    const release = setInterval(fake.releaseAll, 1)
+    assert.equal((await first).status, 200)
+    assert.equal((await post(base, { original: join(photos, 'big.rw2'), request: {} })).status, 200)
+    clearInterval(release)
+    assert.deepEqual(fake.renders.map((path) => basename(path)), ['small.rw2', 'big.rw2'])
+  } finally {
+    close()
+  }
+})
+
+test('IMMICH_RENDER_MAX_MEGAPIXELS: 30 when unset, refused at start-up unless a positive number', () => {
+  assert.equal(megapixelLimit(undefined), 30)
+  assert.equal(megapixelLimit('45.5'), 45.5)
+  for (const value of ['thirty', '0', '-3', 'NaN', 'Infinity'])
+    assert.throws(() => megapixelLimit(value), /must be a positive number/, value)
 })
 
 test('health is 503 until the films in use have compiled; a film that fails is not compiled; a film first rendered later is', async () => {

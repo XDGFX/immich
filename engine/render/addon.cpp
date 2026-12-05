@@ -4,9 +4,10 @@
 //
 //   const engine = addon.create()                       // throws on failure
 //   addon.describe(engine)                              // the engine's JSON description
-//   await addon.render(engine, path, requestJson)       // { width, height, pixels: Buffer }
+//   await addon.render(engine, path, requestJson)       // { width, height, pixels: Uint8Array }
 //   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
 //   await addon.probe(engine, path)                     // a raw's { width, height } from its header, or null
+//   addon.release(pixels)                               // frees a render's pixels now (the array is then empty)
 //
 // `pixels` is 16-bit RGBA Display P3 (sRGB transfer), FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, at the
 // original's full size. A failed render rejects with an Error whose `code` is 'open' (the file
@@ -20,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 
 namespace {
 
@@ -74,6 +76,16 @@ napi_value describe(napi_env env, napi_callback_info info) {
     napi_value result;
     CHECK(napi_create_string_utf8(env, text.c_str(), text.size(), &result));
     return result;
+}
+
+// A render's pixels, owned until `release` or V8's collection frees them (data then null).
+struct Pixels {
+    void *data;
+};
+// The pixels not yet freed, by address: the JavaScript thread only.
+std::unordered_map<void *, Pixels *> &live() {
+    static std::unordered_map<void *, Pixels *> pixels;
+    return pixels;
 }
 
 struct RenderWork {
@@ -156,14 +168,27 @@ void complete(napi_env env, napi_status, void *data) {
         napi_create_error(env, code, message, &error);
         napi_reject_deferred(env, job->deferred, error);
     } else {
-        napi_value result, width, height, buffer;
+        napi_value result, width, height, arraybuffer, buffer;
         napi_create_object(env, &result);
         napi_create_uint32(env, job->width, &width);
         napi_create_uint32(env, job->height, &height);
-        // The buffer takes the malloc'd pixels and frees them when Node collects it.
-        napi_create_external_buffer(
-            env, size_t(job->width) * job->height * 8, job->pixels,
-            [](napi_env, void *pixels, void *) { std::free(pixels); }, nullptr, &buffer);
+        // The pixels are freed by `release` as soon as the server has sent them, or, failing
+        // that, when V8 collects the array; whichever comes first.
+        const size_t bytes = size_t(job->width) * job->height * 8;
+        auto *owned = new Pixels{job->pixels};
+        live()[job->pixels] = owned;
+        napi_create_external_arraybuffer(
+            env, job->pixels, bytes,
+            [](napi_env, void *, void *hint) {
+                auto *pixels = static_cast<Pixels *>(hint);
+                if (pixels->data) {
+                    live().erase(pixels->data);
+                    std::free(pixels->data);
+                }
+                delete pixels;
+            },
+            owned, &arraybuffer);
+        napi_create_typedarray(env, napi_uint8_array, bytes, arraybuffer, 0, &buffer);
         napi_set_named_property(env, result, "width", width);
         napi_set_named_property(env, result, "height", height);
         napi_set_named_property(env, result, "pixels", buffer);
@@ -259,6 +284,35 @@ napi_value probe(napi_env env, napi_callback_info info) {
     return promise;
 }
 
+// Frees a render's pixels now: the array is detached (zero length from then on) and its memory
+// returned, so the next render does not wait on V8's collector for 200 MB. Unknown or already
+// released pixels are ignored.
+napi_value release(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    napi_value undefined;
+    napi_get_undefined(env, &undefined);
+    bool typed = false;
+    if (argc < 1 || napi_is_typedarray(env, argv[0], &typed) != napi_ok || !typed) return undefined;
+    napi_typedarray_type type;
+    size_t length = 0, offset = 0;
+    void *data = nullptr;
+    napi_value arraybuffer;
+    CHECK(napi_get_typedarray_info(env, argv[0], &type, &length, &data, &arraybuffer, &offset));
+    void *base = nullptr;
+    size_t bytes = 0;
+    CHECK(napi_get_arraybuffer_info(env, arraybuffer, &base, &bytes));
+    auto found = live().find(base);
+    if (found == live().end()) return undefined;
+    Pixels *pixels = found->second;
+    live().erase(found);
+    CHECK(napi_detach_arraybuffer(env, arraybuffer));
+    std::free(pixels->data);
+    pixels->data = nullptr;
+    return undefined;
+}
+
 napi_value init(napi_env env, napi_value exports) {
     napi_property_descriptor properties[] = {
         {"create", nullptr, create, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -266,8 +320,9 @@ napi_value init(napi_env env, napi_value exports) {
         {"render", nullptr, render, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"original", nullptr, original, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"probe", nullptr, probe, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"release", nullptr, release, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
-    napi_define_properties(env, exports, 5, properties);
+    napi_define_properties(env, exports, 6, properties);
     return exports;
 }
 

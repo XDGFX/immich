@@ -5,6 +5,7 @@
 // start-up the films in use (the ones rendered before, remembered in the state directory, and
 // IMMICH_RENDER_FILMS) and Film off are compiled by rendering a synthetic frame through each, ahead
 // of any request.
+import { EventEmitter } from 'node:events'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
@@ -12,7 +13,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { EngineRequestError, PROCESS_VERSIONS, fotufilmRequest, parseEngineRequest } from '../request/engine-request.mjs'
-import { imageSize } from './image-size.mjs'
+import { imageSize, isSize } from './image-size.mjs'
 import { encodePNG16 } from './png16.mjs'
 
 /**
@@ -24,7 +25,19 @@ import { encodePNG16 } from './png16.mjs'
 export const LIMITS = {
   bodyBytes: 64 * 1024,
   queue: 8,
-  megapixels: Number(process.env.IMMICH_RENDER_MAX_MEGAPIXELS || 30),
+  megapixels: megapixelLimit(process.env.IMMICH_RENDER_MAX_MEGAPIXELS),
+  // How long a render's response may take to send. A caller that stops reading holds the only
+  // slot; after this it is cut off. A 30-megapixel PNG is about 240 MB, seconds on Docker's network.
+  sendSeconds: 120,
+}
+
+/** IMMICH_RENDER_MAX_MEGAPIXELS, 30 when unset; anything but a positive number stops start-up. */
+export function megapixelLimit(value) {
+  if (value === undefined || value === '') return 30
+  const limit = Number(value)
+  if (!Number.isFinite(limit) || limit <= 0)
+    throw new Error(`IMMICH_RENDER_MAX_MEGAPIXELS must be a positive number of megapixels, not ${JSON.stringify(value)}.`)
+  return limit
 }
 
 const env = (name, fallback) => process.env[name] || fallback
@@ -36,28 +49,35 @@ export const defaultConfig = () => ({
   films: env('IMMICH_RENDER_FILMS', '').split(',').map((film) => film.trim()).filter(Boolean),
   addon: env('IMMICH_RENDER_ADDON', new URL('immich_render.node', import.meta.url).pathname),
   warmUpSize: [4000, 3000],
+  sendTimeoutMs: LIMITS.sendSeconds * 1000,
 })
 
 /**
  * Writes a render as a PNG and resolves once the response has finished or the client has gone: the
  * render's pixels stay alive until then, so the server holds its queue slot until then too. A
- * response whose client has gone never drains, hence the race with `close`.
+ * response whose client has gone never drains, hence the race with `close`; one not sent within
+ * `timeoutMs` (a caller that stopped reading) is cut off.
  */
-export async function sendRender(response, rendered, processVersion) {
-  response.writeHead(200, {
-    'content-type': 'image/png',
-    'x-immich-render-width': rendered.width,
-    'x-immich-render-height': rendered.height,
-    'x-immich-render-process-version': processVersion,
-    'x-immich-render-milliseconds': rendered.milliseconds,
-  })
+export async function sendRender(response, rendered, processVersion, { timeoutMs = LIMITS.sendSeconds * 1000 } = {}) {
   const gone = new Promise((resolve) => response.once('close', resolve))
-  for await (const part of encodePNG16(rendered)) {
-    if (response.destroyed) return
-    if (!response.write(part)) await Promise.race([new Promise((resolve) => response.once('drain', resolve)), gone])
+  const timer = setTimeout(() => response.destroy(), timeoutMs)
+  try {
+    response.writeHead(200, {
+      'content-type': 'image/png',
+      'x-immich-render-width': rendered.width,
+      'x-immich-render-height': rendered.height,
+      'x-immich-render-process-version': processVersion,
+      'x-immich-render-milliseconds': rendered.milliseconds,
+    })
+    for await (const part of encodePNG16(rendered)) {
+      if (response.destroyed) return
+      if (!response.write(part)) await Promise.race([new Promise((resolve) => response.once('drain', resolve)), gone])
+    }
+    if (!response.destroyed) response.end()
+    await gone
+  } finally {
+    clearTimeout(timer)
   }
-  if (!response.destroyed) response.end()
-  await gone
 }
 
 class HttpError extends Error {
@@ -80,6 +100,8 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
   let stocks = new Set()
   let queue = Promise.resolve()
   let queued = 0
+  // `queued` (the number accepted, the running one included) as each request joins the queue.
+  const events = new EventEmitter()
 
   /** Runs `job` after every render queued before it; refuses when LIMITS.queue are waiting. */
   function enqueue(job, { counted = true } = {}) {
@@ -88,6 +110,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     if (counted) queued++
     const run = queue.then(job).finally(() => counted && queued--)
     queue = run.catch(() => {})
+    if (counted) events.emit('queued', queued)
     return run
   }
 
@@ -141,8 +164,9 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
    * refused too, as the limit cannot be checked.
    */
   async function checkSize(path) {
-    const size = (await engine.addon.probe(engine.handle, path)) ?? (await imageSize(path))
-    if (!size)
+    const probed = await engine.addon.probe(engine.handle, path)
+    const size = isSize(probed) ? probed : await imageSize(path)
+    if (!isSize(size))
       throw new HttpError(422, 'undecodable-original', `${path} is not an image whose size immich-render can read.`)
     if (size.width * size.height > LIMITS.megapixels * 1e6)
       throw new HttpError(
@@ -213,7 +237,8 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
         async () => {
           const started = performance.now()
           try {
-            await engine.addon.render(engine.handle, frame, JSON.stringify(fotufilmRequest(request, 'linux')))
+            const warmed = await engine.addon.render(engine.handle, frame, JSON.stringify(fotufilmRequest(request, 'linux')))
+            engine.addon.release?.(warmed.pixels)
             if (film) status.compiled.push(film)
             console.log(`immich-render: compiled ${name} in ${Math.round(performance.now() - started)} ms`)
           } catch (error) {
@@ -279,7 +304,19 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     const path = await originalPath(body.original)
     const parsed = engineRequest(body.request)
     await checkSize(path)
-    await enqueue(async () => sendRender(response, await render(path, parsed), parsed.processVersion))
+    // A caller that leaves while its request waits is not rendered for.
+    let gone = false
+    response.once('close', () => (gone = true))
+    await enqueue(async () => {
+      if (gone) return
+      const rendered = await render(path, parsed)
+      try {
+        await sendRender(response, rendered, parsed.processVersion, { timeoutMs: config.sendTimeoutMs })
+      } finally {
+        // The pixels are let go now, not when V8 collects them, so the next render has the memory.
+        engine.addon.release?.(rendered.pixels)
+      }
+    })
   }
 
   const server = createServer((request, response) => {
@@ -306,7 +343,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     }
     await warmUp()
   })()
-  return { server, ready, config }
+  return { server, ready, config, events }
 }
 
 export function start() {
