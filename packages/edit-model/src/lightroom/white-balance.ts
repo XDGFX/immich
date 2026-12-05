@@ -3,7 +3,8 @@
 // needs the as-shot white, which both engine hosts report as CIE 1931 xy.
 //
 // xy to Temperature and Tint follows Adobe's DNG SDK (`dng_temperature.cpp`), which uses Robertson's
-// isotemperature lines (Wyszecki and Stiles, table 1(3.11)) and a tint of −3000 × Δuv.
+// isotemperature lines (Wyszecki and Stiles, table 1(3.11), with the 325 row's u corrected to 0.24792
+// as Bruce Lindbloom and colour-science have it) and a tint of −3000 × Δuv.
 
 export type Chromaticity = { x: number; y: number };
 
@@ -28,7 +29,7 @@ const ROBERTSON: readonly [number, number, number, number][] = [
   [250, 0.225_11, 0.334_39, -1.4512],
   [275, 0.232_47, 0.339_04, -1.7298],
   [300, 0.240_1, 0.343_08, -2.0637],
-  [325, 0.247_02, 0.346_55, -2.4681],
+  [325, 0.247_92, 0.346_55, -2.4681],
   [350, 0.255_91, 0.349_51, -2.9641],
   [375, 0.264, 0.352, -3.5814],
   [400, 0.272_18, 0.354_07, -4.3633],
