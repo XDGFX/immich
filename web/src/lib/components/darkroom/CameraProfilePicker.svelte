@@ -54,6 +54,7 @@
     font-weight: var(--title-weight);
   }
   select {
+    min-width: 0;
     padding: 4px 8px;
     border-radius: var(--r-sm);
     background: var(--raised);
