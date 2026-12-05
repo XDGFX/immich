@@ -233,21 +233,35 @@ describe(FotufilmRenderRepository.name, () => {
   });
 
   describe('camera profiles', () => {
-    it('renders Camera default when immich-render cannot serve the profile, and says so', async () => {
-      const requests: Record<string, unknown>[] = [];
-      await listen((_, body, response) => {
-        const { request } = JSON.parse(body) as { request: Record<string, unknown> };
-        requests.push(request);
-        if (request.cameraProfile) {
-          failure(response, 422, 'profile-unavailable');
-        } else {
-          png(response, Buffer.from('default'));
+    /** A container answering GET /original with `profiles` (absent when undefined) and renders with `render`. */
+    const container = (
+      profiles: string[] | undefined,
+      render: (request: Record<string, unknown>, response: ServerResponse) => void,
+    ) => {
+      const seen: { originals: number; requests: Record<string, unknown>[] } = { originals: 0, requests: [] };
+      const ready = listen((request, body, response) => {
+        if (request.url?.startsWith('/original')) {
+          seen.originals++;
+          response.writeHead(200, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null, cameraProfiles: profiles }));
+          return;
         }
+        const { request: engineRequest } = JSON.parse(body) as { request: Record<string, unknown> };
+        seen.requests.push(engineRequest);
+        render(engineRequest, response);
       });
+      return { seen, ready };
+    };
+
+    it('renders Camera default when immich-render cannot serve the profile it listed, and says so', async () => {
+      const { seen, ready } = container(['Adobe Standard'], (request, response) =>
+        request.cameraProfile ? failure(response, 422, 'profile-unavailable') : png(response, Buffer.from('default')),
+      );
+      await ready;
 
       const result = await repository().render({ originalPath: '/photos/a.NEF', edit: withProfile() });
 
-      expect(requests.map((request) => request.cameraProfile)).toEqual(['Adobe Standard', undefined]);
+      expect(seen.requests.map((request) => request.cameraProfile)).toEqual(['Adobe Standard', undefined]);
       expect(result).toEqual({
         image: Buffer.from('default'),
         profileFallback: {
@@ -258,17 +272,43 @@ describe(FotufilmRenderRepository.name, () => {
       });
     });
 
-    it('never falls back for any other error', async () => {
-      let calls = 0;
-      await listen((_, __, response) => {
-        calls++;
-        failure(response, 500, 'render-failed');
+    it.each([
+      ['lists no profiles', []],
+      ['does not know about profiles (no cameraProfiles at all)', undefined],
+    ])('never sends the profile to a container that %s, and records Camera default', async (_, profiles) => {
+      // Such a container refuses a field it does not know, as the contract says.
+      const { seen, ready } = container(profiles, (request, response) =>
+        'cameraProfile' in request ? failure(response, 400, 'invalid-request') : png(response, Buffer.from('default')),
+      );
+      await ready;
+
+      const result = await repository().render({ originalPath: '/photos/a.NEF', edit: withProfile() });
+
+      expect(seen.requests).toHaveLength(1);
+      expect(seen.requests[0]).not.toHaveProperty('cameraProfile');
+      expect(result).toMatchObject({
+        image: Buffer.from('default'),
+        profileFallback: { profile: 'Adobe Standard', code: 'profile-unavailable' },
       });
+    });
+
+    it('never asks about profiles for an edit on Camera default', async () => {
+      const { seen, ready } = container(['Adobe Standard'], (_, response) => png(response, Buffer.from('default')));
+      await ready;
+
+      await repository().render({ originalPath: '/photos/a.NEF', edit });
+
+      expect(seen.originals).toBe(0);
+    });
+
+    it('never falls back for any other error', async () => {
+      const { seen, ready } = container(['Adobe Standard'], (_, response) => failure(response, 500, 'render-failed'));
+      await ready;
 
       await expect(repository().render({ originalPath: '/photos/a.NEF', edit: withProfile() })).rejects.toMatchObject({
         code: 'render-failed',
       });
-      expect(calls).toBe(1);
+      expect(seen.requests).toHaveLength(1);
     });
 
     it("reads an original's as-shot white and available profiles, with the path as immich-render mounts it", async () => {

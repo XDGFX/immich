@@ -148,11 +148,29 @@ export class FotufilmRenderRepository {
     throw await this.errorOf(response);
   }
 
+  /**
+  An edit with a camera profile is sent with it only when immich-render lists that profile for the
+  original: a container without profiles, or one that does not know the field, renders Camera
+  default instead, and the result says so.
+  */
   private async renderWithFallback({ originalPath, edit }: RenderRequest): Promise<RenderResult> {
+    const profile = edit.parts.cameraProfile.name;
+    if (profile) {
+      const { cameraProfiles } = await this.withRetry(() => this.original(originalPath));
+      if (!cameraProfiles.includes(profile)) {
+        return {
+          image: await this.renderNow(originalPath, edit, null),
+          profileFallback: {
+            profile,
+            code: 'profile-unavailable',
+            reason: `immich-render lists no ${profile} for this original`,
+          },
+        };
+      }
+    }
     try {
       return { image: await this.renderNow(originalPath, edit), profileFallback: null };
     } catch (error) {
-      const profile = edit.parts.cameraProfile.name;
       if (!(error instanceof RenderError) || error.code !== 'profile-unavailable' || !profile) {
         throw error;
       }
@@ -161,15 +179,20 @@ export class FotufilmRenderRepository {
     }
   }
 
-  private async renderNow(originalPath: string, edit: Edit, cameraProfile?: null): Promise<Buffer> {
+  private renderNow(originalPath: string, edit: Edit, cameraProfile?: null): Promise<Buffer> {
     const request = toEngineRequest(edit, cameraProfile === undefined ? {} : { cameraProfile });
     const body = JSON.stringify({ original: toRenderPath(originalPath), request });
+    return this.withRetry(() => this.post(body));
+  }
+
+  /** Asks again while the container is starting, restarting or busy, within the retry budget. */
+  private async withRetry<T>(attempt: () => Promise<T>): Promise<T> {
     const deadline = Date.now() + this.retry.attempts * this.retry.waitMs;
-    for (let attempt = 1; ; attempt++) {
+    for (let tries = 1; ; tries++) {
       try {
-        return await this.post(body);
+        return await attempt();
       } catch (error) {
-        if (!(error instanceof RenderError) || !error.retryable || attempt >= this.retry.attempts) {
+        if (!(error instanceof RenderError) || !error.retryable || tries >= this.retry.attempts) {
           throw error;
         }
         const wait = error.retryAfterMs ?? this.retry.waitMs;
