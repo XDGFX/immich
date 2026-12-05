@@ -70,7 +70,7 @@ describe('flagRows', () => {
         lists: {},
         structs: {},
       },
-      { raw: true, asShotWhite: { x: 0.447_57, y: 0.407_45 } },
+      { raw: true, asShotWhite: { x: 0.44757, y: 0.40745 } },
     ).flags;
     const row = flagRows(flags).find((item) => item.code === 'white-balance-limited');
     expect(row).toMatchObject({ note: { key: 'darkroom_import_tint_cut', values: { cut: 15 } } });
