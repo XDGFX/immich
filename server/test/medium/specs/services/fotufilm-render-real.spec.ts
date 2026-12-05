@@ -32,7 +32,8 @@ import { getKyselyDB } from 'test/utils.js';
 // Immich fork: a save in the app producing Immich's edited files through the real immich-render
 // container, with nothing faked behind the render seam. Opt-in, since it needs the container: see
 // AGENTS.md "Opt-in checks". IMMICH_RENDER_TEST_URL is the container's address and
-// IMMICH_RENDER_TEST_ORIGINALS the host folder it mounts at /photos. The original is synthetic.
+// IMMICH_RENDER_TEST_ORIGINALS the host folder it mounts at /photos. The first original is synthetic;
+// the second, a camera raw from the fixtures directory, is read and never written.
 
 const renderUrl = process.env.IMMICH_RENDER_TEST_URL;
 const originals = process.env.IMMICH_RENDER_TEST_ORIGINALS;
@@ -192,4 +193,64 @@ describe.runIf(renderUrl)('saving an edit renders through the real immich-render
       await rm(media, { recursive: true, force: true });
     }
   }, 600_000);
+
+  /**
+  A camera raw from the fixtures directory (its path under IMMICH_RENDER_TEST_ORIGINALS, default
+  `originals/d3200.nef`), rendered with Adobe Standard from the container's profiles folder. Needs
+  IMMICH_RENDER_TEST_ORIGINALS to be the fixtures directory and the container to mount this Mac's
+  Camera Raw folder as its profiles folder; fails, naming which, when either is missing.
+  */
+  it("renders Immich's files with Adobe Standard from the real profile, unlike Camera default", async () => {
+    const raw = join(originals!, process.env.IMMICH_RENDER_TEST_RAW ?? join('originals', 'd3200.nef'));
+    expect(existsSync(raw), `No camera raw at ${raw}: set IMMICH_RENDER_TEST_RAW or fetch the fixtures`).toBe(true);
+    const media = await mkdtemp(join(tmpdir(), 'fotufilm-real-media-'));
+    process.env.IMMICH_RENDER_URL = renderUrl;
+    process.env.IMMICH_RENDER_ORIGINALS_MAP = `${originals}=/photos`;
+    try {
+      StorageCore.setMediaLocation(media);
+      const { fotufilm, media: thumbnails, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const auth = factory.auth({ user });
+      const { asset } = await ctx.newAsset({
+        ownerId: user.id,
+        originalPath: raw,
+        originalFileName: 'camera.nef',
+        type: AssetType.Image,
+      });
+      await ctx.newExif({ assetId: asset.id, exifImageWidth: 6016, exifImageHeight: 4000 });
+      const lookup = new FotufilmRenderRepository();
+      const { cameraProfiles } = await lookup.original(raw);
+      expect(cameraProfiles, 'immich-render offers no Adobe Standard: is the Camera Raw folder mounted?').toContain(
+        'Adobe Standard',
+      );
+
+      const previewWith = async (id: string, profile: 'Adobe Standard' | null) => {
+        const edit = newEdit({ id, name: 'n' });
+        edit.parts.cameraProfile.name = profile;
+        edit.parts.light.exposure = 0.3;
+        await fotufilm.saveEdit(auth, asset.id, { edit });
+        await thumbnails.handleAssetEditThumbnailGeneration({ id: asset.id });
+        const state = await ctx.get(FotufilmEditRepository).getState(asset.id);
+        expect(state?.renderFailure ?? null).toBeNull();
+        expect(state?.profileFallback ?? null).toBeNull();
+        const preview = (await filesOf(ctx, asset.id, true)).find(({ type }) => type === AssetFileType.Preview)!;
+        return sharp(preview.path).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      };
+
+      const profiled = await previewWith('adobe-standard', 'Adobe Standard');
+      const plain = await previewWith('camera-default', null);
+
+      expect(profiled.info.width).toBe(plain.info.width);
+      let difference = 0;
+      for (let index = 0; index < profiled.data.length; index++) {
+        difference += Math.abs(profiled.data[index] - plain.data[index]);
+      }
+      // A mean of more than one level per channel: the profile changed the colour, not nothing.
+      expect(difference / profiled.data.length).toBeGreaterThan(1);
+    } finally {
+      delete process.env.IMMICH_RENDER_URL;
+      delete process.env.IMMICH_RENDER_ORIGINALS_MAP;
+      await rm(media, { recursive: true, force: true });
+    }
+  }, 900_000);
 });

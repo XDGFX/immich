@@ -39,11 +39,13 @@ editor's preview changes.
   that mounts the fixtures directory at `IMMICH_RENDER_TEST_ORIGINALS` (default `/photos`) and this
   Mac's Camera Raw folder as its profiles folder. It fails when any of these is missing.
 - A save rendered by the real `immich-render` into Immich's edited files, with a folder the
-  container mounts at `/photos`. The spec runs only with `IMMICH_RENDER_TEST_URL` set, and fails if
-  nothing answers there:
+  container mounts at `/photos`, and a camera raw rendered with Adobe Standard from this Mac's Camera
+  Raw folder (`$ORIGINALS/originals/d3200.nef`, or `IMMICH_RENDER_TEST_RAW`; a copy-on-write clone
+  of the fixture keeps the spec's temporary files out of the fixtures directory). The spec runs only
+  with `IMMICH_RENDER_TEST_URL` set, and fails if nothing answers there or no profile is offered:
 
   ```sh
-  engine/scripts/render.sh run immich-render-test 3011 "$ORIGINALS"
+  engine/scripts/render.sh run immich-render-test 3011 "$ORIGINALS" "/Library/Application Support/Adobe/CameraRaw"
   IMMICH_RENDER_TEST_URL=http://127.0.0.1:3011 IMMICH_RENDER_TEST_ORIGINALS="$ORIGINALS" \
     pnpm --dir server run test:medium --run test/medium/specs/services/fotufilm-render-real.spec.ts
   docker stop immich-render-test

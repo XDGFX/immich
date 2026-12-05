@@ -137,16 +137,21 @@ test.describe('a Lightroom edit with Adobe Standard, on the real engine', () => 
 
     await expect(preview(page)).toHaveAttribute('data-profile', 'Adobe Standard', { timeout: 300_000 });
     await expect(page.getByTestId('darkroom-camera-profile')).toHaveAttribute('data-fallback', 'false');
-    const withProfile = await settledPixels(page);
+    const opened = await settledPixels(page);
 
-    // The same edit on Camera default must look different, or the profile was never applied.
+    // The same edit on Camera default, then back on Adobe Standard: each capture is of a frame drawn
+    // after the switch, so the profile's first application (in a worker) cannot be mistaken for it.
     await page.getByTestId('darkroom-camera-profile').locator('select').selectOption('');
     await expect(preview(page)).toHaveAttribute('data-profile', '');
-    const withoutProfile = await settledPixels(page, withProfile.frames);
+    const withoutProfile = await settledPixels(page, opened.frames);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(preview(page)).toHaveAttribute('data-profile', 'Adobe Standard');
+    const withProfile = await settledPixels(page, withoutProfile.frames);
+
     expect(withProfile.pixels.length).toBe(withoutProfile.pixels.length);
+    // The profile changes the colour of much of the picture, or it was never applied.
     expect(differing(withProfile.pixels, withoutProfile.pixels)).toBeGreaterThan(withProfile.pixels.length / 20);
 
-    await page.keyboard.press('ControlOrMeta+z');
     await page.getByTestId('darkroom-status').click();
     await expect(page.getByTestId('darkroom-profile-fallback')).toHaveCount(0);
     expect(errors).toEqual([]);
