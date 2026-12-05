@@ -5,6 +5,7 @@ module FotufilmHalide {
     header "FotufilmNegativeScan.h"
     header "FotufilmTrichromatic.h"
     header "FotufilmFilmTileBuild.h"
+    // Immich fork (Apache-2.0 §4(b) change notice): our scene pass.
     header "FotufilmImmichDetail.h"
     export *
 }

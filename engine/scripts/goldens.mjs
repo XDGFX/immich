@@ -15,7 +15,7 @@
 //       from then on a change that moves any golden adds a process version instead.
 // Both need engine/scripts/build-linux.sh to have run.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.mjs'
@@ -77,6 +77,17 @@ async function render(lines, goldens, { approving = false } = {}) {
   }
 }
 
+/** A golden with `sameAs` must render byte for byte as that golden (every control at its default). */
+function checkSameAs(goldens, dir) {
+  for (const golden of goldens.filter((g) => g.sameAs)) {
+    const other = goldens.find((g) => g.name === golden.sameAs)
+    if (!other) fail(`${golden.name} names ${golden.sameAs}, which is not in the set.`)
+    if (!readFileSync(join(dir(golden), golden.file)).equals(readFileSync(join(dir(other), other.file))))
+      fail(`${golden.name} does not render byte for byte as ${golden.sameAs}.`)
+    console.log(`${golden.name} renders byte for byte as ${golden.sameAs}.`)
+  }
+}
+
 const [command, version] = process.argv.slice(2)
 if (command === 'check') {
   requireFixtures()
@@ -98,6 +109,7 @@ if (command === 'check') {
   }
   const status = await render(lines, goldens)
   if (status) fail('\nA golden render changed. If the change is meant to alter the look, add a process version (ADR 0002).')
+  checkSameAs(goldens, () => build + '/pv1')
   console.log(`\n${lines.length} golden renders match.`)
 } else if (command === 'approve' && /^\d+$/.test(version ?? '')) {
   requireFixtures({ goldens: false })
@@ -117,6 +129,7 @@ if (command === 'check') {
     { approving: true },
   )
   if (status) fail('Rendering failed; nothing was approved.')
+  checkSameAs(set, () => out)
   mkdirSync(goldenDir(version), { recursive: true })
   const goldens = set.map((golden) => {
     copyFileSync(join(out, golden.file), join(goldenDir(version), golden.file))

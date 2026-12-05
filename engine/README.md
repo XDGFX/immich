@@ -14,7 +14,8 @@ None of the build output is committed, and the web app and server build and test
 |---|---|
 | `fotufilm/` | Fotufilm at upstream `98f36ef8` (DhaliwalX/fotufilm-engine, 2 Dec 2026), without its other apps, docs, CI and branding. Licence files are verbatim. Changed files say so at the top or at the change (Apache-2.0 §4(b)); see "Changes to Fotufilm" below. |
 | `fotufilm/Sources/FotufilmHalide/Immich/Hooks.h` | The two hooks (ours). |
-| `fotufilm/Sources/FotufilmHalide/Immich/Stages.h` | Our stages behind them: Contrast, Whites and Blacks before the film, grain after the print (ours). |
+| `fotufilm/Sources/FotufilmHalide/Immich/Stages.h` | Our per-pixel stages behind them: calibration, Contrast, Whites and Blacks before the film; grain after the print; the tone curve, HSL, the black-and-white mix, split toning and the vignette after a black-and-white film's channels are averaged (ours). |
+| `fotufilm/Sources/FotufilmHalide/Immich/Detail.h`, `DetailPlan.h`, `DetailHost.cpp` | The scene pass: our stages that read neighbouring pixels (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation), run by each host on the scene before Fotufilm's kernels. Not included by them (ours). |
 | `request/` | The engine request: the contract (`README.md`), its schema, examples, the parity set, and `engine-request.mjs`, which both hosts render a request through (ours). |
 | `render/` | `immich-render`: the Node server, its Node-API addon and its PNG writer (ours). |
 | `fotufilm/Sources/CFotufilmCodecs/Immich*.{hpp,cpp}` | Input fixes 1, 2, 4, 5 and 6, and the camera profile stage `ImmichCameraProfile` (ours). |
@@ -23,8 +24,8 @@ None of the build output is committed, and the web app and server build and test
 | `docker/Dockerfile` | Toolchain images `codecs`, `linux`, `wasm`, and the `render` image (`immich-render`). Every pin is here. |
 | `scripts/` | Build and test commands (below). `scripts/wasm/` runs inside the `wasm` image. |
 | `tools/packs/` | `engine-packs`: Fotufilm's pack and stage export, for Linux (ours, over Fotufilm's package). |
-| `web/` | The browser entry the web app loads (`immich-engine.js`) and its bundler. |
-| `test/` | Input-fix tests (`input-fixes/`), host tests and the render driver (`host/`). |
+| `web/` | The browser entry the web app loads (`immich-engine.js`), the scene pass's worker and its wasm adapter (`scene-pass*.js`, `wasm/detail_wasm.cpp`), a film's halation (`film-halation.js`) and the bundler. |
+| `test/` | Input-fix tests (`input-fixes/`), host tests and the render driver (`host/`), our stages' second implementation and cases (`stages/`). |
 | `fixtures/manifest.json` | The originals the tests use: share path, the library file's hash, how it is scrubbed (exiftool arguments, and tags zeroed in place) and the scrubbed file's size and SHA-256. The files are never committed. |
 | `goldens/` | The golden set per process version (`sets.mjs`) and its manifests (`pv1.json`, the host's; `pv1-render.json`, immich-render's 16-bit ones). The PNGs are never committed. |
 
@@ -47,6 +48,7 @@ engine/scripts/test-input-fixes.sh      # fixes 1, 2, 4, 5, 6 at the codecs' C b
 engine/scripts/build-linux.sh           # libFotufilmHost.so + render + host_test → engine/build/linux
 engine/scripts/test-host.sh             # fixes 3 and 7 through fotufilm.h
 engine/scripts/test-camera-profile.sh   # the camera profile stage against the DNG specification (synthetic profiles); --mutations: each of 11 broken copies must fail
+engine/scripts/test-stages.sh           # our stages and the scene pass against a second implementation; --mutations: each of 27 broken copies must fail
 node engine/scripts/goldens.mjs check   # golden renders, process version 1
 node engine/scripts/goldens.mjs approve 1   # (re)write goldens: only before process version 1 first deploys
 node engine/scripts/test-render.mjs     # immich-render: tone curves at stated points, 16-bit goldens
@@ -56,7 +58,7 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs engine/web/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection
+node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs engine/test/stages/*.test.mjs engine/web/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection, the stages' reference, the scene pass's tiling
 
 # A profiles folder for immich-render: only what the library's cameras need, out of Camera Raw's
 # (the camera list from Immich's EXIF table; the query is in the script). Never into the repo.
@@ -84,10 +86,12 @@ A cold `build-wasm.sh` takes about 1.4 hours here (give Docker 8 GB); each phase
 log (`[time]` lines). Measured: pack export 17 min, the 49 SIMD develop variants (81 feature masks)
 30 min one process at a time, linking the SIMD module with `wasm-opt` 22 min, the rest 5 min. A
 rebuild keeps what has not changed, each keyed on everything that makes it: the packs (the CLI and
-engine-packs as built, the pack size, the exporter), each kernel (`scripts/wasm/kernels.sh`: the
-Halide pipeline's sources, the generators, Halide, the compiler, the variant and its mask) and the
-linked module (every kernel, its source and Emscripten). With only JavaScript, decoders or packs
-changed, the kernels and the link are kept: about 2 minutes plus whatever did change. Kernels are
+engine-packs as built, the pack size, the exporter), each kernel (`scripts/wasm/kernels.sh`: every
+file the generators include, as `clang++ -MM` lists them, the generators, Halide, the compiler, the
+variant and its mask), the linked module (every kernel, its source and Emscripten) and the scene
+pass's module (what its generator and adapter include). With only JavaScript, decoders, packs or
+the scene pass changed, the kernels and the link are kept: about 2 minutes plus whatever did
+change. Kernels are
 made one variant a process, which makes each the same however it is built (checked: three builds,
 one with two processes at once, gave byte-identical kernels), and one process at a time, since
 one peaks at 3.6 GB and two overran 8 GB. The bundle is about 1.5 GB, almost all of it film packs
@@ -155,39 +159,55 @@ and, with a float's last bit, the odd two.
 
 ## Hooks: adding a Halide stage
 
-Both hooks are in `Immich/Hooks.h`; the stages they call are in `Immich/Stages.h`. Every backend
-(Linux JIT, wasm SIMD, WebGPU) builds from `Sources/FotufilmHalide`, so a stage added there reaches
-all of them.
+The hooks are in `Immich/Hooks.h`; the per-pixel stages they call are in `Immich/Stages.h`. Every
+backend (Linux JIT, wasm SIMD, WebGPU) builds from `Sources/FotufilmHalide`, so a stage added there
+reaches all of them. `request/README.md` ("The pipeline's order") has where each control acts.
 
 - **`pre_film`**: scene-linear Rec.2020, after Fotufilm's creative controls and before the film.
   Called at the end of `creative_exposure` (`Stages/Exposure.h`), which every film and film-off
   path calls. Per pixel: takes and returns `RGB` expressions.
-- **`post_film`**: linear Display P3 after the print, before Fotufilm's colour grade. Per-pixel form
-  for the film-off print (`plain_print`, `Stages/Exposure.h`); Func form for the film print
-  (`build_print`, `Graph/Frame.h`), which is the per-pixel form applied to the display Func.
-  It takes the pixel in the buffer being developed; slots 0 and 1 of our block say where that
-  buffer sits in the frame (the hosts write them per tile), so a position-dependent stage such as
-  grain matches across tiles.
+- **`post_film`**: linear Display P3 after the print, before a black-and-white film's channels are
+  averaged. Per-pixel form for the film-off print (`plain_print`, `Stages/Exposure.h`); Func form
+  for the film print (`build_print`, `Graph/Frame.h`). It takes the pixel in the buffer being
+  developed; slots 0 and 1 of our block say where that buffer sits in the frame (the hosts write
+  them per tile), so a position-dependent stage such as grain matches across tiles.
+- **`post_print`**: linear Display P3 after `post_film` and after a black-and-white film's channels
+  are averaged (so toning a black-and-white film shows), before Fotufilm's grade: our finishing
+  stages. The film path holds its result once (`Store::Display`) since each stage reads all three
+  channels.
 
-Our stages read the `FOTUFILM_CONFIG_IMMICH` block (`config-layout.json`, appended after
-Fotufilm's own; run `tools/generate-config-layout.py` and `tools/export-web-constants.py` in the
-`wasm` image after changing it). Every stage is the identity, bit for bit, at zero.
+Our per-pixel stages read the `FOTUFILM_CONFIG_IMMICH` block (`config-layout.json`, appended after
+Fotufilm's own; 846 slots: run `tools/generate-config-layout.py --update-lock` and
+`tools/export-web-constants.py` after changing it, the second in the linux image with `c++` pointing
+at clang). Slots 14 on are computed once by `request/immich-controls.mjs` (curve tables, the
+calibration matrix) and copied by both hosts. Every stage is the identity, bit for bit, while its
+switch slot is zero.
+
+**The scene pass** (`Immich/Detail.h`) is where stages that read neighbouring pixels go. It runs on
+the scene before Fotufilm's kernels see it, in each host: Linux in `HostEngine.render` (in place, in
+tiles), the browser in a worker the render session calls (`web/scene-pass.js`). Its large blurs
+are grids made once over the whole frame in plain C++ (`DetailPlan.h`); its fine stages run in
+tiles grown by the plan's reach, so a tile, a region or the whole frame give the same bits. It is
+not part of Fotufilm's kernels: changing it rebuilds only its own small module (`build.sh`, "Building
+the scene pass"), never the 49 kernels. A stage that has to see the film's result cannot go there.
 
 Adding a control:
 
 1. The request field: `request/schema.json` and the table in `request/README.md`, in its own
    commit (the contract), with Lightroom's parameter and range (ADR 0003).
-2. Its slot: the next free slot of the `IMMICH` block, or a larger block.
-3. Its value on both hosts: `engine-request.mjs` writes it into the edit's params as an
-   `immich…` key; `web/src/engine.js` `applyControls` (browser) and `WebNativeEdit.options`
-   (Linux) put it in the slot.
-4. The stage in `Immich/Stages.h`, called from a hook; identity at its default.
+2. Its values: per pixel, the next free slots of the `IMMICH` block (`immich-controls.mjs SLOTS`
+   and `Stages.h slots`, which a static assert ties to the block's size); in the scene pass, a
+   `DetailField` and its place in `DETAIL_FIELDS`.
+3. Its value on both hosts: `immich-controls.mjs` writes it (`edit.immich.slots` or
+   `edit.immich.detail`); the browser's `applyControls` and Linux's `WebNativeEdit.options` copy
+   the slots; the scene pass reads `detail` on both.
+4. The stage in `Immich/Stages.h` (from a hook) or `Immich/Detail.h`; identity at its default. Add
+   it to `test/stages/reference.mjs` and a case to `cases.mjs`, and a mutation to
+   `scripts/test-stages.sh` that the case kills.
 5. A case in `goldens/sets.mjs`, which is both the golden set and the parity set; approve the
    goldens deliberately (see "Golden renders"), rebuild the browser engine, and run the parity test.
 
-A stage that reads neighbouring pixels (clarity, sharpening, noise reduction) needs a Func-level
-hook in `Graph/Frame.h` instead of these per-pixel ones. A stage that changes the look of existing
-edits needs a process version (ADR 0002).
+A stage that changes the look of existing edits needs a process version (ADR 0002).
 
 ## Golden renders
 
@@ -255,6 +275,12 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | `web/src/render-session.js` | A duplicate declaration renamed (a syntax error at `98f36ef8`); runtime profiles solved at the size rung (parity). |
 | `web/src/background-developer.js` | The log of which developer ran. |
 | `FotufilmHalide/Stages/Random.h`, `Pipeline/Cpu.h`, `Pipeline/GpuBackend.h`, `Immich/Stages.h`; `FotufilmCore/FilmEngine.swift`, `web/src/engine.js` (again) | The grain's Poisson limit, exp(−λ), computed once by the host in double and passed in our slots 12 and 13: WGSL's `exp` is a few ULP off the CPU's, and a draw falling between the two counted one more on WebGPU (2 to 3 levels at isolated pixels). FilmEngine writes the slots for every Swift host, so Fotufilm's own hosts (the Mac app, Metal) change too, at isolated pixels; a host that writes zero there computes the limit in the kernel as before. `config-layout.json`, its lock, `include/FotufilmConfigLayout.h` and `engine-constants.js`: the block grew to 14 slots, so packs are exported again (the browser refuses a pack of another length). |
+
+| `FotufilmHalide/Graph/Frame.h`, `Stages/Exposure.h` (again), `Immich/Hooks.h` | The remaining develop controls (#34): a third hook, `post_print`, after a black-and-white film's channels are averaged, on both prints; calibration at `pre_film`. |
+| `FotufilmHalide/config-layout.json`, its lock, `include/FotufilmConfigLayout.h`, `web/src/engine-constants.js` (again) | Our block grew to 846 slots (curve tables, HSL, mix, toning, calibration, vignette), so packs are exported again. |
+| `FotufilmHalide/include/module.modulemap`, `FotufilmHost/HostEngine.swift` (again) | The scene pass (`Immich/Detail*`, `include/FotufilmImmichDetail.h`): the Linux host runs it on the scene in `render`. |
+| `FotufilmEditModel/WebNativeEdit.swift` (again), `web/src/engine.js` (again) | Our slots from 14 on (`edit.immich.slots`) and the scene pass's values (`edit.immich.detail`). |
+| `web/src/render-session.js` (again) | The scene pass on the frame, the meter and a viewport's region (`scenePass`); our slots into the controls. |
 
 Fotufilm's CLI is not changed: `tools/packs` does its pack export on Linux.
 

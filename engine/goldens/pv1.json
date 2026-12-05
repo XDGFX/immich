@@ -510,6 +510,596 @@
       "sha256": "cd997c2d6307ff11f568098f761563cbcad1bc997bb6a5e698b5129ec5a40f63"
     },
     {
+      "name": "d3200-nef--curve-points",
+      "file": "d3200-nef--curve-points.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "curve": {
+          "point": {
+            "rgb": [
+              [
+                0,
+                8
+              ],
+              [
+                64,
+                52
+              ],
+              [
+                128,
+                140
+              ],
+              [
+                192,
+                214
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "red": [
+              [
+                0,
+                0
+              ],
+              [
+                128,
+                120
+              ],
+              [
+                255,
+                255
+              ]
+            ],
+            "blue": [
+              [
+                0,
+                12
+              ],
+              [
+                255,
+                240
+              ]
+            ]
+          }
+        }
+      },
+      "sha256": "1d28a328177069cfb7a9239c37a8b773eaff42b2abac275bccf3b9932e40118c"
+    },
+    {
+      "name": "gh5-rw2--portra400-parametric-curve",
+      "file": "gh5-rw2--portra400-parametric-curve.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "curve": {
+          "parametric": {
+            "shadows": 40,
+            "darks": -20,
+            "lights": 25,
+            "highlights": -45,
+            "shadowSplit": 20,
+            "midtoneSplit": 45,
+            "highlightSplit": 80
+          }
+        }
+      },
+      "sha256": "e6c656443135dde06b4a407abbc84a9d4f4ee5fe21c0d2d6e5fbba7a60a26488"
+    },
+    {
+      "name": "pixel10-dng--hsl",
+      "file": "pixel10-dng--hsl.png",
+      "original": "pixel10.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "hsl": {
+          "hue": {
+            "orange": -15,
+            "green": 30,
+            "blue": -20
+          },
+          "saturation": {
+            "yellow": 35,
+            "aqua": -50,
+            "blue": 40
+          },
+          "luminance": {
+            "orange": 20,
+            "blue": -45,
+            "green": -25
+          }
+        }
+      },
+      "sha256": "86fcbe81a90621ce2761c7f42e0c046511c8e99bb40cdc21dab804562fa76def"
+    },
+    {
+      "name": "canon-cr2--black-and-white-mix",
+      "file": "canon-cr2--black-and-white-mix.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "blackAndWhite": {
+          "enabled": true,
+          "red": 40,
+          "orange": 30,
+          "yellow": 10,
+          "green": -30,
+          "aqua": -20,
+          "blue": -60,
+          "purple": 15,
+          "magenta": 25
+        }
+      },
+      "sha256": "3f6f3faa3dddbc84033d2aa3ff67145a32c9b5053702f10527d05bf79872b67b"
+    },
+    {
+      "name": "gh5-rw2--trix400-split-toning",
+      "file": "gh5-rw2--trix400-split-toning.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "trix400"
+        },
+        "splitToning": {
+          "shadowHue": 215,
+          "shadowSaturation": 35,
+          "highlightHue": 42,
+          "highlightSaturation": 30,
+          "balance": -20
+        }
+      },
+      "sha256": "349cca1511b0f85649b6599b349702158545e6be24cb5875def0940ecca02e5c"
+    },
+    {
+      "name": "dji-dng--calibration",
+      "file": "dji-dng--calibration.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "calibration": {
+          "shadowTint": 25,
+          "redHue": 30,
+          "redSaturation": 20,
+          "greenHue": -25,
+          "greenSaturation": 15,
+          "blueHue": 20,
+          "blueSaturation": -30
+        }
+      },
+      "sha256": "04748f1027106724acd081c58c06b8638e9b6075b31e0f2fb10d40cc71d52075"
+    },
+    {
+      "name": "d3200-jpg--vignette-paint-overlay",
+      "file": "d3200-jpg--vignette-paint-overlay.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "vignette": {
+          "amount": 45,
+          "midpoint": 30,
+          "roundness": -40,
+          "feather": 80,
+          "style": "paint-overlay"
+        }
+      },
+      "sha256": "9bc4148280e23e2facc8185f995f15f8a8bba77385bdc0b8f942d773cd6a375e"
+    },
+    {
+      "name": "pixel10-ultrahdr-jpg--portra400-vignette",
+      "file": "pixel10-ultrahdr-jpg--portra400-vignette.png",
+      "original": "pixel10-ultrahdr.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "vignette": {
+          "amount": -60,
+          "midpoint": 40,
+          "roundness": 50,
+          "feather": 60,
+          "highlights": 40
+        }
+      },
+      "sha256": "ea869f3f05e0cd20c8961b9b824cf5a0472bcc3d75944667590ae53e757039e8"
+    },
+    {
+      "name": "d3200-nef--texture-clarity",
+      "file": "d3200-nef--texture-clarity.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "light": {
+          "texture": 60,
+          "clarity": 50
+        }
+      },
+      "sha256": "f0d830f4fa92f9486a76ff9e3617c208de0c915dc00709c6eb0b7c5220903f40"
+    },
+    {
+      "name": "dji-dng--velvia50-dehaze",
+      "file": "dji-dng--velvia50-dehaze.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "velvia50"
+        },
+        "light": {
+          "dehaze": 45
+        }
+      },
+      "sha256": "99389130a91c1d38d48ee46f53e7103ab42b3e6540407ac1ed7d4e30544b415d"
+    },
+    {
+      "name": "gh5-rw2--sharpening",
+      "file": "gh5-rw2--sharpening.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "sharpening": {
+          "amount": 90,
+          "radius": 1.2,
+          "detail": 35,
+          "masking": 25
+        }
+      },
+      "sha256": "8439a7379ead7ee1efae5b292f43e1496f18329815b5da4aa32d3147af407e1d"
+    },
+    {
+      "name": "canon-cr2--noise-reduction",
+      "file": "canon-cr2--noise-reduction.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "noiseReduction": {
+          "luminance": 45,
+          "luminanceDetail": 40,
+          "luminanceContrast": 20,
+          "colour": 50,
+          "colourDetail": 40,
+          "colourSmoothness": 60
+        }
+      },
+      "sha256": "e7dedc21bef0ccf623ec2b9ce644ce141d12f28a10bd9b671fab5fee4c54f669"
+    },
+    {
+      "name": "pixel10-dng--halation-film-off",
+      "file": "pixel10-dng--halation-film-off.png",
+      "original": "pixel10.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "effects": {
+          "halation": {
+            "amount": 15,
+            "radius": 250,
+            "colour": 0.1
+          }
+        }
+      },
+      "sha256": "4f58f88189db8ad679ae1fa9c1790ea9cb08967efe1b701c62e0adbf2b3affe9"
+    },
+    {
+      "name": "d3200-nef--portra400-every-control",
+      "file": "d3200-nef--portra400-every-control.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400",
+          "strength": 80
+        },
+        "light": {
+          "exposure": 0.2,
+          "contrast": 15,
+          "texture": 25,
+          "clarity": 20,
+          "dehaze": 15
+        },
+        "curve": {
+          "parametric": {
+            "shadows": 15
+          },
+          "point": {
+            "rgb": [
+              [
+                0,
+                0
+              ],
+              [
+                128,
+                134
+              ],
+              [
+                255,
+                255
+              ]
+            ]
+          }
+        },
+        "hsl": {
+          "saturation": {
+            "blue": 20
+          },
+          "luminance": {
+            "orange": 10
+          }
+        },
+        "splitToning": {
+          "shadowHue": 200,
+          "shadowSaturation": 15,
+          "highlightHue": 45,
+          "highlightSaturation": 10
+        },
+        "calibration": {
+          "redHue": 10,
+          "blueSaturation": 10
+        },
+        "vignette": {
+          "amount": -25
+        },
+        "sharpening": {
+          "amount": 50
+        },
+        "noiseReduction": {
+          "luminance": 20,
+          "colour": 25
+        },
+        "effects": {
+          "halation": {
+            "amount": 5
+          }
+        },
+        "grain": {
+          "amount": 20
+        },
+        "seed": 3
+      },
+      "sha256": "19072a5838380028d386355805b50fe57ec951665759790729fa350b2ddb76b3"
+    },
+    {
+      "name": "d3200-nef--portra400-version-3-defaults",
+      "file": "d3200-nef--portra400-version-3-defaults.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 3,
+        "processVersion": 1,
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "enabled": true,
+          "temperature": 6504,
+          "tint": 0,
+          "exposure": 0,
+          "highlights": 0,
+          "shadows": 0,
+          "contrast": 0,
+          "whites": 0,
+          "blacks": 0,
+          "localTone": true,
+          "texture": 0,
+          "clarity": 0,
+          "dehaze": 0
+        },
+        "colour": {
+          "enabled": true,
+          "vibrance": 0,
+          "saturation": 1
+        },
+        "grade": {
+          "enabled": true,
+          "shadows": {
+            "warmth": 0,
+            "tint": 0,
+            "level": 0
+          },
+          "midtones": {
+            "warmth": 0,
+            "tint": 0,
+            "level": 0
+          },
+          "highlights": {
+            "warmth": 0,
+            "tint": 0,
+            "level": 0
+          }
+        },
+        "grain": {
+          "enabled": true,
+          "amount": 0,
+          "size": 25,
+          "roughness": 50
+        },
+        "curve": {
+          "enabled": true,
+          "parametric": {
+            "shadows": 0,
+            "darks": 0,
+            "lights": 0,
+            "highlights": 0,
+            "shadowSplit": 25,
+            "midtoneSplit": 50,
+            "highlightSplit": 75
+          },
+          "point": {
+            "rgb": [
+              [
+                0,
+                0
+              ],
+              [
+                255,
+                255
+              ]
+            ],
+            "red": [
+              [
+                0,
+                0
+              ],
+              [
+                255,
+                255
+              ]
+            ],
+            "green": [
+              [
+                0,
+                0
+              ],
+              [
+                255,
+                255
+              ]
+            ],
+            "blue": [
+              [
+                0,
+                0
+              ],
+              [
+                255,
+                255
+              ]
+            ]
+          }
+        },
+        "hsl": {
+          "enabled": true,
+          "hue": {
+            "red": 0,
+            "orange": 0,
+            "yellow": 0,
+            "green": 0,
+            "aqua": 0,
+            "blue": 0,
+            "purple": 0,
+            "magenta": 0
+          },
+          "saturation": {
+            "red": 0,
+            "orange": 0,
+            "yellow": 0,
+            "green": 0,
+            "aqua": 0,
+            "blue": 0,
+            "purple": 0,
+            "magenta": 0
+          },
+          "luminance": {
+            "red": 0,
+            "orange": 0,
+            "yellow": 0,
+            "green": 0,
+            "aqua": 0,
+            "blue": 0,
+            "purple": 0,
+            "magenta": 0
+          }
+        },
+        "blackAndWhite": {
+          "enabled": false,
+          "red": 0,
+          "orange": 0,
+          "yellow": 0,
+          "green": 0,
+          "aqua": 0,
+          "blue": 0,
+          "purple": 0,
+          "magenta": 0
+        },
+        "splitToning": {
+          "enabled": true,
+          "shadowHue": 0,
+          "shadowSaturation": 0,
+          "highlightHue": 0,
+          "highlightSaturation": 0,
+          "balance": 0
+        },
+        "calibration": {
+          "enabled": true,
+          "shadowTint": 0,
+          "redHue": 0,
+          "redSaturation": 0,
+          "greenHue": 0,
+          "greenSaturation": 0,
+          "blueHue": 0,
+          "blueSaturation": 0
+        },
+        "vignette": {
+          "enabled": true,
+          "amount": 0,
+          "midpoint": 50,
+          "roundness": 0,
+          "feather": 50,
+          "highlights": 0,
+          "style": "highlight-priority"
+        },
+        "sharpening": {
+          "enabled": true,
+          "amount": 0,
+          "radius": 1,
+          "detail": 25,
+          "masking": 0
+        },
+        "noiseReduction": {
+          "enabled": true,
+          "luminance": 0,
+          "luminanceDetail": 50,
+          "luminanceContrast": 0,
+          "colour": 0,
+          "colourDetail": 50,
+          "colourSmoothness": 50
+        },
+        "effects": {
+          "enabled": true,
+          "halation": {
+            "amount": 0,
+            "radius": 150,
+            "colour": 0
+          }
+        },
+        "seed": 0
+      },
+      "sameAs": "d3200-nef--portra400",
+      "sha256": "5c238cc4c7ebe53b3f57fc300e1642ea2c5568730ce8b9acb33c30e504fec265"
+    },
+    {
       "name": "gh5-rw2--panels-off",
       "file": "gh5-rw2--panels-off.png",
       "original": "gh5.rw2",

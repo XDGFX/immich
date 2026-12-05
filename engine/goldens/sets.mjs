@@ -8,7 +8,7 @@ const ORIGINALS = ['pixel10.dng', 'pixel10-ultrahdr.jpg', 'dji.dng', 'gh5.rw2', 
 
 export async function goldenSet(processVersion) {
   if (processVersion !== 1) throw new Error(`No golden set for process version ${processVersion}.`)
-  const golden = (original, label, request, cameraModel) => ({
+  const golden = (original, label, request, cameraModel, sameAs) => ({
     name: `${original.replace(/\./g, '-')}--${label}`,
     file: `${original.replace(/\./g, '-')}--${label}.png`,
     original,
@@ -17,7 +17,10 @@ export async function goldenSet(processVersion) {
     // A camera profile case: the camera its profile is found for (as immich-render's GET /original
     // reports it). These need Adobe's Camera Raw folder (engine/scripts/camera-raw.mjs).
     ...(cameraModel ? { cameraModel } : {}),
+    // A golden that must render byte for byte as another (every control at its default).
+    ...(sameAs ? { sameAs } : {}),
   })
+  const defaults = (await import('../request/engine-request.mjs')).parseEngineRequest({})
   return [
     // Each input path through one film.
     ...ORIGINALS.map((original) => golden(original, 'portra400', { film: { stock: 'portra400' } })),
@@ -82,6 +85,60 @@ export async function goldenSet(processVersion) {
       light: { exposure: 0.3, temperature: 5600, contrast: 20 },
     }, 'Panasonic DC-GH5'),
     golden('canon.cr2', 'adobe-standard-film-off', { cameraProfile: 'Adobe Standard', film: { enabled: false } }, 'Canon EOS 1100D'),
+    // Request version 3 (engine/request/README.md): each control once, with and without a film. At
+    // this size sharpening, noise reduction and texture are sized to the original and barely show;
+    // the parity test renders every case at full size, where they do.
+    golden('d3200.nef', 'curve-points', {
+      film: { enabled: false },
+      curve: { point: { rgb: [[0, 8], [64, 52], [128, 140], [192, 214], [255, 250]], red: [[0, 0], [128, 120], [255, 255]], blue: [[0, 12], [255, 240]] } },
+    }),
+    golden('gh5.rw2', 'portra400-parametric-curve', {
+      film: { stock: 'portra400' },
+      curve: { parametric: { shadows: 40, darks: -20, lights: 25, highlights: -45, shadowSplit: 20, midtoneSplit: 45, highlightSplit: 80 } },
+    }),
+    golden('pixel10.dng', 'hsl', {
+      film: { enabled: false },
+      hsl: { hue: { orange: -15, green: 30, blue: -20 }, saturation: { yellow: 35, aqua: -50, blue: 40 }, luminance: { orange: 20, blue: -45, green: -25 } },
+    }),
+    golden('canon.cr2', 'black-and-white-mix', {
+      film: { enabled: false },
+      blackAndWhite: { enabled: true, red: 40, orange: 30, yellow: 10, green: -30, aqua: -20, blue: -60, purple: 15, magenta: 25 },
+    }),
+    golden('gh5.rw2', 'trix400-split-toning', {
+      film: { stock: 'trix400' },
+      splitToning: { shadowHue: 215, shadowSaturation: 35, highlightHue: 42, highlightSaturation: 30, balance: -20 },
+    }),
+    golden('dji.dng', 'calibration', {
+      film: { enabled: false },
+      calibration: { shadowTint: 25, redHue: 30, redSaturation: 20, greenHue: -25, greenSaturation: 15, blueHue: 20, blueSaturation: -30 },
+    }),
+    golden('d3200.jpg', 'vignette-paint-overlay', { film: { enabled: false }, vignette: { amount: 45, midpoint: 30, roundness: -40, feather: 80, style: 'paint-overlay' } }),
+    golden('pixel10-ultrahdr.jpg', 'portra400-vignette', { film: { stock: 'portra400' }, vignette: { amount: -60, midpoint: 40, roundness: 50, feather: 60, highlights: 40 } }),
+    golden('d3200.nef', 'texture-clarity', { film: { enabled: false }, light: { texture: 60, clarity: 50 } }),
+    golden('dji.dng', 'velvia50-dehaze', { film: { stock: 'velvia50' }, light: { dehaze: 45 } }),
+    golden('gh5.rw2', 'sharpening', { film: { enabled: false }, sharpening: { amount: 90, radius: 1.2, detail: 35, masking: 25 } }),
+    golden('canon.cr2', 'noise-reduction', {
+      film: { enabled: false },
+      noiseReduction: { luminance: 45, luminanceDetail: 40, luminanceContrast: 20, colour: 50, colourDetail: 40, colourSmoothness: 60 },
+    }),
+    golden('pixel10.dng', 'halation-film-off', { film: { enabled: false }, effects: { halation: { amount: 15, radius: 250, colour: 0.1 } } }),
+    golden('d3200.nef', 'portra400-every-control', {
+      film: { stock: 'portra400', strength: 80 },
+      light: { exposure: 0.2, contrast: 15, texture: 25, clarity: 20, dehaze: 15 },
+      curve: { parametric: { shadows: 15 }, point: { rgb: [[0, 0], [128, 134], [255, 255]] } },
+      hsl: { saturation: { blue: 20 }, luminance: { orange: 10 } },
+      splitToning: { shadowHue: 200, shadowSaturation: 15, highlightHue: 45, highlightSaturation: 10 },
+      calibration: { redHue: 10, blueSaturation: 10 },
+      vignette: { amount: -25 },
+      sharpening: { amount: 50 },
+      noiseReduction: { luminance: 20, colour: 25 },
+      effects: { halation: { amount: 5 } },
+      grain: { amount: 20 },
+      seed: 3,
+    }),
+    // Every version-3 control at its default: byte for byte the request without them.
+    golden('d3200.nef', 'portra400-version-3-defaults', { ...structuredClone(defaults), film: { stock: 'portra400' } },
+      undefined, 'd3200-nef--portra400'),
     // Every panel switched off renders as if left out.
     golden('gh5.rw2', 'panels-off', {
       film: { stock: 'trix400', strength: 150 },

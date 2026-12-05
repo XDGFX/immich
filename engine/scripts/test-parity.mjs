@@ -77,6 +77,21 @@ const cases =
   [
     ...(await goldenSet(1)).map(({ name, original, request, cameraModel }) => ({ name, original, request, cameraModel })),
     { name: 'synthetic-odd-420-jpg--portra400', original: await syntheticJPEG(), synthetic: true, request: { film: { stock: 'portra400' } } },
+    // The 1:1 view: the browser renders only a region of the full-size frame (render's `region`),
+    // which must be that part of immich-render's whole frame: the scene pass over the region and
+    // its reach, the film's tiles with their apron, the vignette at its place in the frame.
+    {
+      name: 'd3200-nef--detail-region',
+      original: 'd3200.nef',
+      request: { film: { enabled: false }, sharpening: { amount: 80, radius: 1, detail: 30, masking: 20 }, noiseReduction: { luminance: 40, colour: 30 }, light: { texture: 30 } },
+      region: { x: 2600, y: 1700, width: 900, height: 600 },
+    },
+    {
+      name: 'gh5-rw2--portra400-presence-region',
+      original: 'gh5.rw2',
+      request: { film: { stock: 'portra400' }, light: { clarity: 40, dehaze: 30 }, vignette: { amount: -40 }, effects: { halation: { amount: 20 } }, sharpening: { amount: 60 } },
+      region: { x: 0, y: 0, width: 700, height: 500 },
+    },
   ].filter((c) => !only || c.name === only)
 if (!cases.length) fail(`No parity case is called ${only}.`)
 
@@ -256,20 +271,20 @@ try {
       for (let attempt = 0; attempt < 30; attempt++) {
         results.delete(key)
         browserSide = await pages[backend].evaluate(
-          async ({ key, original, request, blob }) => {
+          async ({ key, original, request, blob, region }) => {
             const engine = await import('/engine/immich-engine.js')
             globalThis.session ??= engine.createSession()
             const bytes = await (await fetch(original)).blob()
             const image = await engine.openOriginal(new File([bytes], original.split('/').pop()))
             if (blob) engine.setCameraProfile(image, request.cameraProfile, Uint8Array.from(atob(blob), (ch) => ch.charCodeAt(0)))
-            const rendered = await engine.render(globalThis.session, image, request, { maxEdge: 1 << 20, bitDepth: 16 })
+            const rendered = await engine.render(globalThis.session, image, request, region ? { region, bitDepth: 16 } : { maxEdge: 1 << 20, bitDepth: 16 })
             // In pieces: Playwright copies each request's body through its protocol as one string.
             const raw = new Uint8Array(rendered.pixels.buffer, rendered.pixels.byteOffset, rendered.pixels.byteLength)
             for (let at = 0; at < raw.length; at += 8 << 20)
               await fetch(`/result/${key}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
             return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image) }
           },
-          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob },
+          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, region: c.region ?? null },
         )
         if (browserSide.backend === backend) break
         await new Promise((r) => setTimeout(r, 2000))
@@ -287,8 +302,10 @@ try {
         console.log(`FAIL ${label}: as-shot white ${JSON.stringify(browserSide.white)} in the browser, ${JSON.stringify(described.asShotWhite)} from immich-render`)
         failed++
       }
-      if (container.width !== browserSide.width || container.height !== browserSide.height) {
-        console.log(`FAIL ${label}: ${browserSide.width}x${browserSide.height} in the browser, ${container.width}x${container.height} from immich-render`)
+      // A region case compares that part of the container's frame.
+      const area = c.region ?? { x: 0, y: 0, width: container.width, height: container.height }
+      if (area.width !== browserSide.width || area.height !== browserSide.height || area.x + area.width > container.width || area.y + area.height > container.height) {
+        console.log(`FAIL ${label}: ${browserSide.width}x${browserSide.height} in the browser, ${JSON.stringify(area)} of ${container.width}x${container.height} from immich-render`)
         failed++
         continue
       }
@@ -296,31 +313,32 @@ try {
       // dither of one step when it quantises to 8 bits, which would hide or fake a level either way.
       const posted = results.get(key)
       // Exactly the frame's 16-bit RGBA: a short buffer would compare as NaN, which passes.
-      if (posted?.length !== container.width * container.height * 8) {
-        console.log(`FAIL ${label}: the browser posted ${posted?.length ?? 0} bytes for ${container.width}x${container.height} RGBA16`)
+      if (posted?.length !== area.width * area.height * 8) {
+        console.log(`FAIL ${label}: the browser posted ${posted?.length ?? 0} bytes for ${area.width}x${area.height} RGBA16`)
         failed++
         continue
       }
       const pixels = new Uint16Array(posted.buffer, posted.byteOffset, posted.length / 2)
       const eight = (v) => Math.round((v * 255) / 65535)
       let largest = 0, over = 0, sum = 0
-      for (let p = 0, n = container.width * container.height; p < n; p++)
+      for (let p = 0, n = area.width * area.height; p < n; p++)
         for (let ch = 0; ch < 3; ch++) {
-          const d = Math.abs(eight(pixels[p * 4 + ch]) - eight(container.rgb[p * 3 + ch]))
+          const at = (area.y + Math.floor(p / area.width)) * container.width + area.x + (p % area.width)
+          const d = Math.abs(eight(pixels[p * 4 + ch]) - eight(container.rgb[at * 3 + ch]))
           if (d > largest) largest = d
           if (d > MAX_LEVELS) over++
           sum += d
         }
       results.delete(key)
       timing.compare += since(mark)
-      const samples = container.width * container.height * 3
+      const samples = area.width * area.height * 3
       const ok = largest <= MAX_LEVELS
       if (!ok) {
         failed++
         writeFileSync(join(out, `${key}.browser.rgba16`), posted)
       }
       console.log(
-        `${ok ? 'ok' : 'FAIL'} ${label} (${container.width}x${container.height}): max ${largest} levels, ` +
+        `${ok ? 'ok' : 'FAIL'} ${label} (${c.region ? `${area.width}x${area.height} at ${area.x},${area.y} of ` : ''}${container.width}x${container.height}): max ${largest} levels, ` +
           `${over} samples over ${MAX_LEVELS} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}`,
       )
     }
