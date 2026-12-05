@@ -61,6 +61,7 @@ Measured in the container under `--memory 2g` on this Mac:
 | Five films compiled (Portra 400, Tri-X 400, CineStill 800T, Velvia 50, Gold 200) and Film off | 0.95 GB; each further film 0–0.18 GB (films share compiled variants) |
 | Decoding the largest fixture, a 24.2-megapixel D3200 raw | 0.74 GB more at its peak (30.6 bytes a pixel) |
 | Rendering it at full size, five films compiled | 1.75 GB peak, steady over six renders of three films |
+| Two such renders sent at once (the second waits its turn; the first's pixels freed when sent) | 1.78 GB peak (cgroup `memory.peak`); 1.01 GB after, against 0.95 GB before |
 | Its render time | 3.8–7.4 s; a 20-megapixel GH5 raw 3.2–5.2 s, a 12-megapixel DJI DNG 2.1 s |
 | A film's first compile | 18–37 s (0.3 s for a film sharing a compiled variant; Film off 1.3 s) |
 
