@@ -71,13 +71,48 @@ export function zeroValue(bytes, value, tag = 'value') {
 }
 
 /** Scrubs `from` into `to` as the manifest's entry says: exiftool's arguments, then the zeroed tags. */
-function scrub(original, from, to) {
+/**
+ * Scrubs `from` into `to` as `scrub` says: exiftool's arguments, then the tags zeroed in place.
+ * On any failure `to` is removed, as a part-scrubbed copy may still hold a serial.
+ */
+export function scrubFile(scrub, from, to, label = to) {
   rmSync(to, { force: true })
-  execFileSync('exiftool', ['-q', ...original.scrub.exiftool, '-o', to, from], { stdio: ['ignore', 'ignore', 'inherit'] })
-  for (const tag of original.scrub.zero ?? []) {
-    const value = execFileSync('exiftool', ['-b', `-${tag}`, to])
-    writeFileSync(to, zeroValue(readFileSync(to), value, `${original.id}: ${tag}`))
+  try {
+    execFileSync('exiftool', ['-q', ...scrub.exiftool, '-o', to, from], { stdio: ['ignore', 'ignore', 'pipe'] })
+    for (const tag of scrub.zero ?? []) {
+      const value = execFileSync('exiftool', ['-b', `-${tag}`, to])
+      writeFileSync(to, zeroValue(readFileSync(to), value, `${label}: ${tag}`))
+    }
+  } catch (error) {
+    rmSync(to, { force: true })
+    throw error
   }
+}
+
+/** Personal tags, by name: what a scrubbed fixture must hold no value in. */
+const PERSONAL = /serial|owner|artist|copyright|comment|keyword|caption|creator|by-?line|author|^subject$/i
+const COORDINATE = /latitude|longitude|gpsposition|altitude/i
+// Groups whose tags of these names describe something else: the colour profile's maker and
+// copyright, and exiftool's own and the filesystem's fields.
+const NOT_PERSONAL = /^(ICC-header|ICC_Profile|ICC-meas|ExifTool|System):/
+// A serial written as zeros, a blank, or a format code, holds no value.
+const empty = (value) => (typeof value === 'number' ? value === 0 : /^[0\s\0]*$/.test(String(value)))
+
+/**
+ * The tags of a file that still hold location or personal values, by group and name (never their
+ * values): any coordinate other than zero, and any serial, owner, artist, copyright, comment,
+ * keyword, caption or creator with a value.
+ */
+export function personalTags(path) {
+  const [tags] = JSON.parse(execFileSync('exiftool', ['-j', '-a', '-G1', '-n', '-s', path], { encoding: 'utf8', maxBuffer: 64 << 20 }))
+  return Object.entries(tags)
+    .filter(([key, value]) => {
+      if (NOT_PERSONAL.test(key) || key === 'SourceFile') return false
+      const name = key.split(':').pop()
+      if (COORDINATE.test(name)) return (String(value).match(/-?\d+(\.\d+)?/g) ?? []).some((n) => Number(n) !== 0)
+      return PERSONAL.test(name) && !/Format$/.test(name) && !empty(value)
+    })
+    .map(([key]) => key)
 }
 
 function exiftoolVersion() {
@@ -103,7 +138,17 @@ function fetchFromPhotos(photos) {
       fail(`${from} is not the file the manifest names (its SHA-256 differs from source.sha256): the library copy has changed.`)
     mkdirSync(dirname(to), { recursive: true })
     const scrubbed = `${to}.scrubbing`
-    scrub(original, from, scrubbed)
+    try {
+      scrubFile(original.scrub, from, scrubbed, original.id)
+    } catch (error) {
+      fail(`${original.id} could not be scrubbed: ${error.message.split('\n')[0]}`)
+    }
+    // The scrub's post-condition, whatever exiftool did: no location, no personal field.
+    const left = personalTags(scrubbed)
+    if (left.length) {
+      rmSync(scrubbed, { force: true })
+      fail(`${original.id} still holds ${left.join(', ')} after its scrub. Add them to its scrub in engine/fixtures/manifest.json.`)
+    }
     const got = sha256Of(readFileSync(scrubbed))
     if (got !== original.sha256) {
       rmSync(scrubbed, { force: true })

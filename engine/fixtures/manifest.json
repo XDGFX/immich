@@ -1,5 +1,5 @@
 {
-  "comment": "Originals used by the engine tests, scrubbed of location, serial numbers and keywords. Never committed: engine/scripts/fixtures.mjs fetch --photos copies each from the photos share (path, relative to its root; read only), checks it against source.sha256, scrubs the copy as `scrub` says and checks the result against sha256. A different exiftool can scrub to different bytes: then fetch the scrubbed originals from the store instead (fetch --originals STORE). The scrubbed files render byte-identically to the library's (checked through the Linux engine at full size).",
+  "comment": "Originals used by the engine tests, scrubbed of location, serial numbers and keywords. Never committed: engine/scripts/fixtures.mjs fetch --photos copies each from the photos share (path, relative to its root; read only), checks it against source.sha256, scrubs the copy as `scrub` says, checks with exiftool that no location or personal field is left (fixtures.mjs personalTags: no coordinate but zero, and no serial, owner, artist, copyright, comment, keyword, caption or creator value), and checks the result against sha256. A different exiftool can scrub to different bytes: then fetch the scrubbed originals from the store instead (fetch --originals STORE). The scrubbed files render byte-identically to the library's (checked through the Linux engine at full size).",
   "exiftool": "13.55",
   "originals": [
     {
@@ -25,11 +25,11 @@
       "path": "Photos/2025/08/05/DJI_0520.DNG",
       "source": { "size": 24539844, "sha256": "c4e3996421d7affd7a9f7bcbf065a6f3b8a891456ceeb47b554618fe7b31c492" },
       "scrub": {
-        "exiftool": ["-gps:all=", "-SerialNumber=", "-CameraSerialNumber="],
+        "exiftool": ["-gps:all=", "-SerialNumber=", "-CameraSerialNumber=", "-XPComment=", "-XPKeywords="],
         "zero": ["DJI:SensorID"]
       },
-      "size": 24539588,
-      "sha256": "1391ac0c3998281a38937eaa7eebf91d928c84c084f6d3556636b13abd11f1d1",
+      "size": 24539424,
+      "sha256": "addff25106739a4339486941fb723d32fa04acba7d109342a3022c177fbb5cca",
       "why": "DJI DNG, uncompressed 16-bit, 4000x3000, ISO 960: AsShotNeutral and one OpcodeList3 GainMap, up to 4.4x at the corners (fix 2)"
     },
     {
