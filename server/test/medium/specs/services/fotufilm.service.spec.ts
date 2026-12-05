@@ -82,7 +82,7 @@ describe(FotufilmService.name, () => {
         edits: [edit],
         currentId: edit.id,
       });
-      await expect(sut.getEdits(auth, asset.id)).resolves.toEqual({
+      await expect(sut.getEdits(auth, asset.id)).resolves.toMatchObject({
         edits: [edit],
         currentId: edit.id,
         unreadableReason: null,
@@ -123,7 +123,7 @@ describe(FotufilmService.name, () => {
       await sut.saveEdit(auth, asset.id, { edit: sessionEdit('session-1', 1) });
       const response = await sut.saveEdit(auth, asset.id, { edit: sessionEdit('session-2', -1) });
 
-      expect(response).toEqual({
+      expect(response).toMatchObject({
         edits: [sessionEdit('session-1', 1), sessionEdit('session-2', -1)],
         currentId: 'session-2',
         unreadableReason: null,
@@ -145,7 +145,7 @@ describe(FotufilmService.name, () => {
       await ctx.get(MetadataRepository).writeTags(join(folder.path, 'P1000003.xmp'), { Rating: 5 });
       await sut.onAssetMetadataExtracted({ assetId: asset.id, userId: auth.user.id });
 
-      await expect(sut.getEdits(auth, asset.id)).resolves.toEqual({
+      await expect(sut.getEdits(auth, asset.id)).resolves.toMatchObject({
         edits: [edit],
         currentId: edit.id,
         unreadableReason: null,
@@ -211,7 +211,7 @@ describe(FotufilmService.name, () => {
       expect(renderJobs(ctx.getMock(JobRepository))).toEqual([]);
 
       const next = sessionEdit('session-2', 1);
-      await expect(sut.saveEdit(auth, asset.id, { edit: next })).resolves.toEqual({
+      await expect(sut.saveEdit(auth, asset.id, { edit: next })).resolves.toMatchObject({
         edits: [saved, next],
         currentId: next.id,
         unreadableReason: null,

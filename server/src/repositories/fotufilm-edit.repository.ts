@@ -3,11 +3,15 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { DB } from 'src/schema/index.js';
-import type { RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
+import type { LightroomSeen, ProfileFallbackRecord, RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
 
 export type CachedEdits = { edits: Edit[]; currentId: string | null };
 export type OriginalState = { unreadableReason: string | null; sidecarModifiedAt: Date | null };
-export type OriginalStateRead = OriginalState & { renderFailure: RenderFailure | null };
+export type OriginalStateRead = OriginalState & {
+  renderFailure: RenderFailure | null;
+  lightroomSeen: LightroomSeen;
+  profileFallback: ProfileFallbackRecord | null;
+};
 
 /** Immich fork: the edit cache (ADR 0002). Only the fork's services write to it. */
 @Injectable()
@@ -82,7 +86,7 @@ export class FotufilmEditRepository {
   async getState(assetId: string): Promise<OriginalStateRead | undefined> {
     const row = await this.db
       .selectFrom('fotufilm_original')
-      .select(['unreadableReason', 'sidecarModifiedAt', 'renderFailure'])
+      .select(['unreadableReason', 'sidecarModifiedAt', 'renderFailure', 'lightroomSeen', 'profileFallback'])
       .where('assetId', '=', assetId)
       .executeTakeFirst();
     return (
@@ -90,6 +94,8 @@ export class FotufilmEditRepository {
         unreadableReason: row.unreadableReason,
         sidecarModifiedAt: row.sidecarModifiedAt as Date | null,
         renderFailure: row.renderFailure,
+        lightroomSeen: row.lightroomSeen ?? {},
+        profileFallback: row.profileFallback,
       }
     );
   }
@@ -101,6 +107,33 @@ export class FotufilmEditRepository {
       .values({ assetId, renderFailure })
       .onConflict((oc) => oc.column('assetId').doUpdateSet({ renderFailure }))
       .execute();
+  }
+
+  /** Records the camera profile the last render fell back from, or clears it (null). */
+  async setProfileFallback(assetId: string, profileFallback: ProfileFallbackRecord | null): Promise<void> {
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, profileFallback })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ profileFallback }))
+      .execute();
+  }
+
+  /** Remembers the Lightroom digests seen, merged over those already remembered. */
+  async setLightroomSeen(assetId: string, seen: LightroomSeen): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const row = await trx
+        .selectFrom('fotufilm_original')
+        .select('lightroomSeen')
+        .where('assetId', '=', assetId)
+        .forUpdate()
+        .executeTakeFirst();
+      const lightroomSeen = { ...row?.lightroomSeen, ...seen };
+      await trx
+        .insertInto('fotufilm_original')
+        .values({ assetId, lightroomSeen })
+        .onConflict((oc) => oc.column('assetId').doUpdateSet({ lightroomSeen }))
+        .execute();
+    });
   }
 
   async setState(assetId: string, state: OriginalState): Promise<void> {

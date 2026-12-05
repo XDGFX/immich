@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { BinaryField, DefaultReadTaskOptions, ExifTool, ReadTaskOptions, Tags } from 'exiftool-vendored';
 import geotz from 'geo-tz';
+import { mkdtempDisposable, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
@@ -137,6 +140,21 @@ export class MetadataRepository {
 
   extractBinaryTag(path: string, tagName: string): Promise<Buffer> {
     return this.exiftool.extractBinaryTagToBuffer(tagName, path);
+  }
+
+  /**
+  Immich fork: the XMP packet inside an image file, as text, or undefined when it has none. Through a
+  file, because exiftool-vendored's buffer extraction expects base64 and XMP comes back as text.
+  */
+  async readXmpPacket(path: string): Promise<string | undefined> {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'immich-xmp-'));
+    const target = join(folder.path, 'packet.xmp');
+    try {
+      await this.exiftool.extractBinaryTag('XMP', path, target);
+    } catch {
+      return undefined;
+    }
+    return readFile(target, 'utf8');
   }
 
   async writeTags(path: string, tags: Partial<Tags>): Promise<void> {

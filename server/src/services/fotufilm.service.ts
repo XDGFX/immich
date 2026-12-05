@@ -1,19 +1,51 @@
-import { FORMAT_VERSION, SidecarWriteError, readSidecar, writeSidecar, type Edit } from '@immich/edit-model';
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import { dirname, extname, join, parse } from 'node:path';
+import {
+  CAMERA_PROFILES,
+  FORMAT_VERSION,
+  PROCESS_VERSION,
+  SidecarWriteError,
+  isUnedited,
+  readSidecar,
+  writeSidecar,
+  type Edit,
+} from '@immich/edit-model';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { basename, dirname, extname, join, parse } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { OnEvent } from 'src/decorators.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
-import { FotufilmEditSaveDto, FotufilmEditsResponseDto, FotufilmErrorCode } from 'src/dtos/fotufilm.dto.js';
+import {
+  FotufilmEditRenameDto,
+  FotufilmEditSaveDto,
+  FotufilmEditsResponseDto,
+  FotufilmErrorCode,
+  FotufilmLightroomSeenDto,
+  FotufilmOriginalResponseDto,
+} from 'src/dtos/fotufilm.dto.js';
 import { AssetFileType, AssetType, JobName, Permission } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
+import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import { BaseService } from 'src/services/base.service.js';
+import {
+  canHoldEmbeddedEdit,
+  candidateSidecars,
+  isChangedInLightroom,
+  lightroomSourceOf,
+  sidecarBelongsTo,
+  type LightroomSource,
+} from 'src/services/fotufilm-lightroom.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
 /** A save refused because its sidecar cannot be parsed, naming the sidecar. */
 export class FotufilmSidecarUnreadableException extends ConflictException {
   constructor(message: string, sidecarPath: string) {
     super({ message, code: FotufilmErrorCode.SidecarUnreadable, sidecarPath });
+  }
+}
+
+/** A camera profile immich-render cannot serve for this original: no profiles folder, or none for its camera. */
+export class FotufilmProfileUnavailableException extends NotFoundException {
+  constructor(message: string) {
+    super({ message, code: FotufilmErrorCode.ProfileUnavailable });
   }
 }
 
@@ -44,77 +76,138 @@ const stemSidecarFor = (originalPath: string) =>
 const currentOf = ({ edits, currentId }: { edits: Edit[]; currentId: string | null }) =>
   edits.find((edit) => edit.id === currentId);
 
+type ImageAsset = { id: string; originalPath: string };
+
 /** Immich fork: edits saved to sidecars (ADR 0002), cached in the database, rendered by immich-render. */
 @Injectable()
 export class FotufilmService extends BaseService {
   async getEdits(auth: AuthDto, id: string): Promise<FotufilmEditsResponseDto> {
     await this.requireAccess({ auth, permission: Permission.AssetEditGet, ids: [id] });
-    return this.cached(id);
+    const asset = await this.imageAsset(id);
+    return this.response(asset);
   }
 
   /**
   Saves an edit and makes it current. An edit with an id the original already has replaces that
-  edit (a second save in one editor session); any other id adds an edit.
+  edit (a second save in one editor session); any other id adds an edit. Saving Camera original (an
+  edit that changes nothing) clears the photo's edited state.
   */
   async saveEdit(auth: AuthDto, id: string, { edit }: FotufilmEditSaveDto): Promise<FotufilmEditsResponseDto> {
     await this.requireAccess({ auth, permission: Permission.AssetEditCreate, ids: [id] });
-    const asset = await this.assetRepository.getById(id);
-    if (!asset) {
-      throw new BadRequestException('Asset not found');
-    }
-    if (asset.type !== AssetType.Image) {
-      throw new BadRequestException('Only images can be edited');
-    }
+    const asset = await this.imageAsset(id);
     if (edit.formatVersion !== FORMAT_VERSION) {
       throw new BadRequestException(`Edits are saved in format version ${FORMAT_VERSION}`);
     }
-
-    const sidecarPath = sidecarPathFor(asset.originalPath);
-    const host = await this.readText(sidecarPath);
-    const read = host === undefined ? ({ kind: 'none' } as const) : readSidecar(host);
-    // An unreadable sidecar keeps the cached edits: this save writes them back with the new one.
-    const cached = await this.fotufilmEditRepository.getEdits(id);
-    const existing = read.kind === 'edits' ? read.edits : cached.edits;
-    const edits = existing.some((saved) => saved.id === edit.id)
-      ? existing.map((saved) => (saved.id === edit.id ? edit : saved))
-      : [...existing, edit];
-
-    let text: string;
-    try {
-      const stem = stemSidecarFor(asset.originalPath);
-      const seed = host === undefined && stem && stem !== sidecarPath ? await this.readText(stem) : undefined;
-      text = writeSidecar(host, { edits, currentId: edit.id }, { seed });
-    } catch (error) {
-      if (error instanceof SidecarWriteError) {
-        // Never destroy what we cannot parse: the cached edit stays, and the photo is flagged.
-        const reason = `The sidecar ${sidecarPath} is not well-formed XML, so it was not written: ${error.message}`;
-        await this.fotufilmEditRepository.setState(id, {
-          unreadableReason: reason,
-          sidecarModifiedAt: await this.modifiedAt(sidecarPath),
-        });
-        throw new FotufilmSidecarUnreadableException(reason, sidecarPath);
-      }
-      throw error;
+    if (edit.processVersion > PROCESS_VERSION) {
+      throw new BadRequestException(
+        `Process version ${edit.processVersion} is newer than this server's ${PROCESS_VERSION}`,
+      );
     }
-    assertSidecarTarget(sidecarPath, asset.originalPath);
-    await this.storageRepository.createOrOverwriteFile(sidecarPath, Buffer.from(text, 'utf8'));
 
-    await this.fotufilmEditRepository.replaceAll(id, { edits, currentId: edit.id });
-    await this.fotufilmEditRepository.setState(id, {
-      unreadableReason: null,
-      sidecarModifiedAt: await this.modifiedAt(sidecarPath),
-    });
-    await this.assetRepository.update({ id, isEdited: true });
+    await this.writeEdits(asset, (existing) => ({
+      edits: existing.some((saved) => saved.id === edit.id)
+        ? existing.map((saved) => (saved.id === edit.id ? edit : saved))
+        : [...existing, edit],
+      currentId: edit.id,
+    }));
+
+    await this.assetRepository.update({ id, isEdited: !isUnedited(edit) });
     // A failure was for the edit this save replaces. Cleared before queueing, so the render's own
     // failure is never overwritten.
     await this.fotufilmEditRepository.setRenderFailure(id, null);
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
-    // Ask Immich to re-read the sidecar: it now holds this original's metadata too.
-    await this.assetRepository.upsertFile({ assetId: id, type: AssetFileType.Sidecar, path: sidecarPath });
-    await this.jobRepository.queue({ name: JobName.SidecarCheck, data: { id } });
+    if (edit.importedFrom !== null) {
+      // An import saved: every Lightroom edit as it is now is the baseline a later change is measured from.
+      const sources = await this.lightroomSources(asset);
+      await this.fotufilmEditRepository.setLightroomSeen(
+        id,
+        Object.fromEntries(sources.map(({ source, digest }) => [source, digest])),
+      );
+    }
 
-    return this.cached(id);
+    return this.response(asset);
+  }
+
+  /** Renames a saved edit, in its sidecar. Which edit is current does not change. */
+  async renameEdit(
+    auth: AuthDto,
+    id: string,
+    editId: string,
+    { name }: FotufilmEditRenameDto,
+  ): Promise<FotufilmEditsResponseDto> {
+    await this.requireAccess({ auth, permission: Permission.AssetEditCreate, ids: [id] });
+    const asset = await this.imageAsset(id);
+    await this.writeEdits(asset, (existing, currentId) => {
+      if (existing.every((edit) => edit.id !== editId)) {
+        throw new BadRequestException(`The original has no edit ${editId}`);
+      }
+      return {
+        edits: existing.map((edit) => (edit.id === editId ? { ...edit, name } : edit)),
+        currentId: currentId ?? editId,
+      };
+    });
+    return this.response(asset);
+  }
+
+  /**
+  Clears the "new" mark of a Lightroom edit: its digest as it is now is remembered as seen. The
+  database alone remembers it; the sidecar is not written.
+  */
+  async acknowledgeLightroom(
+    auth: AuthDto,
+    id: string,
+    { source }: FotufilmLightroomSeenDto,
+  ): Promise<FotufilmEditsResponseDto> {
+    await this.requireAccess({ auth, permission: Permission.AssetEditGet, ids: [id] });
+    const asset = await this.imageAsset(id);
+    const sources = await this.lightroomSources(asset);
+    const found = sources.find((item) => item.source === source);
+    if (!found) {
+      throw new BadRequestException(`No Lightroom edit in ${source}`);
+    }
+    await this.fotufilmEditRepository.setLightroomSeen(id, { [source]: found.digest });
+    return this.response(asset);
+  }
+
+  /**
+  What immich-render knows of the original: its as-shot white, which the Lightroom import converts
+  white balance with, and Adobe's camera profiles it can render for it. When immich-render cannot
+  be asked, there are none, and `problem` says why.
+  */
+  async getOriginal(auth: AuthDto, id: string): Promise<FotufilmOriginalResponseDto> {
+    await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
+    const asset = await this.imageAsset(id);
+    try {
+      const { asShotWhite, cameraProfiles } = await this.fotufilmRenderRepository.original(asset.originalPath);
+      return {
+        asShotWhite,
+        cameraProfiles: cameraProfiles.filter((name) => (CAMERA_PROFILES as readonly string[]).includes(name)),
+        problem: null,
+      };
+    } catch (error) {
+      if (!(error instanceof RenderError)) {
+        throw error;
+      }
+      return { asShotWhite: null, cameraProfiles: [], problem: { code: error.code, message: error.detail } };
+    }
+  }
+
+  /** One of Adobe's camera profiles for an original, for the browser engine, through immich-render. */
+  async getCameraProfile(auth: AuthDto, id: string, name: string): Promise<Buffer> {
+    await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
+    const asset = await this.imageAsset(id);
+    if (!(CAMERA_PROFILES as readonly string[]).includes(name)) {
+      throw new BadRequestException(`${name} is not one of Adobe's camera profiles the editor uses`);
+    }
+    try {
+      return await this.fotufilmRenderRepository.profile(asset.originalPath, name);
+    } catch (error) {
+      if (error instanceof RenderError) {
+        throw new FotufilmProfileUnavailableException(`${name} is not available for this original: ${error.message}`);
+      }
+      throw error;
+    }
   }
 
   @OnEvent({ name: 'AssetMetadataExtracted' })
@@ -167,25 +260,132 @@ export class FotufilmService extends BaseService {
     await this.fotufilmEditRepository.replaceAll(assetId, fresh);
     await this.fotufilmEditRepository.setState(assetId, { unreadableReason: null, sidecarModifiedAt: modifiedAt });
 
-    if (isDeepStrictEqual(currentOf(cached), currentOf(fresh))) {
+    const before = currentOf(cached);
+    const after = currentOf(fresh);
+    if (isDeepStrictEqual(before, after)) {
       return;
     }
-    if (fresh.currentId !== null) {
-      await this.assetRepository.update({ id: assetId, isEdited: true });
-    } else if (cached.currentId !== null) {
-      await this.assetRepository.update({ id: assetId, isEdited: false });
+    const edited = after !== undefined && !isUnedited(after);
+    if (edited || (before !== undefined && !isUnedited(before))) {
+      await this.assetRepository.update({ id: assetId, isEdited: edited });
     }
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id: assetId } });
   }
 
-  private async cached(id: string): Promise<FotufilmEditsResponseDto> {
-    const { edits, currentId } = await this.fotufilmEditRepository.getEdits(id);
-    const state = await this.fotufilmEditRepository.getState(id);
+  /**
+  Every Lightroom edit of an original: sidecars matched by name or `crs:RawFileName`, then the XMP
+  inside a DNG, JPEG or TIFF. Derived on each request, never cached: the files are the truth.
+  */
+  async lightroomSources(asset: ImageAsset): Promise<LightroomSource[]> {
+    const folder = dirname(asset.originalPath);
+    const name = basename(asset.originalPath);
+    let names: string[];
+    try {
+      names = await this.storageRepository.readdir(folder);
+    } catch (error) {
+      this.logger.warn(`Cannot list ${folder} for Lightroom sidecars: ${error}`);
+      return [];
+    }
+
+    const sources: LightroomSource[] = [];
+    for (const sidecar of candidateSidecars(name, names).sort()) {
+      const text = await this.readText(join(folder, sidecar));
+      const found = text === undefined ? undefined : lightroomSourceOf(sidecar, 'sidecar', text);
+      if (found && sidecarBelongsTo(name, sidecar, found.settings.values.RawFileName, names)) {
+        sources.push(found);
+      }
+    }
+
+    if (canHoldEmbeddedEdit(name)) {
+      const xmp = await this.metadataRepository.readXmpPacket(asset.originalPath);
+      const found = xmp === undefined ? undefined : lightroomSourceOf(name, 'embedded', xmp);
+      if (found) {
+        sources.push(found);
+      }
+    }
+    return sources;
+  }
+
+  /**
+  Writes an original's edits to its stem-named sidecar, never into the original or another file:
+  `change` gets the edits the sidecar holds (or the cached ones when it cannot be read) and returns
+  what to write.
+  */
+  private async writeEdits(
+    asset: ImageAsset,
+    change: (existing: Edit[], currentId: string | null) => { edits: Edit[]; currentId: string },
+  ) {
+    const sidecarPath = sidecarPathFor(asset.originalPath);
+    const host = await this.readText(sidecarPath);
+    const read = host === undefined ? ({ kind: 'none' } as const) : readSidecar(host);
+    // An unreadable sidecar keeps the cached edits: this save writes them back with the change.
+    const cached = await this.fotufilmEditRepository.getEdits(asset.id);
+    const { edits, currentId } =
+      read.kind === 'edits' ? change(read.edits, read.currentId) : change(cached.edits, cached.currentId);
+
+    let text: string;
+    try {
+      const stem = stemSidecarFor(asset.originalPath);
+      const seed = host === undefined && stem && stem !== sidecarPath ? await this.readText(stem) : undefined;
+      text = writeSidecar(host, { edits, currentId }, { seed });
+    } catch (error) {
+      if (error instanceof SidecarWriteError) {
+        // Never destroy what we cannot parse: the cached edit stays, and the photo is flagged.
+        const reason = `The sidecar ${sidecarPath} is not well-formed XML, so it was not written: ${error.message}`;
+        await this.fotufilmEditRepository.setState(asset.id, {
+          unreadableReason: reason,
+          sidecarModifiedAt: await this.modifiedAt(sidecarPath),
+        });
+        throw new FotufilmSidecarUnreadableException(reason, sidecarPath);
+      }
+      throw error;
+    }
+    assertSidecarTarget(sidecarPath, asset.originalPath);
+    await this.storageRepository.createOrOverwriteFile(sidecarPath, Buffer.from(text, 'utf8'));
+
+    await this.fotufilmEditRepository.replaceAll(asset.id, { edits, currentId });
+    await this.fotufilmEditRepository.setState(asset.id, {
+      unreadableReason: null,
+      sidecarModifiedAt: await this.modifiedAt(sidecarPath),
+    });
+
+    // Ask Immich to re-read the sidecar: it now holds this original's metadata too.
+    await this.assetRepository.upsertFile({ assetId: asset.id, type: AssetFileType.Sidecar, path: sidecarPath });
+    await this.jobRepository.queue({ name: JobName.SidecarCheck, data: { id: asset.id } });
+  }
+
+  private async imageAsset(id: string): Promise<ImageAsset> {
+    const asset = await this.assetRepository.getById(id);
+    if (!asset) {
+      throw new BadRequestException('Asset not found');
+    }
+    if (asset.type !== AssetType.Image) {
+      throw new BadRequestException('Only images can be edited');
+    }
+    return asset;
+  }
+
+  private async response(asset: ImageAsset): Promise<FotufilmEditsResponseDto> {
+    const { edits, currentId } = await this.fotufilmEditRepository.getEdits(asset.id);
+    const state = await this.fotufilmEditRepository.getState(asset.id);
+    const imported = edits.map((edit) => edit.importedFrom).filter((digest) => digest !== null);
+    const seen = state?.lightroomSeen ?? {};
+    const sources = await this.lightroomSources(asset);
+    const lightroom = sources.map(({ source, kind, settings, digest }) => ({
+      source,
+      kind,
+      digest,
+      settings,
+      changed: isChangedInLightroom({ source, digest }, seen, imported),
+    }));
     return {
       edits,
       currentId,
       unreadableReason: state?.unreadableReason ?? null,
       renderFailure: state?.renderFailure ?? null,
+      profileFallback: state?.profileFallback ?? null,
+      processVersion: PROCESS_VERSION,
+      lightroom,
     };
   }
 

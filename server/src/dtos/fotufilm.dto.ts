@@ -52,6 +52,26 @@ const EditSchema = z
   })
   .meta({ id: 'FotufilmEdit' }) as unknown as z.ZodType<Edit>;
 
+const LightroomSourceSchema = z
+  .object({
+    source: z.string().describe("Where it is: a sidecar's file name, or the original's own for an embedded edit"),
+    kind: z
+      .enum(['sidecar', 'embedded'])
+      .describe('A sidecar, or XMP inside the original')
+      .meta({ id: 'FotufilmLightroomSourceKind' }),
+    digest: z.string().describe('Its crs: digest, stored on an edit imported from it'),
+    changed: z.boolean().describe('Changed in Lightroom since it was last seen or imported'),
+    settings: z
+      .object({
+        values: z.record(z.string(), z.string()),
+        lists: z.record(z.string(), z.array(z.string())),
+        structs: z.record(z.string(), z.array(z.any())),
+      })
+      .describe('Its crs: settings, which the editor imports with the edit model')
+      .meta({ id: 'FotufilmCrsSettings' }),
+  })
+  .meta({ id: 'FotufilmLightroomSource' });
+
 const FotufilmEditSaveSchema = z
   .object({ edit: EditSchema.describe('The edit to save and make current') })
   .meta({ id: 'FotufilmEditSaveDto' });
@@ -72,14 +92,66 @@ const FotufilmEditsResponseSchema = z
       .nullable()
       .describe('Why immich-render last refused to render the current edit; null once a render succeeds')
       .meta({ id: 'FotufilmRenderFailure' }),
+    profileFallback: z
+      .object({
+        profile: z.string().describe('The camera profile the current edit asks for'),
+        code: z.string().describe('immich-render error code, such as profile-unavailable'),
+        reason: z.string().describe('What immich-render said'),
+      })
+      .nullable()
+      .describe("The camera profile the last render could not use, so Immich's files show Camera default")
+      .meta({ id: 'FotufilmProfileFallback' }),
+    processVersion: z.int().min(1).describe('The current process version: an edit on an older one can be updated'),
+    lightroom: z
+      .array(LightroomSourceSchema)
+      .describe("The original's Lightroom edits, derived from its sidecars and its own XMP on every request"),
   })
   .meta({ id: 'FotufilmEditsResponseDto' });
 
+const FotufilmOriginalResponseSchema = z
+  .object({
+    asShotWhite: z
+      .object({
+        x: z.number().meta({ format: 'double' }),
+        y: z.number().meta({ format: 'double' }),
+      })
+      .nullable()
+      .describe("The original's as-shot white as CIE 1931 xy; null when it records none or cannot be read")
+      .meta({ id: 'FotufilmChromaticity' }),
+    cameraProfiles: z
+      .array(z.string())
+      .describe("Adobe's camera profiles available for this original; none without a profiles folder"),
+    problem: z
+      .object({ code: z.string(), message: z.string() })
+      .nullable()
+      .describe('Why immich-render could not describe the original, when it could not')
+      .meta({ id: 'FotufilmRenderProblem' }),
+  })
+  .meta({ id: 'FotufilmOriginalResponseDto' });
+
+const FotufilmLightroomSeenSchema = z
+  .object({ source: z.string().min(1).describe('The Lightroom edit seen, by its source') })
+  .meta({ id: 'FotufilmLightroomSeenDto' });
+
+const FotufilmEditRenameSchema = z
+  .object({ name: z.string().trim().min(1).max(200).describe('The new name') })
+  .meta({ id: 'FotufilmEditRenameDto' });
+
+const FotufilmEditParamSchema = z.object({ id: z.uuidv4(), editId: z.string().min(1) });
+const FotufilmCameraProfileParamSchema = z.object({ id: z.uuidv4(), name: z.string().min(1) });
+
+export class FotufilmEditParamDto extends createZodDto(FotufilmEditParamSchema) {}
+export class FotufilmCameraProfileParamDto extends createZodDto(FotufilmCameraProfileParamSchema) {}
 export class FotufilmEditSaveDto extends createZodDto(FotufilmEditSaveSchema) {}
 export class FotufilmEditsResponseDto extends createZodDto(FotufilmEditsResponseSchema) {}
+export class FotufilmOriginalResponseDto extends createZodDto(FotufilmOriginalResponseSchema) {}
+export class FotufilmLightroomSeenDto extends createZodDto(FotufilmLightroomSeenSchema) {}
+export class FotufilmEditRenameDto extends createZodDto(FotufilmEditRenameSchema) {}
 
 /** Immich fork: why the editor's API refused a request, in the error body's `code`. */
 export enum FotufilmErrorCode {
   /** The sidecar is not well-formed XML, so writing would destroy what is in it. */
   SidecarUnreadable = 'fotufilm-sidecar-unreadable',
+  /** immich-render cannot serve that camera profile for the original. */
+  ProfileUnavailable = 'profile-unavailable',
 }
