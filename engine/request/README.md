@@ -13,7 +13,7 @@ its default; an unknown field or a value outside its range is an error, never cl
 
 ```json
 {
-  "requestVersion": 2,
+  "requestVersion": 3,
   "processVersion": 1,
   "film":   { "enabled": true, "stock": "portra400", "strength": 100, "grain": 1, "halation": 0 },
   "light":  { "enabled": true, "temperature": 6504, "tint": 0, "exposure": 0, "highlights": 0,
@@ -29,9 +29,38 @@ its default; an unknown field or a value outside its range is an error, never cl
 }
 ```
 
+Version 3 adds `light.texture`, `light.clarity`, `light.dehaze` and these groups (all shown at their
+defaults; "Version 3: the remaining develop controls" below has each field):
+
+```json
+{
+  "curve": { "enabled": true,
+             "parametric": { "shadows": 0, "darks": 0, "lights": 0, "highlights": 0,
+                             "shadowSplit": 25, "midtoneSplit": 50, "highlightSplit": 75 },
+             "point": { "rgb": [[0, 0], [255, 255]], "red": [[0, 0], [255, 255]],
+                        "green": [[0, 0], [255, 255]], "blue": [[0, 0], [255, 255]] } },
+  "hsl": { "enabled": true,
+           "hue":        { "red": 0, "orange": 0, "yellow": 0, "green": 0, "aqua": 0, "blue": 0, "purple": 0, "magenta": 0 },
+           "saturation": { "red": 0, …the same eight bands },
+           "luminance":  { "red": 0, …the same eight bands } },
+  "blackAndWhite": { "enabled": false, "red": 0, "orange": 0, "yellow": 0, "green": 0, "aqua": 0,
+                     "blue": 0, "purple": 0, "magenta": 0 },
+  "splitToning": { "enabled": true, "shadowHue": 0, "shadowSaturation": 0, "highlightHue": 0,
+                   "highlightSaturation": 0, "balance": 0 },
+  "calibration": { "enabled": true, "shadowTint": 0, "redHue": 0, "redSaturation": 0, "greenHue": 0,
+                   "greenSaturation": 0, "blueHue": 0, "blueSaturation": 0 },
+  "vignette": { "enabled": true, "amount": 0, "midpoint": 50, "roundness": 0, "feather": 50,
+                "highlights": 0, "style": "highlight-priority" },
+  "sharpening": { "enabled": true, "amount": 0, "radius": 1, "detail": 25, "masking": 0 },
+  "noiseReduction": { "enabled": true, "luminance": 0, "luminanceDetail": 50, "luminanceContrast": 0,
+                      "colour": 0, "colourDetail": 50, "colourSmoothness": 50 },
+  "effects": { "enabled": true, "halation": { "amount": 0, "radius": 150, "colour": 0 } }
+}
+```
+
 | Field | Range | Default | Unit, meaning | Whose |
 |---|---|---|---|---|
-| `requestVersion` | 1 or 2 | 2 | This document's version. Version 2 added `cameraProfile`; a version-1 request carrying it is refused (field `cameraProfile`), and without it means what it always meant. | ours |
+| `requestVersion` | 1, 2 or 3 | 3 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. | ours |
 | `cameraProfile` | `"Adobe Standard"`, `"Adobe Color"`, or absent | absent | How a camera raw's colours are first read (see "The camera profile" below). Absent is Camera default: the raw's own colour as the engine read it before version 2, bit for bit. `null` is refused, as is any other name. | ours |
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
@@ -77,8 +106,79 @@ original that is not a camera raw or records none: the browser as `asShotWhite(i
 original, `immich-render` as `GET /original`. The parity test checks that the two agree. Turning xy
 into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit model's.
 
-Panels that later tickets add (curves, HSL, calibration, detail, lens, crop, masks, effects)
-arrive as new groups in a later `requestVersion`; a version-1 request never changes meaning.
+Panels that later tickets add (lens, crop, masks) arrive as new groups in a later
+`requestVersion`; a request of an earlier version never changes meaning.
+
+### Version 3: the remaining develop controls
+
+Every field takes Lightroom's parameter, range and default (ADR 0003) except the Effects panel's
+halation, which takes the engine's own. Each group has its panel switch, `enabled`, as the groups
+above, except `blackAndWhite`, whose `enabled` is Lightroom's Treatment (Black & White) and is off
+by default. Every field at its default costs nothing: the stage is skipped, and a request with
+every version-3 field at its default renders bit for bit as one without them.
+
+| Field | Range | Default | Unit, meaning | Lightroom (`crs:`) |
+|---|---|---|---|---|
+| `light.texture` | −100–100 | 0 | Local contrast of fine detail (a band of 1.5 to 6 original pixels). | `Texture` |
+| `light.clarity` | −100–100 | 0 | Local contrast of larger areas (about 0.8% of the frame's short edge). | `Clarity2012` |
+| `light.dehaze` | −100–100 | 0 | Removes (+) or adds (−) the veil of haze, judged from each region's darkest channel against its brightness (about 3% of the short edge). | `Dehaze` |
+| `curve.parametric.{shadows,darks,lights,highlights}` | −100–100 | 0 | Lightroom's parametric curve: each region raised (+) or lowered (−). | `ParametricShadows`, `ParametricDarks`, `ParametricLights`, `ParametricHighlights` |
+| `curve.parametric.shadowSplit`, `midtoneSplit`, `highlightSplit` | 0–100, strictly increasing | 25, 50, 75 | Where the four regions meet, % of the tone scale. A split not above the one before it is refused. | `ParametricShadowSplit`, `ParametricMidtoneSplit`, `ParametricHighlightSplit` |
+| `curve.point.{rgb,red,green,blue}` | 2–32 points `[x, y]`, each 0–255, x strictly increasing | `[[0, 0], [255, 255]]` | Lightroom's point curves: the composite, then each channel's, through the points; held flat left of the first point and right of the last. | `ToneCurvePV2012`, `ToneCurvePV2012Red`, `…Green`, `…Blue` (`x, y` pairs) |
+| `hsl.{hue,saturation,luminance}.{red,orange,yellow,green,aqua,blue,purple,magenta}` | −100–100 | 0 | Lightroom's HSL, per band. Hue turns the band's colours by up to 30° (toward the next band at +100); saturation scales their chroma (−100 is grey, +100 doubles it); luminance moves their light by up to 1.5 stops, more the more saturated a colour is. Band centres (hue, degrees): red 0, orange 30, yellow 60, green 120, aqua 180, blue 240, purple 270, magenta 300. | `HueAdjustment<Band>`, `SaturationAdjustment<Band>`, `LuminanceAdjustment<Band>` |
+| `blackAndWhite.enabled` | bool | false | Lightroom's Treatment: true renders black and white, and `hsl` is then not applied (Lightroom keeps HSL's values but shows the B&W Mix in their place). | `ConvertToGrayscale` |
+| `blackAndWhite.{red,…,magenta}` | −100–100 | 0 | How light each band's colours render in grey, up to a stop either way for a saturated colour. All 0 is the luminance of the colour as printed. | `GrayMixerRed`, … `GrayMixerMagenta` |
+| `splitToning.shadowHue`, `highlightHue` | 0–360 | 0 | Hue of the tint, degrees. | `SplitToningShadowHue`, `SplitToningHighlightHue` |
+| `splitToning.shadowSaturation`, `highlightSaturation` | 0–100 | 0 | Strength of the tint; 0 is none. | `SplitToningShadowSaturation`, `SplitToningHighlightSaturation` |
+| `splitToning.balance` | −100–100 | 0 | Moves the crossing point toward the highlights (−, more of the shadow tint) or the shadows (+). | `SplitToningBalance` |
+| `calibration.{red,green,blue}Hue` | −100–100 | 0 | Turns that primary about the neutral axis, up to 15°: red toward green at +100, green toward blue, blue toward red (Lightroom's directions). Neutrals stay neutral. | `RedHue`, `GreenHue`, `BlueHue` |
+| `calibration.{red,green,blue}Saturation` | −100–100 | 0 | Scales that primary's chroma by up to half again (+) or half (−). | `RedSaturation`, `GreenSaturation`, `BlueSaturation` |
+| `calibration.shadowTint` | −100–100 | 0 | Green (−) or magenta (+) in the shadows. | `ShadowTint` |
+| `vignette.amount` | −100–100 | 0 | Darkens (−) or lightens (+) toward the frame's corners. 0 is none. | `PostCropVignetteAmount` |
+| `vignette.midpoint` | 0–100 | 50 | How far in the falloff starts (0: near the centre). | `PostCropVignetteMidpoint` |
+| `vignette.roundness` | −100–100 | 0 | 0 follows the frame's shape as an ellipse; 100 is a circle; −100 a rounded rectangle. | `PostCropVignetteRoundness` |
+| `vignette.feather` | 0–100 | 50 | Softness of the falloff's edge. | `PostCropVignetteFeather` |
+| `vignette.highlights` | 0–100 | 0 | In `highlight-priority` and `colour-priority`, how much bright areas keep their light under a darkening vignette. | `PostCropVignetteHighlightContrast` |
+| `vignette.style` | `"highlight-priority"`, `"colour-priority"`, `"paint-overlay"` | `"highlight-priority"` | Lightroom's Style: 1, 2, 3. | `PostCropVignetteStyle` |
+| `sharpening.amount` | 0–150 | 0 | Strength of sharpening. 0 is none (Lightroom's default for a raw is 40, for a JPEG 0: the importer writes what the sidecar or its default says). | `Sharpness` |
+| `sharpening.radius` | 0.5–3 | 1 | Size of the detail sharpened, in pixels of the original. | `SharpenRadius` |
+| `sharpening.detail` | 0–100 | 25 | Low values damp sharpening's halos at strong edges; high values sharpen everything alike. | `SharpenDetail` |
+| `sharpening.masking` | 0–100 | 0 | 0 sharpens everywhere; higher values sharpen only edges, leaving smooth areas. | `SharpenEdgeMasking` |
+| `noiseReduction.luminance` | 0–100 | 0 | Smooths luminance noise. 0 is none. | `LuminanceSmoothing` |
+| `noiseReduction.luminanceDetail` | 0–100 | 50 | Higher keeps more fine detail (a smaller threshold of what counts as noise). | `LuminanceNoiseReductionDetail` |
+| `noiseReduction.luminanceContrast` | 0–100 | 0 | Higher gives back some of the contrast smoothing removed. | `LuminanceNoiseReductionContrast` |
+| `noiseReduction.colour` | 0–100 | 0 | Smooths colour noise. 0 is none (Lightroom's default for a raw is 25). | `ColorNoiseReduction` |
+| `noiseReduction.colourDetail` | 0–100 | 50 | Higher keeps more colour at fine edges. | `ColorNoiseReductionDetail` |
+| `noiseReduction.colourSmoothness` | 0–100 | 50 | Higher smooths colour over a larger area. | `ColorNoiseReductionSmoothness` |
+| `effects.halation.amount` | 0–100 | 0 | The engine's Halation Return: the light a bright area returns around itself as a halo, % of its red light. 0 is none. Films measure about 3; 10–15 is the heavy glow of scanned CineStill. | none (the engine's own, `halationReturn`) |
+| `effects.halation.radius` | 0–1000 | 150 | The halo's spread, a Gaussian sigma in micrometres of a 35 mm frame (24 mm on the short edge). | none |
+| `effects.halation.colour` | 0–1 | 0 | The engine's Halo Colour: 0 is a film's red halo (green weaker, blue faint); 1 keeps the light's own colour. | none (the engine's own, `halationColour`) |
+
+The Effects panel's halation is ours and works with Film off. With a film set it adds to the film's
+own halation (`film.halation`), which is a film setting; `filmHalation(stockId)` in the browser
+bundle gives a film's halation in these three numbers, for the panel to start from. To have ours
+stand in for the film's, the app also sets `film.halation` to −6 (off).
+
+### The pipeline's order
+
+Where every control acts, in order. "Scene" is scene-linear Rec. 2020; "print" is linear Display P3.
+
+1. **Decode** (both hosts' native codecs), with the camera profile (`cameraProfile`).
+2. **Geometry** (#36, not built): lens corrections and transforms, then the crop. A stage here
+   changes which pixels exist; everything below sees the cropped frame.
+3. **The scene pass** (ours, `Immich/Detail.h`), on the scene before any other edit, reading
+   neighbouring pixels: noise reduction, then dehaze, clarity, texture and sharpening on the noise
+   reduced scene, then the Effects panel's halation. Skipped when every one is at its default.
+4. **Fotufilm's scene edits**: white balance, highlights and shadows, saturation and vibrance.
+5. **Our pre-film stages** (the `pre_film` hook): calibration, then contrast, whites and blacks.
+6. **The film** (or Film off's plain print) and its strength.
+7. **Our post-film stages** (the `post_film` hook): our grain; then (after a black-and-white film's
+   channels are averaged) the tone curve (parametric, composite points, channel points), HSL, the
+   black-and-white mix, split toning and the vignette.
+8. **Fotufilm's grade**, then the output encode.
+
+Masks (#35) are local adjustments of light, colour, effects and detail: steps 3 to 7 take their
+parameters per pixel from a mask's weight, so a mask reuses these stages rather than adding its own.
 
 ### Lightroom's sliders
 

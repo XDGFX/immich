@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/XDGFX/immich/engine/request/2",
-  "title": "Engine request, version 2",
-  "description": "What the engine renders an original with. See engine/request/README.md for each field's meaning.",
+  "$id": "https://github.com/XDGFX/immich/engine/request/3",
+  "title": "Engine request, version 3",
+  "description": "What the engine renders an original with. See engine/request/README.md for each field's meaning. A field marked `since` arrived in that requestVersion: an older request carrying it is refused.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "requestVersion": { "enum": [1, 2], "default": 2 },
+    "requestVersion": { "enum": [1, 2, 3], "default": 3 },
     "processVersion": { "enum": [1], "default": 1 },
     "film": {
       "type": "object",
@@ -32,7 +32,10 @@
         "contrast": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
         "whites": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
         "blacks": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
-        "localTone": { "type": "boolean", "default": true }
+        "localTone": { "type": "boolean", "default": true },
+        "texture": { "type": "number", "minimum": -100, "maximum": 100, "default": 0, "since": 3 },
+        "clarity": { "type": "number", "minimum": -100, "maximum": 100, "default": 0, "since": 3 },
+        "dehaze": { "type": "number", "minimum": -100, "maximum": 100, "default": 0, "since": 3 }
       }
     },
     "colour": {
@@ -64,11 +67,155 @@
         "roughness": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 }
       }
     },
+    "curve": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "parametric": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shadows": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+            "darks": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+            "lights": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+            "highlights": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+            "shadowSplit": { "type": "number", "minimum": 0, "maximum": 100, "default": 25 },
+            "midtoneSplit": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 },
+            "highlightSplit": { "type": "number", "minimum": 0, "maximum": 100, "default": 75 }
+          }
+        },
+        "point": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rgb": { "$ref": "#/$defs/pointCurve" },
+            "red": { "$ref": "#/$defs/pointCurve" },
+            "green": { "$ref": "#/$defs/pointCurve" },
+            "blue": { "$ref": "#/$defs/pointCurve" }
+          }
+        }
+      }
+    },
+    "hsl": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "hue": { "$ref": "#/$defs/bands" },
+        "saturation": { "$ref": "#/$defs/bands" },
+        "luminance": { "$ref": "#/$defs/bands" }
+      }
+    },
+    "blackAndWhite": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "red": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "orange": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "yellow": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "green": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "aqua": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "blue": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "purple": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "magenta": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 }
+      }
+    },
+    "splitToning": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "shadowHue": { "type": "number", "minimum": 0, "maximum": 360, "default": 0 },
+        "shadowSaturation": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "highlightHue": { "type": "number", "minimum": 0, "maximum": 360, "default": 0 },
+        "highlightSaturation": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "balance": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "shadowTint": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "redHue": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "redSaturation": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "greenHue": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "greenSaturation": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "blueHue": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "blueSaturation": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 }
+      }
+    },
+    "vignette": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "amount": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "midpoint": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 },
+        "roundness": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "feather": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 },
+        "highlights": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "style": { "enum": ["highlight-priority", "colour-priority", "paint-overlay"], "default": "highlight-priority" }
+      }
+    },
+    "sharpening": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "amount": { "type": "number", "minimum": 0, "maximum": 150, "default": 0 },
+        "radius": { "type": "number", "minimum": 0.5, "maximum": 3, "default": 1 },
+        "detail": { "type": "number", "minimum": 0, "maximum": 100, "default": 25 },
+        "masking": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 }
+      }
+    },
+    "noiseReduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "luminance": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "luminanceDetail": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 },
+        "luminanceContrast": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "colour": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "colourDetail": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 },
+        "colourSmoothness": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 }
+      }
+    },
+    "effects": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 3,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "halation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "amount": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+            "radius": { "type": "number", "minimum": 0, "maximum": 1000, "default": 150 },
+            "colour": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
+          }
+        }
+      }
+    },
     "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 0 },
     "cameraProfile": {
       "description": "The camera profile by name; absent is Camera default. Version 2 only: a version-1 request carrying it is refused.",
       "type": "string",
-      "enum": ["Adobe Standard", "Adobe Color"]
+      "enum": ["Adobe Standard", "Adobe Color"],
+      "since": 2
     }
   },
   "$defs": {
@@ -80,6 +227,32 @@
         "tint": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
         "level": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 }
       }
+    },
+    "bands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "red": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "orange": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "yellow": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "green": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "aqua": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "blue": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "purple": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "magenta": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 }
+      }
+    },
+    "pointCurve": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 32,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": { "type": "number", "minimum": 0, "maximum": 255 }
+      },
+      "default": [[0, 0], [255, 255]]
     }
   }
 }

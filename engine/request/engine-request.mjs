@@ -5,8 +5,9 @@
 import { whiteBalanceGains } from '../fotufilm/web/src/color-controls.js'
 import { defaultEdit } from '../fotufilm/web/src/editor-state.js'
 import schema from './schema.json' with { type: 'json' }
+import { detailParameters, kernelSlots } from './immich-controls.mjs'
 
-export const REQUEST_VERSION = 2
+export const REQUEST_VERSION = 3
 export const PROCESS_VERSIONS = schema.properties.processVersion.enum
 /** The camera profiles a request can name; absent is Camera default (README.md). */
 export const CAMERA_PROFILES = schema.properties.cameraProfile.enum
@@ -24,10 +25,12 @@ const resolve = (node) => (node.$ref ? schema.$defs[node.$ref.split('/').pop()] 
 const typeOf = (value) =>
   value === null ? 'null' : Number.isInteger(value) ? 'integer' : Array.isArray(value) ? 'array' : typeof value
 
-/** The value with every default filled in, or an EngineRequestError. */
-function check(node, value, path) {
+/** The value with every default filled in, or an EngineRequestError. `version` is the request's. */
+function check(node, value, path, version) {
   node = resolve(node)
   const field = path || '(request)'
+  // A field newer than the request's version is refused: an older request keeps its meaning.
+  if (value !== undefined && node.since > version) throw new EngineRequestError(field, `needs requestVersion ${node.since}`)
   if (node.type === 'object' || node.properties) {
     if (value === undefined) value = {}
     if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
@@ -36,11 +39,17 @@ function check(node, value, path) {
     return Object.fromEntries(
       Object.entries(node.properties).map(([key, child]) => [
         key,
-        check(child, value[key], path ? `${path}.${key}` : key),
+        check(child, value[key], path ? `${path}.${key}` : key, version),
       ]),
     )
   }
-  if (value === undefined) return node.default
+  if (value === undefined) return structuredClone(node.default)
+  if (node.type === 'array') {
+    if (!Array.isArray(value)) throw new EngineRequestError(field, 'must be an array')
+    if (value.length < node.minItems || value.length > node.maxItems)
+      throw new EngineRequestError(field, `must have ${node.minItems} to ${node.maxItems} items`)
+    return value.map((item, i) => check(node.items, item, `${field}.${i}`, version))
+  }
   if ('const' in node && value !== node.const) throw new EngineRequestError(field, `must be ${node.const}`)
   if (node.enum && !node.enum.includes(value)) throw new EngineRequestError(field, `must be one of ${node.enum.join(', ')}`)
   const types = [node.type ?? []].flat()
@@ -59,10 +68,18 @@ function check(node, value, path) {
 
 /** Parses an engine request: every field filled in, or an EngineRequestError naming the field. */
 export function parseEngineRequest(request) {
-  const parsed = check(schema, request, '')
-  // A version-1 request keeps its meaning: the camera profile arrived in version 2.
-  if (parsed.requestVersion === 1 && parsed.cameraProfile !== undefined)
-    throw new EngineRequestError('cameraProfile', 'needs requestVersion 2')
+  const version = check(schema.properties.requestVersion, request?.requestVersion, 'requestVersion', REQUEST_VERSION)
+  const parsed = check(schema, request, '', version)
+  for (const channel of ['rgb', 'red', 'green', 'blue']) {
+    const points = parsed.curve.point[channel]
+    points.forEach(([x], i) => {
+      if (i > 0 && !(x > points[i - 1][0]))
+        throw new EngineRequestError(`curve.point.${channel}.${i}`, 'must lie right of the point before it')
+    })
+  }
+  const { shadowSplit, midtoneSplit, highlightSplit } = parsed.curve.parametric
+  if (!(shadowSplit < midtoneSplit)) throw new EngineRequestError('curve.parametric.midtoneSplit', 'must be above shadowSplit')
+  if (!(midtoneSplit < highlightSplit)) throw new EngineRequestError('curve.parametric.highlightSplit', 'must be above midtoneSplit')
   return parsed
 }
 
@@ -115,6 +132,9 @@ export function fotufilmRequest(request, host) {
   edit.profile = { ...edit.profile, ...settings }
   for (const band of BANDS)
     for (const axis of AXES) edit.params[`grade${capital(band)}${capital(axis)}`] = grade[band][axis]
+  // Our stages beyond the first block (immich-controls.mjs): the kernels' slots from 14 on, and
+  // the scene pass's parameters, null when it has nothing to do.
+  edit.immich = { slots: kernelSlots(parsed, defaults), detail: detailParameters(parsed, defaults) }
 
   if (host === 'browser') return { edit }
   const [r, g, b] = whiteBalanceGains(light.temperature, light.tint)

@@ -1,0 +1,17 @@
+{
+  "requestVersion": 3,
+  "processVersion": 1,
+  "film": { "enabled": false },
+  "light": { "texture": 30, "clarity": 25, "dehaze": 20 },
+  "curve": {
+    "parametric": { "shadows": 20, "darks": -10, "lights": 15, "highlights": -25, "shadowSplit": 20, "midtoneSplit": 45, "highlightSplit": 80 },
+    "point": { "rgb": [[0, 10], [64, 56], [192, 200], [255, 245]], "blue": [[0, 0], [128, 140], [255, 255]] }
+  },
+  "hsl": { "hue": { "orange": -10, "blue": 20 }, "saturation": { "green": -40, "aqua": 25 }, "luminance": { "blue": -30, "yellow": 15 } },
+  "splitToning": { "shadowHue": 220, "shadowSaturation": 25, "highlightHue": 45, "highlightSaturation": 30, "balance": -20 },
+  "calibration": { "shadowTint": 8, "redHue": 12, "redSaturation": 10, "greenHue": -6, "blueSaturation": 15 },
+  "vignette": { "amount": -35, "midpoint": 40, "roundness": 20, "feather": 70, "highlights": 30 },
+  "sharpening": { "amount": 60, "radius": 1.2, "detail": 35, "masking": 20 },
+  "noiseReduction": { "luminance": 30, "colour": 25 },
+  "effects": { "halation": { "amount": 12, "radius": 200, "colour": 0.2 } }
+}

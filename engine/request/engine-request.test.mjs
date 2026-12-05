@@ -134,3 +134,65 @@ test('a camera profile is one of the two names, version 2 only; absent is Camera
   // A version-1 request without one still parses, and means what it meant.
   assert.deepEqual(fotufilmRequest({ requestVersion: 1, light: { exposure: 1 } }, 'browser'), fotufilmRequest({ light: { exposure: 1 } }, 'browser'))
 })
+
+const VERSION_3 = {
+  light: { texture: 10 }, curve: {}, hsl: {}, blackAndWhite: {}, splitToning: {}, calibration: {}, vignette: {},
+  sharpening: {}, noiseReduction: {}, effects: {},
+}
+
+test('a version-1 or version-2 request carrying a version-3 field is refused, naming it', () => {
+  for (const requestVersion of [1, 2])
+    for (const [group, value] of Object.entries(VERSION_3)) {
+      const field = group === 'light' ? 'light.texture' : group
+      assert.throws(
+        () => parseEngineRequest({ requestVersion, [group]: value }),
+        (error) => error instanceof EngineRequestError && error.field === field && /requestVersion 3/.test(error.message),
+        `${requestVersion} ${field}`,
+      )
+    }
+})
+
+test('every version-3 field at its default asks our stages for nothing, as if left out', () => {
+  const defaults = structuredClone(parseEngineRequest({}))
+  for (const host of ['browser', 'linux']) {
+    const { edit } = fotufilmRequest(defaults, host)
+    assert.ok(edit.immich.slots.every((v) => v === 0))
+    assert.equal(edit.immich.detail, null)
+    assert.deepEqual(fotufilmRequest(defaults, host), fotufilmRequest({}, host))
+  }
+})
+
+test('a version-3 group switched off renders as if it were left out', () => {
+  const request = example('develop-controls')
+  const off = structuredClone(request), left = structuredClone(request)
+  for (const group of ['curve', 'hsl', 'splitToning', 'calibration', 'vignette', 'sharpening', 'noiseReduction', 'effects']) {
+    off[group].enabled = false
+    delete left[group]
+  }
+  off.light.enabled = false
+  delete left.light
+  assert.deepEqual(fotufilmRequest(off, 'browser'), fotufilmRequest(left, 'browser'))
+})
+
+test('a point curve’s x must rise, and the parametric splits must too', () => {
+  for (const [request, field] of [
+    [{ curve: { point: { red: [[0, 0], [0, 10], [255, 255]] } } }, 'curve.point.red.1'],
+    [{ curve: { point: { rgb: [[0, 0]] } } }, 'curve.point.rgb'],
+    [{ curve: { point: { rgb: [[0, 0], [256, 255]] } } }, 'curve.point.rgb.1.0'],
+    [{ curve: { parametric: { shadowSplit: 50 } } }, 'curve.parametric.midtoneSplit'],
+    [{ curve: { parametric: { highlightSplit: 40 } } }, 'curve.parametric.highlightSplit'],
+  ])
+    assert.throws(
+      () => parseEngineRequest(request),
+      (error) => error instanceof EngineRequestError && error.field === field,
+      field,
+    )
+})
+
+test('the scene pass runs only for a control that does something', () => {
+  // The radius, detail and masking shape sharpening, but sharpen nothing at amount 0.
+  assert.equal(fotufilmRequest({ sharpening: { radius: 2, detail: 80, masking: 40 } }, 'linux').edit.immich.detail, null)
+  assert.equal(fotufilmRequest({ sharpening: { amount: 40 } }, 'linux').edit.immich.detail.sharpenAmount, 0.4)
+  assert.equal(fotufilmRequest({ light: { dehaze: -20 } }, 'browser').edit.immich.detail.dehaze, -0.2)
+  assert.equal(fotufilmRequest({ effects: { halation: { amount: 5 } } }, 'browser').edit.immich.detail.halationRadius, 150)
+})
