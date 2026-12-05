@@ -48,7 +48,7 @@ describe(FotufilmController.name, () => {
       );
       expect(service.getCameraProfile).toHaveBeenCalledWith(auth, id, 'Adobe Standard');
       expect(response.status).toBe(200);
-      expect(response.headers['cache-control']).toBe('private, no-store');
+      expect(response.headers['cache-control']).toBe('no-store');
       expect(response.headers['content-type']).toBe('application/octet-stream');
       expect(Buffer.from(response.body as Buffer).toString()).toBe('profile bytes');
     });

@@ -1,7 +1,7 @@
 // @ts-expect-error the engine's request module is plain JavaScript
 import { EngineRequestError, parseEngineRequest } from '../../../engine/request/engine-request.mjs';
 import { describe, expect, it } from 'vitest';
-import { newEdit, PANEL_PART_NAMES, PART_NAMES, PART_SCHEMAS, type Edit, type Field } from './edit.js';
+import { CAMERA_PROFILES, newEdit, PANEL_PART_NAMES, PART_NAMES, PART_SCHEMAS, type Edit, type Field } from './edit.js';
 import { toEngineRequest } from './engine-request.js';
 
 // The engine half's contract: the request every host renders. The edit model's mapping must always
@@ -56,6 +56,12 @@ describe('the engine request against engine/request/schema.json', () => {
     for (const part of PANEL_PART_NAMES) {
       edit.parts[part].enabled = false;
     }
+    expect(errorsOf(edit)).toEqual([]);
+  });
+
+  it.each(CAMERA_PROFILES)('accepts the camera profile %s', (name) => {
+    const edit = newEdit({ id: 'profile', name: 'n' });
+    edit.parts.cameraProfile.name = name;
     expect(errorsOf(edit)).toEqual([]);
   });
 

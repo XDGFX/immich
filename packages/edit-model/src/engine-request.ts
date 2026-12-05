@@ -1,10 +1,11 @@
-// An edit as the engine request, version 1 (engine/request/README.md). The browser preview and
+// An edit as the engine request, version 2 (engine/request/README.md), always: a version-2 request
+// without a camera profile means what version 1 did, so one version serves every edit. The browser preview and
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
 
 import type { Edit } from './edit.js';
 
-export const ENGINE_REQUEST_VERSION = 1;
+export const ENGINE_REQUEST_VERSION = 2;
 
 type Band = { warmth: number; tint: number; level: number };
 

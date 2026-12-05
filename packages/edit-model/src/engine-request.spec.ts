@@ -20,7 +20,7 @@ describe('toEngineRequest', () => {
     Object.assign(edit.parts.grade, { shadowsWarmth: -20, shadowsTint: 10, shadowsLevel: 5, highlightsWarmth: 30 });
 
     expect(toEngineRequest(edit)).toEqual({
-      requestVersion: 1,
+      requestVersion: 2,
       processVersion: 1,
       film: { enabled: true, stock: 'portra400', strength: 70, grain: 0.5, halation: 0 },
       light: {

@@ -14,6 +14,8 @@ export type OriginalInfo = {
   width: number;
   height: number;
   asShotWhite: { x: number; y: number } | null;
+  /** The camera's model as the profiles are matched to it; null for a non-raw or none recorded. */
+  cameraModel: string | null;
   /** Adobe's camera profiles available for this original's camera; [] with no profiles folder. */
   cameraProfiles: string[];
 };
@@ -134,6 +136,7 @@ export class FotufilmRenderRepository {
       width: info.width,
       height: info.height,
       asShotWhite: info.asShotWhite ?? null,
+      cameraModel: typeof info.cameraModel === 'string' ? info.cameraModel : null,
       cameraProfiles: Array.isArray(info.cameraProfiles) ? info.cameraProfiles.map(String) : [],
     };
   }

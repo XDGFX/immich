@@ -93,7 +93,7 @@ export class FotufilmController {
 
   @Get('assets/:id/camera-profiles/:name')
   @Authenticated({ permission: Permission.AssetRead })
-  @Header('Cache-Control', 'private, no-store')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/octet-stream')
   @ApiProduces('application/octet-stream')
   @FileResponse()

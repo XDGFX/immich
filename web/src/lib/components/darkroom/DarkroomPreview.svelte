@@ -7,7 +7,7 @@
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
   import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
-  import { giveCameraProfile, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
+  import { giveCameraProfile, isCameraProfileError, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
   import {
     ENGINE_API_VERSION,
     EngineVersionError,
@@ -145,7 +145,15 @@
     const request = requestFor($state.snapshot(darkroom.edit));
     const dragging = darkroom.dragging;
     if (status === 'ready') {
-      renderer?.request(request, dragging).catch((error: unknown) => console.warn('[darkroom] preview failed', error));
+      renderer?.request(request, dragging).catch((error: unknown) => {
+        console.warn('[darkroom] preview failed', error);
+        // The bundle refused the profile (profile-unavailable or profile-invalid): show Camera default and say so.
+        if (isCameraProfileError(error) && request.cameraProfile) {
+          given = given.filter((name) => name !== request.cameraProfile);
+          profileFailed = true;
+          onprofile({ engine: true, failed: true });
+        }
+      });
     }
   });
 

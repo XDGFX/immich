@@ -352,6 +352,7 @@ describe('camera profiles', () => {
       width: 10,
       height: 10,
       asShotWhite: null,
+      cameraModel: null,
       cameraProfiles: ['Adobe Standard', 'Adobe Vivid', '../../etc/passwd'],
     });
 
