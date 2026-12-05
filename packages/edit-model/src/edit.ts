@@ -41,7 +41,10 @@ export const PART_SCHEMAS = {
   },
   light: {
     enabled: enabled(),
-    /** Kelvin relative to the scene's own light: 6504 leaves it as shot. */
+    /**
+     * Kelvin relative to the scene's own light: 6504 leaves it as shot. As Lightroom's, the light
+     * named is balanced away, so lower is cooler and higher warmer (engine/request/README.md).
+     */
     temperature: number(6504, 2500, 12_000, 10),
     /** Green (−) to magenta (+), Δuv × 10⁴. */
     tint: number(0, -100, 100),

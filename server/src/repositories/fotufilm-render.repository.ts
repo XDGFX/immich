@@ -14,29 +14,46 @@ export const RENDER_ERROR_CODES = [
   'undecodable-original',
   'render-failed',
   'starting',
+  'busy',
+  'body-too-large',
+  'original-too-large',
   'unreachable',
   'unexpected-response',
 ] as const;
 
 export type RenderErrorCode = (typeof RENDER_ERROR_CODES)[number];
 
-/** Codes worth asking again within the retry budget: the container is starting or restarting. */
-const RETRYABLE: ReadonlySet<RenderErrorCode> = new Set(['starting', 'unreachable']);
+/**
+Codes worth asking again within the retry budget: the container is starting, restarting, or has
+eight renders waiting. Every other code is final for this original and edit.
+*/
+const RETRYABLE: ReadonlySet<RenderErrorCode> = new Set(['starting', 'busy', 'unreachable']);
 
 export class RenderError extends Error {
   readonly retryable: boolean;
 
   constructor(
     readonly code: RenderErrorCode,
-    message: string,
+    /** What immich-render said, without this error's prefix. */
+    readonly detail: string,
     readonly status?: number,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; retryAfterMs?: number },
   ) {
-    super(`immich-render: ${code}: ${message}`, options);
+    super(`immich-render: ${code}: ${detail}`, options);
     this.name = 'RenderError';
     this.retryable = RETRYABLE.has(code);
+    this.retryAfterMs = options?.retryAfterMs;
   }
+
+  /** How long the container asked to be left before the next request (`Retry-After`), if it did. */
+  readonly retryAfterMs?: number;
 }
+
+/** Retry-After in seconds (the container's form), as milliseconds; undefined when absent or a date. */
+const retryAfterMs = (header: string | null) => {
+  const seconds = header === null ? NaN : Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+};
 
 const isRenderErrorCode = (code: unknown): code is RenderErrorCode =>
   typeof code === 'string' && (RENDER_ERROR_CODES as readonly string[]).includes(code);
@@ -75,11 +92,15 @@ export class FotufilmRenderRepository {
     return result;
   }
 
-  /** How often, and how far apart, a starting or restarting container is asked again: a minute in all. */
+  /**
+  How often, and how far apart, a starting or restarting container is asked again. The budget is
+  their product, a minute: a busy container's Retry-After is waited out only within it.
+  */
   retry = { attempts: 30, waitMs: 2000 };
 
   private async renderNow({ originalPath, edit }: RenderRequest): Promise<Buffer> {
     const body = JSON.stringify({ original: toRenderPath(originalPath), request: toEngineRequest(edit) });
+    const deadline = Date.now() + this.retry.attempts * this.retry.waitMs;
     for (let attempt = 1; ; attempt++) {
       try {
         return await this.post(body);
@@ -87,7 +108,11 @@ export class FotufilmRenderRepository {
         if (!(error instanceof RenderError) || !error.retryable || attempt >= this.retry.attempts) {
           throw error;
         }
-        await sleep(this.retry.waitMs);
+        const wait = error.retryAfterMs ?? this.retry.waitMs;
+        if (Date.now() + wait > deadline) {
+          throw error;
+        }
+        await sleep(wait);
       }
     }
   }
@@ -120,7 +145,9 @@ export class FotufilmRenderRepository {
       // Not the contract's JSON error body.
     }
     if (!response.ok && isRenderErrorCode(parsed.error)) {
-      throw new RenderError(parsed.error, String(parsed.message ?? response.statusText), response.status);
+      throw new RenderError(parsed.error, String(parsed.message ?? response.statusText), response.status, {
+        retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
+      });
     }
     throw new RenderError(
       'unexpected-response',

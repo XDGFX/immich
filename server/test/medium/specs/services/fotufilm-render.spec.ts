@@ -12,7 +12,7 @@ import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
 import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
-import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
+import { FotufilmRenderRepository, RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MediaRepository } from 'src/repositories/media.repository.js';
@@ -120,6 +120,29 @@ describe('the render seam', () => {
 
     await expect(editedFiles(ctx, asset.id)).resolves.toEqual(before);
     expect(before.every(({ path }) => existsSync(path))).toBe(true);
+  });
+
+  it('records an original immich-render refuses for good, keeps the edited files, ends the job, and clears it once a render succeeds', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    const { asset } = await editedOriginal(ctx, folder.path);
+    const render = ctx.getMock(FotufilmRenderRepository).render;
+    render.mockResolvedValue(await rendered());
+    await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+    const before = await editedFiles(ctx, asset.id);
+
+    render.mockRejectedValue(new RenderError('original-too-large', 'The original is over 30 megapixels', 422));
+    await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Failed);
+
+    expect(render).toHaveBeenCalledTimes(2);
+    await expect(editedFiles(ctx, asset.id)).resolves.toEqual(before);
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({
+      renderFailure: { code: 'original-too-large', message: 'The original is over 30 megapixels' },
+    });
+
+    render.mockResolvedValue(await rendered());
+    await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ renderFailure: null });
   });
 
   it("never calls immich-render from the original's own thumbnail job, and keeps the edited files", async () => {

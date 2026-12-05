@@ -104,7 +104,9 @@ export class MockData {
 
   /** Immich fork: an original's edits as the server caches them. */
   getFotufilmEdits(assetId: string): ResponseOf<'getFotufilmEdits'> {
-    return this.fotufilmEdits.get(assetId) ?? { edits: [], currentId: null, unreadableReason: null };
+    return (
+      this.fotufilmEdits.get(assetId) ?? { edits: [], currentId: null, unreadableReason: null, renderFailure: null }
+    );
   }
 
   setFotufilmEdits(assetId: string, edits: ResponseOf<'getFotufilmEdits'>) {
@@ -121,6 +123,7 @@ export class MockData {
       edits: saved,
       currentId: edit.id,
       unreadableReason: null,
+      renderFailure: null,
     }).getFotufilmEdits(assetId);
   }
 

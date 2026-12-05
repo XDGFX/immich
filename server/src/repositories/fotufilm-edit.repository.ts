@@ -3,9 +3,11 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { DB } from 'src/schema/index.js';
+import type { RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
 
 export type CachedEdits = { edits: Edit[]; currentId: string | null };
 export type OriginalState = { unreadableReason: string | null; sidecarModifiedAt: Date | null };
+export type OriginalStateRead = OriginalState & { renderFailure: RenderFailure | null };
 
 /** Immich fork: the edit cache (ADR 0002). Only the fork's services write to it. */
 @Injectable()
@@ -77,13 +79,28 @@ export class FotufilmEditRepository {
     });
   }
 
-  async getState(assetId: string): Promise<OriginalState | undefined> {
+  async getState(assetId: string): Promise<OriginalStateRead | undefined> {
     const row = await this.db
       .selectFrom('fotufilm_original')
-      .select(['unreadableReason', 'sidecarModifiedAt'])
+      .select(['unreadableReason', 'sidecarModifiedAt', 'renderFailure'])
       .where('assetId', '=', assetId)
       .executeTakeFirst();
-    return row && { unreadableReason: row.unreadableReason, sidecarModifiedAt: row.sidecarModifiedAt as Date | null };
+    return (
+      row && {
+        unreadableReason: row.unreadableReason,
+        sidecarModifiedAt: row.sidecarModifiedAt as Date | null,
+        renderFailure: row.renderFailure,
+      }
+    );
+  }
+
+  /** Records why the current edit's render failed, or clears it (null). */
+  async setRenderFailure(assetId: string, renderFailure: RenderFailure | null): Promise<void> {
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, renderFailure })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ renderFailure }))
+      .execute();
   }
 
   async setState(assetId: string, state: OriginalState): Promise<void> {

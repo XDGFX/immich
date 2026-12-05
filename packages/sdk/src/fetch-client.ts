@@ -1833,11 +1833,18 @@ export type FotufilmEdit = {
     /** Process version the edit renders with */
     processVersion: number;
 };
+export type FotufilmRenderFailure = {
+    /** immich-render error code, such as original-too-large */
+    code: string;
+    /** What immich-render said */
+    message: string;
+} | null;
 export type FotufilmEditsResponseDto = {
     /** ID of the current edit, null when there is none */
     currentId: string | null;
     /** Every saved edit of the original, oldest first */
     edits: FotufilmEdit[];
+    renderFailure: FotufilmRenderFailure;
     /** Why the sidecar's ff: could not be read; the cached edits are shown until the next save */
     unreadableReason: string | null;
 };

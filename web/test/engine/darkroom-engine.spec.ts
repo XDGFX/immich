@@ -46,6 +46,15 @@ const mean = (pixels: number[]) => {
   return sum / count;
 };
 
+/** The mean of one channel: 0 red, 1 green, 2 blue. */
+const channelMean = (pixels: number[], channel: number) => {
+  let sum = 0;
+  for (let index = channel; index < pixels.length; index += 4) {
+    sum += pixels[index];
+  }
+  return sum / (pixels.length / 4);
+};
+
 const differing = (a: number[], b: number[]) => {
   let count = 0;
   for (let index = 0; index < a.length; index++) {
@@ -105,10 +114,18 @@ test.describe('the darkroom with the real engine', () => {
     // frame may be either; later frames are on the expected backend (asserted below).
     await expect(preview(page)).toHaveAttribute('data-backend', /^(webgpu|simd)$/);
 
+    // A lower Temperature is cooler, as the contract has it: blue rises against red.
+    await slide(page, 'light', 'darkroom_control_temperature', 4000);
+    const cooled = await frameAfter(page, opened.frames);
+    const balance = (pixels: number[]) => channelMean(pixels, 2) - channelMean(pixels, 0);
+    expect(balance(cooled.pixels)).toBeGreaterThan(balance(opened.pixels) + 5);
+    await slide(page, 'light', 'darkroom_control_temperature', 6504);
+    const neutral = await frameAfter(page, cooled.frames);
+
     // Exposure up brightens it.
     await slide(page, 'light', 'darkroom_control_exposure', 1.5);
-    const exposed = await frameAfter(page, opened.frames);
-    expect(mean(exposed.pixels)).toBeGreaterThan(mean(opened.pixels) + 5);
+    const exposed = await frameAfter(page, neutral.frames);
+    expect(mean(exposed.pixels)).toBeGreaterThan(mean(neutral.pixels) + 5);
 
     // With Film off, our grain changes the picture, and switching the Grain panel off removes it.
     await page.locator('[data-panel="film"]').getByRole('switch').click();
@@ -140,5 +157,18 @@ test.describe('the darkroom with the real engine', () => {
     for (const [r, g, b] of blackAndWhite) {
       expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(3);
     }
+
+    // The film's strength and halation reach the engine: strength 0 prints as Film off, and a
+    // halation away from the stock's own changes the film's rendering.
+    await page.locator('[data-panel="film"]').getByRole('switch').click();
+    const filmFrame = await frameAfter(page, smooth.frames);
+    await slide(page, 'film', 'darkroom_control_strength', 0);
+    const noStrength = await frameAfter(page, filmFrame.frames);
+    expect(differing(filmFrame.pixels, noStrength.pixels)).toBeGreaterThan(filmFrame.pixels.length / 20);
+    await slide(page, 'film', 'darkroom_control_strength', 100);
+    const fullStrength = await frameAfter(page, noStrength.frames);
+    await slide(page, 'film', 'darkroom_control_halation', 6);
+    const halated = await frameAfter(page, fullStrength.frames);
+    expect(differing(fullStrength.pixels, halated.pixels)).toBeGreaterThan(0);
   });
 });

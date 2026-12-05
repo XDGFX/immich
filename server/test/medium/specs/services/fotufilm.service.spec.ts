@@ -86,6 +86,7 @@ describe(FotufilmService.name, () => {
         edits: [edit],
         currentId: edit.id,
         unreadableReason: null,
+        renderFailure: null,
       });
       await expect(ctx.get(AssetRepository).getById(asset.id)).resolves.toMatchObject({ isEdited: true });
       await expect(ctx.get(AssetEditRepository).getAll(asset.id)).resolves.toEqual([]);
@@ -126,6 +127,7 @@ describe(FotufilmService.name, () => {
         edits: [sessionEdit('session-1', 1), sessionEdit('session-2', -1)],
         currentId: 'session-2',
         unreadableReason: null,
+        renderFailure: null,
       });
       expect(readSidecar(await readFile(join(folder.path, 'P1000002.xmp'), 'utf8'))).toMatchObject({
         edits: response.edits,
@@ -147,6 +149,7 @@ describe(FotufilmService.name, () => {
         edits: [edit],
         currentId: edit.id,
         unreadableReason: null,
+        renderFailure: null,
       });
     });
   });
@@ -212,6 +215,7 @@ describe(FotufilmService.name, () => {
         edits: [saved, next],
         currentId: next.id,
         unreadableReason: null,
+        renderFailure: null,
       });
       expect(readSidecar(await readFile(sidecar, 'utf8')).kind).toBe('edits');
     });

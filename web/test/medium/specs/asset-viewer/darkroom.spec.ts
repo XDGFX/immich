@@ -131,6 +131,35 @@ test.describe('darkroom', () => {
     await expect(room.history.locator('[data-kind="switch"]')).toHaveCount(3);
   });
 
+  test("moves the film's strength and halation like any other control, and saves them", async ({ page, app, api }) => {
+    await openEditor(page, app);
+    const room = darkroom(page);
+    await room.panel('film').getByRole('combobox').selectOption('portra400');
+
+    for (const [key, value] of [
+      ['darkroom_control_strength', 160],
+      ['darkroom_control_halation', -2.5],
+    ] as const) {
+      const slider = room.slider('film', key);
+      await expect(slider).toBeEnabled();
+      await slide(page, slider, value);
+    }
+    await room.save.click();
+
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photos[1].id },
+      body: {
+        edit: expect.objectContaining({
+          parts: expect.objectContaining({
+            film: expect.objectContaining({ stock: 'portra400', strength: 160, halation: -2.5 }),
+          }),
+        }),
+      },
+    });
+    await expect(room.history.locator('[data-kind="slider"]')).toHaveCount(2);
+  });
+
   test('keeps the Grain panel working with Film off, and saves its grain', async ({ page, app, api }) => {
     await openEditor(page, app);
     const room = darkroom(page);
@@ -183,6 +212,34 @@ test.describe('darkroom', () => {
     await expect(room.root).toHaveAttribute('data-ready', 'true');
     expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
     expect(logger.error).toHaveBeenCalledWith(/409/);
+  });
+
+  test.describe('when the server could not render the saved edit', () => {
+    for (const [code, key] of [
+      ['original-too-large', 'darkroom_render_original_too_large'],
+      ['render-failed', 'darkroom_render_failed'],
+    ] as const) {
+      test(`shows ${code} in the top bar`, async ({ page, app, data }) => {
+        data.setFotufilmEdits(photos[1].id, {
+          edits: [],
+          currentId: null,
+          unreadableReason: null,
+          renderFailure: { code, message: `${code} in this test` },
+        });
+
+        await openEditor(page, app);
+
+        const failure = page.getByTestId('darkroom-render-failure');
+        await expect(failure).toHaveText(key);
+        await expect(failure).toHaveAttribute('data-code', code);
+        await expect(failure).toHaveAttribute('title', `${code} in this test`);
+      });
+    }
+
+    test('shows nothing when the last render succeeded', async ({ page, app }) => {
+      await openEditor(page, app);
+      await expect(page.getByTestId('darkroom-render-failure')).toHaveCount(0);
+    });
   });
 
   test('without an engine bundle, says so, shows the photo unedited and still saves', async ({ page, app, api }) => {

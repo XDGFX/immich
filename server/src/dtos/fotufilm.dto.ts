@@ -64,6 +64,14 @@ const FotufilmEditsResponseSchema = z
       .string()
       .nullable()
       .describe("Why the sidecar's ff: could not be read; the cached edits are shown until the next save"),
+    renderFailure: z
+      .object({
+        code: z.string().describe('immich-render error code, such as original-too-large'),
+        message: z.string().describe('What immich-render said'),
+      })
+      .nullable()
+      .describe('Why immich-render last refused to render the current edit; null once a render succeeds')
+      .meta({ id: 'FotufilmRenderFailure' }),
   })
   .meta({ id: 'FotufilmEditsResponseDto' });
 

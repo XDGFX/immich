@@ -23234,6 +23234,9 @@
             },
             "type": "array"
           },
+          "renderFailure": {
+            "$ref": "#/components/schemas/FotufilmRenderFailure"
+          },
           "unreadableReason": {
             "description": "Why the sidecar's ff: could not be read; the cached edits are shown until the next save",
             "nullable": true,
@@ -23243,6 +23246,7 @@
         "required": [
           "currentId",
           "edits",
+          "renderFailure",
           "unreadableReason"
         ],
         "type": "object"
@@ -23482,6 +23486,25 @@
           "grade",
           "grain",
           "light"
+        ],
+        "type": "object"
+      },
+      "FotufilmRenderFailure": {
+        "description": "Why immich-render last refused to render the current edit; null once a render succeeds",
+        "nullable": true,
+        "properties": {
+          "code": {
+            "description": "immich-render error code, such as original-too-large",
+            "type": "string"
+          },
+          "message": {
+            "description": "What immich-render said",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
         ],
         "type": "object"
       },

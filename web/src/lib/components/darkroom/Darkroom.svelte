@@ -57,6 +57,10 @@
   let saving = $state(false);
   let saveError = $state<string>();
   let unreadable = $state<string | null>(null);
+  /** Why the server last could not render this original's edit into Immich's files. */
+  let renderFailure = $state<{ code: string; message: string } | null>(null);
+  /** immich-render's code for an original over its pixel limit: no render of it can succeed. */
+  const ORIGINAL_TOO_LARGE = 'original-too-large';
   let frame = $state.raw<Pixels>();
   let historyOpen = $state(false);
 
@@ -90,11 +94,17 @@
     saveError = undefined;
     sessionId = crypto.randomUUID();
     savedOnce = false;
-    const { edits, currentId, unreadableReason } = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
+    const {
+      edits,
+      currentId,
+      unreadableReason,
+      renderFailure: failure,
+    } = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
     if (photo.id !== asset.id) {
       return;
     }
     unreadable = unreadableReason;
+    renderFailure = failure;
     const current = (edits as Edit[]).find((edit) => edit.id === currentId);
     darkroom = new Darkroom(newEdit({ id: sessionId, name: current?.name ?? '', parts: current?.parts }));
   };
@@ -122,6 +132,7 @@
         savedOnce = true;
         savedAny = true;
         unreadable = null;
+        renderFailure = null;
       },
       onError: (error) => {
         const reason = getServerErrorMessage(error) ?? String(error);
@@ -305,6 +316,17 @@
     >
     <span class="file">{asset.originalFileName}</span>
     {#if darkroom?.edit.name}<span class="edit-name">{darkroom.edit.name}</span>{/if}
+    {#if renderFailure}
+      <span
+        class="status"
+        title={renderFailure.message}
+        data-testid="darkroom-render-failure"
+        data-code={renderFailure.code}
+        >{renderFailure.code === ORIGINAL_TOO_LARGE
+          ? $t('darkroom_render_original_too_large')
+          : $t('darkroom_render_failed', { values: { reason: renderFailure.message } })}</span
+      >
+    {/if}
     {#if unreadable}
       <span class="status" title={unreadable} data-testid="darkroom-unreadable"
         >{$t('darkroom_sidecar_unreadable')}</span

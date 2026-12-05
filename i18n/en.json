@@ -909,6 +909,8 @@
   "darkroom_panel_turn_off": "Turn {panel} off to compare",
   "darkroom_panel_turn_on": "Turn {panel} on",
   "darkroom_presets": "Presets",
+  "darkroom_render_failed": "Saved, but the server could not render this edit, so Immich still shows the previous one: {reason}",
+  "darkroom_render_original_too_large": "Saved, but this original is too large for the server to render (over its pixel limit), so Immich still shows it without this edit. The edit stays in the sidecar.",
   "darkroom_save": "Save",
   "darkroom_save_failed": "The edit was not saved: {reason}",
   "darkroom_scope": "Scope",
