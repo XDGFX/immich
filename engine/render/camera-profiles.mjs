@@ -282,6 +282,13 @@ export function profileBlob(dcp, look = null) {
   const cm2 = dcp.colorMatrix2 && k2 !== k1 ? dcp.colorMatrix2 : dcp.colorMatrix1
   const fm1 = dcp.forwardMatrix1 ?? dcp.forwardMatrix2 ?? null
   const fm2 = (k2 !== k1 && dcp.forwardMatrix2) || fm1
+  // What ImmichCameraProfile.cpp parse() refuses, refused here, so a profile is offered only if it
+  // will render: finite matrices, invertible colour matrices, and forward matrices either absent or
+  // both invertible.
+  for (const matrix of [dcp.colorMatrix1, cm2, fm1, fm2])
+    if (matrix && !matrix.every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)) throw new ProfileFileError('a matrix is out of range')
+  if (!invertible(dcp.colorMatrix1) || !invertible(cm2)) throw new ProfileFileError('a colour matrix is singular')
+  if (fm1 && (!invertible(fm1) || !invertible(fm2))) throw new ProfileFileError('a forward matrix is singular')
   const steps = []
   if (dcp.hueSatMap) steps.push({ kind: 0, table: dcp.hueSatMap })
   if (dcp.baselineExposureOffset) steps.push({ kind: 2, factor: 2 ** dcp.baselineExposureOffset })
@@ -323,6 +330,12 @@ export function profileBlob(dcp, look = null) {
     parts.push(u32(0))
   }
   return Buffer.concat(parts)
+}
+
+/** Whether a 3×3 matrix has an inverse, by the determinant test ImmichCameraProfile.cpp uses. */
+function invertible([a, b, c, d, e, f, g, h, i]) {
+  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+  return Number.isFinite(det) && Math.abs(det) >= 1e-12
 }
 
 /** Reads `length` bytes at `position` of an open file, or fewer at its end. */
@@ -466,12 +479,19 @@ export function createProfileStore(folder, { maxAgeMs = 5 * 60 * 1000, now = () 
   return {
     async available(cameraModel) {
       const names = []
-      for (const name of [ADOBE_STANDARD, ADOBE_COLOR]) if (await sources(cameraModel, name)) names.push(name)
+      for (const name of [ADOBE_STANDARD, ADOBE_COLOR]) if (await this.blob(cameraModel, name)) names.push(name)
       return names
     },
+    /** The blob, or null when there is none or its files make one the engine would refuse. */
     async blob(cameraModel, name) {
       const found = await sources(cameraModel, name)
-      return found && profileBlob(found.dcp, found.look)
+      if (!found) return null
+      try {
+        return profileBlob(found.dcp, found.look)
+      } catch (error) {
+        if (error instanceof ProfileFileError) return null
+        throw error
+      }
     },
   }
 }
