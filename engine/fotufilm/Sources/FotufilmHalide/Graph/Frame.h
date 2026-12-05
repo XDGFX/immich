@@ -1140,7 +1140,13 @@ inline Func build_print(Backend &b, const PrintInputs &in, Func developed, Var x
     Expr composed = in.monochrome
         ? (display_view(x, y, 0) + display_view(x, y, 1) + display_view(x, y, 2)) / 3.0f
         : display_view(x, y, c);
-    printed(x, y, c) = color_grade(configuration, c, composed);
+    // Immich fork: our finishing stages, on the print as composed (a black-and-white film's
+    // channels already averaged), held once since each reads all three channels.
+    Func composed_view(name("immich_composed"));
+    composed_view(x, y, c) = composed;
+    Func finished = b.store(immich::post_print(configuration, composed_view, x, y, c, approximate),
+                            Store::Display, 3);
+    printed(x, y, c) = color_grade(configuration, c, finished(x, y, c));
     return printed;
 }
 

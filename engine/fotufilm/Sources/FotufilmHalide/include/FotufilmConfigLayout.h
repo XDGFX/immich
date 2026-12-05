@@ -393,10 +393,19 @@ enum {
     /// rounded to float, the film grain's Poisson limits (Stages/Random.h poisson_sample), so every
     /// backend draws the same counts; zero, and the kernel computes them itself. FilmEngine writes
     /// 12 and 13 for every Swift host, so every host whose configuration it builds now compares
-    /// against the host's limit (a single grain draw moves at isolated pixels against before). All
-    /// zero is identity for every other stage. A pack carries the whole configuration: one sealed
-    /// before this block grew has fewer slots, and the browser refuses it (engine.js checks the
-    /// length), so packs are exported again with the engine.
+    /// against the host's limit (a single grain draw moves at isolated pixels against before). 14
+    /// on (engine/request/immich-controls.mjs SLOTS, Immich/Stages.h slots): 14, the tone curve's
+    /// switch; 15-785, its red, green and blue tables, 257 encoded values each over encoded 0-1;
+    /// 786, HSL's switch; 787-810, per band (red, orange, yellow, green, aqua, blue, purple,
+    /// magenta) the hue shift in degrees and the saturation and luminance over 100; 811, the black-
+    /// and-white mix's switch; 812-819, its eight bands over 100; 820, split toning's switch;
+    /// 821-827, the shadow and highlight colours as channel multipliers and the balance over 100;
+    /// 828, calibration's switch; 829-838, its 3x3 matrix on Rec.2020 by rows and the shadow tint
+    /// over 100; 839, the vignette's switch; 840-845, its amount, midpoint, roundness, feather and
+    /// highlights over 100 and its style (1-3). All zero is identity for every stage. A pack
+    /// carries the whole configuration: one sealed before this block grew has fewer slots, and the
+    /// browser refuses it (engine.js checks the length), so packs are exported again with the
+    /// engine.
     FOTUFILM_CONFIG_IMMICH = 18532,
 };
 
@@ -520,9 +529,9 @@ enum {
     FOTUFILM_CONFIG_COUPLER_CROSS_POINTWISE_SHARE_COUNT = 1,
     FOTUFILM_CONFIG_SCAN_FLARE_COUNT = 3,
     FOTUFILM_CONFIG_SCAN_BALANCE_COUNT = 195,
-    FOTUFILM_CONFIG_IMMICH_COUNT = 14,
+    FOTUFILM_CONFIG_IMMICH_COUNT = 846,
 };
 
-enum { FOTUFILM_FRAME_CONFIGURATION_COUNT = 18546 };
+enum { FOTUFILM_FRAME_CONFIGURATION_COUNT = 19378 };
 
 #endif

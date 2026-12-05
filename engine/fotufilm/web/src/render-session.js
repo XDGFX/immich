@@ -738,6 +738,8 @@ export class RenderSession {
           // A scanned negative's tone acts on its print, keyed by each pixel's own brightness.
           localTone: negative ? false : edit.localTone,
           labScanDodging: edit.profile?.labScanDodging ?? 1,
+          // Immich fork (Apache-2.0 §4(b) change notice): our kernels' slots from 14 on.
+          immichSlots: edit.immich?.slots,
         }
         const needsMeter =
           !negative &&

@@ -33,6 +33,16 @@ public struct WebNativeEdit: Decodable {
         public var halationModel: String?
         /// Set on a scanned negative: how the scan is read as the edit's film.
         public var negative: Negative?
+        /// Immich fork (Apache-2.0 §4(b) change notice): what engine/request/immich-controls.mjs
+        /// hands our stages beyond the first slots.
+        public var immich: Immich?
+    }
+
+    /// Immich fork: our kernels' slots from 14 on, and the scene pass's parameters (nil when it
+    /// has nothing to do).
+    public struct Immich: Decodable {
+        public var slots: [Double]?
+        public var detail: [String: Double]?
     }
 
     /// A scanned negative's reading the editor keeps: the clear film it is measured against and
@@ -259,12 +269,15 @@ public struct WebNativeEdit: Decodable {
         if let params = edit.params {
             let percent = { (key: String) in Float((params[key] ?? 0) / 100) }
             let seed = UInt32(truncatingIfNeeded: Int64(params["immichGrainSeed"] ?? 0))
-            options.immich = [0, 0, percent("immichContrast"), percent("immichWhites"),
-                              percent("immichBlacks"), percent("immichGrainAmount"),
-                              percent("immichGrainSize"), percent("immichGrainRoughness"),
-                              Float(seed & 0xffff), Float(seed >> 16),
-                              Float((params["immichStrength"] ?? 100) / 100 - 1),
-                              Float(params["immichPlainGain"] ?? 1)]
+            var slots: [Float] = [0, 0, percent("immichContrast"), percent("immichWhites"),
+                                  percent("immichBlacks"), percent("immichGrainAmount"),
+                                  percent("immichGrainSize"), percent("immichGrainRoughness"),
+                                  Float(seed & 0xffff), Float(seed >> 16),
+                                  Float((params["immichStrength"] ?? 100) / 100 - 1),
+                                  Float(params["immichPlainGain"] ?? 1)]
+            slots += [0, 0]  // 12 and 13: FilmEngine writes the grain's limits
+            slots += (edit.immich?.slots ?? []).map { Float($0) }
+            options.immich = slots
             if let r = params["immichWhiteBalanceR"], let g = params["immichWhiteBalanceG"],
                let b = params["immichWhiteBalanceB"] {
                 options.immichWhiteBalance = [Float(r), Float(g), Float(b)]

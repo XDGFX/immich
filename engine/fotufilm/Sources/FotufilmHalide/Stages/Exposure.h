@@ -230,8 +230,11 @@ inline Halide::Expr plain_print(Halide::ImageParam &configuration,
             + kRec2020ToP3[3 * index + 1] * g
             + kRec2020ToP3[3 * index + 2] * b;
     };
-    // Immich fork: the post-film hook, on linear P3 before the grade (here with no film).
-    immich::RGB hooked = immich::post_film(configuration, {row(0), row(1), row(2)}, x, y, false);
+    // Immich fork: the post-film hook and our finishing stages, on linear P3 before the grade
+    // (here with no film).
+    immich::RGB hooked = immich::post_print(
+        configuration, immich::post_film(configuration, {row(0), row(1), row(2)}, x, y, false), x, y,
+        false);
     return color_grade(configuration, channel,
                        Halide::mux(channel, {hooked.r, hooked.g, hooked.b}));
 }
