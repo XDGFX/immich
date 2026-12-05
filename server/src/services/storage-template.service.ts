@@ -262,7 +262,9 @@ export class StorageTemplateService extends BaseService {
           });
         }
         // Immich fork: the editor's sidecar, when Immich tracks another, and the rendered copy follow.
-        if (oldPath !== newPath && (await this.storageRepository.checkFileExists(newPath))) {
+        // Only once Immich has recorded the original at its new path, so a failed move leaves them be.
+        const moved = await this.assetRepository.getById(id);
+        if (oldPath !== newPath && moved?.originalPath === newPath) {
           await moveFollowers(this.storageRepository, oldPath, newPath, { except: sidecarPath });
         }
       } catch (error: any) {
