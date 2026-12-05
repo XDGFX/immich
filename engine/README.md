@@ -53,9 +53,11 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/*.test.mjs engine/render/*.test.mjs  # translator, immich-render's API and PNG writer
+node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs  # translator, immich-render's API, sizes and PNG writer, fixtures
 engine/scripts/render.sh build              # immich-render's image (engine/render/README.md)
-node engine/scripts/test-parity.mjs [--cpu] # browser build against the real immich-render, full size
+node engine/scripts/test-parity.mjs         # browser build (WebGPU and SIMD) against the real immich-render, full size
+#   --only NAME   one case;  --keep   leave the container running;  --reuse   use the running one, if built from this tree
+#   --original PATH --request JSON   one ad-hoc case
 ```
 
 Run the parity test whenever kernels, decoders, the request translator or the Lensfun pin change.
@@ -158,7 +160,7 @@ Adding a control:
    `immich…` key; `web/src/engine.js` `applyControls` (browser) and `WebNativeEdit.options`
    (Linux) put it in the slot.
 4. The stage in `Immich/Stages.h`, called from a hook; identity at its default.
-5. A golden case in `goldens/sets.mjs` and a parity case in `request/parity.mjs`; approve the
+5. A case in `goldens/sets.mjs`, which is both the golden set and the parity set; approve the
    goldens deliberately (see "Golden renders"), rebuild the browser engine, and run the parity test.
 
 A stage that reads neighbouring pixels (clarity, sharpening, noise reduction) needs a Func-level
@@ -173,7 +175,7 @@ at full size for the parity test (`test-parity.mjs`, which adds one synthetic JP
 them are 16-bit goldens through immich-render's own full-size path (`test-render.mjs`). The PNGs
 live outside git, with their hashes in `goldens/pv1.json` and `goldens/pv1-render.json`.
 
-The re-approval rule (ADR 0002): a process version's goldens may be approved again only until
+The re-approval rule (ADR 0002, Consequences): a process version's goldens may be approved again only until
 that version first deploys. Process version 1 is whatever first deploys, so until then its goldens
 move with the engine, each approval saying in its commit which goldens moved and why; after it,
 never. From then on a change that moves any golden is a new process version, and the old one's
@@ -262,6 +264,10 @@ goes to any registry.
 
 ## Known gaps
 
-- `film.strength` and `film.halation` are accepted but not rendered (`request/README.md`).
-- The browser's profile builder (`profile/builder.wasm`, Swift wasm SDK) is not built: lens
-  correction and film settings in the browser need it. The film settings catalogue is built.
+- Three places where both hosts render as the browser does rather than as Fotufilm does natively:
+  HDR highlight shaping, spectral white balance and the film gauge following the sensor. Measured,
+  with what each would take and a recommendation, in
+  [`docs/research/browser-native-differences.md`](../docs/research/browser-native-differences.md).
+  Not decided.
+- Lens correction and camera profiles: the profiles folder is mounted and read by nothing yet
+  (#30, #36).

@@ -9,7 +9,7 @@
 //   goldens.mjs approve PROCESS_VERSION
 //       Renders the set (engine/goldens/sets.mjs) and writes the PNGs to the fixtures directory
 //       and their hashes to engine/goldens/pv<N>.json. Then keep them with
-//       `fixtures.mjs store-goldens STORE`. The rule (ADR 0002): a process version's goldens
+//       `fixtures.mjs store-goldens STORE`. The rule (ADR 0002, Consequences): a process version's goldens
 //       may be approved again only until that version first deploys. Process version 1 is
 //       whatever first deploys, so its goldens move with the engine until then and never after;
 //       from then on a change that moves any golden adds a process version instead.
