@@ -872,6 +872,10 @@ class Developer {
     configuration[CONFIG.IMMICH + 9] = grainSeed >>> 16
     configuration[CONFIG.IMMICH + 10] = (controls.immichStrength ?? 100) / 100 - 1
     configuration[CONFIG.IMMICH + 11] = controls.immichPlainGain ?? 1
+    // The grain's Poisson limits, exp(−λ) in double rounded to float, as FilmEngine.swift writes
+    // them: the GPU's own exp is a few ULP off the CPU's, which moved single draws.
+    configuration[CONFIG.IMMICH + 12] = Math.exp(-configuration[CONFIG.GRAIN_LAMBDA])
+    configuration[CONFIG.IMMICH + 13] = Math.exp(-configuration[CONFIG.MOTTLE_LAMBDA])
     // A scanned negative prints from its densities, and its tone and colour controls finish the
     // print (PrintFinish): its profile carries the gains, the rest is written here.
     if (this.featureMask & (1 << 14)) {

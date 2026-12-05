@@ -475,12 +475,15 @@ public:
                 ? normal_sample(x + p.origin_x_, y + p.origin_y_, p.seed_, kGrainSharedLayer,
                                 approximate)
                 : poisson_sample(x + p.origin_x_, y + p.origin_y_, p.seed_, p.grain_lambda_,
-                                 kGrainSharedLayer, approximate);
+                                 kGrainSharedLayer, approximate,
+                                 immich::grain_limit(configuration));
+            // Immich fork (Apache-2.0 §4(b) change notice): the host's Poisson limits.
             noise(x, y, channel) = monochrome
                 ? shared_draw
                 : grain_mix(configuration,
                             poisson_sample(x + p.origin_x_, y + p.origin_y_, p.seed_,
-                                           p.grain_lambda_, channel, approximate),
+                                           p.grain_lambda_, channel, approximate,
+                                           immich::grain_limit(configuration)),
                             shared_draw);
         } else {
             Func poisson_table = poisson_inverse_cdf(
@@ -529,13 +532,15 @@ public:
                     ? normal_sample(x + p.origin_x_, y + p.origin_y_, p.seed_,
                                     kGrainMottleSharedLayer, approximate)
                     : poisson_sample(x + p.origin_x_, y + p.origin_y_, p.seed_,
-                                     p.mottle_lambda_, kGrainMottleSharedLayer, approximate);
+                                     p.mottle_lambda_, kGrainMottleSharedLayer, approximate,
+                                     immich::mottle_limit(configuration));
                 mottle_noise(x, y, channel) = monochrome
                     ? shared_draw
                     : grain_mix(configuration,
                                 poisson_sample(x + p.origin_x_, y + p.origin_y_, p.seed_,
                                                p.mottle_lambda_,
-                                               channel + kGrainMottleLayerBase, approximate),
+                                               channel + kGrainMottleLayerBase, approximate,
+                                               immich::mottle_limit(configuration)),
                                 shared_draw);
             } else {
                 Func mottle_table = poisson_inverse_cdf(

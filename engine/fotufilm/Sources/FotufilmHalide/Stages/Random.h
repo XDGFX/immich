@@ -61,13 +61,20 @@ inline Halide::Expr poisson_sample(Halide::Expr x, Halide::Expr y,
                                    Halide::Param<uint32_t> &seed,
                                    Halide::Param<float> &lambda,
                                    Halide::Expr layer,
-                                   bool approximate = false) {
+                                   bool approximate = false,
+                                   Halide::Expr given_limit = Halide::Expr()) {
     using Halide::Expr;
     Expr hash = pixel_hash(x, y, seed, layer);
     Expr initial_hash = hash;
     Expr product = 1.0f;
     Expr trials = 0;
-    Expr limit = Halide::exp(-lambda);
+    // Immich fork (Apache-2.0 §4(b) change notice): the limit the host computed, when it gave one
+    // (above zero), so every backend compares against the same float. Computed here, WGSL's exp
+    // (3 + 2|x| ULP) and the CPU's differ by a few ULP, and a draw whose running product falls
+    // between them counts one more on the GPU.
+    Expr limit = given_limit.defined()
+        ? Halide::select(given_limit > 0.0f, given_limit, Halide::exp(-lambda))
+        : Halide::exp(-lambda);
     for (int i = 0; i < 32; ++i) {
         Expr active = product > limit;
         hash = pcg(hash);

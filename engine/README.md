@@ -232,6 +232,7 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | `web/src/engine.js`, `engine-constants.js` | Our slots; the Film-off delivery knee (parity); generated constants. |
 | `web/src/render-session.js` | A duplicate declaration renamed (a syntax error at `98f36ef8`); runtime profiles solved at the size rung (parity). |
 | `web/src/background-developer.js` | The log of which developer ran. |
+| `FotufilmHalide/Stages/Random.h`, `Pipeline/Cpu.h`, `Pipeline/GpuBackend.h`, `Immich/Stages.h`; `FotufilmCore/FilmEngine.swift`, `web/src/engine.js` (again) | The grain's Poisson limit, exp(−λ), computed once by the host in double and passed in our slots 12 and 13: WGSL's `exp` is a few ULP off the CPU's, and a draw falling between the two counted one more on WebGPU (2 to 3 levels at isolated pixels). |
 
 Fotufilm's CLI is not changed: `tools/packs` does its pack export on Linux.
 

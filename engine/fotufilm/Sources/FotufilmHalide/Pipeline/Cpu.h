@@ -153,10 +153,11 @@ public:
         // Full-quality CPU/AOT and Metal must consume the same seeded draws. Quantile-table
         // sampling has different hash-to-value mapping and is reserved for approximate previews.
         Func noise(prefix + "noise" + suffix);
+        // Immich fork (Apache-2.0 §4(b) change notice): the host's Poisson limits.
         Expr own_draw = poisson_sample(x + p.origin_x_, y + p.origin_y_,
-            p.seed_, p.grain_lambda_, c);
+            p.seed_, p.grain_lambda_, c, false, immich::grain_limit(configuration));
         Expr shared_draw = poisson_sample(x + p.origin_x_, y + p.origin_y_,
-            p.seed_, p.grain_lambda_, kGrainSharedLayer);
+            p.seed_, p.grain_lambda_, kGrainSharedLayer, false, immich::grain_limit(configuration));
         Expr silver_draw = normal_sample(x + p.origin_x_, y + p.origin_y_, p.seed_, kGrainSharedLayer);
         noise(x, y, c) = Halide::select(
             monochrome != 0, silver_draw, grain_mix(configuration, own_draw, shared_draw));
@@ -171,9 +172,11 @@ public:
         if (use_mottle) {
             Func mottle_noise(prefix + "mottle_noise" + suffix);
             Expr own_mottle = poisson_sample(x + p.origin_x_, y + p.origin_y_,
-                p.seed_, p.mottle_lambda_, c + kGrainMottleLayerBase);
+                p.seed_, p.mottle_lambda_, c + kGrainMottleLayerBase, false,
+                immich::mottle_limit(configuration));
             Expr shared_mottle = poisson_sample(x + p.origin_x_, y + p.origin_y_,
-                p.seed_, p.mottle_lambda_, kGrainMottleSharedLayer);
+                p.seed_, p.mottle_lambda_, kGrainMottleSharedLayer, false,
+                immich::mottle_limit(configuration));
             Expr silver_mottle = normal_sample(x + p.origin_x_, y + p.origin_y_, p.seed_,
                 kGrainMottleSharedLayer);
             mottle_noise(x, y, c) = Halide::select(

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "count": 18544,
+  "count": 18546,
   "fields": {
     "CURVES": {
       "offset": 0,
@@ -480,7 +480,7 @@
     },
     "IMMICH": {
       "offset": 18532,
-      "count": 12
+      "count": 14
     }
   }
 }

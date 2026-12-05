@@ -591,8 +591,8 @@
     },
     {
       "name": "IMMICH",
-      "count": 12,
-      "doc": "Immich fork (Apache-2.0 4(b) change notice): the slots of our own stages behind the hooks (Immich/Stages.h, engine/request/README.md). 0, 1: where the buffer being developed sits in the frame, written by the host for each tile. 2, 3, 4: Lightroom's Contrast, Whites and Blacks over 100. 5, 6, 7: our grain's amount, size and roughness over 100. 8, 9: the grain seed's low and high 16 bits. 10: the film's strength less one (Lightroom's Amount over 100, less 1). 11: the exposure gain the Film-off print takes, for the strength's blend. All zero is identity for every stage. A pack sealed before this block has none of it, and the browser reads it as zero."
+      "count": 14,
+      "doc": "Immich fork (Apache-2.0 4(b) change notice): the slots of our own stages behind the hooks (Immich/Stages.h, engine/request/README.md). 0, 1: where the buffer being developed sits in the frame, written by the host for each tile. 2, 3, 4: Lightroom's Contrast, Whites and Blacks over 100. 5, 6, 7: our grain's amount, size and roughness over 100. 8, 9: the grain seed's low and high 16 bits. 10: the film's strength less one (Lightroom's Amount over 100, less 1). 11: the exposure gain the Film-off print takes, for the strength's blend. 12, 13: exp(-GRAIN_LAMBDA) and exp(-MOTTLE_LAMBDA), computed by the host in double precision and rounded to float, the film grain's Poisson limits (Stages/Random.h poisson_sample), so every backend draws the same counts; zero, and the kernel computes them itself. All zero is identity for every stage. A pack sealed before this block has none of it, and the browser reads it as zero."
     }
   ]
 }

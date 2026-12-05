@@ -1763,6 +1763,12 @@ public struct FilmEngineInvocation {
         // white-balance gains when a host passes them.
         let immichCount = Int(FOTUFILM_CONFIG_IMMICH_COUNT)
         configuration += (0..<immichCount).map { $0 < options.immich.count ? options.immich[$0] : 0 }
+        // The grain's Poisson limits (slots 12, 13), exp(−λ) in double rounded to float, as the
+        // browser writes them, so every backend compares its draws against the same float.
+        let immichBase = Int(FOTUFILM_CONFIG_IMMICH)
+        for (slot, lambda) in [(12, FOTUFILM_CONFIG_GRAIN_LAMBDA), (13, FOTUFILM_CONFIG_MOTTLE_LAMBDA)] {
+            configuration[immichBase + slot] = Float(exp(-Double(configuration[Int(lambda)])))
+        }
         if options.immichWhiteBalance.count == 3 {
             for channel in 0..<3 {
                 configuration[Self.whiteBalanceOffset + channel] = options.immichWhiteBalance[channel]

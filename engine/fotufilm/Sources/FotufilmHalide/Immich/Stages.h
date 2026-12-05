@@ -24,6 +24,11 @@ inline Halide::Expr slot(Halide::ImageParam &configuration, int index) {
     return configuration(FOTUFILM_CONFIG_IMMICH + index);
 }
 
+/// The film grain's and mottle's Poisson limits, exp(−λ) as the host computed it (slots 12, 13),
+/// for `poisson_sample`; zero where the host wrote none, and the kernel computes it.
+inline Halide::Expr grain_limit(Halide::ImageParam &configuration) { return slot(configuration, 12); }
+inline Halide::Expr mottle_limit(Halide::ImageParam &configuration) { return slot(configuration, 13); }
+
 namespace detail {
 
 inline Halide::Expr smoothstep01(Halide::Expr t) {

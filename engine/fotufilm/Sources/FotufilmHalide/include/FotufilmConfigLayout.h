@@ -388,8 +388,11 @@ enum {
     /// the frame, written by the host for each tile. 2, 3, 4: Lightroom's Contrast, Whites and
     /// Blacks over 100. 5, 6, 7: our grain's amount, size and roughness over 100. 8, 9: the grain
     /// seed's low and high 16 bits. 10: the film's strength less one (Lightroom's Amount over 100,
-    /// less 1). 11: the exposure gain the Film-off print takes, for the strength's blend. All zero
-    /// is identity for every stage. A pack sealed before this block has none of it, and the browser
+    /// less 1). 11: the exposure gain the Film-off print takes, for the strength's blend. 12, 13:
+    /// exp(-GRAIN_LAMBDA) and exp(-MOTTLE_LAMBDA), computed by the host in double precision and
+    /// rounded to float, the film grain's Poisson limits (Stages/Random.h poisson_sample), so every
+    /// backend draws the same counts; zero, and the kernel computes them itself. All zero is
+    /// identity for every stage. A pack sealed before this block has none of it, and the browser
     /// reads it as zero.
     FOTUFILM_CONFIG_IMMICH = 18532,
 };
@@ -514,9 +517,9 @@ enum {
     FOTUFILM_CONFIG_COUPLER_CROSS_POINTWISE_SHARE_COUNT = 1,
     FOTUFILM_CONFIG_SCAN_FLARE_COUNT = 3,
     FOTUFILM_CONFIG_SCAN_BALANCE_COUNT = 195,
-    FOTUFILM_CONFIG_IMMICH_COUNT = 12,
+    FOTUFILM_CONFIG_IMMICH_COUNT = 14,
 };
 
-enum { FOTUFILM_FRAME_CONFIGURATION_COUNT = 18544 };
+enum { FOTUFILM_FRAME_CONFIGURATION_COUNT = 18546 };
 
 #endif
