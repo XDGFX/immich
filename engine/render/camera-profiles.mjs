@@ -445,7 +445,7 @@ export function createProfileStore(folder, { maxAgeMs = 5 * 60 * 1000, now = () 
     const { dcps } = await current()
     for (const path of dcps.get(cameraModel)?.get(ADOBE_STANDARD) ?? []) {
       const dcp = await parseOnce(path, parseDCP)
-      if (dcp && dcp.cameraModel === cameraModel && dcp.profileName === ADOBE_STANDARD) return dcp
+      if (dcp && dcp.cameraModel === cameraModel && dcp.profileName === ADOBE_STANDARD) return { ...dcp, path }
     }
     return null
   }
@@ -459,7 +459,7 @@ export function createProfileStore(folder, { maxAgeMs = 5 * 60 * 1000, now = () 
         look.cameraProfile === ADOBE_STANDARD &&
         (look.cameraModelRestriction === '' || look.cameraModelRestriction === cameraModel)
       )
-        return look
+        return { ...look, path }
     }
     return null
   }
@@ -481,6 +481,11 @@ export function createProfileStore(folder, { maxAgeMs = 5 * 60 * 1000, now = () 
       const names = []
       for (const name of [ADOBE_STANDARD, ADOBE_COLOR]) if (await this.blob(cameraModel, name)) names.push(name)
       return names
+    },
+    /** The files a profile is made from (the DCP, and the look for Adobe Color), or null. */
+    async files(cameraModel, name) {
+      const found = await sources(cameraModel, name)
+      return found && [found.dcp.path, ...(found.look ? [found.look.path] : [])]
     },
     /** The blob, or null when there is none or its files make one the engine would refuse. */
     async blob(cameraModel, name) {
