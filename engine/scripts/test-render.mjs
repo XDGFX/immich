@@ -34,11 +34,12 @@ requireFixtures({ goldens: false })
 
 /**
  * The stated points: [t, change in stops] per control at +100 (−100 is the negative). Every point
- * must be measurable: its patch, moved and unmoved, below the delivery's clip (`CLIP`). That bounds
- * Whites: a patch's output is 0.18 · 2^(t + change), so +100 is measurable only to t = 2.
+ * must be measurable: its patch, moved and unmoved, below the delivery's clip (`CLIP`). A patch's
+ * output is 0.18 · 2^(t + change), so t + change must stay under about 2.4: Whites +100 is
+ * measurable only to t = 2, Contrast +100 only to t = 1.5.
  */
 export const STATED = {
-  contrast: [[-7, -1.9284], [-6, -1.8571], [-4, -1.5556], [-2, -0.9316], [-1, -0.4909], [0, 0], [1, 0.4909], [2, 0.9316]],
+  contrast: [[-7, -1.9284], [-6, -1.8571], [-4, -1.5556], [-2, -0.9316], [-1, -0.4909], [0, 0], [1, 0.4909], [1.5, 0.7202]],
   whites: [[-2, 0], [1, 0], [1.25, 0.0295], [1.5, 0.1111], [1.75, 0.2344], [2, 0.3889]],
   blacks: [[-7, 1.5], [-6, 1.5], [-5, 1.2656], [-4, 0.75], [-3, 0.2344], [-2, 0], [1, 0]],
 }
