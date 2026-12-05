@@ -1,0 +1,7 @@
+{
+  "requestVersion": 2,
+  "processVersion": 1,
+  "cameraProfile": "Adobe Color",
+  "film": { "enabled": false },
+  "light": { "exposure": 0.3 }
+}

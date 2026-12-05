@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { EngineRequestError, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
+import { CAMERA_PROFILES, EngineRequestError, REQUEST_VERSION, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
 
 const example = (name) => JSON.parse(readFileSync(new URL(`examples/${name}.json`, import.meta.url)))
 
@@ -118,4 +118,19 @@ test('halation goes to the browser as a film setting and to Linux as a profile c
 test('halation at the stock’s own look asks for no film setting, so the sealed pack renders', () => {
   assert.deepEqual(fotufilmRequest({ film: { stock: 'portra400' } }, 'browser').edit.profile, {})
   assert.deepEqual(fotufilmRequest({ film: { stock: 'portra400' } }, 'linux').profileRequest.controls, {})
+})
+
+test('a camera profile is one of the two names, version 2 only; absent is Camera default', () => {
+  assert.equal(parseEngineRequest({}).cameraProfile, undefined)
+  assert.equal(parseEngineRequest({}).requestVersion, REQUEST_VERSION)
+  for (const name of CAMERA_PROFILES) assert.equal(parseEngineRequest({ cameraProfile: name }).cameraProfile, name)
+  assert.deepEqual(CAMERA_PROFILES, ['Adobe Standard', 'Adobe Color'])
+  for (const refused of [{ cameraProfile: 'Adobe Vivid' }, { cameraProfile: null }, { requestVersion: 1, cameraProfile: 'Adobe Standard' }])
+    assert.throws(
+      () => parseEngineRequest(refused),
+      (error) => error instanceof EngineRequestError && error.field === 'cameraProfile',
+      JSON.stringify(refused),
+    )
+  // A version-1 request without one still parses, and means what it meant.
+  assert.deepEqual(fotufilmRequest({ requestVersion: 1, light: { exposure: 1 } }, 'browser'), fotufilmRequest({ light: { exposure: 1 } }, 'browser'))
 })

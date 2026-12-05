@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/XDGFX/immich/engine/request/1",
-  "title": "Engine request, version 1",
+  "$id": "https://github.com/XDGFX/immich/engine/request/2",
+  "title": "Engine request, version 2",
   "description": "What the engine renders an original with. See engine/request/README.md for each field's meaning.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "requestVersion": { "const": 1, "default": 1 },
+    "requestVersion": { "enum": [1, 2], "default": 2 },
     "processVersion": { "enum": [1], "default": 1 },
     "film": {
       "type": "object",
@@ -64,7 +64,12 @@
         "roughness": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 }
       }
     },
-    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 0 }
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 0 },
+    "cameraProfile": {
+      "description": "The camera profile by name; absent is Camera default. Version 2 only: a version-1 request carrying it is refused.",
+      "type": "string",
+      "enum": ["Adobe Standard", "Adobe Color"]
+    }
   },
   "$defs": {
     "gradeBand": {
