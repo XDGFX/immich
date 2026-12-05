@@ -11,7 +11,8 @@
 // 2. 16-bit goldens: requests of the golden set rendered at full size as immich-render answers
 //    them (16-bit PNG), compared with goldens kept outside git (engine/goldens/pv1-render.json holds
 //    their hashes) in 16-bit codes, failing beyond GOLDEN_CODES.
-// 3. A colour film at strength 0 renders Film off, with Contrast, Whites and Blacks moved.
+// 3. A colour film at strength 0 renders Film off exactly, with Contrast, Whites and Blacks moved.
+// 4. A black-and-white film at strength 0 is grey (R = G = B).
 //
 //   node engine/scripts/test-render.mjs           # both
 //   node engine/scripts/test-render.mjs approve   # (re)write the 16-bit goldens: see goldens.mjs
@@ -130,11 +131,34 @@ try {
     const light = { exposure: 0.3, contrast: 60, whites: -40, blacks: 30 }
     const plain = decodePNG16(await render('/photos/canon.cr2', { film: { stock: 'portra400', strength: 0 }, light }))
     const off = decodePNG16(await render('/photos/canon.cr2', { film: { enabled: false }, light }))
+    // Anchors, so two renders equally wrong cannot pass: Film off must take the tone controls,
+    // and the film at full strength must differ from Film off.
+    const offUntoned = decodePNG16(await render('/photos/canon.cr2', { film: { enabled: false }, light: { exposure: 0.3 } }))
+    const film = decodePNG16(await render('/photos/canon.cr2', { film: { stock: 'portra400' }, light }))
+    const meanDifference = (a, b) => a.rgb.reduce((sum, v, i) => sum + Math.abs(v - b.rgb[i]), 0) / a.rgb.length / 257
     let largest = 0
     for (let i = 0; i < off.rgb.length; i++) largest = Math.max(largest, Math.abs(plain.rgb[i] - off.rgb[i]))
-    const ok = plain.width === off.width && largest <= GOLDEN_CODES
+    const toned = meanDifference(off, offUntoned), filmed = meanDifference(film, off)
+    // "Exactly" (engine/request/README.md): not one code apart.
+    const ok = plain.width === off.width && largest === 0 && toned > 2 && filmed > 2
     if (!ok) failed++
-    console.log(`${ok ? 'ok' : 'FAIL'} Portra 400 at strength 0 against Film off, tone moved: max ${largest} of 65535`)
+    console.log(
+      `${ok ? 'ok' : 'FAIL'} Portra 400 at strength 0 against Film off, tone moved: max ${largest} of 65535 ` +
+        `(the tone moves Film off by ${toned.toFixed(1)} levels on average, the film at 100 by ${filmed.toFixed(1)}; both must be over 2)`,
+    )
+  }
+
+  // 4. A black-and-white film stays black and white at strength 0: R = G = B everywhere.
+  {
+    const mono = decodePNG16(await render('/photos/gh5.rw2', { film: { stock: 'trix400', strength: 0 } }))
+    let largest = 0, spread = 0
+    for (let p = 0; p < mono.rgb.length; p += 3) {
+      largest = Math.max(largest, Math.abs(mono.rgb[p] - mono.rgb[p + 1]), Math.abs(mono.rgb[p + 1] - mono.rgb[p + 2]))
+      spread = Math.max(spread, mono.rgb[p])
+    }
+    const ok = largest === 0 && spread > 0
+    if (!ok) failed++
+    console.log(`${ok ? 'ok' : 'FAIL'} Tri-X 400 at strength 0 is grey: channels differ by at most ${largest} of 65535`)
   }
 
   // 2. The 16-bit goldens.
@@ -158,11 +182,17 @@ try {
       failed++
       continue
     }
-    // In 16-bit codes: a render quantised to 8 bits is up to 128 codes off, so it fails.
+    // In 16-bit codes: a render quantised to 8 bits is up to 128 codes off, so it fails. An
+    // 8-bit PNG is refused before decoding, which only reads 16-bit ones.
     const bitDepth = png[24]
+    if (bitDepth !== 16) {
+      failed++
+      console.log(`FAIL 16-bit golden ${file}: immich-render answered a ${bitDepth}-bit PNG`)
+      continue
+    }
     const want = decodePNG16(readFileSync(join(dir, file))), got = decodePNG16(png)
     let largest = 0
-    if (bitDepth !== 16 || want.width !== got.width || want.height !== got.height) largest = Infinity
+    if (want.width !== got.width || want.height !== got.height) largest = Infinity
     else for (let i = 0; i < want.rgb.length; i++) largest = Math.max(largest, Math.abs(want.rgb[i] - got.rgb[i]))
     const ok = largest <= GOLDEN_CODES
     if (!ok) failed++
