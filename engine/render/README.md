@@ -31,7 +31,7 @@ docker run -d --name immich-render --memory 2g --memory-swap 2g \
 | Mount | In the container | Mode | What |
 |---|---|---|---|
 | The photos share | `/photos` (`IMMICH_RENDER_ORIGINALS`) | read only | Originals. Paths in requests are under it; Immich's server maps its own path to this one (`IMMICH_RENDER_ORIGINALS_MAP`, server side). |
-| The private `profiles/` folder | `/profiles` (`IMMICH_RENDER_PROFILES`) | read only | Adobe camera and lens profiles. Optional; nothing reads it yet (#30, #36). |
+| The private `profiles/` folder | `/profiles` (`IMMICH_RENDER_PROFILES`) | read only | Adobe's camera profiles (lens profiles from #36): Camera Raw's own folder, or a selection `engine/scripts/select-profiles.mjs` made from it. Optional: without it no camera profile is offered and everything else works. Only immich-render reads it (`camera-profiles.mjs`), scanning it on first use and again after five minutes. |
 | A volume | `/var/lib/immich-render` (`IMMICH_RENDER_STATE`) | read-write | The films rendered so far, compiled again at each start. |
 
 Environment: `IMMICH_RENDER_PORT` (3010), `IMMICH_RENDER_FILMS` (films to compile at start-up as

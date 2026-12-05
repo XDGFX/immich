@@ -392,6 +392,81 @@
       "sha256": "534fa9a1c55a491ffb03ed278397eaf36bd8eaa4963080d5d9542476345b2911"
     },
     {
+      "name": "d3200-nef--adobe-standard-film-off",
+      "file": "d3200-nef--adobe-standard-film-off.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "cameraProfile": "Adobe Standard",
+        "film": {
+          "enabled": false
+        }
+      },
+      "cameraModel": "Nikon D3200",
+      "sha256": "089d4ea3e605414f2024f9b6ab64193e1fe07cc082e959525362b849ffc38ac2"
+    },
+    {
+      "name": "d3200-nef--adobe-color-portra400",
+      "file": "d3200-nef--adobe-color-portra400.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "cameraProfile": "Adobe Color",
+        "film": {
+          "stock": "portra400"
+        }
+      },
+      "cameraModel": "Nikon D3200",
+      "sha256": "16cbb5cf03d312378f78291ca768aa4b18d0a96072dbd183733d22df67f0c1d4"
+    },
+    {
+      "name": "gh5-rw2--adobe-color-film-off",
+      "file": "gh5-rw2--adobe-color-film-off.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "cameraProfile": "Adobe Color",
+        "film": {
+          "enabled": false
+        }
+      },
+      "cameraModel": "Panasonic DC-GH5",
+      "sha256": "7bae4b5dc73336cfc724db33f1b88b7e000163df86d6d919bade6e7821d3adb5"
+    },
+    {
+      "name": "gh5-rw2--adobe-standard-velvia50-light",
+      "file": "gh5-rw2--adobe-standard-velvia50-light.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "cameraProfile": "Adobe Standard",
+        "film": {
+          "stock": "velvia50"
+        },
+        "light": {
+          "exposure": 0.3,
+          "temperature": 5600,
+          "contrast": 20
+        }
+      },
+      "cameraModel": "Panasonic DC-GH5",
+      "sha256": "7cf4aa3c84fc6a28da3f00ef8a4694c32c4898e93a2e6fb44c0e21c42a5eedec"
+    },
+    {
+      "name": "canon-cr2--adobe-standard-film-off",
+      "file": "canon-cr2--adobe-standard-film-off.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "cameraProfile": "Adobe Standard",
+        "film": {
+          "enabled": false
+        }
+      },
+      "cameraModel": "Canon EOS 1100D",
+      "sha256": "cd997c2d6307ff11f568098f761563cbcad1bc997bb6a5e698b5129ec5a40f63"
+    },
+    {
       "name": "gh5-rw2--panels-off",
       "file": "gh5-rw2--panels-off.png",
       "original": "gh5.rw2",

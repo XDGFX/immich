@@ -8,12 +8,15 @@ const ORIGINALS = ['pixel10.dng', 'pixel10-ultrahdr.jpg', 'dji.dng', 'gh5.rw2', 
 
 export async function goldenSet(processVersion) {
   if (processVersion !== 1) throw new Error(`No golden set for process version ${processVersion}.`)
-  const golden = (original, label, request) => ({
+  const golden = (original, label, request, cameraModel) => ({
     name: `${original.replace(/\./g, '-')}--${label}`,
     file: `${original.replace(/\./g, '-')}--${label}.png`,
     original,
     maxEdge: MAX_EDGE,
     request,
+    // A camera profile case: the camera its profile is found for (as immich-render's GET /original
+    // reports it). These need Adobe's Camera Raw folder (engine/scripts/camera-raw.mjs).
+    ...(cameraModel ? { cameraModel } : {}),
   })
   return [
     // Each input path through one film.
@@ -68,6 +71,17 @@ export async function goldenSet(processVersion) {
       film: { stock: 'gold200' },
       light: { localTone: false, highlights: -0.7, shadows: 0.6, temperature: 7400, tint: -20 },
     }),
+    // Camera profiles from Adobe's files, on the three fixture cameras Camera Raw has them for:
+    // alone with Film off, and under a film and the light controls.
+    golden('d3200.nef', 'adobe-standard-film-off', { cameraProfile: 'Adobe Standard', film: { enabled: false } }, 'Nikon D3200'),
+    golden('d3200.nef', 'adobe-color-portra400', { cameraProfile: 'Adobe Color', film: { stock: 'portra400' } }, 'Nikon D3200'),
+    golden('gh5.rw2', 'adobe-color-film-off', { cameraProfile: 'Adobe Color', film: { enabled: false } }, 'Panasonic DC-GH5'),
+    golden('gh5.rw2', 'adobe-standard-velvia50-light', {
+      cameraProfile: 'Adobe Standard',
+      film: { stock: 'velvia50' },
+      light: { exposure: 0.3, temperature: 5600, contrast: 20 },
+    }, 'Panasonic DC-GH5'),
+    golden('canon.cr2', 'adobe-standard-film-off', { cameraProfile: 'Adobe Standard', film: { enabled: false } }, 'Canon EOS 1100D'),
     // Every panel switched off renders as if left out.
     golden('gh5.rw2', 'panels-off', {
       film: { stock: 'trix400', strength: 150 },
