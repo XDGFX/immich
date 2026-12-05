@@ -36,3 +36,6 @@ misc/release/notes.md
 *.DCP
 *.lcp
 *.LCP
+
+# The browser build marks a build it finished (engine/scripts/wasm/build.sh).
+engine/fotufilm/web/public/.immich-build-complete

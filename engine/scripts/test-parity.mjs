@@ -104,6 +104,10 @@ if (profileCameras.length && !reuse) {
   }
 }
 const films = [...new Set(cases.map((c) => c.request.film?.enabled !== false && c.request.film?.stock).filter(Boolean))]
+// Where the time goes, reported at the end.
+const timing = { start: performance.now(), container: 0, compile: 0, server: 0, webgpu: 0, simd: 0, compare: 0 }
+const since = (t) => (performance.now() - t) / 1000
+let mark = performance.now()
 if (!reuse) {
   const started = spawnSync(join(engine, 'scripts', 'render.sh'), ['run', CONTAINER, String(PORT), join(fixturesDir(), 'originals'), ...(profiles ? [profiles.path] : [])], {
     stdio: 'inherit',
@@ -111,6 +115,8 @@ if (!reuse) {
   })
   if (started.status) fail('immich-render did not start.')
 }
+timing.container = since(mark)
+mark = performance.now()
 const renderUrl = `http://127.0.0.1:${PORT}`
 console.log(`Waiting for immich-render to compile ${films.join(', ')} and Film off…`)
 for (let tries = 0; ; tries++) {
@@ -119,6 +125,7 @@ for (let tries = 0; ; tries++) {
   if (tries > 900) fail(`immich-render never became ready: ${JSON.stringify(health)}`)
   await new Promise((r) => setTimeout(r, 1000))
 }
+timing.compile = since(mark)
 const containerPath = (c) => (c.synthetic ? `/extra/${c.original}` : `/photos/${c.original}`)
 
 // The page's side: the bundle and the originals served, its renders posted back in pieces.
@@ -210,6 +217,7 @@ try {
   }
   let first = true
   for (const c of cases) {
+    mark = performance.now()
     const response = await fetch(`${renderUrl}/render`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -221,6 +229,7 @@ try {
       continue
     }
     const png = Buffer.from(await response.arrayBuffer())
+    timing.server += since(mark)
     writeFileSync(join(out, `${c.name}.png`), png)
     const container = decodePNG16(png)
     const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(containerPath(c))}`).then((r) => r.json())
@@ -243,6 +252,7 @@ try {
       // The engine starts on the CPU and moves to WebGPU once its warm-up has compiled the kernel
       // families, so a WebGPU render is asked for until one runs there (a minute at most).
       let browserSide
+      mark = performance.now()
       for (let attempt = 0; attempt < 30; attempt++) {
         results.delete(key)
         browserSide = await pages[backend].evaluate(
@@ -264,6 +274,8 @@ try {
         if (browserSide.backend === backend) break
         await new Promise((r) => setTimeout(r, 2000))
       }
+      timing[backend] += since(mark)
+      mark = performance.now()
       const label = `${c.name} on ${backend}`
       if (browserSide.backend !== backend) {
         console.log(`FAIL ${label}: the browser developed on ${browserSide.backend}`)
@@ -300,6 +312,7 @@ try {
           sum += d
         }
       results.delete(key)
+      timing.compare += since(mark)
       const samples = container.width * container.height * 3
       const ok = largest <= MAX_LEVELS
       if (!ok) {
@@ -341,6 +354,12 @@ if (!keep) {
   profiles?.remove()
 } else if (profiles) console.log(`The container reads the profiles selected into ${profiles.path}; remove it after.`)
 if (failed) fail(`\n${failed} parity check(s) failed.`)
+const seconds = (v) => `${Math.round(v)} s`
+console.log(
+  `\n[time] image build and container start ${seconds(timing.container)}, film compile ${seconds(timing.compile)}, ` +
+    `immich-render's renders ${seconds(timing.server)}, browser WebGPU ${seconds(timing.webgpu)}, browser SIMD ${seconds(timing.simd)}, ` +
+    `comparing ${seconds(timing.compare)}; in all ${seconds(since(timing.start))}`,
+)
 console.log(`\nBrowser and immich-render agree: ${cases.length} cases, each on ${BACKENDS.join(' and ')}.`)
 
 async function checkThumbnails(path) {
