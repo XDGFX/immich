@@ -29,7 +29,7 @@ Fixtures from the library live outside git, and the repo holds a manifest of pat
 Not gates, because what they need is not in git. Run them when the engine, the render seam or the
 editor's preview changes.
 
-- The darkroom against the real browser engine: put the version-2 bundle in `web/static/engine`
+- The darkroom against the real browser engine: put the version-3 bundle in `web/static/engine`
   (`engine/scripts/build-wasm.sh`, or a copy), then `pnpm --dir web run test:engine`. It fails
   without a bundle.
 - An original with only a Lightroom edit, opened with Adobe Standard from the real profile and again
