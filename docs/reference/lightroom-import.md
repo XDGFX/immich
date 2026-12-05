@@ -1,0 +1,74 @@
+# Lightroom import
+
+How a Lightroom edit becomes one of ours (ADR 0003). The code is
+`packages/edit-model/src/lightroom/import.ts`; this page says what it does today.
+
+## Where Lightroom edits are found
+
+The server lists an original's Lightroom edits on every `GET /fotufilm/assets/:id/edits`
+(`server/src/services/fotufilm-lightroom.ts`), never caching them:
+
+- **Sidecars** in the original's folder whose stem is the original's, or matches it once a trailing
+  `-N` is stripped from both. `crs:RawFileName` wins when it names this original, or another file
+  that is in the folder. So `X-2.xmp` beside `X.NEF` and `IMG_N.xmp` beside `IMG_N-2.CR2` are found,
+  and `X-2.xmp` goes to `X-2.NEF` when that original exists too.
+- **XMP inside the original**, for DNG, JPEG and TIFF files only, never a PSD.
+- Only `crs:` with `HasSettings="True"` is a Lightroom edit, and never one marked `AlreadyApplied`.
+- Two sidecars give two Lightroom edits.
+
+Saves go only to the stem-named sidecar (`NAME.xmp` beside a raw, `NAME.ext.xmp` beside anything
+else), never into the original or another sidecar.
+
+## When it becomes an edit
+
+The browser imports a Lightroom edit from its `crs:` settings whenever it is shown, with the
+original's as-shot white from immich-render. It becomes an `ff:Edits` entry, with its `crs:` digest
+in `ff:ImportedFrom`, only when it is saved. The digest (`crsDigest`) ignores layout, Lightroom's
+`crs:Version` and `crs:RawFileName`.
+
+A Lightroom edit is marked **new** when its digest differs from the one last seen for its source,
+which only the database remembers (`fotufilm_original.lightroomSeen`). Saving an import records every
+source as seen; picking a Lightroom edit records it. Without a record (a rebuilt database), the
+digests in the sidecar's saved edits stand in.
+
+## How each setting maps
+
+Every setting gets a flag: **exact**, **approximated** or **dropped**, with a reason. A value whose
+effect engine/request/README.md defines as none (exposure 0, white balance as shot, grain 0) is
+exact. A moved slider is approximated until the contract says its field renders as Lightroom's does;
+then its key moves into `EXACT_WHEN_MOVED`.
+
+| `crs:` setting | Onto | Flag | Why |
+|---|---|---|---|
+| `WhiteBalance="As Shot"`, its `Temperature`, `Tint` | `light.temperature` 6504, `light.tint` 0 | exact | The original keeps its own white |
+| Any other white balance on a raw (Custom, Auto, a preset) | `light.temperature`, `light.tint` | approximated | Converted from the as-shot white in mireds and Δuv (DNG SDK's Robertson conversion); the engine balances in its own RGB, not with Lightroom's camera matrices |
+| The same with no as-shot white known | left as shot | dropped | Cannot be converted |
+| `IncrementalTemperature`, `IncrementalTint` (non-raw) | left as shot | dropped | Lightroom's relative offset has no conversion yet |
+| `Exposure2012` | `light.exposure` | approximated when moved | Same stops; the contract does not say it rolls off highlights as Lightroom's does |
+| `Contrast2012`, `Whites2012`, `Blacks2012` | `light.contrast`, `.whites`, `.blacks` | approximated when moved | Same slider; the contract does not say the response matches Lightroom's |
+| `Highlights2012`, `Shadows2012` | `light.highlights`, `.shadows` | approximated when moved | Fotufilm's scene-referred shaping, not Lightroom's recovery |
+| `Vibrance` | `colour.vibrance` | approximated when moved | Fotufilm's chroma change |
+| `Saturation` | `colour.saturation` | approximated when moved | A chroma multiplier; the contract does not say Lightroom's is one |
+| `GrainAmount`, `GrainSize`, `GrainFrequency` | `grain.amount`, `.size`, `.roughness` | approximated when moved | Same sliders; the contract does not say the grain matches Lightroom's. Size and roughness are exact while the amount is 0 |
+| `GrainSeed` | none | approximated with grain on, exact with it off | The engine draws its own pattern from the edit |
+| `CameraProfile="Adobe Standard"` or `"Adobe Color"` | `cameraProfile.name` | exact | Rendered from Adobe's own profile, when the profiles folder has it |
+| `Look` named Adobe Color | `cameraProfile.name` Adobe Color | exact (approximated if its Amount is not 1) | |
+| `CameraProfile="Embedded"` | Camera default | exact | The file's own colour |
+| No profile named | Camera default | approximated on a raw, exact otherwise | |
+| VSCO profiles, `ACR 4.4` (any `ACR n`), camera-matching `Camera …`, "Adobe Adaptive (beta)", any other | Adobe Standard | approximated | Not available here; the sliders are kept |
+| Looks Adobe Vivid, Landscape, Portrait, Neutral, Monochrome | Adobe Standard | approximated | |
+| Any other `Look` (a creative profile) | none | dropped | |
+| VSCO Tri-X, `ConvertToGrayscale="True"`, `Treatment="Black & White"`, the Adobe Monochrome look | `colour.saturation` −100, vibrance 0 | approximated | Lightroom's black-and-white mix is not here yet; Lightroom's own Saturation and Vibrance are then exact, as it ignores them |
+| `ProcessVersion` | none | exact from 6.7 (Process 2012); approximated before | Only Process 2012 sliders are read |
+| Process 2010 sliders (`Exposure`, `Contrast`, `FillLight`, …) | none | exact in a Process 2012 edit (unused); dropped when moved in an older one | |
+| Lightroom's records (`Version`, `HasSettings`, `RawFileName`, `CameraProfileDigest`, curve and lens profile names, …) | none | exact | Not part of the look |
+| Curves, HSL, black-and-white mix, colour grading, calibration, sharpening and noise reduction, texture, clarity and dehaze, lens corrections, transform and Upright, crop, post-crop vignette, masks, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
+| Anything else | none | exact at its default; dropped when moved | Unknown to the editor |
+
+## Adding a mapping for a new control
+
+1. Add the control's part or field to `PART_SCHEMAS` (`edit.ts`) and its group to the engine request.
+2. In `import.ts`, add a row to `SLIDERS` (or code like `whiteBalance` for a setting that needs
+   converting) and its reason to `APPROXIMATED`, or its key to `EXACT_WHEN_MOVED` when the contract
+   says it renders as Lightroom's. Remove its pattern from `NOT_YET`.
+3. Assert the new mapping on a real, scrubbed fixture in `import.spec.ts` (`fixtures/lightroom/`).
