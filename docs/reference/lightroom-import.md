@@ -62,7 +62,7 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | `Saturation` | `colour.saturation` | exact at −100 (grey); approximated otherwise when moved | A chroma multiplier, exact only at −100 and 0 |
 | `GrainAmount`, `GrainSize`, `GrainFrequency` | `grain.amount`, `.size`, `.roughness` | approximated when moved | Same sliders; the contract does not say the grain matches Lightroom's. Size and roughness are exact while the amount is 0 |
 | `GrainSeed` | none | approximated with grain on, exact with it off | The engine draws its own pattern from the edit |
-| `CameraProfile="Adobe Standard"` or `"Adobe Color"` | `cameraProfile.name` | approximated | Adobe's colour from its own files, but no profile tone curve; Adobe Color's look table after Adobe Standard's |
+| `CameraProfile="Adobe Standard"` or `"Adobe Color"` | `cameraProfile.name` | approximated | Adobe's colour from its own files, close but not identical: the contract lists every difference (engine/request/README.md, "Where a profile here is not Lightroom's"), first among them no tone curve. Offered only when `immich-render` lists the profile for the original's camera, which it does only when the profile builds; otherwise the editor and Immich's files show Camera default, flagged |
 | `Look` named Adobe Color | `cameraProfile.name` Adobe Color | approximated (its Amount, when not 1, is said too) | As above |
 | `CameraProfile="Embedded"` | Camera default | exact | The file's own colour |
 | No profile named | Camera default | approximated on a raw, exact otherwise | |
