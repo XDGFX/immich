@@ -64,7 +64,7 @@ export const sidecarBelongsTo = (
     return true;
   }
   // A copy-suffixed sidecar with no file named: not one that has an original of its own.
-  return !folder.some((name) => !isSidecar(name) && lower(stemOf(name)) === sidecarStem);
+  return folder.every((name) => isSidecar(name) || lower(stemOf(name)) !== sidecarStem);
 };
 
 /** A Lightroom edit from XMP text, or undefined when there is none (or the XMP is not well-formed). */

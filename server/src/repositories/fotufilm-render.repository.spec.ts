@@ -67,6 +67,26 @@ const withProfile = () => {
   return profiled;
 };
 
+/** A container answering GET /original with `profiles` (absent when undefined) and renders with `render`. */
+const container = (
+  profiles: string[] | undefined,
+  render: (request: Record<string, unknown>, response: ServerResponse) => void,
+) => {
+  const seen: { originals: number; requests: Record<string, unknown>[] } = { originals: 0, requests: [] };
+  const ready = listen((request, body, response) => {
+    if (request.url?.startsWith('/original')) {
+      seen.originals++;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null, cameraProfiles: profiles }));
+      return;
+    }
+    const { request: engineRequest } = JSON.parse(body) as { request: Record<string, unknown> };
+    seen.requests.push(engineRequest);
+    render(engineRequest, response);
+  });
+  return { seen, ready };
+};
+
 describe(FotufilmRenderRepository.name, () => {
   it("sends the original's path as immich-render mounts it and the edit model's engine request", async () => {
     const received: unknown[] = [];
@@ -233,26 +253,6 @@ describe(FotufilmRenderRepository.name, () => {
   });
 
   describe('camera profiles', () => {
-    /** A container answering GET /original with `profiles` (absent when undefined) and renders with `render`. */
-    const container = (
-      profiles: string[] | undefined,
-      render: (request: Record<string, unknown>, response: ServerResponse) => void,
-    ) => {
-      const seen: { originals: number; requests: Record<string, unknown>[] } = { originals: 0, requests: [] };
-      const ready = listen((request, body, response) => {
-        if (request.url?.startsWith('/original')) {
-          seen.originals++;
-          response.writeHead(200, { 'Content-Type': 'application/json' });
-          response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null, cameraProfiles: profiles }));
-          return;
-        }
-        const { request: engineRequest } = JSON.parse(body) as { request: Record<string, unknown> };
-        seen.requests.push(engineRequest);
-        render(engineRequest, response);
-      });
-      return { seen, ready };
-    };
-
     it('renders Camera default when immich-render cannot serve the profile it listed, and says so', async () => {
       const { seen, ready } = container(['Adobe Standard'], (request, response) =>
         request.cameraProfile ? failure(response, 422, 'profile-unavailable') : png(response, Buffer.from('default')),

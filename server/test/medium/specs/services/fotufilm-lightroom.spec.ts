@@ -134,7 +134,8 @@ describe('finding Lightroom edits', () => {
     const { auth, asset } = await newOriginal(ctx, folder.path, 'FRAME_0102.NEF');
     await writeFile(join(folder.path, 'FRAME_0102.xmp'), await fixture('vsco-tri-x'));
     // A virtual copy's sidecar: Lightroom names the copy's own file, which does not exist.
-    const copy = (await fixture('acr-4-4')).replace('FRAME_0103.NEF', 'FRAME_0102-2.NEF');
+    const acr = await fixture('acr-4-4');
+    const copy = acr.replace('FRAME_0103.NEF', 'FRAME_0102-2.NEF');
     await writeFile(join(folder.path, 'FRAME_0102-2.xmp'), copy);
     await writeFile(join(folder.path, 'FRAME_0102-3.xmp'), await fixture('no-settings'));
 
