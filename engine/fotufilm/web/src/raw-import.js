@@ -101,6 +101,8 @@ export function decodeRaw(
       )
       // Immich fork (Apache-2.0 §4(b) change notice): the as-shot white, for openOriginal.
       raw.asShotWhite = data.asShotWhite ?? null
+      // Immich fork: the decode's camera matrix and neutral, which a camera profile reads.
+      raw.cameraColour = data.cameraColour ?? null
       finish(null, raw)
     }
     onProgress('Reading RAW file')
@@ -115,6 +117,27 @@ export function decodeRaw(
       })
       .catch((error) => finish(error))
   })
+}
+
+// Immich fork (Apache-2.0 §4(b) change notice): the same decoded RAW with a camera profile applied
+// to `pixels` (its samples, profiled), which replaces Fotufilm's camera profile correction.
+export function withCameraProfile(image, pixels) {
+  const { colors, sceneScale, sceneKelvin, scanSource } = image.raw
+  const raw = new RawImage(
+    image.naturalWidth,
+    image.naturalHeight,
+    pixels,
+    colors,
+    sceneScale,
+    null,
+    sceneKelvin,
+    null,
+    scanSource,
+  )
+  raw.lensMetadata = image.lensMetadata
+  raw.asShotWhite = image.asShotWhite
+  raw.cameraColour = image.cameraColour
+  return attachLinearPreview(raw)
 }
 
 export async function importRaw(file, options) {

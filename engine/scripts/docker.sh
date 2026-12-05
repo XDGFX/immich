@@ -16,7 +16,10 @@ docker build --quiet ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} --target "$TARGET" -t "
   -f "$ENGINE/docker/Dockerfile" "$ENGINE" >/dev/null
 TTY=()
 [[ -t 0 && -t 1 ]] && TTY=(-t)
+# IMMICH_ENGINE_PROFILES: a folder of camera profile blobs, read only at /profiles (goldens.mjs).
+PROFILES=()
+[[ -n "${IMMICH_ENGINE_PROFILES:-}" ]] && PROFILES=(-v "$IMMICH_ENGINE_PROFILES:/profiles:ro")
 exec docker run --rm -i ${TTY[@]+"${TTY[@]}"} --memory "${IMMICH_ENGINE_MEMORY:-8g}" \
-  -v "$ENGINE:/engine" -v "$FIXTURES:/fixtures:ro" -w /engine \
+  -v "$ENGINE:/engine" -v "$FIXTURES:/fixtures:ro" ${PROFILES[@]+"${PROFILES[@]}"} -w /engine \
   -e IMMICH_ENGINE_FIXTURES=/fixtures \
   "immich-engine-$TARGET" "$@"

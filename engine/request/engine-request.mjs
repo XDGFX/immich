@@ -6,8 +6,10 @@ import { whiteBalanceGains } from '../fotufilm/web/src/color-controls.js'
 import { defaultEdit } from '../fotufilm/web/src/editor-state.js'
 import schema from './schema.json' with { type: 'json' }
 
-export const REQUEST_VERSION = 1
+export const REQUEST_VERSION = 2
 export const PROCESS_VERSIONS = schema.properties.processVersion.enum
+/** The camera profiles a request can name; absent is Camera default (README.md). */
+export const CAMERA_PROFILES = schema.properties.cameraProfile.enum
 
 /** A request that breaks the schema. `field` is its dotted path, as `light.contrast`. */
 export class EngineRequestError extends Error {
@@ -56,7 +58,13 @@ function check(node, value, path) {
 }
 
 /** Parses an engine request: every field filled in, or an EngineRequestError naming the field. */
-export const parseEngineRequest = (request) => check(schema, request, '')
+export function parseEngineRequest(request) {
+  const parsed = check(schema, request, '')
+  // A version-1 request keeps its meaning: the camera profile arrived in version 2.
+  if (parsed.requestVersion === 1 && parsed.cameraProfile !== undefined)
+    throw new EngineRequestError('cameraProfile', 'needs requestVersion 2')
+  return parsed
+}
 
 const BANDS = ['shadows', 'midtones', 'highlights']
 const AXES = ['warmth', 'tint', 'level']

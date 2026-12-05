@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+// Copies, out of a Camera Raw folder, only the camera profiles a list of cameras needs into a
+// profiles folder for immich-render (engine/render/README.md, the /profiles mount): each camera's
+// Adobe Standard DCP and the Adobe Color look, a few dozen files rather than Adobe's thousands.
+// Files keep their path under the Camera Raw folder. It reads the source only, writes only the
+// destination, and refuses a destination inside this repository: Adobe's files are never
+// committed.
+//
+//   node engine/scripts/select-profiles.mjs --from CAMERA_RAW --to PROFILES (--cameras FILE | --camera NAME)...
+//
+// FILE holds one camera a line, as Immich's EXIF table records it, make and model separated by a
+// tab; this query on Immich's database writes it (psql):
+//
+//   \copy (SELECT DISTINCT e.make, e.model FROM asset_exif e JOIN asset a ON a.id = e."assetId"
+//          WHERE a."deletedAt" IS NULL AND e.make IS NOT NULL AND e.model IS NOT NULL
+//          ORDER BY 1, 2) TO 'cameras.tsv'
+//
+// A DCP is chosen by what it says (its UniqueCameraModel and ProfileName tags), as immich-render
+// matches it. EXIF names a camera as its maker writes it ("NIKON CORPORATION", "NIKON D3200"),
+// Adobe as its DNG Converter does ("Nikon D3200"); a DCP is taken when its camera name holds the
+// EXIF model (less any maker word) as whole words and names the same maker. That errs towards
+// copying more, never less, except where Adobe names a camera otherwise (Canon's Rebel names): the
+// script lists every camera it found nothing for, and `--camera "Canon EOS 1100D"` adds a camera
+// by Adobe's name. The selection is listed in PROFILES/selection.json.
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { lstat, open, readdir, readFile } from 'node:fs/promises'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { ADOBE_COLOR, ADOBE_STANDARD, LIMITS, ProfileFileError, dcpIdentity, parseLookXMP } from '../render/camera-profiles.mjs'
+
+const repo = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))
+
+// Makers as EXIF writes them, to the word Adobe's camera names start with.
+const MAKERS = new Map(
+  Object.entries({
+    'nikon corporation': 'nikon',
+    'canon': 'canon',
+    'panasonic': 'panasonic',
+    'olympus imaging corp.': 'olympus',
+    'olympus corporation': 'olympus',
+    'om digital solutions': 'om',
+    'sony': 'sony',
+    'fujifilm': 'fujifilm',
+    'google': 'google',
+    'dji': 'dji',
+    'ricoh imaging company, ltd.': 'ricoh',
+    'pentax corporation': 'pentax',
+    'leica camera ag': 'leica',
+    'samsung': 'samsung',
+    'apple': 'apple',
+    'hasselblad': 'hasselblad',
+  }),
+)
+
+const words = (text) => ` ${text.toLowerCase().replace(/[\s_()\-]+/g, ' ').trim()} `
+
+/** Whether a DCP's camera name is the EXIF camera (make, model), erring towards yes. */
+export function sameCamera(adobeName, make, model) {
+  const maker = MAKERS.get(make.trim().toLowerCase()) ?? make.trim().toLowerCase().split(/\s+/)[0]
+  let tail = words(model)
+  for (const word of new Set([maker, ...make.toLowerCase().split(/\s+/)])) if (word) tail = tail.replace(` ${word} `, ' ')
+  tail = tail.trim()
+  if (!tail) return false
+  const name = words(adobeName)
+  return name.includes(` ${tail} `) && name.includes(` ${maker} `)
+}
+
+/** Every file under a folder, its path and size; links not followed. */
+async function files(root) {
+  const out = []
+  async function visit(dir, depth) {
+    if (depth > LIMITS.folderDepth || out.length > LIMITS.folderEntries) return
+    for (const name of (await readdir(dir)).sort()) {
+      const path = join(dir, name)
+      const stat = await lstat(path)
+      if (stat.isDirectory()) await visit(path, depth + 1)
+      else if (stat.isFile()) out.push({ path, size: stat.size })
+    }
+  }
+  await visit(root, 0)
+  return out
+}
+
+async function identity(path, size) {
+  if (size > LIMITS.dcpBytes) return null
+  const handle = await open(path, 'r')
+  try {
+    const bytes = Buffer.alloc(size)
+    await handle.read(bytes, 0, size, 0)
+    return dcpIdentity(bytes)
+  } catch (error) {
+    if (error instanceof ProfileFileError) return null
+    throw error
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * The selection: which files of `from` the cameras need. `cameras` are [make, model] pairs from
+ * EXIF; `adobeNames` cameras by Adobe's name. Returns { files: [relative paths], unmatched }.
+ */
+export async function selectProfiles(from, { cameras = [], adobeNames = [] }) {
+  const chosen = new Set()
+  const matched = new Set()
+  for (const { path, size } of await files(from)) {
+    if (/\.dcp$/i.test(path)) {
+      const found = await identity(path, size)
+      if (found?.profileName !== ADOBE_STANDARD) continue
+      const pairs = cameras.filter(([make, model]) => sameCamera(found.cameraModel, make, model))
+      const named = adobeNames.includes(found.cameraModel)
+      if (!pairs.length && !named) continue
+      chosen.add(relative(from, path))
+      pairs.forEach((pair) => matched.add(pair.join('\t')))
+      if (named) matched.add(found.cameraModel)
+    } else if (/\.xmp$/i.test(path) && size <= LIMITS.xmpBytes) {
+      try {
+        const look = parseLookXMP(await readFile(path, 'latin1'))
+        if (look.name === ADOBE_COLOR && look.cameraProfile === ADOBE_STANDARD) chosen.add(relative(from, path))
+      } catch (error) {
+        if (!(error instanceof ProfileFileError)) throw error
+      }
+    }
+  }
+  const unmatched = [...cameras.map((pair) => pair.join('\t')), ...adobeNames].filter((camera) => !matched.has(camera))
+  return { files: [...chosen].sort(), unmatched }
+}
+
+/** Copies the selection into `to`, which must lie outside this repository. */
+export async function writeSelection(from, to, cameras) {
+  // Checked through the nearest folder that exists, before anything is made.
+  let existing = resolve(to), rest = ''
+  while (!existsSync(existing)) [existing, rest] = [dirname(existing), join(basename(existing), rest)]
+  const inside = (path) => path === repo || path.startsWith(repo + sep)
+  if (inside(join(realpathSync(existing), rest))) throw new Error(`${to} is inside the repository; Adobe's files never go there.`)
+  mkdirSync(resolve(to), { recursive: true })
+  const real = realpathSync(resolve(to))
+  const selection = await selectProfiles(from, cameras)
+  const listed = []
+  for (const file of selection.files) {
+    const target = join(real, file)
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(join(from, file), target)
+    listed.push({ file, sha256: createHash('sha256').update(readFileSync(target)).digest('hex') })
+  }
+  writeFileSync(
+    join(real, 'selection.json'),
+    JSON.stringify({ from, cameras: cameras.cameras ?? [], adobeNames: cameras.adobeNames ?? [], files: listed, unmatched: selection.unmatched }, null, 2) + '\n',
+  )
+  return selection
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2)
+  const values = (flag) => args.flatMap((arg, i) => (arg === flag ? [args[i + 1]] : []))
+  const [from] = values('--from'), [to] = values('--to')
+  const cameras = values('--cameras').flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .map((line) => line.split('\t'))
+      .filter((pair) => pair.length === 2 && pair[0].trim() && pair[1].trim())
+      .map((pair) => pair.map((field) => field.trim())),
+  )
+  const adobeNames = values('--camera')
+  if (!from || !to || (!cameras.length && !adobeNames.length)) {
+    console.error('usage: select-profiles.mjs --from CAMERA_RAW --to PROFILES (--cameras FILE | --camera NAME)...')
+    process.exit(2)
+  }
+  try {
+    const { files: copied, unmatched } = await writeSelection(from, to, { cameras, adobeNames })
+    console.log(`Copied ${copied.length} files into ${to}.`)
+    if (unmatched.length) console.log(`No Adobe Standard profile found for:\n  ${unmatched.join('\n  ')}`)
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
+}

@@ -24,6 +24,8 @@ enum PortableCodecs {
         /// white were mixed into Rec. 2020 with, nine values by rows; nil where unknown.
         var white: [Float]?
         var cameraMatrix: [Float]?
+        /// Immich fork: the camera neutral a camera profile reads (`ffc_image.camera_neutral`).
+        var cameraNeutral: [Float]?
         /// Immich fork, fix 7: a DNG developed through its own illuminant-dependent calibrations,
         /// which takes no camera profile correction on top (`ffc_image.dng_colour`).
         var dngColour = false
@@ -89,6 +91,8 @@ enum PortableCodecs {
         }
         let matrix = withUnsafeBytes(of: image.camera_matrix) { Array($0.bindMemory(to: Float.self)) }
         if matrix.contains(where: { $0 != 0 }) { decoded.cameraMatrix = matrix }
+        let neutral = withUnsafeBytes(of: image.camera_neutral) { Array($0.bindMemory(to: Float.self)) }
+        if neutral.allSatisfy({ $0 > 0 }) { decoded.cameraNeutral = neutral }
         decoded.dngColour = image.dng_colour != 0
         decoded.sensorFrame = sensorFrame(capture)
         if let exif = capture.exif, capture.exif_length > 0 {
@@ -132,17 +136,21 @@ private extension String {
 
 /// The editor's photographs: RAW with its camera profile, as `CoreImageDecoder` opens them.
 struct PortableImageDecoder: HostImageDecoder {
+    /// Immich fork (Apache-2.0 §4(b) change notice): a camera profile blob to read a RAW through
+    /// in place of the camera profile correction (`fotufilm_image_open_profiled`).
+    var cameraProfile: [UInt8]? = nil
+
     func decode(_ url: URL) throws -> HostImage {
         #if os(Android)
-        if let image = try Self.working(url) { return image }
+        if cameraProfile == nil, let image = try Self.working(url) { return image }
         #endif
-        return try Self.decode(url, options: UInt32(FFC_DECODE_SCENE))
+        return try Self.decode(url, options: UInt32(FFC_DECODE_SCENE), profile: cameraProfile)
     }
 
     /// With FFC_DECODE_SENSOR_AREA, a RAW's whole visible sensor area, for RAW Corrections off;
     /// LibRaw corrects no lens either way.
-    private static func decode(_ url: URL, options: UInt32) throws -> HostImage {
-        var scene = try Self.scene(url, rawLongEdge: 0, options: options)
+    private static func decode(_ url: URL, options: UInt32, profile: [UInt8]? = nil) throws -> HostImage {
+        var scene = try Self.scene(url, rawLongEdge: 0, options: options, profile: profile)
         // Immich fork (Apache-2.0 §4(b) change notice): the frame moved into the image, not copied.
         let image = HostImage(taking: &scene.rgba, width: scene.width, height: scene.height,
                               contentHeadroom: scene.contentHeadroom)
@@ -153,12 +161,12 @@ struct PortableImageDecoder: HostImageDecoder {
         image.asShotWhite = scene.white  // Immich fork: for fotufilm_image_as_shot_white
         if scene.isRAW {
             image.decodeReduced = { longEdge in
-                let reduced = try Self.scene(url, rawLongEdge: longEdge, options: options)
+                let reduced = try Self.scene(url, rawLongEdge: longEdge, options: options, profile: profile)
                 return (reduced.rgba, reduced.width, reduced.height)
             }
             if options & UInt32(FFC_DECODE_SENSOR_AREA) == 0 {
                 image.decodeUncorrected = {
-                    try Self.decode(url, options: options | UInt32(FFC_DECODE_SENSOR_AREA))
+                    try Self.decode(url, options: options | UInt32(FFC_DECODE_SENSOR_AREA), profile: profile)
                 }
             }
         }
@@ -204,8 +212,28 @@ struct PortableImageDecoder: HostImageDecoder {
     #endif
 
     private static func scene(_ url: URL, rawLongEdge: Int,
-                              options: UInt32 = UInt32(FFC_DECODE_SCENE)) throws -> PortableCodecs.Decoded {
+                              options: UInt32 = UInt32(FFC_DECODE_SCENE),
+                              profile: [UInt8]? = nil) throws -> PortableCodecs.Decoded {
         var scene = try PortableCodecs.decode(url, options: options, rawLongEdge: rawLongEdge)
+        // Immich fork (Apache-2.0 §4(b) change notice): a camera profile reads the RAW in place of
+        // the correction below (ImmichCameraProfile.cpp, the code the browser runs on its decode).
+        if let profile {
+            guard scene.isRAW, let matrix = scene.cameraMatrix, let neutral = scene.cameraNeutral else {
+                throw HostEngine.Failure(description: "camera profile: only a colour camera RAW takes one")
+            }
+            var message = [CChar](repeating: 0, count: 256)
+            let count = scene.width * scene.height
+            let status = profile.withUnsafeBufferPointer { blob in
+                scene.rgba.withUnsafeMutableBufferPointer { pixels in
+                    ffc_camera_profile_apply(blob.baseAddress, blob.count, pixels.baseAddress, count, 4,
+                                             matrix, neutral, &message, message.count)
+                }
+            }
+            guard status == 0 else {
+                throw HostEngine.Failure(description: "camera profile: " + String(cString: message))
+            }
+            return scene
+        }
         if scene.isRAW, !scene.dngColour, let corrected = CameraProfileCorrection.resolve(
             camera: scene.camera, sceneKelvin: scene.sceneKelvin) {
             CameraProfileCorrection.apply(corrected.matrix, toRGBA: &scene.rgba)

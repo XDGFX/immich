@@ -86,6 +86,35 @@ public func cdecl_fotufilm_image_open(
     }
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): opens a camera RAW read through a camera profile
+/// blob (engine/request/README.md) instead of its camera profile correction. Fails, with a message
+/// starting "camera profile:", for an original that takes no profile or a blob that is refused.
+@_cdecl("fotufilm_image_open_profiled")
+public func cdecl_fotufilm_image_open_profiled(
+    _ handle: OpaquePointer?, _ path: UnsafePointer<CChar>?, _ profile: UnsafePointer<UInt8>?,
+    _ length: Int, _ error: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?
+) -> OpaquePointer? {
+    guard engine(handle) != nil, let path, let profile, length > 0 else {
+        error?.pointee = duplicate("An engine, a path and a camera profile are required.")
+        return nil
+    }
+    #if canImport(CFotufilmCodecs) && !canImport(ImageIO)
+    do {
+        let blob = Array(UnsafeBufferPointer(start: profile, count: length))
+        let image = try draining {
+            try PortableImageDecoder(cameraProfile: blob).decode(URL(fileURLWithPath: String(cString: path)))
+        }
+        return OpaquePointer(Unmanaged.passRetained(image).toOpaque())
+    } catch let failure {
+        report(failure, into: error)
+        return nil
+    }
+    #else
+    error?.pointee = duplicate("camera profile: this build reads none")
+    return nil
+    #endif
+}
+
 @_cdecl("fotufilm_image_size")
 public func cdecl_fotufilm_image_size(_ handle: OpaquePointer?, _ width: UnsafeMutablePointer<UInt32>?,
                                 _ height: UnsafeMutablePointer<UInt32>?) {

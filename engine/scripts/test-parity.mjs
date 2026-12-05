@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fixturesDir, requireFixtures } from './fixtures.mjs'
 import { goldenSet } from '../goldens/sets.mjs'
 import { decodePNG16 } from '../render/png16.mjs'
+import { selectedProfiles } from './camera-raw.mjs'
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = resolve(engine, '..')
@@ -74,7 +75,7 @@ const adHoc = args.includes('--request')
 const cases =
   adHoc ??
   [
-    ...(await goldenSet(1)).map(({ name, original, request }) => ({ name, original, request })),
+    ...(await goldenSet(1)).map(({ name, original, request, cameraModel }) => ({ name, original, request, cameraModel })),
     { name: 'synthetic-odd-420-jpg--portra400', original: await syntheticJPEG(), synthetic: true, request: { film: { stock: 'portra400' } } },
   ].filter((c) => !only || c.name === only)
 if (!cases.length) fail(`No parity case is called ${only}.`)
@@ -91,9 +92,20 @@ if (args.includes('--reuse')) {
   reuse = true
 }
 if (!reuse) docker('stop', CONTAINER)
+// The camera profile cases: the container reads a profiles folder select-profiles.mjs made from
+// Camera Raw's (checked to give what the whole folder gives), so the selection is under test too.
+const profileCameras = [...new Set(cases.filter((c) => c.request.cameraProfile).map((c) => c.cameraModel))]
+let profiles = null
+if (profileCameras.length && !reuse) {
+  try {
+    profiles = await selectedProfiles(profileCameras)
+  } catch (error) {
+    fail(error.message)
+  }
+}
 const films = [...new Set(cases.map((c) => c.request.film?.enabled !== false && c.request.film?.stock).filter(Boolean))]
 if (!reuse) {
-  const started = spawnSync(join(engine, 'scripts', 'render.sh'), ['run', CONTAINER, String(PORT), join(fixturesDir(), 'originals')], {
+  const started = spawnSync(join(engine, 'scripts', 'render.sh'), ['run', CONTAINER, String(PORT), join(fixturesDir(), 'originals'), ...(profiles ? [profiles.path] : [])], {
     stdio: 'inherit',
     env: { ...process.env, IMMICH_RENDER_FILMS: films.join(','), IMMICH_RENDER_EXTRA_ORIGINALS: synthetic },
   })
@@ -176,6 +188,20 @@ try {
     writeFileSync(join(out, `${c.name}.png`), png)
     const container = decodePNG16(png)
     const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(containerPath(c))}`).then((r) => r.json())
+    // A profile case: the container names the camera as the case does and offers the profile; the
+    // browser is handed the blob the container serves, as the app does.
+    let blob = null
+    if (c.request.cameraProfile) {
+      if (described.cameraModel !== c.cameraModel || !described.cameraProfiles?.includes(c.request.cameraProfile)) {
+        console.log(`FAIL ${c.name}: immich-render reports ${described.cameraModel} with ${JSON.stringify(described.cameraProfiles)}`)
+        failed++
+        continue
+      }
+      const served = await fetch(
+        `${renderUrl}/profile?path=${encodeURIComponent(containerPath(c))}&name=${encodeURIComponent(c.request.cameraProfile)}`,
+      )
+      blob = Buffer.from(await served.arrayBuffer()).toString('base64')
+    }
     for (const backend of BACKENDS) {
       const key = `${c.name}--${backend}`
       // The engine starts on the CPU and moves to WebGPU once its warm-up has compiled the kernel
@@ -184,11 +210,12 @@ try {
       for (let attempt = 0; attempt < 30; attempt++) {
         results.delete(key)
         browserSide = await pages[backend].evaluate(
-          async ({ key, original, request }) => {
+          async ({ key, original, request, blob }) => {
             const engine = await import('/engine/immich-engine.js')
             globalThis.session ??= engine.createSession()
             const bytes = await (await fetch(original)).blob()
             const image = await engine.openOriginal(new File([bytes], original.split('/').pop()))
+            if (blob) engine.setCameraProfile(image, request.cameraProfile, Uint8Array.from(atob(blob), (ch) => ch.charCodeAt(0)))
             const rendered = await engine.render(globalThis.session, image, request, { maxEdge: 1 << 20, bitDepth: 16 })
             // In pieces: Playwright copies each request's body through its protocol as one string.
             const raw = new Uint8Array(rendered.pixels.buffer, rendered.pixels.byteOffset, rendered.pixels.byteLength)
@@ -196,7 +223,7 @@ try {
               await fetch(`/result/${key}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
             return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image) }
           },
-          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request },
+          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob },
         )
         if (browserSide.backend === backend) break
         await new Promise((r) => setTimeout(r, 2000))
@@ -273,7 +300,10 @@ try {
 const thumbnailCase = cases.find((c) => existsSync(join(out, `${c.name}.png`)))
 if (thumbnailCase) failed += await checkThumbnails(join(out, `${thumbnailCase.name}.png`))
 
-if (!keep) docker('stop', CONTAINER)
+if (!keep) {
+  docker('stop', CONTAINER)
+  profiles?.remove()
+} else if (profiles) console.log(`The container reads the profiles selected into ${profiles.path}; remove it after.`)
 if (failed) fail(`\n${failed} parity check(s) failed.`)
 console.log(`\nBrowser and immich-render agree: ${cases.length} cases, each on ${BACKENDS.join(' and ')}.`)
 

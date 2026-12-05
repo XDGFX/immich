@@ -4,14 +4,17 @@
 //
 //   const engine = addon.create()                       // throws on failure
 //   addon.describe(engine)                              // the engine's JSON description
-//   await addon.render(engine, path, requestJson)       // { width, height, pixels: Uint8Array }
+//   await addon.render(engine, path, requestJson[, profile])  // { width, height, pixels: Uint8Array }
 //   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
-//   await addon.probe(engine, path)                     // a raw's { width, height } from its header, or null
+//   await addon.probe(engine, path)                     // a raw's { width, height, cameraModel } from its header, or null
 //   addon.release(pixels)                               // frees a render's pixels now (the array is then empty)
 //
 // `pixels` is 16-bit RGBA Display P3 (sRGB transfer), FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, at the
-// original's full size. A failed render rejects with an Error whose `code` is 'open' (the file
-// could not be decoded) or 'render'.
+// original's full size. `profile`, a Uint8Array, is a camera profile blob the raw is read through
+// (fotufilm_image_open_profiled). A failed render rejects with an Error whose `code` is 'open'
+// (the file could not be decoded), 'profile' (the original takes no profile, or the blob was
+// refused) or 'render'. `cameraModel` is the camera as a camera profile names it: a DNG's
+// UniqueCameraModel, otherwise LibRaw's normalised make and model ("Nikon D3200").
 #include <node_api.h>
 
 #include "fotufilm.h"
@@ -93,6 +96,7 @@ struct RenderWork {
     napi_deferred deferred = nullptr;
     fotufilm_engine *engine = nullptr;
     std::string path, request, error, code;
+    std::string profile; // a camera profile blob's bytes, empty for none
     uint8_t *pixels = nullptr;
     size_t bytes = 0;
     uint32_t width = 0, height = 0;
@@ -103,10 +107,14 @@ struct RenderWork {
 void execute(napi_env, void *data) {
     auto *job = static_cast<RenderWork *>(data);
     char *error = nullptr;
-    fotufilm_image *image = fotufilm_image_open(job->engine, job->path.c_str(), &error);
+    fotufilm_image *image = job->profile.empty()
+        ? fotufilm_image_open(job->engine, job->path.c_str(), &error)
+        : fotufilm_image_open_profiled(job->engine, job->path.c_str(),
+                                       reinterpret_cast<const uint8_t *>(job->profile.data()),
+                                       job->profile.size(), &error);
     if (!image) {
-        job->code = "open";
         job->error = take(error);
+        job->code = job->error.rfind("camera profile:", 0) == 0 ? "profile" : "open";
         return;
     }
     fotufilm_render_size(image, 0, &job->width, &job->height);
@@ -199,13 +207,24 @@ void complete(napi_env env, napi_status, void *data) {
 }
 
 napi_value render(napi_env env, napi_callback_info info) {
-    size_t argc = 3;
-    napi_value argv[3];
+    size_t argc = 4;
+    napi_value argv[4];
     CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    std::string profile;
+    bool typed = false;
+    if (argc > 3 && napi_is_typedarray(env, argv[3], &typed) == napi_ok && typed) {
+        napi_typedarray_type type;
+        size_t length = 0, offset = 0;
+        void *data = nullptr;
+        napi_value buffer;
+        CHECK(napi_get_typedarray_info(env, argv[3], &type, &length, &data, &buffer, &offset));
+        if (type == napi_uint8_array && length) profile.assign(static_cast<const char *>(data), length);
+    }
     auto *job = new RenderWork;
     job->engine = engine_argument(env, argv[0]);
     job->path = string_argument(env, argv[1]);
     job->request = string_argument(env, argv[2]);
+    job->profile = std::move(profile);
     napi_value promise, name;
     CHECK(napi_create_promise(env, &job->deferred, &promise));
     CHECK(napi_create_string_utf8(env, "immich-render", NAPI_AUTO_LENGTH, &name));
@@ -236,6 +255,7 @@ struct ProbeWork {
     std::string path;
     bool opened = false;
     uint32_t width = 0, height = 0;
+    std::string cameraModel;
 };
 
 // A camera raw's frame size, read from its header by LibRaw without decoding it: what the server
@@ -259,6 +279,15 @@ napi_value probe(napi_env env, napi_callback_info info) {
                 job->opened = true;
                 job->width = raw->sizes.width;
                 job->height = raw->sizes.height;
+                // The name a camera profile's UniqueCameraModel gives the camera (DNG 1.7.1,
+                // p. 62): the DNG's own, else Adobe's make and model, which LibRaw normalises to.
+                const auto &id = raw->idata;
+                const char *unique = raw->color.UniqueCameraModel;
+                if (id.dng_version && unique[0])
+                    job->cameraModel.assign(unique, strnlen(unique, sizeof raw->color.UniqueCameraModel));
+                else if (id.normalized_make[0] && id.normalized_model[0])
+                    job->cameraModel = std::string(id.normalized_make, strnlen(id.normalized_make, sizeof id.normalized_make))
+                        + " " + std::string(id.normalized_model, strnlen(id.normalized_model, sizeof id.normalized_model));
             }
             if (raw) libraw_close(raw);
         },
@@ -274,6 +303,10 @@ napi_value probe(napi_env env, napi_callback_info info) {
                 napi_create_uint32(env, job->height, &height);
                 napi_set_named_property(env, result, "width", width);
                 napi_set_named_property(env, result, "height", height);
+                napi_value model;
+                if (job->cameraModel.empty()) napi_get_null(env, &model);
+                else napi_create_string_utf8(env, job->cameraModel.c_str(), job->cameraModel.size(), &model);
+                napi_set_named_property(env, result, "cameraModel", model);
             }
             napi_resolve_deferred(env, job->deferred, result);
             napi_delete_async_work(env, job->work);

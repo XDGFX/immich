@@ -12,7 +12,14 @@ import { realpath, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { EngineRequestError, PROCESS_VERSIONS, fotufilmRequest, parseEngineRequest } from '../request/engine-request.mjs'
+import {
+  CAMERA_PROFILES,
+  EngineRequestError,
+  PROCESS_VERSIONS,
+  fotufilmRequest,
+  parseEngineRequest,
+} from '../request/engine-request.mjs'
+import { createProfileStore } from './camera-profiles.mjs'
 import { imageSize, isSize } from './image-size.mjs'
 import { encodePNG16 } from './png16.mjs'
 
@@ -98,6 +105,8 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
   const status = { status: 'starting', compiled: [], failed: [], pending: [] }
   let engine = null
   let stocks = new Set()
+  // The only reader of the profiles folder; with no folder it offers no profiles.
+  const profiles = createProfileStore(config.profiles)
   let queue = Promise.resolve()
   let queued = 0
   // `queued` (the number accepted, the running one included) as each request joins the queue.
@@ -161,7 +170,8 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
   /**
    * Refuses an original whose decoded frame would not fit the memory cap, before decoding it: a
    * raw sized by LibRaw, anything else by its header (image-size.mjs). A size neither can read is
-   * refused too, as the limit cannot be checked.
+   * refused too, as the limit cannot be checked. Resolves to the camera as a camera profile names
+   * it, or null for an original that is not a camera raw.
    */
   async function checkSize(path) {
     const probed = await engine.addon.probe(engine.handle, path)
@@ -174,6 +184,21 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
         'original-too-large',
         `${size.width}x${size.height} is over the ${LIMITS.megapixels}-megapixel limit this container's memory allows.`,
       )
+    return isSize(probed) && typeof probed.cameraModel === 'string' && probed.cameraModel ? probed.cameraModel : null
+  }
+
+  /** The camera profile blob for an original's camera, or a `profile-unavailable` refusal. */
+  async function profileBlob(cameraModel, name, statusCode) {
+    const blob = CAMERA_PROFILES.includes(name) && cameraModel ? await profiles.blob(cameraModel, name) : null
+    if (!blob)
+      throw new HttpError(
+        statusCode,
+        'profile-unavailable',
+        CAMERA_PROFILES.includes(name)
+          ? `No ${name} profile for ${cameraModel ?? 'this original (not a camera raw)'} in the profiles folder.`
+          : `${JSON.stringify(name)} is not one of ${CAMERA_PROFILES.join(', ')}.`,
+      )
+    return blob
   }
 
   /** Validates an engine request for this engine: the schema, then the films it carries. */
@@ -191,13 +216,17 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     return parsed
   }
 
-  async function render(path, parsed) {
+  async function render(path, parsed, profile) {
     const started = performance.now()
     let result
     try {
-      result = await engine.addon.render(engine.handle, path, JSON.stringify(fotufilmRequest(parsed, 'linux')))
+      const request = JSON.stringify(fotufilmRequest(parsed, 'linux'))
+      result = await (profile
+        ? engine.addon.render(engine.handle, path, request, profile)
+        : engine.addon.render(engine.handle, path, request))
     } catch (error) {
       if (error.code === 'open') throw new HttpError(422, 'undecodable-original', error.message)
+      if (error.code === 'profile') throw new HttpError(422, 'profile-unavailable', error.message)
       throw new HttpError(500, 'render-failed', error.message)
     }
     const film = parsed.film.enabled && parsed.film.stock
@@ -285,7 +314,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     if (request.method === 'GET' && url.pathname === '/original') {
       if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
       const path = await originalPath(url.searchParams.get('path'))
-      await checkSize(path)
+      const cameraModel = await checkSize(path)
       let described
       try {
         described = await enqueue(() => engine.addon.original(engine.handle, path))
@@ -293,23 +322,39 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
         if (error instanceof HttpError) throw error
         throw new HttpError(422, 'undecodable-original', error.message)
       }
-      return json(response, 200, described)
+      const cameraProfiles = cameraModel ? await profiles.available(cameraModel) : []
+      return json(response, 200, { ...described, cameraModel, cameraProfiles })
+    }
+    if (request.method === 'GET' && url.pathname === '/profile') {
+      if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
+      const name = url.searchParams.get('name')
+      if (name === null) throw new HttpError(400, 'invalid-body', '`name` is required.')
+      const path = await originalPath(url.searchParams.get('path'))
+      const cameraModel = await checkSize(path)
+      const blob = await profileBlob(cameraModel, name, 404)
+      response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': blob.length })
+      return response.end(blob)
     }
     if (request.method !== 'POST' || url.pathname !== '/render')
-      return json(response, 404, { error: 'not-found', message: 'POST /render, GET /original or GET /health.' })
+      return json(response, 404, {
+        error: 'not-found',
+        message: 'POST /render, GET /original, GET /profile or GET /health.',
+      })
     const body = await readBody(request)
     if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
     if (!body || typeof body !== 'object' || !('original' in body) || !('request' in body))
       throw new HttpError(400, 'invalid-body', 'The body needs `original` and `request`.')
     const path = await originalPath(body.original)
     const parsed = engineRequest(body.request)
-    await checkSize(path)
+    const cameraModel = await checkSize(path)
+    // A profile the container cannot serve is refused, never rendered as Camera default.
+    const profile = parsed.cameraProfile ? await profileBlob(cameraModel, parsed.cameraProfile, 422) : null
     // A caller that leaves while its request waits is not rendered for.
     let gone = false
     response.once('close', () => (gone = true))
     await enqueue(async () => {
       if (gone) return
-      const rendered = await render(path, parsed)
+      const rendered = await render(path, parsed, profile)
       try {
         await sendRender(response, rendered, parsed.processVersion, { timeoutMs: config.sendTimeoutMs })
       } finally {
@@ -339,7 +384,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     try {
       if (statSync(config.profiles).isDirectory()) console.log(`immich-render: profiles at ${config.profiles}`)
     } catch {
-      console.log(`immich-render: no profiles folder at ${config.profiles}; none is needed yet`)
+      console.log(`immich-render: no profiles folder at ${config.profiles}; no camera profiles are offered`)
     }
     await warmUp()
   })()

@@ -13,7 +13,7 @@ its default; an unknown field or a value outside its range is an error, never cl
 
 ```json
 {
-  "requestVersion": 1,
+  "requestVersion": 2,
   "processVersion": 1,
   "film":   { "enabled": true, "stock": "portra400", "strength": 100, "grain": 1, "halation": 0 },
   "light":  { "enabled": true, "temperature": 6504, "tint": 0, "exposure": 0, "highlights": 0,
@@ -24,13 +24,15 @@ its default; an unknown field or a value outside its range is an error, never cl
               "midtones":   { "warmth": 0, "tint": 0, "level": 0 },
               "highlights": { "warmth": 0, "tint": 0, "level": 0 } },
   "grain":  { "enabled": true, "amount": 0, "size": 25, "roughness": 50 },
-  "seed": 0
+  "seed": 0,
+  "cameraProfile": "Adobe Color"
 }
 ```
 
 | Field | Range | Default | Unit, meaning | Whose |
 |---|---|---|---|---|
-| `requestVersion` | 1 | 1 | This document's version. | ours |
+| `requestVersion` | 1 or 2 | 2 | This document's version. Version 2 added `cameraProfile`; a version-1 request carrying it is refused (field `cameraProfile`), and without it means what it always meant. | ours |
+| `cameraProfile` | `"Adobe Standard"`, `"Adobe Color"`, or absent | absent | How a camera raw's colours are first read (see "The camera profile" below). Absent is Camera default: the raw's own colour as the engine read it before version 2, bit for bit. `null` is refused, as is any other name. | ours |
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
 | `film.stock` | a stock id, or `null` | `null` | The film. `null` is also Film off. Ids are the engine's, as `stocks()` lists them in the browser. | Fotufilm |
@@ -78,23 +80,92 @@ into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit m
 Panels that later tickets add (curves, HSL, calibration, detail, lens, crop, masks, effects)
 arrive as new groups in a later `requestVersion`; a version-1 request never changes meaning.
 
+### Lightroom's sliders
+
+How each control relates to the Lightroom (Process Version 2012) slider of the same name, for the
+importer to flag a setting exact or approximated. "Value" is how Lightroom's number becomes the
+request's; "Rendering" is whether the engine draws it as Lightroom does. No control is rendered by
+Adobe's own algorithm, so an imported setting at anything but its default renders approximately
+even when its value carries over unchanged.
+
+| Field | Lightroom (`crs:`) | Value | Rendering |
+|---|---|---|---|
+| `light.temperature`, `light.tint` | `Temperature` (2000–50000 K), `Tint` (−150–150) | Converted. Lightroom's pair names the light's absolute white; the engine's is relative, after the decode has balanced the original at its as-shot white (`asShotWhite`), so the edit model converts Lightroom's white against it (DNG SDK `dng_temperature`). Units differ: one step of our tint is Δuv 0.0001 along Fotufilm's illuminant locus (CIE 1960 uv); one of Lightroom's is Δuv 1/3000 (`kTintScale`), same sign (positive names a greener light and so turns the picture magenta). Our ±100 is Lightroom's ±30; beyond that the value cannot be represented. Temperature 2500–12000 K covers less than Lightroom's range too. | Approximate: per-channel gains in linear Rec. 2020 (`whiteBalanceGains`), not Lightroom's white balance in camera space through the profile's matrices. |
+| `light.exposure` | `Exposure2012` (−5–5 stops) | Same number. | Approximate: a linear gain of the scene light before the film, so nothing rolls off; Lightroom compresses highlights as it brightens. |
+| `light.highlights` | `Highlights2012` (−100–100) | Lightroom's ÷ 100. | Approximate: Fotufilm's shaping, up to 3 stops at ±1 above mid-grey, keyed to each region's brightness (`localTone`); same direction as Lightroom. |
+| `light.shadows` | `Shadows2012` (−100–100) | Lightroom's ÷ 100. | Approximate, as Highlights, below mid-grey. |
+| `light.contrast` | `Contrast2012` (−100–100) | Same number. | Approximate: our stage scales the tone scale about mid-grey by up to half again at ±100, easing off 4 stops either side (`Immich/Stages.h light_tone`). |
+| `light.whites` | `Whites2012` (−100–100) | Same number. | Approximate: tones 1–4 stops above mid-grey moved by up to 1.5 stops. |
+| `light.blacks` | `Blacks2012` (−100–100) | Same number. | Approximate: tones 2–6 stops below mid-grey moved by up to 1.5 stops. |
+| `colour.vibrance` | `Vibrance` (−100–100) | Lightroom's ÷ 100. | Approximate: chroma × (1 + vibrance × (1 − colourfulness)) about Rec. 2020 luminance; Lightroom also protects skin tones, which this does not. |
+| `colour.saturation` | `Saturation` (−100–100) | 1 + Lightroom's ÷ 100 (−100 is 0, grey, as in Lightroom). | Approximate: a chroma multiplier about Rec. 2020 luminance; exact only at −100 (grey) and 0. |
+| `grain.amount`, `grain.size`, `grain.roughness` | `GrainAmount`, `GrainSize`, `GrainFrequency` (each 0–100; size 25 and roughness 50 by default, as here) | Same numbers. | Approximate: our value noise (`Immich/Stages.h grain`), not Adobe's grain. |
+| `film.strength` | a profile's Amount (0–200) | Same number, for a film. | Approximate: a blend with the Film-off print. |
+| `cameraProfile` | `CameraProfile` "Adobe Standard", "Adobe Color" | Same name. | Adobe's own files, with the differences "The camera profile" lists: no profile tone curve, Adobe Color's look table after Adobe Standard's. Close, not identical. |
+
+### The camera profile
+
+A camera profile replaces how a camera raw's colour is first read, before every other control: the
+DNG specification's camera-to-XYZ step (ForwardMatrix, or ColorMatrix), the profile's HueSatMap,
+its BaselineExposureOffset and its LookTable, in linear ProPhoto RGB, then back to linear Rec. 2020
+for the rest of the edit (`fotufilm/Sources/CFotufilmCodecs/ImmichCameraProfile.cpp`, one source
+for both hosts). "Adobe Standard" is the camera's DCP of that name; "Adobe Color" is Camera Raw's
+look of that name (a LookTable) drawn after Adobe Standard. What the engine leaves out, on purpose,
+and why: no tone curve (the profile's, or Adobe Color's point curve), no clipping (values above
+1 and below 0 keep their range), and the LookTable sees the original at its own exposure, not the
+edit's. `docs/research/camera-profiles.md` has the reasoning and what Adobe's files hold.
+
+- Only a colour camera raw takes a camera profile. Camera default (no `cameraProfile`) is unchanged.
+- **The engine never falls back.** A request naming a profile the host cannot render is refused
+  (`profile-unavailable`); what to show instead is the app's choice.
+- `immich-render` alone reads Adobe's files, from its profiles folder, and hands the browser the
+  blob below (`GET /profile`). Adobe's files are never in the repo, an image or the bundle.
+
+#### The camera profile blob
+
+What `GET /profile` serves and the browser engine reads (`setCameraProfile`): opaque to the app.
+Little-endian, version 1, built by `engine/render/camera-profiles.mjs profileBlob`:
+
+| Bytes | What |
+|---|---|
+| 4 | `IMCP` |
+| u32 | version, 1 (a reader refuses any other) |
+| u32 | flags, 0 |
+| 2 × f64 | the two calibration illuminants' temperatures, K (equal for one) |
+| 4 × 9 × f64 | ColorMatrix1, ColorMatrix2 (XYZ to camera), ForwardMatrix1, ForwardMatrix2 (all zero for none), by rows |
+| u32 | the number of steps, at most 8, then each step: |
+| | u32 kind: 0 a HueSatMap pair, 1 a LookTable, 2 an exposure |
+| | kind 0 and 1: u32 hue, saturation, value divisions; u32 value encoding (0 linear, 1 sRGB); then hue × saturation × value × (hue shift °, saturation scale, value scale) as f32, value slowest and saturation fastest; kind 0 has a second such set for the second illuminant |
+| | kind 2: f32 a linear gain |
+| u32 | sRGB encoding samples N (0 when no table is sRGB-encoded), then N f32 encode and N f32 decode samples over 0–1 |
+
+Nothing may follow. The reader checks every count and value before use (divisions at most 360,
+256 and 256 and a million entries a table, hue shifts within ±360°, scales 0–64) and refuses a
+blob that is cut short, too long or out of range, untouched.
+
 ## The browser bundle
 
-`web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **2**, the version that renders
-the engine request:
+`web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **3**, the version that renders
+camera profiles:
 
 | Export | What |
 |---|---|
-| `ENGINE_API_VERSION` | 2. Version 1 (#29's bundle) took Fotufilm's own edit instead. |
-| `REQUEST_VERSION`, `PROCESS_VERSIONS` | 1, and the process versions this bundle renders, `[1]`. |
+| `ENGINE_API_VERSION` | 3. Version 2 rendered the engine request without camera profiles; version 1 (#29's bundle) took Fotufilm's own edit. |
+| `REQUEST_VERSION`, `PROCESS_VERSIONS` | 2, and the process versions this bundle renders, `[1]`. |
+| `CAMERA_PROFILES` | `['Adobe Standard', 'Adobe Color']`, the names a request may give. |
+| `setCameraProfile(image, name, blob)` | Gives an opened original the blob `GET /profile` served for it and `name` (an `ArrayBuffer` or typed array; copied). Throws `CameraProfileError` `profile-unavailable` for an unknown name or an original that is not a colour camera raw. Setting it again replaces it. The blob is read at the first render that names the profile. |
+| `CameraProfileError` | An Error with `code` and `profile`: `profile-unavailable` (no blob set for that profile on this original, or not a camera raw) or `profile-invalid` (the blob was refused; `message` says why). |
 | `parseEngineRequest(request)` | The request with every default filled in, or throws `EngineRequestError` (its `field` names the offending field, as `light.contrast`). |
 | `stocks()` | `[{ id, name }]`, the films this bundle carries. |
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
-| `render(session, image, request, { maxEdge, onProgress, bitDepth })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. Rejects with `EngineRequestError` for a request that breaks the schema. |
+| `render(session, image, request, { maxEdge, onProgress, bitDepth })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
 
-A film's pack is fetched the first time a render uses it, not at page load.
+A film's pack is fetched the first time a render uses it, not at page load. A camera profile is
+applied once to the opened original's samples, in a worker, the first time a render names it (a
+second or two for a 24-megapixel raw), and kept for the renders after; one profiled copy is kept
+per original, so switching profiles applies it again.
 
 ## `immich-render`
 
@@ -141,6 +212,7 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 413 | `body-too-large` | The body is over 64 KiB. |
 | 422 | `original-too-large` | The original is over 30 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering, with up to five films compiled (`engine/render/README.md` has the measurement). Checked from the file's header before decoding: a raw's by LibRaw, a JPEG's, PNG's, TIFF's, HEIF's or AVIF's, or OpenEXR's by the server. |
 | 422 | `undecodable-original` | The engine cannot decode the file, or the server cannot read its size from its header (so cannot check it against the limit). |
+| 422 | `profile-unavailable` | The request names a `cameraProfile` the container cannot render for this original: no profiles folder, no profile of that name for its camera, not a camera raw, or a profile file it cannot read. Not retryable; never rendered as Camera default. |
 | 500 | `render-failed` | The engine failed while rendering. |
 | 503 | `starting` | The engine library is still loading (seconds after start). Retry later. |
 | 503 | `busy` | Eight renders are already accepted: one running and seven waiting. A `Retry-After` header says when to try again. |
@@ -153,10 +225,41 @@ in order of arrival, seven at most, so a caller should allow for queueing in its
 
 ### `GET /original?path=…`
 
-Decodes an original and reports `{ "width": …, "height": …, "asShotWhite": { "x": …, "y": … } | null }`:
-its full size after orientation and default crop (the size `POST /render` returns), and its
-as-shot white. `path` is as `original` above, with the same errors (403, 404, 422). It queues with
-renders.
+Decodes an original and reports
+
+```json
+{ "width": 6034, "height": 4012, "asShotWhite": { "x": 0.3456, "y": 0.3591 } | null,
+  "cameraModel": "Nikon D3200" | null, "cameraProfiles": ["Adobe Standard", "Adobe Color"] }
+```
+
+its full size after orientation and default crop (the size `POST /render` returns), its as-shot
+white, its camera as a camera profile names it (a DNG's UniqueCameraModel, otherwise LibRaw's
+normalised make and model; `null` for anything but a camera raw), and the camera profiles the
+container can render for it: a subset of `["Adobe Standard", "Adobe Color"]` in that order, `[]`
+with no profiles folder or none for that camera. `path` is as `original` above, with the same
+errors (403, 404, 422). It queues with renders.
+
+### `GET /profile?path=…&name=…`
+
+The camera profile blob for an original (`path`, as `original` above) and a profile `name`
+(`Adobe Standard` or `Adobe Color`, URL-encoded): `200`, `Content-Type: application/octet-stream`,
+the blob ("The camera profile blob"), for the browser engine's `setCameraProfile`. The name is only
+compared with the two known names, never used to find a file; profiles are matched to the
+original's camera by what the profile files say (the DCP's UniqueCameraModel and ProfileName, the
+look's name and base profile), not by file names. Errors:
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `invalid-body` | No `name`. |
+| 403 | `outside-originals` | `path` is not under an originals root, by `..` or a symlink. |
+| 404 | `original-not-found` | No readable file at `path`. |
+| 404 | `profile-unavailable` | No such profile for this original: an unknown name, no profiles folder, none for its camera, not a camera raw, or a profile file it cannot read. |
+| 422 | `original-too-large`, `undecodable-original` | As for `POST /render` (the original is sized first). |
+| 503 | `starting` | The engine library is still loading. |
+
+It does not queue with renders. The container's profiles folder (`IMMICH_RENDER_PROFILES`,
+`/profiles`) is Camera Raw's own folder or one `engine/scripts/select-profiles.mjs` filled from
+it; with neither, everything works and no profile is offered.
 
 ### `GET /health`
 

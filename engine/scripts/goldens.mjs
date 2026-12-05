@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.mjs'
 import { goldenSet } from '../goldens/sets.mjs'
 import { fotufilmRequest } from '../request/engine-request.mjs'
+import { writeBlobs } from './camera-raw.mjs'
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const build = join(engine, 'build', 'goldens')
@@ -30,14 +31,35 @@ function fail(message) {
   process.exit(1)
 }
 
-function render(lines) {
+/**
+ * Renders lines of [original, out, maxEdge, request, golden or ''] for goldens, the camera
+ * profile cases with their blobs (from Camera Raw's folder, in a private folder mounted read only
+ * at /profiles, removed afterwards).
+ */
+async function render(lines, goldens) {
   if (!existsSync(join(engine, 'build', 'linux', 'render'))) fail('Run engine/scripts/build-linux.sh first.')
   mkdirSync(build, { recursive: true })
-  writeFileSync(join(build, 'list.tsv'), lines.map((fields) => fields.join('\t')).join('\n') + '\n')
-  const run = spawnSync(join(engine, 'scripts', 'docker.sh'), ['linux', '/engine/build/linux/render', '/engine/build/goldens/list.tsv'], {
-    stdio: 'inherit',
+  const profiled = goldens.filter((golden) => golden.request.cameraProfile)
+  let blobs = null
+  try {
+    blobs = profiled.length ? await writeBlobs(profiled) : null
+  } catch (error) {
+    fail(error.message)
+  }
+  const rows = lines.map((fields, i) => {
+    const golden = goldens[i]
+    return golden.request.cameraProfile ? [...fields, `/profiles/${blobs.file(golden)}`] : fields
   })
-  return run.status ?? 1
+  writeFileSync(join(build, 'list.tsv'), rows.map((fields) => fields.join('\t')).join('\n') + '\n')
+  try {
+    const run = spawnSync(join(engine, 'scripts', 'docker.sh'), ['linux', '/engine/build/linux/render', '/engine/build/goldens/list.tsv'], {
+      stdio: 'inherit',
+      env: { ...process.env, ...(blobs ? { IMMICH_ENGINE_PROFILES: blobs.path } : {}) },
+    })
+    return run.status ?? 1
+  } finally {
+    blobs?.remove()
+  }
 }
 
 const [command, version] = process.argv.slice(2)
@@ -45,10 +67,11 @@ if (command === 'check') {
   requireFixtures()
   const manifests = goldenManifests()
   if (!manifests.length) fail('No golden manifests in engine/goldens. Approve a process version first.')
-  const lines = []
+  const lines = [], goldens = []
   for (const manifest of manifests) {
     mkdirSync(join(build, `pv${manifest.processVersion}`), { recursive: true })
-    for (const golden of manifest.goldens)
+    for (const golden of manifest.goldens) {
+      goldens.push(golden)
       lines.push([
         `/fixtures/originals/${golden.original}`,
         `/engine/build/goldens/pv${manifest.processVersion}/${golden.file}`,
@@ -56,8 +79,9 @@ if (command === 'check') {
         JSON.stringify(fotufilmRequest(golden.request, 'linux')),
         `/fixtures/goldens/pv${manifest.processVersion}/${golden.file}`,
       ])
+    }
   }
-  const status = render(lines)
+  const status = await render(lines, goldens)
   if (status) fail('\nA golden render changed. If the change is meant to alter the look, add a process version (ADR 0002).')
   console.log(`\n${lines.length} golden renders match.`)
 } else if (command === 'approve' && /^\d+$/.test(version ?? '')) {
@@ -66,13 +90,15 @@ if (command === 'check') {
   const out = join(build, `pv${version}`)
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
-  const status = render(
+  const status = await render(
     set.map((golden) => [
       `/fixtures/originals/${golden.original}`,
       `/engine/build/goldens/pv${version}/${golden.file}`,
       String(golden.maxEdge),
       JSON.stringify(fotufilmRequest(golden.request, 'linux')),
+      '',
     ]),
+    set,
   )
   if (status) fail('Rendering failed; nothing was approved.')
   mkdirSync(goldenDir(version), { recursive: true })

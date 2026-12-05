@@ -17,7 +17,9 @@ None of the build output is committed, and the web app and server build and test
 | `fotufilm/Sources/FotufilmHalide/Immich/Stages.h` | Our stages behind them: Contrast, Whites and Blacks before the film, grain after the print (ours). |
 | `request/` | The engine request: the contract (`README.md`), its schema, examples, the parity set, and `engine-request.mjs`, which both hosts render a request through (ours). |
 | `render/` | `immich-render`: the Node server, its Node-API addon and its PNG writer (ours). |
-| `fotufilm/Sources/CFotufilmCodecs/Immich*.{hpp,cpp}` | Input fixes 1, 2, 4, 5 and 6 (ours). |
+| `fotufilm/Sources/CFotufilmCodecs/Immich*.{hpp,cpp}` | Input fixes 1, 2, 4, 5 and 6, and the camera profile stage `ImmichCameraProfile` (ours). |
+| `render/camera-profiles.mjs` | Reads Adobe's camera profiles (DCPs, the Adobe Color look) from immich-render's profiles folder and writes the blob both hosts read (ours). |
+| `scripts/select-profiles.mjs` | Copies the profiles a library's cameras need out of a Camera Raw folder into a profiles folder (ours). |
 | `docker/Dockerfile` | Toolchain images `codecs`, `linux`, `wasm`, and the `render` image (`immich-render`). Every pin is here. |
 | `scripts/` | Build and test commands (below). `scripts/wasm/` runs inside the `wasm` image. |
 | `tools/packs/` | `engine-packs`: Fotufilm's pack and stage export, for Linux (ours, over Fotufilm's package). |
@@ -44,6 +46,7 @@ node engine/scripts/fixtures.mjs store-goldens <store>     # keep approved golde
 engine/scripts/test-input-fixes.sh      # fixes 1, 2, 4, 5, 6 at the codecs' C boundary (codecs image)
 engine/scripts/build-linux.sh           # libFotufilmHost.so + render + host_test → engine/build/linux
 engine/scripts/test-host.sh             # fixes 3 and 7 through fotufilm.h
+engine/scripts/test-camera-profile.sh   # the camera profile stage against the DNG specification's closed forms (synthetic profiles)
 node engine/scripts/goldens.mjs check   # golden renders, process version 1
 node engine/scripts/goldens.mjs approve 1   # (re)write goldens: only before process version 1 first deploys
 node engine/scripts/test-render.mjs     # immich-render: tone curves at stated points, 16-bit goldens
@@ -53,14 +56,23 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs  # translator, immich-render's API, sizes and PNG writer, fixtures
+node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection
+
+# A profiles folder for immich-render: only what the library's cameras need, out of Camera Raw's
+# (the camera list from Immich's EXIF table; the query is in the script). Never into the repo.
+node engine/scripts/select-profiles.mjs --from "/Library/Application Support/Adobe/CameraRaw" --to ~/profiles --cameras cameras.tsv
 engine/scripts/render.sh build              # immich-render's image (engine/render/README.md)
 node engine/scripts/test-parity.mjs         # browser build (WebGPU and SIMD) against the real immich-render, full size
 #   --only NAME   one case;  --keep   leave the container running;  --reuse   use the running one, if built from this tree
 #   --original PATH --request JSON   one ad-hoc case
 ```
 
-Run the parity test whenever kernels, decoders, the request translator or the Lensfun pin change.
+Run the parity test whenever kernels, decoders, the request translator, the camera profile stage or
+the Lensfun pin change. The golden set's camera profile cases (Adobe Standard and Adobe Color on
+the D3200, GH5 and 1100D raws) need Adobe's Camera Raw folder (this Mac's, or
+`IMMICH_CAMERA_RAW`): `goldens.mjs` and `test-parity.mjs` fail, naming it, when it is missing.
+What they derive from it (blobs, a selection) goes to a temporary folder outside the repository
+and is removed afterwards; the parity test's container reads a folder `select-profiles.mjs` made.
 It fails if any sample of any case is more than one 8-bit level apart, and it checks that Immich's
 thumbnail code keeps the colour of a real render.
 
@@ -68,9 +80,18 @@ The browser runs in Playwright's own Chromium. The flags that give it a WebGPU a
 Metal on this Mac, headless) are `--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-gpu`;
 the WebGPU gate, the parity test and the check page's spec launch it with them.
 
-A cold `build-wasm.sh` takes about 1.5 hours here, nearly all of it Halide generating the 81
-SIMD kernels and `wasm-opt` on the SIMD module (give Docker 8 GB). The bundle is about 1.5 GB,
-almost all of it film packs and their output-media deltas.
+A cold `build-wasm.sh` takes about 1.4 hours here (give Docker 8 GB); each phase's time is in its
+log (`[time]` lines). Measured: pack export 17 min, the 49 SIMD develop variants (81 feature masks)
+30 min one process at a time, linking the SIMD module with `wasm-opt` 22 min, the rest 5 min. A
+rebuild keeps what has not changed, each keyed on everything that makes it: the packs (the CLI and
+engine-packs as built, the pack size, the exporter), each kernel (`scripts/wasm/kernels.sh`: the
+Halide pipeline's sources, the generators, Halide, the compiler, the variant and its mask) and the
+linked module (every kernel, its source and Emscripten). With only JavaScript, decoders or packs
+changed, the kernels and the link are kept: about 2 minutes plus whatever did change. Kernels are
+made one variant a process, which makes each the same however it is built (checked: three builds,
+one with two processes at once, gave byte-identical kernels), and one process at a time, since
+one peaks at 3.6 GB and two overran 8 GB. The bundle is about 1.5 GB, almost all of it film packs
+and their output-media deltas.
 
 The first image build compiles two Halides and downloads LLVM (1.7 GB). `IMMICH_ENGINE_LLVM_URL`
 may point `docker.sh` at a local copy of the same release; its checksum is still checked.
@@ -84,8 +105,9 @@ Prettier and ESLint), served at `/engine/`. The web app imports it at runtime th
 `EngineUnavailableError`. `/utilities/engine` is a check page (no menu entry) that renders an
 original with a film.
 
-The API is `ENGINE_API_VERSION` 2, listed in `request/README.md`: `render(session, image,
-request, { maxEdge })` takes the engine request. Developing runs in a worker; `backend` is
+The API is `ENGINE_API_VERSION` 3, listed in `request/README.md`: `render(session, image,
+request, { maxEdge })` takes the engine request, and `setCameraProfile(image, name, blob)` gives an
+opened original the camera profile blob immich-render serves. Developing runs in a worker; `backend` is
 `webgpu`, or `simd` for the CPU. The engine also logs `[engine] developing on WebGPU` (or `on the
 CPU (wasm simd)`) to the console whenever the path changes. No threads: no cross-origin isolation
 is needed.
@@ -206,8 +228,8 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | File | Why |
 |---|---|
 | `Package.swift` | Input fixes' sources; no fused multiply-adds in the codecs (parity). |
-| `CFotufilmCodecs/Codecs.cpp`, `RawDecode.cpp`, `include/fotufilm_codecs.h` | Input fixes 1, 2, 4, 5, 6. |
-| `CFotufilmHost/include/fotufilm.h`, `FotufilmHost/CInterface.swift` | The 16-bit Display P3 target; the as-shot white. |
+| `CFotufilmCodecs/Codecs.cpp`, `RawDecode.cpp`, `include/fotufilm_codecs.h` | Input fixes 1, 2, 4, 5, 6; the camera neutral and `ffc_camera_profile_apply` (camera profiles). |
+| `CFotufilmHost/include/fotufilm.h`, `FotufilmHost/CInterface.swift` | The 16-bit Display P3 target; the as-shot white; `fotufilm_image_open_profiled` (camera profiles). |
 | `FotufilmCore/DNGOpcodes.swift`, `FotufilmEditModel/WebLensRequest.swift` | Input fix 3. |
 | `FotufilmCore/FilmEngine.swift` | Our slots; the browser's white-balance gains; the size ladder (parity). |
 | `FotufilmCore/Pipeline.swift` | `Options.immich…`; the CPU Film-off develop. |
@@ -216,7 +238,7 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | `FotufilmEditModel/WebNativeEdit.swift` | Our slots' values from the request. |
 | `FotufilmHost/HostEngine.swift` | Parity: no sensor-following gauge, the film's own medium, no HDR highlight shaping; no start-up preparation of every film; the 16-bit target; the scene handed to the developer. |
 | `FotufilmHost/HostService.swift` | Input fix 3; no sensor-following gauge (the editor path). |
-| `FotufilmHost/HostCodecs+Portable.swift` | Input fix 7; the as-shot white. |
+| `FotufilmHost/HostCodecs+Portable.swift` | Input fix 7; the as-shot white; a camera profile in place of the camera profile correction. |
 | `FotufilmHost/HostDeveloper.swift` | Film off on the CPU; the scene let go after its planar copy; strips. |
 | `FotufilmHalide/Stages/Exposure.h`, `Graph/Frame.h` | The hooks; the film's strength in the print; the display held for the hook. |
 | `FotufilmHalide/Pipeline/Cpu.h`, `Pipeline/Gpu.h` | `plain_print` takes the pixel; the print takes the scene (strength). |
@@ -224,7 +246,7 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | `FotufilmHalide/config-layout.json`, its lock and `include/FotufilmConfigLayout.h` | Our slot block, appended. |
 | `tools/build-hdr-wasm.sh`, `web/engine/hdr_wasm.cpp`, `web/src/hdr-worker.js`, `hdr-color.js`, `photo-import.js` | Ultra HDR metered against libultrahdr's own SDR base (parity). |
 | `web/engine/fotufilm_wasm.cpp`, `fotufilm_wasm_cpu.cpp` | The tile's place in our slots; the scene to the print. |
-| `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`, `raw-import.js` | Fixes 1 and 7; floats rather than 16-bit codes (parity); the as-shot white; the JPEG photo decode. |
+| `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`, `raw-import.js` | Fixes 1 and 7; floats rather than 16-bit codes (parity); the as-shot white; the JPEG photo decode; the camera matrix and neutral, and a raw with a camera profile applied (`withCameraProfile`; the worker `camera-profile-worker.js` is ours). |
 | `FotufilmCore/DigitalReferenceReceiver.swift`, `ToneBase.swift` | Auto Levels read off the browser's table on Linux (parity). |
 | `CFotufilmCodecs/RawDecode.cpp` (again), `FotufilmHost/HostCodecs+Portable.swift` (again) | The decode lets LibRaw's buffers go before its output is allocated; the frame moved, not copied, into the image (memory). |
 | `web/src/photo-import.js`, `web/src/photo-worker.js` (ours) | JPEGs decoded by the native codecs in wasm (one JPEG decoder). |
@@ -247,7 +269,7 @@ Measured on this Mac (M-series, 12 cores, OrbStack with 8 GB for Docker):
 | `immich-engine-wasm` (Emscripten, wasm LibRaw and lcms2, the Swift wasm SDK) | 8.6 GB | about 10 min over `linux` |
 | `immich-render`, the runtime image | 6.1 GB | about 5 min over `linux` |
 | `build-linux.sh` | 51 MB library | 1.5 min (10 s for a Swift-only change) |
-| `build-wasm.sh` | 1.5 GB bundle | about 1.5 h, nearly all of it the 81 SIMD kernels and `wasm-opt`, which takes about 6 GB: Docker needs 8 GB (`docker.sh` asks for 8 GB, `IMMICH_ENGINE_MEMORY`) |
+| `build-wasm.sh` | 1.5 GB bundle | about 1.4 h cold (packs 17 min, kernels 30 min, link and `wasm-opt` 22 min); a few minutes when kernels, link and packs are kept. `wasm-opt` takes about 6 GB: Docker needs 8 GB (`docker.sh` asks for 8 GB, `IMMICH_ENGINE_MEMORY`) |
 
 Docker's build cache holds 25–37 GB after a browser build. uluru (an 8 GB M2, with OrbStack
 given 4 GB) can neither build the browser engine nor comfortably build the toolchain images, so
@@ -270,5 +292,8 @@ goes to any registry.
   with what each would take and a recommendation, in
   [`docs/research/browser-native-differences.md`](../docs/research/browser-native-differences.md).
   Not decided.
-- Lens correction and camera profiles: the profiles folder is mounted and read by nothing yet
-  (#30, #36).
+- Lens correction: #36 adds lens profiles to the same profiles folder (the selection script and
+  `render/camera-profiles.mjs` read only camera profiles today).
+- Camera profiles leave out the profile's tone curve and Adobe Color's point curve, on purpose
+  (`docs/research/camera-profiles.md`); and whether Camera Raw draws Adobe Color's look table after
+  Adobe Standard's or in its place is not known from any source (this engine draws it after).

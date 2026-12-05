@@ -15,30 +15,53 @@ OUTPUT=/engine/build/halide-wasm
 PACK_SIZE="${FOTUFILM_WASM_PACK_SIZE:-1600x900}"
 HALIDE_PREFIX=/opt/halide
 mkdir -p "$OUTPUT" web/public
+# Each phase's time, for the log (engine/README.md has a breakdown).
+PHASE="" PHASE_START=$(date +%s) BUILD_START=$(date +%s)
+phase() {
+  local now
+  now=$(date +%s)
+  [[ -n "$PHASE" ]] && echo "[time] $PHASE: $((now - PHASE_START)) s"
+  PHASE="$1" PHASE_START=$now
+  [[ -n "$1" ]] && echo "$1…"
+  return 0
+}
 
-echo "Building Fotufilm's CLI and engine-packs…"
+phase "Building Fotufilm's CLI and engine-packs"
 swift build -c release --product fotufilm --scratch-path /engine/build/swift-tools >/dev/null
 swift build -c release --package-path /engine/tools/packs --scratch-path /engine/build/swift-packs >/dev/null
 export FOTUFILM_CLI=/engine/build/swift-tools/release/fotufilm
 export ENGINE_PACKS=/engine/build/swift-packs/release/engine-packs
 CLI=/engine/scripts/wasm/fotufilm-cli
 
-echo "Exporting stock packs at ${PACK_SIZE}…"
+phase "Exporting stock packs at ${PACK_SIZE}"
+# Exported again only when what exports them changed: the CLI and engine-packs as built, the
+# media exporter, the pack size and this step of this script. Their key is kept beside the packs.
+PACKS_KEY=$( {
+  sha256sum "$FOTUFILM_CLI" "$ENGINE_PACKS" "$CLI" tools/export-web-media.py
+  echo "$PACK_SIZE"
+  sed -n '/^phase "Exporting stock packs/,/^phase "Scene light/p' "$0"
+} | sha256sum | cut -c1-32)
+KEEP_PACKS=""
+[[ -f web/public/packs/.immich-key && "$(cat web/public/packs/.immich-key)" == "$PACKS_KEY" ]] && KEEP_PACKS=1
+[[ -n "$KEEP_PACKS" ]] && echo "  unchanged ($PACKS_KEY): kept"
 mkdir -p web/public/packs
+rm -f web/public/packs/.immich-key
 cp licenses/FILM-PROFILES.txt licenses/CC-BY-SA-4.0.txt web/public/packs/
-rm -f web/public/packs/*.pack web/public/packs/*.stages
+[[ -n "$KEEP_PACKS" ]] || rm -f web/public/packs/*.pack web/public/packs/*.stages
 INDEX="web/public/packs/index.json"
 printf '[' > "$INDEX"
 FIRST=1
 MASKS=(1048576)
 while IFS=$'\t' read -r id name format layered; do
   [[ -n "$id" ]] || continue
-  "$CLI" --dump-wasm-pack "web/public/packs/$id.pack" --stock "$id" --pack-size "$PACK_SIZE" >/dev/null
-  if [[ "$layered" == true ]]; then
-    "$CLI" --dump-wasm-pack "web/public/packs/$id.layered.pack" \
-      --halation-model layered --stock "$id" --pack-size "$PACK_SIZE" >/dev/null
+  if [[ -z "$KEEP_PACKS" ]]; then
+    "$CLI" --dump-wasm-pack "web/public/packs/$id.pack" --stock "$id" --pack-size "$PACK_SIZE" >/dev/null
+    if [[ "$layered" == true ]]; then
+      "$CLI" --dump-wasm-pack "web/public/packs/$id.layered.pack" \
+        --halation-model layered --stock "$id" --pack-size "$PACK_SIZE" >/dev/null
+    fi
+    "$CLI" --dump-wasm-stages "web/public/packs/$id.stages" --stock "$id" --pack-size "$PACK_SIZE" >/dev/null
   fi
-  "$CLI" --dump-wasm-stages "web/public/packs/$id.stages" --stock "$id" --pack-size "$PACK_SIZE" >/dev/null
   # The feature masks a pack's size ladder asks for (Fotufilm's tools/build-wasm.sh, unchanged).
   masks="$(python3 - "web/public/packs/$id.pack" "$layered" <<'PY'
 import struct, sys
@@ -71,13 +94,14 @@ PY
   echo "  $id  masks $masks"
 done < <("$CLI" --list-stock-capabilities)
 printf ']' >> "$INDEX"
-python3 tools/export-web-media.py --pack-size "$PACK_SIZE" --cli "$CLI"
+[[ -n "$KEEP_PACKS" ]] || python3 tools/export-web-media.py --pack-size "$PACK_SIZE" --cli "$CLI"
 for mask in $(python3 -c 'import json; print(*json.load(open("web/public/packs/media/masks.json")))'); do
   MASKS+=("$mask")
 done
 MASKS=($(printf '%s\n' "${MASKS[@]}" | sort -un))
+echo "$PACKS_KEY" > web/public/packs/.immich-key
 
-echo "Scene light for raw white balance…"
+phase "Scene light for raw white balance"
 "$CLI" --dump-web-scene web/public/packs/scene
 cp THIRD_PARTY_NOTICES.md licenses/FILM-PROFILES.txt licenses/CC-BY-SA-4.0.txt web/public/packs/scene/
 python3 - <<'PY'
@@ -92,49 +116,50 @@ catalog['geometrySHA256'] = hashlib.sha256(data).hexdigest()
 (root / 'geometry.f32').unlink()
 PY
 
-echo "Film settings catalogue…"
+phase "Film settings catalogue"
 bash /engine/scripts/wasm/build-catalogue.sh
 
-echo "Generating SIMD kernels for ${#MASKS[@]} feature masks…"
-clang++ -std=c++17 -O2 -I"$HALIDE_PREFIX/include" -ISources/FotufilmHalide/include \
-  tools/generate_halide_wasm_cpu.cpp -L"$HALIDE_PREFIX/lib" -lHalide -Wl,-rpath,"$HALIDE_PREFIX/lib" \
-  -o "$OUTPUT/generate"
-rm -rf "$OUTPUT/cpu"
-"$OUTPUT/generate" "$OUTPUT/cpu" "${MASKS[@]}"
-python3 - "$OUTPUT/cpu" <<'PY'
-from pathlib import Path
-import re
-import sys
-root = Path(sys.argv[1])
-variants = sorted(int(p.stem.removeprefix('develop_'))
-                  for p in root.glob('develop_*.a')
-                  if re.fullmatch(r'develop_[0-9]+', p.stem))
-if not variants:
-    raise SystemExit('No develop kernels were generated.')
-(root / 'fotufilm_wasm_variants.h').write_text(''.join(
-    f'#include "develop_{v}.h"\n' for v in variants))
-(root / 'fotufilm_wasm_variants.inc').write_text(''.join(
-    f'case {v}: status = develop_{v}(FOTUFILM_DEVELOP_ARGUMENTS); break;\n'
-    for v in variants))
-PY
+phase "Generating SIMD kernels for ${#MASKS[@]} feature masks"
+bash /engine/scripts/wasm/kernels.sh "$OUTPUT" "${MASKS[@]}"
 
-echo "Linking the SIMD module…"
-em++ -std=c++17 -O3 web/engine/fotufilm_wasm_cpu.cpp \
+phase "Linking the SIMD module"
+# Linked again only when something it is made from changed: every kernel, its C++ source and the
+# headers it includes, Emscripten's version and this command (kept with its key beside the kernels).
+LINK=(em++ -std=c++17 -O3 web/engine/fotufilm_wasm_cpu.cpp \
   "$OUTPUT"/cpu/develop_*.a "$OUTPUT"/cpu/print_*.a "$OUTPUT"/cpu/plain_float.a "$OUTPUT"/cpu/transport.a \
   -I Sources/FotufilmHalide/include -I "$OUTPUT/cpu" \
   -msimd128 -sALLOW_MEMORY_GROWTH=1 \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker \
   -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32 \
   -sEXPORTED_FUNCTIONS=_fotufilm_wasm_transport,_fotufilm_wasm_control_count,_fotufilm_wasm_control_slot,_fotufilm_wasm_set_slot,_fotufilm_wasm_cpu_render,_fotufilm_wasm_set_film_tiles,_fotufilm_wasm_frame_size_slot,_fotufilm_wasm_set_exposure,_fotufilm_wasm_set_scene,_fotufilm_wasm_set_white_balance,_fotufilm_wasm_set_grain,_fotufilm_wasm_configuration_count,_fotufilm_wasm_lut_count,_malloc,_free \
-  -o web/public/fotufilm.mjs
+  -o web/public/fotufilm.mjs)
+LINK_KEY=$( {
+  sha256sum "$OUTPUT"/cpu/*.a "$OUTPUT"/cpu/*.h "$OUTPUT"/cpu/*.inc web/engine/fotufilm_wasm_cpu.cpp
+  find Sources/FotufilmHalide/include -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+  em++ --version
+  echo "${LINK[*]}"
+} | sha256sum | cut -c1-32)
+LINKED="$OUTPUT/link-cache/$LINK_KEY"
+if [[ -f "$LINKED/fotufilm.wasm" ]]; then
+  echo "  unchanged ($LINK_KEY): kept"
+  cp "$LINKED/fotufilm.mjs" "$LINKED/fotufilm.wasm" web/public/
+else
+  "${LINK[@]}"
+  rm -rf "$OUTPUT/link-cache"
+  mkdir -p "$LINKED.partial"
+  cp web/public/fotufilm.mjs web/public/fotufilm.wasm "$LINKED.partial/"
+  mv "$LINKED.partial" "$LINKED"
+fi
 
-echo "Building the WebGPU module…"
+phase "Building the WebGPU module"
 FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu EMSDK_ROOT=/opt/emsdk bash tools/build-webgpu-wasm.sh "$OUTPUT"
 
-echo "Building the decoders…"
+phase "Building the decoders"
 # The HDR decoder first: the raw and photo decoder links its libultrahdr.
 EMSDK_ROOT=/opt/emsdk bash tools/build-hdr-wasm.sh
 bash /engine/scripts/wasm/build-raw.sh
 
+phase ""
+echo "[time] the whole build: $(( $(date +%s) - BUILD_START )) s"
 echo
 echo "Wrote engine/fotufilm/web/public: fotufilm.{mjs,wasm}, fotufilm-webgpu.{mjs,wasm}, $(ls web/public/packs/*.pack | wc -l | tr -d ' ') packs, raw/, hdr/."

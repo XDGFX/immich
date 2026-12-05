@@ -13,6 +13,7 @@
 //    their hashes) in 16-bit codes, failing beyond GOLDEN_CODES.
 // 3. A colour film at strength 0 renders Film off exactly, with Contrast, Whites and Blacks moved.
 // 4. A black-and-white film at strength 0 is grey (R = G = B).
+// 5. With no profiles folder, a raw is offered no camera profile and a profiled render is refused.
 //
 //   node engine/scripts/test-render.mjs           # both
 //   node engine/scripts/test-render.mjs approve   # (re)write the 16-bit goldens: see goldens.mjs
@@ -197,6 +198,28 @@ try {
     const ok = largest <= GOLDEN_CODES
     if (!ok) failed++
     console.log(`${ok ? 'ok' : 'FAIL'} 16-bit golden ${file} (${got.width}x${got.height}, ${bitDepth}-bit): max ${largest} of 65535`)
+  }
+  // 5. With no profiles folder (this container has none), a raw from a camera Camera Raw has
+  // profiles for is offered none, served none, and a render naming one is refused, not drawn as
+  // Camera default. Camera default itself is the 16-bit goldens above, unchanged.
+  {
+    const original = '/photos/d3200.nef'
+    const described = await fetch(`http://127.0.0.1:${PORT}/original?path=${encodeURIComponent(original)}`).then((r) => r.json())
+    const served = await fetch(`http://127.0.0.1:${PORT}/profile?path=${encodeURIComponent(original)}&name=Adobe%20Standard`)
+    const refused = await fetch(`http://127.0.0.1:${PORT}/render`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ original, request: { cameraProfile: 'Adobe Standard', film: { enabled: false } } }),
+    })
+    const results = [
+      described.cameraModel === 'Nikon D3200',
+      JSON.stringify(described.cameraProfiles) === '[]',
+      served.status === 404 && (await served.json()).error === 'profile-unavailable',
+      refused.status === 422 && (await refused.json()).error === 'profile-unavailable',
+    ]
+    const ok = results.every(Boolean)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok' : 'FAIL'} no profiles folder: ${described.cameraModel} offered ${JSON.stringify(described.cameraProfiles)}, /profile ${served.status}, a profiled render ${refused.status}`)
   }
   if (approve) {
     manifest.comment = '16-bit goldens: requests of the golden set as immich-render answers them, full size. The PNGs are outside git (engine/scripts/fixtures.mjs); this lists their originals, requests and hashes.'

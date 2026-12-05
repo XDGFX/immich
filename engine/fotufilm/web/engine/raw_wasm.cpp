@@ -34,6 +34,9 @@ std::vector<uint8_t> source;
 std::vector<float> developed;
 unsigned developedWidth = 0, developedHeight = 0;
 bool dngColour = false;
+// Immich fork: the development's camera matrix and neutral, which a camera profile reads
+// (ffc_camera_profile_apply).
+float cameraMatrix[9] = {}, cameraNeutral[3] = {};
 const char *nativeError = nullptr; // the native decoder's own message, when it fails
 
 int progress(void *, LibRaw_progress stage, int iteration, int expected) {
@@ -78,6 +81,8 @@ void raw_close() {
     developed = {};
     developedWidth = developedHeight = 0;
     dngColour = false;
+    std::fill(cameraMatrix, cameraMatrix + 9, 0.0f);  // Immich fork
+    std::fill(cameraNeutral, cameraNeutral + 3, 0.0f);
     nativeError = nullptr;
 }
 // A negative: no rendering of its own. An exposure of a trichromatic scan, also: the camera's
@@ -161,6 +166,8 @@ static int develop_natively() {
     sceneScale = 65535;  // Immich fork: the samples are scene light already (scale 1)
     asShotX = image.as_shot_x;  // Immich fork
     asShotY = image.as_shot_y;
+    std::copy(image.camera_matrix, image.camera_matrix + 9, cameraMatrix);  // Immich fork
+    std::copy(image.camera_neutral, image.camera_neutral + 3, cameraNeutral);
     ffc_image_free(&image);
     return LIBRAW_SUCCESS;
 }
@@ -272,6 +279,10 @@ void photo_close() { photo = {}; }
 // Immich fork: the as-shot white, for engine/request (openOriginal's asShotWhite).
 float raw_as_shot_x() { return asShotX; }
 float raw_as_shot_y() { return asShotY; }
+// Immich fork: the camera matrix (nine, by rows) and neutral (three) a camera profile reads; zero
+// when the development records none. ffc_camera_profile_apply is exported beside them.
+float raw_camera_matrix(unsigned index) { return index < 9 ? cameraMatrix[index] : 0; }
+float raw_camera_neutral(unsigned index) { return index < 3 ? cameraNeutral[index] : 0; }
 void *raw_pixels() {
     if (!developed.empty()) return developed.data();
     return image ? image->data : nullptr;
