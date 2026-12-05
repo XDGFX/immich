@@ -19,6 +19,19 @@ test('an unknown field is refused, naming it', () => {
   )
 })
 
+test('a field named after an Object built-in is refused like any unknown field', () => {
+  for (const key of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'])
+    for (const [request, field] of [
+      [JSON.parse(`{"${key}": 1}`), key],
+      [JSON.parse(`{"light": {"${key}": 1}}`), `light.${key}`],
+    ])
+      assert.throws(
+        () => parseEngineRequest(request),
+        (error) => error instanceof EngineRequestError && error.field === field,
+        field,
+      )
+})
+
 test('a value out of range is refused, not clamped', () => {
   assert.throws(
     () => parseEngineRequest({ light: { contrast: 101 } }),

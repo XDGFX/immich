@@ -30,7 +30,7 @@ function check(node, value, path) {
     if (value === undefined) value = {}
     if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
     for (const key of Object.keys(value))
-      if (!(key in node.properties)) throw new EngineRequestError(path ? `${path}.${key}` : key, 'is not a field')
+      if (!Object.hasOwn(node.properties, key)) throw new EngineRequestError(path ? `${path}.${key}` : key, 'is not a field')
     return Object.fromEntries(
       Object.entries(node.properties).map(([key, child]) => [
         key,
