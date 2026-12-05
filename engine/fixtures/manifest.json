@@ -1,54 +1,84 @@
 {
-  "comment": "Cal's originals used by the engine tests. Never committed: engine/scripts/fixtures.mjs fetch copies them from the photos share into the fixtures directory. Paths are relative to the share's root.",
+  "comment": "Originals used by the engine tests, scrubbed of location, serial numbers and keywords. Never committed: engine/scripts/fixtures.mjs fetch --photos copies each from the photos share (path, relative to its root; read only), checks it against source.sha256, scrubs the copy as `scrub` says and checks the result against sha256. A different exiftool can scrub to different bytes: then fetch the scrubbed originals from the store instead (fetch --originals STORE). The scrubbed files render byte-identically to the library's (checked through the Linux engine at full size).",
+  "exiftool": "13.55",
   "originals": [
     {
       "id": "pixel10.dng",
-      "path": "Inbox/takeout-20261129/staged/2025/2025-12/PXL_20251231_131004245.RAW-02.ORIGINAL.dng",
-      "size": 7497892,
-      "sha256": "dd66690934fe1da56c84dd14abf013f7b088248342f98592037be25cb3ef6927",
-      "why": "Pixel 10 DNG: AsShotWhiteXY and no AsShotNeutral (fix 1), OpcodeList2 GainMaps (fix 2), OpcodeList3 WarpRectilinear off centre (fix 3), ForwardMatrix (fix 6)"
+      "path": "Inbox/takeout-20261129/staged/2026/2026-07/PXL_20260718_074418874.RAW-02.ORIGINAL.dng",
+      "source": { "size": 8032676, "sha256": "484d22c9f8cbcda482c37a8b5d31c9a97747c27bb00c9ad2365ac102075c4f4b" },
+      "scrub": { "exiftool": ["-gps:all="] },
+      "size": 8032412,
+      "sha256": "b95b7eaa16dbe199c0f3b4d68a742584789a2de37f9a70a8159b3d7071e88b0b",
+      "why": "Pixel 10 DNG, lossless JPEG, cropped 1984x1484 and rotated (Orientation 6): AsShotWhiteXY and no AsShotNeutral (fix 1), four OpcodeList2 GainMaps (fix 2), an OpcodeList3 WarpRectilinear 0.9% off centre (fix 3), ForwardMatrix1 (fix 6)"
     },
     {
       "id": "pixel10-ultrahdr.jpg",
-      "path": "Inbox/takeout-20261129/staged/2025/2025-12/PXL_20251231_131004245.RAW-01.jpg",
-      "size": 1406907,
-      "sha256": "b57cb5a20bf3931f1dad09278cc578b8a02a20d36e0dda201fd74fa9b2113912",
-      "why": "Pixel 10 Ultra HDR JPEG with a gain map (fix 4)"
+      "path": "Inbox/takeout-20261129/staged/2026/2026-07/PXL_20260718_074418874.RAW-01.jpg",
+      "source": { "size": 2625903, "sha256": "1190ed3a682f7611e0d4b182681a20c2b8c5bb715ef689272a91a6031c3b9a8e" },
+      "scrub": { "exiftool": ["-gps:all="] },
+      "size": 2625617,
+      "sha256": "dd4dfd57f8817df56404a8c3f150afad7ef6111341de3021f0001211d183c3c5",
+      "why": "Pixel 10 Ultra HDR JPEG, 3000x4000, 4:2:0, sRGB ICC: an MPF gain map with HDRCapacityMax 1.401325, 2.64x headroom (fix 4)"
     },
     {
       "id": "dji.dng",
-      "path": "Photos/2025/08/05/DJI_0606.DNG",
-      "size": 24588629,
-      "sha256": "079e27baade7eabfa56f9b410ef1ecda85edebab981896ab631889aa9b0cb465",
-      "why": "DJI DNG with an OpcodeList3 GainMap (fix 2)"
+      "path": "Photos/2025/08/05/DJI_0520.DNG",
+      "source": { "size": 24539844, "sha256": "c4e3996421d7affd7a9f7bcbf065a6f3b8a891456ceeb47b554618fe7b31c492" },
+      "scrub": {
+        "exiftool": ["-gps:all=", "-SerialNumber=", "-CameraSerialNumber="],
+        "zero": ["DJI:SensorID"]
+      },
+      "size": 24539588,
+      "sha256": "1391ac0c3998281a38937eaa7eebf91d928c84c084f6d3556636b13abd11f1d1",
+      "why": "DJI DNG, uncompressed 16-bit, 4000x3000, ISO 960: AsShotNeutral and one OpcodeList3 GainMap, up to 4.4x at the corners (fix 2)"
     },
     {
       "id": "gh5.rw2",
-      "path": "Photos/2024/05/11/P1566056.RW2",
-      "size": 24148992,
-      "sha256": "7e9bf9cbc66beebad82190b8dcdd9afec5d36af93184010a66ebb8d10cfa91a8",
-      "why": "Panasonic GH5 RW2 (golden)"
+      "path": "Photos/2025/04/02/P1199332.RW2",
+      "source": { "size": 23953920, "sha256": "07853f6859ab52612285c4e8848279274351a1d85d30a9175ee6baeba25e6952" },
+      "scrub": {
+        "exiftool": [
+          "-PanasonicTitle=",
+          "-PanasonicTitle2=",
+          "-Panasonic:InternalSerialNumber=0000000000000000",
+          "-Panasonic:LensSerialNumber=000000000000",
+          "-Panasonic:Location="
+        ]
+      },
+      "size": 23935952,
+      "sha256": "b9c77ed99773331ffca18de0f5b5a42d13d581d56dd201aeb3716682875b2fca",
+      "why": "Panasonic GH5 RW2, 12-bit, 5184x3888, ISO 200: a Micro Four Thirds raw through LibRaw"
     },
     {
       "id": "d3200.nef",
-      "path": "Photos/2018/07/24/DSC_0766.NEF",
-      "size": 20852862,
-      "sha256": "5d9c2502716d093f603c9fe41a4cd9fa081ed6e0fc1fe45299194bfd837ef91a",
-      "why": "Nikon D3200 NEF (golden)"
+      "path": "Photos/2016/12/16/DSC_0328.NEF",
+      "source": { "size": 25375994, "sha256": "e0ccd06380726ba6743d121841199dcc8a64c0fbd8fd09372c9883a503004cc6" },
+      "scrub": { "exiftool": ["-gps:all=", "-Nikon:SerialNumber=0000000"] },
+      "size": 25375406,
+      "sha256": "f24f4245480cd1276d67014642f5b19b249f35c76b55770c65bc3ac1e5217281",
+      "why": "Nikon D3200 NEF, 12-bit lossy compressed, 6034x4012 (24.2 megapixels, the largest fixture), ISO 6400: the memory and pixel-limit figures, and Nikon's white balance"
     },
     {
-      "id": "gh5.jpg",
-      "path": "Photos/2025/02/23/P1199267.JPG",
-      "size": 920576,
-      "sha256": "44c2831fbf8dd291e7012992dcc0b24f86c92550cae218fc50adcf1260629e3e",
-      "why": "Camera JPEG (golden)"
+      "id": "d3200.jpg",
+      "path": "Photos/2015/02/17/DSC_0009.jpg",
+      "source": { "size": 2864282, "sha256": "e726ae3fa3af704bc1ccc18aed36231c57d260a9e50c68d883d3f7c96842d507" },
+      "scrub": {
+        "exiftool": ["-xmp:all=", "-iptc:all=", "-photoshop:all=", "-SerialNumber=", "-ImageUniqueID="]
+      },
+      "size": 2844504,
+      "sha256": "f83010f6da5b7d86c956165c589b5cdd0438d6c13a26c2c7209912feb246b3f5",
+      "why": "Camera JPEG re-saved by an editor, 4905x3261 (odd width and height), 4:2:0, an embedded Adobe RGB (1998) ICC profile with Exif ColorSpace Uncalibrated: the JPEG decoder and the ICC conversion"
     },
     {
       "id": "canon.cr2",
-      "path": "Photos/2018/12/20/IMG_3515.CR2",
-      "size": 19393890,
-      "sha256": "96d6b9e9883167f804464cf77278789836b8865248639ed34da7e469b2e44fd8",
-      "why": "Canon CR2 (golden)"
+      "path": "Photos/2016/12/16/IMG_6471-2.CR2",
+      "source": { "size": 15487713, "sha256": "a19dafa3d3d20dec8be2815bac344b0b269a915f409381af33e5364a0a9ff1d1" },
+      "scrub": {
+        "exiftool": ["-OwnerName=", "-SerialNumber=", "-LensSerialNumber=", "-InternalSerialNumber=000000000"]
+      },
+      "size": 14912102,
+      "sha256": "b558ec4797cf70441be7895bb5d222a02b24b44f1e3af0f14ac025421058c38f",
+      "why": "Canon EOS 1100D CR2, 4290x2856, ISO 125: an older Canon raw through LibRaw"
     }
   ]
 }

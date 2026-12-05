@@ -108,8 +108,8 @@ public enum DNGOpcodes {
     ///
     /// Immich fork (Apache-2.0 §4(b) change notice), fix 3: a fifth of a percent, so a warp
     /// about 0.13% off centre (the Pixel 8 Pro's) is applied about the middle rather than refused:
-    /// the centred warp is much closer to the lens than none. Warps further off (the Pixel 10's
-    /// is 5% off) wait for off-centre support in the lens correction itself.
+    /// the centred warp is much closer to the lens than none. Warps further off (Pixel 10 DNGs sit
+    /// 0.9% to 5% off) wait for off-centre support in the lens correction itself.
     private static let centreTolerance = 0.002
 
     /// `WarpRectilinear`: per plane, a radial scale factor as an even polynomial in radius, plus

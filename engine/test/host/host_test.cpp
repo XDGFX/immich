@@ -119,8 +119,9 @@ int main(int argc, char **argv) {
                "measurement " + text(plan, "measurement") + ": " + text(plan, "note"));
     });
 
-    // The Pixel 10's own warp sits 5% off centre: the native host now reads it, and declines it
-    // (a centred warp would smear one side) until the lens correction supports the offset.
+    // The Pixel 10 fixture's warp centre is (0.5037, 0.4909), 0.9% off, past the 0.2% the host
+    // applies about the middle: the native host reads it, and declines it (a centred warp would
+    // smear one side) until the lens correction supports the offset.
     test("fix 3: the Pixel 10 DNG's warp is read natively and declined for its off-centre optics", [&] {
         const std::string plan = call("lensPlan", "{\"handle\": " + std::to_string(open(original("pixel10.dng"))) + lens);
         expect(text(plan, "measurement") == "none", "measurement " + text(plan, "measurement"));

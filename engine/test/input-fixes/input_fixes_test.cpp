@@ -87,7 +87,7 @@ std::string original(const std::string &id) {
     const std::string path = fixtures + "/originals/" + id;
     std::ifstream probe(path);
     expect(probe.good(), "missing fixture " + path +
-           ". Run engine/scripts/fetch-fixtures.sh --photos <photos share> first.");
+           ". Run engine/scripts/fixtures.mjs fetch --photos <photos share> first.");
     return path;
 }
 
@@ -144,9 +144,9 @@ int main(int argc, char **argv) {
     test("fix 1: the Pixel 10 DNG takes the white its AsShotWhiteXY records", [] {
         Decoded out;
         decodeRaw(original("pixel10.dng"), out);
-        // exiftool: AsShotWhiteXY 0.392315 0.388134; the file has no AsShotNeutral.
-        near(out.image.as_shot_x, 0.392315, 0.0005, "as-shot x");
-        near(out.image.as_shot_y, 0.388134, 0.0005, "as-shot y");
+        // exiftool: AsShotWhiteXY 0.304506 0.315315; the file has no AsShotNeutral.
+        near(out.image.as_shot_x, 0.304506, 0.0005, "as-shot x");
+        near(out.image.as_shot_y, 0.315315, 0.0005, "as-shot y");
     });
 
     // Fix 2. A flat grey field shot through a lens whose corners fall off to half: the gain map
@@ -204,8 +204,8 @@ int main(int argc, char **argv) {
     test("fix 4: the Pixel 10 Ultra HDR JPEG declares its headroom", [] {
         Decoded out;
         decodeAny(original("pixel10-ultrahdr.jpg"), out);
-        // exiftool: hdrgm:HDRCapacityMax 1.65 (log2), so up to 2^1.65 = 3.14x SDR white.
-        expect(out.image.content_headroom > 2.0f, "headroom " + std::to_string(out.image.content_headroom));
+        // exiftool: hdrgm:HDRCapacityMax 1.401325 (log2), so up to 2^1.401325 = 2.6414x SDR white.
+        near(out.image.content_headroom, std::exp2(1.401325), 0.001, "headroom");
     });
 
     // Fix 5. A ramp of one colour (camera R:G:B = 1 : 0.6 : 0.3) brightening past the point

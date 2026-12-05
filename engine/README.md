@@ -23,8 +23,8 @@ None of the build output is committed, and the web app and server build and test
 | `tools/packs/` | `engine-packs`: Fotufilm's pack and stage export, for Linux (ours, over Fotufilm's package). |
 | `web/` | The browser entry the web app loads (`immich-engine.js`) and its bundler. |
 | `test/` | Input-fix tests (`input-fixes/`), host tests and the render driver (`host/`). |
-| `fixtures/manifest.json` | Cal's originals the tests use: share path, size, SHA-256. The files are never committed. |
-| `goldens/` | The golden set per process version (`sets.mjs`) and its manifest (`pv1.json`). The PNGs are never committed. |
+| `fixtures/manifest.json` | The originals the tests use: share path, the library file's hash, how it is scrubbed (exiftool arguments, and tags zeroed in place) and the scrubbed file's size and SHA-256. The files are never committed. |
+| `goldens/` | The golden set per process version (`sets.mjs`) and its manifests (`pv1.json`, the host's; `pv1-render.json`, immich-render's 16-bit ones). The PNGs are never committed. |
 
 ## Commands
 
@@ -33,8 +33,13 @@ All from the repo root. Docker (OrbStack) and Node are the only host tools.
 ```sh
 # Originals (and goldens) into ~/.cache/immich-engine-fixtures (or $IMMICH_ENGINE_FIXTURES).
 # The share is only read. On this Mac the share is /Volumes/tjuta; on uluru it is mounted elsewhere.
-node engine/scripts/fixtures.mjs fetch --photos /Volumes/tjuta --goldens <golden store>
-node engine/scripts/fixtures.mjs store-goldens <golden store>   # keep approved goldens
+# --photos scrubs each copy with exiftool (13.55 made the manifest) and checks the result's hash; if
+# another exiftool scrubs to other bytes it says so, and --originals takes them from a store instead.
+# A store is any directory or mounted path.
+node engine/scripts/fixtures.mjs fetch --photos /Volumes/tjuta --goldens <store>
+node engine/scripts/fixtures.mjs fetch --originals <store> --goldens <store>
+node engine/scripts/fixtures.mjs store-originals <store>   # keep the scrubbed originals
+node engine/scripts/fixtures.mjs store-goldens <store>     # keep approved goldens (pv1 and pv1-render)
 
 engine/scripts/test-input-fixes.sh      # fixes 1, 2, 4, 5, 6 at the codecs' C boundary (codecs image)
 engine/scripts/build-linux.sh           # libFotufilmHost.so + render + host_test → engine/build/linux

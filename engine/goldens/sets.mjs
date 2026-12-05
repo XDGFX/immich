@@ -4,7 +4,7 @@
 // build and immich-render render the same requests at full size for the parity test
 // (engine/scripts/test-parity.mjs). Between them the cases move every control the request has.
 const MAX_EDGE = 1024
-const ORIGINALS = ['pixel10.dng', 'pixel10-ultrahdr.jpg', 'dji.dng', 'gh5.rw2', 'd3200.nef', 'gh5.jpg', 'canon.cr2']
+const ORIGINALS = ['pixel10.dng', 'pixel10-ultrahdr.jpg', 'dji.dng', 'gh5.rw2', 'd3200.nef', 'd3200.jpg', 'canon.cr2']
 
 export async function goldenSet(processVersion) {
   if (processVersion !== 1) throw new Error(`No golden set for process version ${processVersion}.`)
@@ -23,7 +23,7 @@ export async function goldenSet(processVersion) {
     golden('pixel10.dng', 'velvia50', { film: { stock: 'velvia50' } }),
     // Film off, alone and with the Grade panel.
     golden('d3200.nef', 'film-off', { film: { enabled: false } }),
-    golden('gh5.jpg', 'film-off-grade', {
+    golden('d3200.jpg', 'film-off-grade', {
       film: { enabled: false },
       grade: { shadows: { warmth: 0.3, level: -0.1 }, midtones: { tint: -0.25, level: 0.2 }, highlights: { tint: 0.3, level: -0.15 } },
     }),

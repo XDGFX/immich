@@ -82,7 +82,7 @@ async function render(original, request) {
 
 let failed = 0
 await ramp()
-const set = (await goldenSet(1)).filter((golden) => ['gh5-jpg--portra400', 'pixel10-dng--portra400-light-colour-grade', 'gh5-jpg--film-off-grade'].includes(golden.name))
+const set = (await goldenSet(1)).filter((golden) => ['d3200-jpg--portra400', 'pixel10-dng--portra400-light-colour-grade', 'd3200-jpg--film-off-grade'].includes(golden.name))
 await startContainer([...new Set(set.map((g) => g.request.film?.stock).filter(Boolean))])
 try {
   // 1. The curves.
