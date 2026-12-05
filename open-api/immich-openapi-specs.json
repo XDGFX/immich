@@ -7219,9 +7219,71 @@
         "x-immich-state": "Stable"
       }
     },
+    "/fotufilm/assets/{id}/camera-profiles/{name}": {
+      "get": {
+        "description": "One of Adobe's camera profiles for the original, as the browser engine takes it. Never cached: Adobe's files are not redistributable.",
+        "operationId": "getFotufilmCameraProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get a camera profile",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
     "/fotufilm/assets/{id}/edits": {
       "get": {
-        "description": "Every saved edit of the original, which one is current, and whether its sidecar is unreadable.",
+        "description": "Every saved edit of the original, which one is current, its Lightroom edits, and whether its sidecar is unreadable.",
         "operationId": "getFotufilmEdits",
         "parameters": [
           {
@@ -7329,6 +7391,191 @@
           }
         ],
         "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/fotufilm/assets/{id}/edits/{editId}/name": {
+      "put": {
+        "description": "Renames a saved edit in the original's sidecar.",
+        "operationId": "renameFotufilmEdit",
+        "parameters": [
+          {
+            "name": "editId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmEditRenameDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmEditsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Rename an edit",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/fotufilm/assets/{id}/lightroom-seen": {
+      "put": {
+        "description": "Clears its \"new\" mark until it changes in Lightroom again. Only the database remembers it.",
+        "operationId": "seeFotufilmLightroomEdit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmLightroomSeenDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmEditsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Mark a Lightroom edit as seen",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      }
+    },
+    "/fotufilm/assets/{id}/original": {
+      "get": {
+        "description": "The original's as-shot white and the camera profiles available for it, from immich-render.",
+        "operationId": "getFotufilmOriginal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmOriginalResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Describe an original for the editor",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.read"
       }
     },
     "/jobs": {
@@ -23141,6 +23388,37 @@
         },
         "type": "object"
       },
+      "FotufilmCameraProfilePart": {
+        "properties": {
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "FotufilmChromaticity": {
+        "description": "The original's as-shot white as CIE 1931 xy; null when it records none or cannot be read",
+        "nullable": true,
+        "properties": {
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "FotufilmColourPart": {
         "properties": {
           "enabled": {
@@ -23163,6 +23441,39 @@
           "enabled",
           "saturation",
           "vibrance"
+        ],
+        "type": "object"
+      },
+      "FotufilmCrsSettings": {
+        "description": "Its crs: settings, which the editor imports with the edit model",
+        "properties": {
+          "lists": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "structs": {
+            "additionalProperties": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "lists",
+          "structs",
+          "values"
         ],
         "type": "object"
       },
@@ -23208,6 +23519,20 @@
         ],
         "type": "object"
       },
+      "FotufilmEditRenameDto": {
+        "properties": {
+          "name": {
+            "description": "The new name",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "FotufilmEditSaveDto": {
         "properties": {
           "edit": {
@@ -23234,6 +23559,22 @@
             },
             "type": "array"
           },
+          "lightroom": {
+            "description": "The original's Lightroom edits, derived from its sidecars and its own XMP on every request",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmLightroomSource"
+            },
+            "type": "array"
+          },
+          "processVersion": {
+            "description": "The current process version: an edit on an older one can be updated",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "profileFallback": {
+            "$ref": "#/components/schemas/FotufilmProfileFallback"
+          },
           "renderFailure": {
             "$ref": "#/components/schemas/FotufilmRenderFailure"
           },
@@ -23246,6 +23587,9 @@
         "required": [
           "currentId",
           "edits",
+          "lightroom",
+          "processVersion",
+          "profileFallback",
           "renderFailure",
           "unreadableReason"
         ],
@@ -23461,9 +23805,86 @@
         ],
         "type": "object"
       },
+      "FotufilmLightroomSeenDto": {
+        "properties": {
+          "source": {
+            "description": "The Lightroom edit seen, by its source",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "FotufilmLightroomSource": {
+        "properties": {
+          "changed": {
+            "description": "Changed in Lightroom since it was last seen or imported",
+            "type": "boolean"
+          },
+          "digest": {
+            "description": "Its crs: digest, stored on an edit imported from it",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FotufilmLightroomSourceKind"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/FotufilmCrsSettings"
+          },
+          "source": {
+            "description": "Where it is: a sidecar's file name, or the original's own for an embedded edit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changed",
+          "digest",
+          "kind",
+          "settings",
+          "source"
+        ],
+        "type": "object"
+      },
+      "FotufilmLightroomSourceKind": {
+        "description": "A sidecar, or XMP inside the original",
+        "enum": [
+          "sidecar",
+          "embedded"
+        ],
+        "type": "string"
+      },
+      "FotufilmOriginalResponseDto": {
+        "properties": {
+          "asShotWhite": {
+            "$ref": "#/components/schemas/FotufilmChromaticity"
+          },
+          "cameraProfiles": {
+            "description": "Adobe's camera profiles available for this original; none without a profiles folder",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/FotufilmRenderProblem"
+          }
+        },
+        "required": [
+          "asShotWhite",
+          "cameraProfiles",
+          "problem"
+        ],
+        "type": "object"
+      },
       "FotufilmParts": {
         "description": "Parts of the edit, keyed by panel in engine order",
         "properties": {
+          "cameraProfile": {
+            "$ref": "#/components/schemas/FotufilmCameraProfilePart"
+          },
           "colour": {
             "$ref": "#/components/schemas/FotufilmColourPart"
           },
@@ -23481,11 +23902,36 @@
           }
         },
         "required": [
+          "cameraProfile",
           "colour",
           "film",
           "grade",
           "grain",
           "light"
+        ],
+        "type": "object"
+      },
+      "FotufilmProfileFallback": {
+        "description": "The camera profile the last render could not use, so Immich's files show Camera default",
+        "nullable": true,
+        "properties": {
+          "code": {
+            "description": "immich-render error code, such as profile-unavailable",
+            "type": "string"
+          },
+          "profile": {
+            "description": "The camera profile the current edit asks for",
+            "type": "string"
+          },
+          "reason": {
+            "description": "What immich-render said",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "profile",
+          "reason"
         ],
         "type": "object"
       },
@@ -23499,6 +23945,23 @@
           },
           "message": {
             "description": "What immich-render said",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "FotufilmRenderProblem": {
+        "description": "Why immich-render could not describe the original, when it could not",
+        "nullable": true,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
             "type": "string"
           }
         },

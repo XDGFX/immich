@@ -1772,6 +1772,9 @@ export type FaceDto = {
     /** Face ID */
     id: string;
 };
+export type FotufilmCameraProfilePart = {
+    name: string | null;
+};
 export type FotufilmColourPart = {
     enabled: boolean;
     saturation: number;
@@ -1814,6 +1817,7 @@ export type FotufilmLightPart = {
     whites: number;
 };
 export type FotufilmParts = {
+    cameraProfile: FotufilmCameraProfilePart;
     colour: FotufilmColourPart;
     film: FotufilmFilmPart;
     grade: FotufilmGradePart;
@@ -1833,6 +1837,35 @@ export type FotufilmEdit = {
     /** Process version the edit renders with */
     processVersion: number;
 };
+export type FotufilmCrsSettings = {
+    lists: {
+        [key: string]: string[];
+    };
+    structs: {
+        [key: string]: any[];
+    };
+    values: {
+        [key: string]: string;
+    };
+};
+export type FotufilmLightroomSource = {
+    /** Changed in Lightroom since it was last seen or imported */
+    changed: boolean;
+    /** Its crs: digest, stored on an edit imported from it */
+    digest: string;
+    kind: FotufilmLightroomSourceKind;
+    settings: FotufilmCrsSettings;
+    /** Where it is: a sidecar's file name, or the original's own for an embedded edit */
+    source: string;
+};
+export type FotufilmProfileFallback = {
+    /** immich-render error code, such as profile-unavailable */
+    code: string;
+    /** The camera profile the current edit asks for */
+    profile: string;
+    /** What immich-render said */
+    reason: string;
+} | null;
 export type FotufilmRenderFailure = {
     /** immich-render error code, such as original-too-large */
     code: string;
@@ -1844,6 +1877,11 @@ export type FotufilmEditsResponseDto = {
     currentId: string | null;
     /** Every saved edit of the original, oldest first */
     edits: FotufilmEdit[];
+    /** The original's Lightroom edits, derived from its sidecars and its own XMP on every request */
+    lightroom: FotufilmLightroomSource[];
+    /** The current process version: an edit on an older one can be updated */
+    processVersion: number;
+    profileFallback: FotufilmProfileFallback;
     renderFailure: FotufilmRenderFailure;
     /** Why the sidecar's ff: could not be read; the cached edits are shown until the next save */
     unreadableReason: string | null;
@@ -1851,6 +1889,28 @@ export type FotufilmEditsResponseDto = {
 export type FotufilmEditSaveDto = {
     /** The edit to save and make current */
     edit: FotufilmEdit;
+};
+export type FotufilmEditRenameDto = {
+    /** The new name */
+    name: string;
+};
+export type FotufilmLightroomSeenDto = {
+    /** The Lightroom edit seen, by its source */
+    source: string;
+};
+export type FotufilmChromaticity = {
+    x: number;
+    y: number;
+} | null;
+export type FotufilmRenderProblem = {
+    code: string;
+    message: string;
+} | null;
+export type FotufilmOriginalResponseDto = {
+    asShotWhite: FotufilmChromaticity;
+    /** Adobe's camera profiles available for this original; none without a profiles folder */
+    cameraProfiles: string[];
+    problem: FotufilmRenderProblem;
 };
 export type QueueStatisticsDto = {
     /** Number of active jobs */
@@ -5710,6 +5770,20 @@ export function reassignFacesById({ id, faceDto }: {
     })));
 }
 /**
+ * Get a camera profile
+ */
+export function getFotufilmCameraProfile({ id, name }: {
+    id: string;
+    name: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchBlob<{
+        status: 200;
+        data: Blob;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/camera-profiles/${encodeURIComponent(name)}`, {
+        ...opts
+    }));
+}
+/**
  * Get an original's edits
  */
 export function getFotufilmEdits({ id }: {
@@ -5737,6 +5811,52 @@ export function saveFotufilmEdit({ id, fotufilmEditSaveDto }: {
         method: "PUT",
         body: fotufilmEditSaveDto
     })));
+}
+/**
+ * Rename an edit
+ */
+export function renameFotufilmEdit({ editId, id, fotufilmEditRenameDto }: {
+    editId: string;
+    id: string;
+    fotufilmEditRenameDto: FotufilmEditRenameDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmEditsResponseDto;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/edits/${encodeURIComponent(editId)}/name`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: fotufilmEditRenameDto
+    })));
+}
+/**
+ * Mark a Lightroom edit as seen
+ */
+export function seeFotufilmLightroomEdit({ id, fotufilmLightroomSeenDto }: {
+    id: string;
+    fotufilmLightroomSeenDto: FotufilmLightroomSeenDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmEditsResponseDto;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/lightroom-seen`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: fotufilmLightroomSeenDto
+    })));
+}
+/**
+ * Describe an original for the editor
+ */
+export function getFotufilmOriginal({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmOriginalResponseDto;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/original`, {
+        ...opts
+    }));
 }
 /**
  * Retrieve queue counts and status
@@ -8653,6 +8773,10 @@ export enum SourceType {
     MachineLearning = "machine-learning",
     Exif = "exif",
     Manual = "manual"
+}
+export enum FotufilmLightroomSourceKind {
+    Sidecar = "sidecar",
+    Embedded = "embedded"
 }
 export enum ManualJobName {
     PersonCleanup = "person-cleanup",
