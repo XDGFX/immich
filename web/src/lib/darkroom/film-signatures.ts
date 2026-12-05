@@ -1,7 +1,6 @@
 // Immich fork: film signatures rendered by the browser engine, once per stock.
 import { getEngine } from '#lib/darkroom/engine-instance.ts';
 import { SIGNATURE_SIZE, readSignature, signatureFile, type Signature } from '#lib/darkroom/film-signature.ts';
-import { renderRequest } from '#lib/darkroom/preview-engine.ts';
 import { newEdit, toEngineRequest } from '@immich/edit-model';
 
 const signatures = new Map<string, Promise<Signature>>();
@@ -24,7 +23,7 @@ export const filmSignature = (stock: string) => {
       const { image, session } = await source;
       const edit = newEdit({ id: 'signature', name: '' });
       edit.parts.film.stock = stock;
-      const frame = await renderRequest(engine, session, image, toEngineRequest(edit), SIGNATURE_SIZE.width);
+      const frame = await engine.render(session, image, toEngineRequest(edit), { maxEdge: SIGNATURE_SIZE.width });
       return readSignature(frame);
     });
     queue = signature.catch(() => {});

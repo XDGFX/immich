@@ -185,6 +185,32 @@ test.describe('darkroom', () => {
     expect(logger.error).toHaveBeenCalledWith(/409/);
   });
 
+  test('without an engine bundle, says so, shows the photo unedited and still saves', async ({ page, app, api }) => {
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await expect(room.preview).toHaveAttribute('data-engine', 'missing');
+    await expect(page.getByTestId('darkroom-engine-notice')).toHaveText('darkroom_engine_missing');
+    await expect(room.preview.locator('img[data-view="after"]')).toBeVisible();
+    await room.save.click();
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
+  });
+
+  test('with a bundle of another engine version, says so and still saves', async ({ page, app, api }) => {
+    await page.route('**/engine/immich-engine.js', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: 'export const ENGINE_API_VERSION = 1;' }),
+    );
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await expect(room.preview).toHaveAttribute('data-engine', 'wrong-version');
+    await expect(page.getByTestId('darkroom-engine-notice')).toHaveText('darkroom_engine_wrong_version');
+    await room.save.click();
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
+  });
+
   test('compares before and after in place, split and side by side', async ({ page, app }) => {
     await openEditor(page, app);
     const room = darkroom(page);

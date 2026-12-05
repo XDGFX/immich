@@ -29,6 +29,7 @@
     "test:watch": "vitest dev",
     "test:medium": "playwright test",
     "test:medium:ui": "playwright test --ui",
+    "test:engine": "playwright test --config playwright.engine.config.ts",
     "prepare": "svelte-kit sync"
   },
   "dependencies": {

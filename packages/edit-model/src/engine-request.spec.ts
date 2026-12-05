@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newEdit } from './edit.js';
-import { toEngineRequest } from './engine-request.js';
+import { grainSeed, toEngineRequest } from './engine-request.js';
 
 describe('toEngineRequest', () => {
   it("maps each control onto the engine request's units (engine/request/examples/light-and-colour.json)", () => {
@@ -42,7 +42,7 @@ describe('toEngineRequest', () => {
         highlights: { warmth: 0.3, tint: 0, level: 0 },
       },
       grain: { enabled: true, amount: 0, size: 25, roughness: 50 },
-      seed: 0,
+      seed: grainSeed('e'),
     });
   });
 
@@ -78,5 +78,18 @@ describe('toEngineRequest', () => {
 
   it('renders a new edit with no film chosen as Film off', () => {
     expect(toEngineRequest(newEdit({ id: 'e', name: 'n' })).film).toMatchObject({ stock: null });
+  });
+
+  it("seeds the grain with the 32-bit FNV-1a hash of the edit id's UTF-8 bytes", () => {
+    // Reference values computed outside this code (Python, the published FNV-1a constants).
+    expect(['', 'a', 'foobar', 'édit-1'].map(grainSeed)).toEqual([2166136261, 3826002220, 3214735720, 3284036292]);
+    expect(toEngineRequest(newEdit({ id: '5f1c2a7e-0d7b-4a51-9c39-2e4f0b9d6a11', name: 'n' })).seed).toBe(1734514894);
+  });
+
+  it('gives two edits of one original different grain, and one edit the same grain every time', () => {
+    const seedOf = (id: string) => toEngineRequest(newEdit({ id, name: 'n' })).seed;
+
+    expect(seedOf('session-1')).toBe(seedOf('session-1'));
+    expect(seedOf('session-1')).not.toBe(seedOf('session-2'));
   });
 });

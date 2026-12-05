@@ -553,7 +553,8 @@ const newRealRepository = <T extends BaseServiceDeps[number]>(key: T, db: Kysely
 
     case ConfigRepository:
     case CryptoRepository:
-    case WebAuthnRepository: {
+    case WebAuthnRepository:
+    case FotufilmRenderRepository: {
       return new key() as InstanceType<T>;
     }
 

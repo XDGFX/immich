@@ -24,6 +24,25 @@ Fixtures from the library live outside git, and the repo holds a manifest of pat
 - `pnpm --filter @immich/edit-model test --run` (the edit model, shared by both; build it with
   `pnpm --filter @immich/edit-model build` before the server and web gates, as with `@immich/sdk`)
 
+### Opt-in checks
+
+Not gates, because what they need is not in git. Run them when the engine, the render seam or the
+editor's preview changes.
+
+- The darkroom against the real browser engine: put the version-2 bundle in `web/static/engine`
+  (`engine/scripts/build-wasm.sh`, or a copy), then `pnpm --dir web run test:engine`. It fails
+  without a bundle.
+- A save rendered by the real `immich-render` into Immich's edited files, with a folder the
+  container mounts at `/photos`. The spec runs only with `IMMICH_RENDER_TEST_URL` set, and fails if
+  nothing answers there:
+
+  ```sh
+  engine/scripts/render.sh run immich-render-test 3011 "$ORIGINALS"
+  IMMICH_RENDER_TEST_URL=http://127.0.0.1:3011 IMMICH_RENDER_TEST_ORIGINALS="$ORIGINALS" \
+    pnpm --dir server run test:medium --run test/medium/specs/services/fotufilm-render-real.spec.ts
+  docker stop immich-render-test
+  ```
+
 ## Agent skills
 
 ### Issue tracker

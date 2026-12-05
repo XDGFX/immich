@@ -5,10 +5,15 @@
   // engine bundle it shows Immich's preview, unedited, so the editor still works.
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
-  import { renderRequest } from '#lib/darkroom/preview-engine.ts';
   import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
-  import type { Engine, EngineRender } from '#lib/engine/engine.ts';
+  import {
+    ENGINE_API_VERSION,
+    EngineVersionError,
+    type Engine,
+    type EngineBackend,
+    type EngineRender,
+  } from '#lib/engine/engine.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { toEngineRequest } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
@@ -18,12 +23,17 @@
   let { asset, darkroom, onframe }: { asset: AssetResponseDto; darkroom: Darkroom; onframe: (frame: Pixels) => void } =
     $props();
 
-  type Status = 'loading' | 'ready' | 'unavailable';
+  /** Without a version-2 bundle the photo shows unedited and saving still works (the server renders). */
+  type Status = 'loading' | 'ready' | 'missing' | 'wrong-version' | 'failed';
   let status = $state<Status>('loading');
   let after = $state.raw<HTMLCanvasElement>();
   let before = $state.raw<HTMLCanvasElement>();
   let stage = $state<HTMLElement>();
   let resolution = $state<Resolution>('full');
+  let backend = $state<EngineBackend>();
+  /** Frames drawn so far, so a test can wait for the next one. */
+  let frames = $state(0);
+  let foundVersion = $state<string>();
   let engine: Engine | undefined;
   let image: unknown;
   let beforeDrawn = false;
@@ -50,6 +60,17 @@
   onMount(async () => {
     try {
       engine = await getEngine();
+    } catch (error) {
+      if (error instanceof EngineVersionError) {
+        foundVersion = String(error.found);
+        status = 'wrong-version';
+      } else {
+        status = 'missing';
+      }
+      console.info('[darkroom] no preview engine:', error);
+      return;
+    }
+    try {
       const response = await fetch(getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Original }));
       if (!response.ok) {
         throw new Error(`The original could not be fetched: ${response.status}`);
@@ -57,18 +78,20 @@
       image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
       const session = engine.createSession();
       renderer = new PreviewRenderer<EngineRender>({
-        render: (request, maxEdge) => renderRequest(engine!, session, image, request, maxEdge),
+        render: (request, maxEdge) => engine!.render(session, image, request, { maxEdge }),
         fullEdge,
         onFrame: (result, drawn) => {
           resolution = drawn;
+          backend = result.backend;
+          frames += 1;
           after = copy(result.canvas);
           onframe({ pixels: result.pixels, width: result.width, height: result.height });
         },
       });
       status = 'ready';
     } catch (error) {
-      console.info('[darkroom] showing the unedited preview:', error);
-      status = 'unavailable';
+      console.warn('[darkroom] the preview engine could not open this original:', error);
+      status = 'failed';
     }
   });
 
@@ -86,9 +109,9 @@
     }
     beforeDrawn = true;
     const session = engine!.createSession();
-    void renderRequest(engine!, session, image, toEngineRequest(darkroom.opened), fullEdge()).then(
-      (result) => (before = copy(result.canvas)),
-    );
+    void engine!
+      .render(session, image, toEngineRequest(darkroom.opened), { maxEdge: fullEdge() })
+      .then((result) => (before = copy(result.canvas)));
   });
 
   const paint = (canvas: HTMLCanvasElement, source: HTMLCanvasElement | undefined) => {
@@ -136,7 +159,20 @@
   data-compare={darkroom.compare}
   data-showing={darkroom.showingBefore ? 'before' : 'after'}
   data-resolution={resolution}
+  data-backend={backend}
+  data-frames={frames}
 >
+  {#if ['missing', 'wrong-version', 'failed'].includes(status)}
+    <p class="notice" role="status" data-testid="darkroom-engine-notice">
+      {#if status === 'missing'}
+        {$t('darkroom_engine_missing')}
+      {:else if status === 'wrong-version'}
+        {$t('darkroom_engine_wrong_version', { values: { found: foundVersion ?? '?', needed: ENGINE_API_VERSION } })}
+      {:else}
+        {$t('darkroom_engine_failed')}
+      {/if}
+    </p>
+  {/if}
   {#if darkroom.showingBefore}
     <div class="single">{@render view('before')}</div>
     <span class="tag left">{$t('darkroom_before')}</span>
@@ -246,6 +282,22 @@
     border-radius: var(--r-sm);
     background: rgb(0 0 0 / 0.55);
     color: var(--ink);
+  }
+  .notice {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    z-index: 1;
+    max-width: 520px;
+    margin: 0;
+    padding: 6px 12px;
+    transform: translateX(-50%);
+    border-radius: var(--r-sm);
+    background: rgb(0 0 0 / 0.7);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--ink);
+    font-size: 12.5px;
+    text-align: center;
   }
   .tag.left {
     left: 24px;
