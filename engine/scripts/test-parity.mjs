@@ -220,6 +220,12 @@ try {
       // Both sides' 16-bit renders, each rounded to 8 bits: the browser's preview adds a triangular
       // dither of one step when it quantises to 8 bits, which would hide or fake a level either way.
       const posted = results.get(key)
+      // Exactly the frame's 16-bit RGBA: a short buffer would compare as NaN, which passes.
+      if (posted?.length !== container.width * container.height * 8) {
+        console.log(`FAIL ${label}: the browser posted ${posted?.length ?? 0} bytes for ${container.width}x${container.height} RGBA16`)
+        failed++
+        continue
+      }
       const pixels = new Uint16Array(posted.buffer, posted.byteOffset, posted.length / 2)
       const eight = (v) => Math.round((v * 255) / 65535)
       let largest = 0, over = 0, sum = 0

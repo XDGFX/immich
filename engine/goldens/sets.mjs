@@ -21,8 +21,13 @@ export async function goldenSet(processVersion) {
     // A black-and-white film and a slide film, through other kernels.
     golden('gh5.rw2', 'trix400', { film: { stock: 'trix400' } }),
     golden('pixel10.dng', 'velvia50', { film: { stock: 'velvia50' } }),
-    // Film off, alone and with the Grade panel.
+    // Film off, alone, with every light and colour control, and with the Grade panel.
     golden('d3200.nef', 'film-off', { film: { enabled: false } }),
+    golden('d3200.nef', 'film-off-light', {
+      film: { enabled: false },
+      light: { temperature: 4300, tint: -15, exposure: 0.6, highlights: -0.6, shadows: 0.5 },
+      colour: { vibrance: 0.4, saturation: 1.2 },
+    }),
     golden('d3200.jpg', 'film-off-grade', {
       film: { enabled: false },
       grade: { shadows: { warmth: 0.3, level: -0.1 }, midtones: { tint: -0.25, level: 0.2 }, highlights: { tint: 0.3, level: -0.15 } },
@@ -39,6 +44,13 @@ export async function goldenSet(processVersion) {
     golden('d3200.nef', 'portra400-strength-50', { film: { stock: 'portra400', strength: 50 } }),
     golden('gh5.rw2', 'velvia50-strength-160', { film: { stock: 'velvia50', strength: 160 }, light: { exposure: 0.3 } }),
     golden('canon.cr2', 'portra400-halation-3', { film: { stock: 'portra400', halation: 3 } }),
+    // Strength with our tone stages, whose plain branch must meter as Film off does; and a
+    // black-and-white film at 0, which stays black and white (engine/request/README.md).
+    golden('canon.cr2', 'portra400-strength-60-tone', {
+      film: { stock: 'portra400', strength: 60 },
+      light: { exposure: -0.4, contrast: -45, whites: 55, blacks: -60 },
+    }),
+    golden('gh5.rw2', 'trix400-strength-0', { film: { stock: 'trix400', strength: 0 } }),
     golden('pixel10-ultrahdr.jpg', 'cinestill800t-halation-off', { film: { stock: 'cinestill800t', halation: -6 } }),
     // Fotufilm's light, colour and grade controls, through the browser's white balance, the
     // whole grade grid, and highlights and shadows each way.
