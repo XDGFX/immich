@@ -7,7 +7,10 @@ import type { Translations } from 'svelte-i18n';
 export type CompareMode = 'edit' | 'split' | 'side';
 
 /** What a history entry did, which picks its icon. */
-export type StepKind = 'slider' | 'switch' | 'film' | 'profile' | 'reset' | 'cull';
+export type StepKind = 'slider' | 'switch' | 'film' | 'profile' | 'version' | 'reset' | 'cull';
+
+/** Which version the darkroom shows (its key in the version menu), and the id a new edit from it takes. */
+export type Loaded = { key: string; newId: string };
 
 /** A history entry's text: an i18n key, its values, and the values that are keys themselves. */
 export type StepLabel = {
@@ -17,7 +20,14 @@ export type StepLabel = {
 };
 
 export type Step =
-  | { kind: Exclude<StepKind, 'cull'>; label: StepLabel; before: Edit; after: Edit }
+  | {
+      kind: Exclude<StepKind, 'cull'>;
+      label: StepLabel;
+      before: Edit;
+      after: Edit;
+      /** For a version picked: which was loaded before and after. */
+      loaded?: { before: Loaded; after: Loaded };
+    }
   | { kind: 'cull'; label: StepLabel; undo: () => Promise<void>; redo: () => Promise<void> };
 
 const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
@@ -43,11 +53,26 @@ export class Darkroom {
   /** While "Hold to compare" is held: the process version the preview renders the edit with. */
   processPreview = $state<number | null>(null);
 
+  /** The version shown. Picking another is a step, so unsaved work before it is one undo away. */
+  loaded = $state<Loaded>() as Loaded;
+
   #dragFrom: Edit | undefined;
 
-  constructor(edit: Edit) {
+  constructor(edit: Edit, loaded: Loaded) {
     this.edit = clone(edit);
     this.opened = clone(edit);
+    this.loaded = loaded;
+  }
+
+  /** Loads another version as one step; undo brings back the edit as it was, unsaved changes and all. */
+  pick(edit: Edit, loaded: Loaded, label: StepLabel) {
+    this.#dragFrom = undefined;
+    this.dragging = false;
+    const before = clone(this.edit);
+    const loadedBefore = this.loaded;
+    this.edit = clone(edit);
+    this.loaded = loaded;
+    this.#push({ kind: 'version', label, before, after: clone(edit), loaded: { before: loadedBefore, after: loaded } });
   }
 
   /** Sets a field live, while dragging; `commit` records the step when the drag ends. */
@@ -113,7 +138,14 @@ export class Darkroom {
     }
     this.steps = this.steps.slice(0, -1);
     this.undone = [step, ...this.undone];
-    await (step.kind === 'cull' ? step.undo() : (this.edit = clone(step.before)));
+    if (step.kind === 'cull') {
+      await step.undo();
+      return;
+    }
+    this.edit = clone(step.before);
+    if (step.loaded) {
+      this.loaded = step.loaded.before;
+    }
   }
 
   async redo() {
@@ -123,7 +155,14 @@ export class Darkroom {
     }
     this.undone = rest;
     this.steps = [...this.steps, step];
-    await (step.kind === 'cull' ? step.redo() : (this.edit = clone(step.after)));
+    if (step.kind === 'cull') {
+      await step.redo();
+      return;
+    }
+    this.edit = clone(step.after);
+    if (step.loaded) {
+      this.loaded = step.loaded.after;
+    }
   }
 
   /** Steps back (or forward) through the history until `count` steps are done; 0 is as opened. */

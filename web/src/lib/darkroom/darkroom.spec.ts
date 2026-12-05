@@ -5,7 +5,7 @@ const label = { key: 'darkroom_step_slider' } as const;
 
 /** A session with three slider steps: exposure 1, then 2, then contrast 30. */
 const threeSteps = () => {
-  const room = new Darkroom(newEdit({ id: 'e', name: 'n' }));
+  const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
   room.set('light', 'exposure', 0.5);
   room.set('light', 'exposure', 1);
   room.commit(label);
@@ -83,9 +83,31 @@ describe('Darkroom history', () => {
   });
 });
 
+describe('picking a version', () => {
+  it('keeps the unsaved edit one undo away, with the version it was on', async () => {
+    const room = new Darkroom(newEdit({ id: 'a', name: 'n' }), { key: 'saved:a', newId: 'fresh-1' });
+    room.change('light', 'exposure', 1.5, label, 'slider');
+    const other = newEdit({ id: 'b', name: 'b' });
+
+    room.pick(other, { key: 'saved:b', newId: 'fresh-2' }, { key: 'darkroom_step_version' });
+
+    expect(room.edit.id).toBe('b');
+    expect(room.loaded).toEqual({ key: 'saved:b', newId: 'fresh-2' });
+    expect(room.steps.map((step) => step.kind)).toEqual(['slider', 'version']);
+
+    await room.undo();
+    expect(room.edit).toMatchObject({ id: 'a', parts: { light: { exposure: 1.5 } } });
+    expect(room.loaded).toEqual({ key: 'saved:a', newId: 'fresh-1' });
+
+    await room.redo();
+    expect(room.edit.id).toBe('b');
+    expect(room.loaded.key).toBe('saved:b');
+  });
+});
+
 describe('Darkroom modes', () => {
   it('leaves the before view, then compare, and then reports nothing left to leave', () => {
-    const room = new Darkroom(newEdit({ id: 'e', name: 'n' }));
+    const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
     room.compare = 'side';
     room.showingBefore = true;
 

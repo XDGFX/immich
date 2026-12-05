@@ -26,7 +26,15 @@
   } from '#lib/queries/fotufilm.query.ts';
   import { getServerErrorMessage } from '#lib/utils/handle-error.ts';
   import '@fontsource-variable/hanken-grotesk';
-  import { STOCKS, isOldProcess, updatedProcess, type Edit, type PanelPartName as PartName } from '@immich/edit-model';
+  import {
+    STOCKS,
+    editName,
+    isOldProcess,
+    needsAsShotWhite,
+    updatedProcess,
+    type Edit,
+    type PanelPartName as PartName,
+  } from '@immich/edit-model';
   import {
     isHttpError,
     type AssetResponseDto,
@@ -41,6 +49,7 @@
     mdiGrain,
     mdiImageFilterBlackWhite,
     mdiImageOutline,
+    mdiLayersOutline,
     mdiPalette,
     mdiRestore,
     mdiStar,
@@ -76,16 +85,16 @@
   let asset = $state(opened);
   let frames = $state<AssetResponseDto[]>([]);
   let darkroom = $state<Darkroom>();
-  let sessionId = $state(crypto.randomUUID());
-  /** The edit this session saved to, once it has: later saves in the session change it. */
-  let savedId = $state<string | null>(null);
+  /** The edits this session created: the only ones its saves may change. */
+  let createdInSession = $state.raw<ReadonlySet<string>>(new Set());
   let savedAny = $state(false);
   let response = $state<FotufilmEditsResponseDto>();
-  /** immich-render's description of the original; null when it could not be had in time. */
+  /** immich-render's description of the original; null when it could not be had. */
   let original = $state<FotufilmOriginalResponseDto | null>(null);
+  /** immich-render has not answered yet: a Lightroom edit that needs the as-shot white waits for it. */
+  let originalPending = $state(false);
   // Raw: entries are replaced whole, never changed in place, and a saved edit is cloned from them.
   let entries = $state.raw<VersionEntry[]>([]);
-  let loaded = $state.raw<VersionEntry>();
   /** Whether the preview's engine renders camera profiles; undefined until it has loaded. */
   let engineProfiles = $state<boolean>();
   let profileFailed = $state(false);
@@ -112,16 +121,25 @@
     film: mdiFilmstrip,
     reset: mdiRestore,
     profile: mdiCameraIris,
+    version: mdiLayersOutline,
     cull: mdiStar,
   };
 
-  /** How long opening waits for immich-render to describe the original before going on without it. */
-  const ORIGINAL_WAIT_MS = 8000;
   /** Files Lightroom keeps non-raw white balance for (a relative offset, not kelvin). */
   const NOT_RAW = /\.(jpe?g|tiff?|png|heic|heif|webp|avif|gif)$/i;
+  const isRaw = () => !NOT_RAW.test(asset.originalFileName);
 
-  const sessionTarget = $derived(savedId ?? sessionId);
   const currentProcess = $derived(response?.processVersion ?? 1);
+  /** The version shown, as the menu lists it. */
+  const loaded = $derived(darkroom ? entries.find((entry) => entry.key === darkroom!.loaded.key) : undefined);
+  /** A Lightroom edit whose white balance cannot be converted until immich-render answers: not saved before. */
+  const waitingForWhite = $derived(
+    originalPending &&
+      loaded?.kind === 'lightroom' &&
+      needsAsShotWhite(response?.lightroom.find((item) => item.source === loaded.source)?.settings as never, {
+        raw: isRaw(),
+      }),
+  );
   const preview = $derived(
     darkroom
       ? previewProfile(darkroom.edit.parts.cameraProfile.name, {
@@ -131,34 +149,44 @@
         })
       : { render: null, fallback: null },
   );
+  const imports = $derived(loaded ? importFlagsFor(loaded, entries) : { flags: [], stale: false });
 
   const toEntries = (edits: FotufilmEditsResponseDto) =>
-    versionEntries(edits as unknown as VersionsInput, {
-      raw: !NOT_RAW.test(asset.originalFileName),
-      asShotWhite: original?.asShotWhite ?? null,
-    });
+    versionEntries(edits as unknown as VersionsInput, { raw: isRaw(), asShotWhite: original?.asShotWhite ?? null });
 
-  const applyResponse = (next: FotufilmEditsResponseDto, loadedKey = loaded?.key) => {
+  const applyResponse = (next: FotufilmEditsResponseDto) => {
     response = next;
     unreadable = next.unreadableReason;
     renderFailure = next.renderFailure;
     entries = toEntries(next);
-    loaded = entries.find((entry) => entry.key === loadedKey) ?? loaded;
   };
 
-  /** Loads a version into the editor. Only Save makes it current. */
-  const load = (entry: VersionEntry) => {
-    loaded = entry;
-    darkroom = new Darkroom(editForEntry(entry, { sessionTarget, processVersion: currentProcess }));
+  const stepLabel = (entry: VersionEntry): StepLabel =>
+    entry.kind === 'saved'
+      ? { key: 'darkroom_step_version', values: { name: entry.edit.name } }
+      : {
+          key: 'darkroom_step_version',
+          terms: { name: entry.kind === 'original' ? 'darkroom_version_original' : 'darkroom_version_lightroom' },
+        };
+
+  /** Shows a version. Picking one is a step in the history; only Save makes it current. */
+  const show = (entry: VersionEntry) => {
+    const newId = crypto.randomUUID();
+    const edit = editForEntry(entry, { newId, processVersion: currentProcess });
+    if (darkroom) {
+      darkroom.pick(edit, { key: entry.key, newId }, stepLabel(entry));
+    } else {
+      darkroom = new Darkroom(edit, { key: entry.key, newId });
+    }
   };
 
   const pick = (entry: VersionEntry) => {
-    load(entry);
+    show(entry);
     if (entry.kind === 'lightroom' && entry.changed) {
       void executeMutation(
         seeFotufilmLightroomEditMutation,
         [{ id: asset.id, fotufilmLightroomSeenDto: { source: entry.source } }],
-        { onSuccess: (next) => applyResponse(next, entry.key) },
+        { onSuccess: applyResponse },
       );
     }
   };
@@ -174,9 +202,28 @@
     });
   };
 
-  /** Within a time limit, or undefined: opening never waits long for immich-render. */
-  const within = <T,>(promise: Promise<T>, ms: number) =>
-    Promise.race([promise, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]);
+  /**
+  immich-render's answer about the original, whenever it comes. The Lightroom edits are imported
+  again with its as-shot white; a Lightroom edit on show takes the converted white balance.
+  */
+  const describe = async (photo: AssetResponseDto) => {
+    originalPending = true;
+    const described = await queryClient.fetchQuery(getFotufilmOriginalQuery(photo.id)).catch(() => null);
+    if (photo.id !== asset.id) {
+      return;
+    }
+    original = described;
+    originalPending = false;
+    if (!response) {
+      return;
+    }
+    entries = toEntries(response);
+    const shown = loaded;
+    if (darkroom && shown?.kind === 'lightroom') {
+      darkroom.edit.parts.light.temperature = shown.imported.parts.light.temperature;
+      darkroom.edit.parts.light.tint = shown.imported.parts.light.tint;
+    }
+  };
 
   const stockName = (id: string | null) => (id ? (STOCKS[id]?.name ?? id) : undefined);
 
@@ -191,34 +238,31 @@
     darkroom = undefined;
     frame = undefined;
     saveError = undefined;
-    sessionId = crypto.randomUUID();
-    savedId = null;
+    createdInSession = new Set();
+    original = null;
     engineProfiles = undefined;
     profileFailed = false;
     versionsOpen = false;
     statusOpen = false;
-    const [edits, described] = await Promise.all([
-      queryClient.fetchQuery(getFotufilmEditsQuery(photo.id)),
-      within(
-        queryClient.fetchQuery(getFotufilmOriginalQuery(photo.id)).catch(() => undefined),
-        ORIGINAL_WAIT_MS,
-      ),
-    ]);
+    void describe(photo);
+    const edits = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
     if (photo.id !== asset.id) {
       return;
     }
-    original = described ?? null;
-    applyResponse(edits, undefined);
-    load(openingEntry(entries));
+    applyResponse(edits);
+    show(openingEntry(entries));
   };
 
   onMount(() => {
     void open(asset);
   });
 
-  /** Saves an edit and makes it current; the session saves to it from then on. */
-  const persist = async (edit: Edit) => {
-    if (!darkroom || !loaded || saving) {
+  /**
+  Saves an edit and makes it current. `created` says it is a new edit of this session's, which the
+  session may change from then on; `load` shows it as a version step, keeping unsaved work in history.
+  */
+  const persist = async (edit: Edit, { created, load = false }: { created: boolean; load?: boolean }) => {
+    if (!darkroom || saving) {
       return;
     }
     saving = true;
@@ -226,12 +270,19 @@
     const room = darkroom;
     await executeMutation(saveFotufilmEditMutation, [{ id: asset.id, fotufilmEditSaveDto: { edit: edit as never } }], {
       onSuccess: (next) => {
-        savedId = edit.id;
+        if (created) {
+          createdInSession = new Set([...createdInSession, edit.id]);
+        }
         savedAny = true;
-        room.edit.id = edit.id;
-        room.edit.name = edit.name;
-        room.edit.processVersion = edit.processVersion;
-        applyResponse(next, `saved:${edit.id}`);
+        applyResponse(next);
+        const key = `saved:${edit.id}`;
+        if (load) {
+          room.pick(edit, { key, newId: crypto.randomUUID() }, stepLabel({ kind: 'saved', key, edit, current: true }));
+        } else {
+          room.edit.id = edit.id;
+          room.edit.name = edit.name;
+          room.loaded = { key, newId: crypto.randomUUID() };
+        }
       },
       onError: (error) => {
         const reason = getServerErrorMessage(error) ?? String(error);
@@ -246,29 +297,39 @@
   };
 
   const save = () => {
+    if (!darkroom || !loaded || waitingForWhite) {
+      return;
+    }
+    const edit = $state.snapshot(darkroom.edit) as Edit;
+    // A fresh id that an earlier save of this session has already used is not fresh any more.
+    const used = entries.some((entry) => entry.key === `saved:${darkroom!.loaded.newId}`);
+    const newId = used ? crypto.randomUUID() : darkroom.loaded.newId;
+    const toSave = editToSave(edit, {
+      loaded,
+      newId,
+      createdInSession,
+      filmName: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
+      now: new Date(),
+    });
+    return persist(toSave, { created: toSave.id === newId });
+  };
+
+  /**
+  Update to current process: the saved edit on show, moved to the current process version, saved as
+  a new edit named for today; the old edit is kept. Unsaved changes stay in history, not in the update.
+  */
+  const updateProcess = () => {
     if (!darkroom || !loaded) {
       return;
     }
-    const edit = $state.snapshot(darkroom.edit) as Edit;
-    return persist(
-      editToSave(edit, {
-        loaded,
-        sessionTarget,
-        savedInSession: savedId !== null,
-        filmName: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
-        now: new Date(),
-      }),
-    );
-  };
-
-  /** Update to current process: a new edit on the current process version; the old one is kept. */
-  const updateProcess = () => {
-    if (!darkroom) {
-      return;
-    }
     darkroom.processPreview = null;
-    const edit = $state.snapshot(darkroom.edit) as Edit;
-    return persist(updatedProcess(edit, { id: crypto.randomUUID(), current: currentProcess }));
+    const base = loaded.kind === 'saved' ? structuredClone(loaded.edit) : ($state.snapshot(darkroom.edit) as Edit);
+    const updated = updatedProcess(base, { id: crypto.randomUUID(), current: currentProcess });
+    updated.name = editName({
+      film: updated.parts.film.enabled ? stockName(updated.parts.film.stock) : undefined,
+      date: new Date(),
+    });
+    return persist(updated, { created: true, load: true });
   };
 
   const close = () => onClose(asset, savedAny);
@@ -470,7 +531,8 @@
         previewFallback={preview.fallback
           ? { profile: darkroom.edit.parts.cameraProfile.name ?? '', reason: preview.fallback }
           : null}
-        flags={importFlagsFor(loaded, entries)}
+        flags={imports.flags}
+        importStale={imports.stale}
         onhold={(holding) => darkroom && (darkroom.processPreview = holding ? currentProcess : null)}
         onupdate={() => void updateProcess()}
         bind:open={statusOpen}
@@ -479,7 +541,11 @@
     {#if saveError}<span class="save-error" role="alert" title={saveError} data-testid="darkroom-save-error"
         >{saveError}</span
       >{/if}
-    <button type="button" class="save" onclick={save} disabled={!darkroom || saving}>{$t('darkroom_save')}</button>
+    {#if waitingForWhite}<span class="waiting" data-testid="darkroom-waiting-white">{$t('darkroom_waiting_white')}</span
+      >{/if}
+    <button type="button" class="save" onclick={save} disabled={!darkroom || saving || waitingForWhite}
+      >{$t('darkroom_save')}</button
+    >
   </header>
 
   <div class="body">
@@ -860,6 +926,10 @@
   }
   .grade-band :global(.slider) {
     --knob: 12px;
+  }
+  .waiting {
+    color: var(--muted);
+    font-size: 12.5px;
   }
   .save-error {
     max-width: 420px;

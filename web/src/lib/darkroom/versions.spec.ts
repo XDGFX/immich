@@ -43,64 +43,79 @@ describe('the session rule', () => {
   const now = new Date(2026, 11, 5);
   const entries = versionEntries({ edits: [saved('old', 0.5)], currentId: 'old', lightroom }, context);
   const [original, fromLightroom, old] = entries;
+  const none = new Set<string>();
+  const base = { filmName: undefined, now };
 
   it('makes a saved edit picked and saved unchanged current as it is', () => {
-    const edit = editForEntry(old, { sessionTarget: 'session', processVersion: 1 });
-    expect(
-      editToSave(edit, { loaded: old, sessionTarget: 'session', savedInSession: false, filmName: undefined, now }),
-    ).toBe(edit);
+    const edit = editForEntry(old, { newId: 'fresh', processVersion: 1 });
+    expect(editToSave(edit, { ...base, loaded: old, newId: 'fresh', createdInSession: none })).toBe(edit);
   });
 
-  it("adds a new edit when a reopened edit is changed, named by the date, and changes that one on the session's next save", () => {
-    const edit = editForEntry(old, { sessionTarget: 'session', processVersion: 1 });
+  it('saves a changed edit from before as a new edit, named for today, and keeps the old one', () => {
+    const edit = editForEntry(old, { newId: 'fresh', processVersion: 1 });
     edit.parts.light.exposure = 1;
 
-    const first = editToSave(edit, {
-      loaded: old,
-      sessionTarget: 'session',
-      savedInSession: false,
-      filmName: undefined,
-      now,
-    });
-    expect(first).toMatchObject({ id: 'session', name: '5 Dec 2026' });
+    const saving = editToSave(edit, { ...base, loaded: old, newId: 'fresh', createdInSession: none });
 
-    const renamed = { ...first, name: 'Warm print' };
-    const second = editToSave(renamed, {
-      loaded: old,
-      sessionTarget: 'session',
-      savedInSession: true,
-      filmName: undefined,
-      now,
-    });
-    expect(second).toMatchObject({ id: 'session', name: 'Warm print' });
+    expect(saving).toMatchObject({ id: 'fresh', name: '5 Dec 2026' });
+    expect(old.kind === 'saved' && old.edit.parts.light.exposure).toBe(0.5);
   });
 
-  it("revert saves Camera original as this session's edit; restore saves the Lightroom edit with its digest", () => {
-    const reverted = editToSave(editForEntry(original, { sessionTarget: 'session', processVersion: 1 }), {
-      loaded: original,
-      sessionTarget: 'session',
-      savedInSession: false,
-      filmName: undefined,
-      now,
-    });
-    expect(reverted).toMatchObject({ id: 'session', importedFrom: null, parts: newEdit({ id: 'x', name: '' }).parts });
+  it('changes, on a later save, only an edit this session created, keeping its name', () => {
+    const mine = { ...saved('mine', 1), name: 'Warm print' };
+    const entry = versionEntries({ edits: [mine], currentId: 'mine', lightroom }, context).at(2)!;
+    const edit = editForEntry(entry, { newId: 'fresh', processVersion: 1 });
+    edit.parts.light.exposure = 1.5;
 
-    const restored = editToSave(editForEntry(fromLightroom, { sessionTarget: 'session', processVersion: 1 }), {
-      loaded: fromLightroom,
-      sessionTarget: 'session',
-      savedInSession: false,
-      filmName: undefined,
-      now,
+    expect(
+      editToSave(edit, { ...base, loaded: entry, newId: 'fresh', createdInSession: new Set(['mine']) }),
+    ).toMatchObject({
+      id: 'mine',
+      name: 'Warm print',
     });
-    expect(restored).toMatchObject({ id: 'session', importedFrom: crsDigest(settings) });
+    // The same edit, not created in this session, is never changed in place.
+    expect(editToSave(edit, { ...base, loaded: entry, newId: 'fresh', createdInSession: none }).id).toBe('fresh');
+  });
+
+  it('revert and restore add an edit, even after this session has saved one', () => {
+    const created = new Set(['mine']);
+    const reverted = editToSave(editForEntry(original, { newId: 'revert', processVersion: 1 }), {
+      ...base,
+      loaded: original,
+      newId: 'revert',
+      createdInSession: created,
+    });
+    expect(reverted).toMatchObject({ id: 'revert', importedFrom: null, parts: newEdit({ id: 'x', name: '' }).parts });
+
+    const restored = editToSave(editForEntry(fromLightroom, { newId: 'restore', processVersion: 1 }), {
+      ...base,
+      loaded: fromLightroom,
+      newId: 'restore',
+      createdInSession: created,
+    });
+    expect(restored).toMatchObject({ id: 'restore', importedFrom: crsDigest(settings) });
     expect(restored.parts.cameraProfile.name).toBe('Adobe Standard');
     expect(restored.parts.light.highlights).toBe(-40);
   });
 
+  it('names a new edit by its preset first, as the naming rule says', () => {
+    const edit = editForEntry(original, { newId: 'n', processVersion: 1 });
+    expect(
+      editToSave(edit, {
+        loaded: original,
+        newId: 'n',
+        createdInSession: none,
+        presetName: 'Golden hour',
+        filmName: 'Portra 400',
+        now,
+      }).name,
+    ).toBe('Golden hour');
+  });
+
   it('keeps the process version a saved edit was made with', () => {
     const made = { ...saved('pv1'), processVersion: 1 };
-    const entry = versionEntries({ edits: [made], currentId: 'pv1', lightroom }, context)[2];
-    expect(editForEntry(entry, { sessionTarget: 's', processVersion: 2 }).processVersion).toBe(1);
+    const entry = versionEntries({ edits: [made], currentId: 'pv1', lightroom }, context).at(2)!;
+    expect(editForEntry(entry, { newId: 's', processVersion: 2 }).processVersion).toBe(1);
   });
 });
 
@@ -110,12 +125,25 @@ describe('importFlagsFor', () => {
     const entries = versionEntries({ edits: [imported, saved('own')], currentId: 'imp', lightroom }, context);
     const byKey = (key: string) => entries.find((entry) => entry.key === key)!;
 
-    const kinds = importFlagsFor(byKey('lightroom:DSC_0001.xmp'), entries).map((flag) => flag.kind);
-    expect(kinds).toContain('approximated');
-    expect(kinds).not.toContain('exact');
-    expect(importFlagsFor(byKey('saved:imp'), entries)).toEqual(
-      importFlagsFor(byKey('lightroom:DSC_0001.xmp'), entries),
-    );
-    expect(importFlagsFor(byKey('saved:own'), entries)).toEqual([]);
+    const shown = importFlagsFor(byKey('lightroom:DSC_0001.xmp'), entries);
+    expect(shown.stale).toBe(false);
+    expect(shown.flags.map((flag) => flag.kind)).toContain('approximated');
+    expect(shown.flags.map((flag) => flag.kind)).not.toContain('exact');
+    expect(importFlagsFor(byKey('saved:imp'), entries)).toEqual(shown);
+    expect(importFlagsFor(byKey('saved:own'), entries)).toEqual({ flags: [], stale: false });
+  });
+
+  it('says so, rather than showing nothing, once Lightroom has changed the edit an import came from', () => {
+    const imported = { ...saved('imp'), importedFrom: 'crs-0000000000000000' };
+    const entries = versionEntries({ edits: [imported], currentId: 'imp', lightroom }, context);
+    expect(
+      importFlagsFor(
+        entries.find((entry) => entry.key === 'saved:imp')!,
+        entries,
+      ),
+    ).toEqual({
+      flags: [],
+      stale: true,
+    });
   });
 });

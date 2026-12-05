@@ -58,19 +58,20 @@ export const openingEntry = (entries: VersionEntry[]) =>
 const sameParts = (a: Edit, b: Edit) => JSON.stringify(a.parts) === JSON.stringify(b.parts);
 
 /**
-The edit the darkroom loads for an entry. A saved edit keeps its own id, so the preview's grain
-is the one its render has; Camera original and a Lightroom edit take the id this session saves to.
+The edit the darkroom loads for an entry. A saved edit keeps its own id, so the preview's grain is
+the one its render has. Camera original and a Lightroom edit take `newId`, a fresh id for this load:
+saving them always adds an edit.
 */
 export const editForEntry = (
   entry: VersionEntry,
-  { sessionTarget, processVersion }: { sessionTarget: string; processVersion: number },
+  { newId, processVersion }: { newId: string; processVersion: number },
 ): Edit => {
   switch (entry.kind) {
     case 'original': {
-      return { ...newEdit({ id: sessionTarget, name: '' }), processVersion };
+      return { ...newEdit({ id: newId, name: '' }), processVersion };
     }
     case 'lightroom': {
-      return lightroomEdit(entry.imported, { id: sessionTarget, name: '', processVersion });
+      return lightroomEdit(entry.imported, { id: newId, name: '', processVersion });
     }
     case 'saved': {
       return structuredClone(entry.edit);
@@ -79,46 +80,64 @@ export const editForEntry = (
 };
 
 /**
-The edit a save writes. A saved edit picked and saved unchanged is made current as it is.
-Anything else is this session's edit: new on the session's first save, changed on later ones.
+The edit a save writes. A session changes only an edit it created: saving again changes that edit.
+A saved edit from before, picked and saved unchanged, is made current as it is; changed, it is saved
+as a new edit and the old one is kept. Camera original and a Lightroom edit always add one, so a
+revert or a restore never replaces an edit already saved. A new edit is named by its preset, else
+its film and the date, else the date.
 */
 export const editToSave = (
   edit: Edit,
   {
     loaded,
-    sessionTarget,
-    savedInSession,
+    newId,
+    createdInSession,
+    presetName,
     filmName,
     now,
   }: {
     loaded: VersionEntry;
-    sessionTarget: string;
-    savedInSession: boolean;
+    /** The fresh id of this load: a new edit's. */
+    newId: string;
+    /** The edits this session has created, which it may change. */
+    createdInSession: ReadonlySet<string>;
+    /** The preset the edit was made from, once presets exist (#33). */
+    presetName?: string;
     filmName: string | undefined;
     now: Date;
   },
 ): Edit => {
+  if (loaded.kind === 'saved' && createdInSession.has(loaded.edit.id)) {
+    return { ...edit, id: loaded.edit.id };
+  }
   if (loaded.kind === 'saved' && loaded.edit.id === edit.id && sameParts(loaded.edit, edit)) {
     return edit;
   }
-  const keepName = savedInSession && edit.id === sessionTarget && edit.name !== '';
-  const name = keepName ? edit.name : editName({ film: filmName, date: now });
-  return { ...edit, id: sessionTarget, name };
+  return { ...edit, id: newId, name: editName({ preset: presetName, film: filmName, date: now }) };
+};
+
+export type ImportFlagsShown = {
+  flags: ImportFlag[];
+  /** A saved import whose Lightroom edit has changed since: its flags can no longer be derived. */
+  stale: boolean;
 };
 
 /**
-The import flags to show for the edit in the editor: a Lightroom edit's own, or those of the
-Lightroom edit a saved edit was imported from, while that Lightroom edit is unchanged.
+The import flags for the edit in the editor: a Lightroom edit's own, or those of the Lightroom edit a
+saved edit was imported from. Once Lightroom has changed that edit, the crs: it was imported from is
+gone from the sidecar, so its flags cannot be derived again; `stale` says so instead.
 */
-export const importFlagsFor = (loaded: VersionEntry, entries: VersionEntry[]): ImportFlag[] => {
+export const importFlagsFor = (loaded: VersionEntry, entries: VersionEntry[]): ImportFlagsShown => {
   if (loaded.kind === 'lightroom') {
-    return flagsToShow(loaded.imported.flags);
+    return { flags: flagsToShow(loaded.imported.flags), stale: false };
   }
   if (loaded.kind === 'saved' && loaded.edit.importedFrom !== null) {
     const source = entries.find(
       (entry) => entry.kind === 'lightroom' && entry.imported.digest === loaded.edit.importedFrom,
     );
-    return source?.kind === 'lightroom' ? flagsToShow(source.imported.flags) : [];
+    return source?.kind === 'lightroom'
+      ? { flags: flagsToShow(source.imported.flags), stale: false }
+      : { flags: [], stale: true };
   }
-  return [];
+  return { flags: [], stale: false };
 };

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseCrs, type CrsSettings } from './crs.js';
 import { crsDigest } from './digest.js';
-import { APPROXIMATED, flagsToShow, importLightroom, isLightroomEdit, type ImportFlag } from './import.js';
+import { flagsToShow, importLightroom, isLightroomEdit, needsAsShotWhite, type ImportFlag } from './import.js';
 import { chromaticityOf } from './white-balance.js';
 
 // crs: blocks laid out as Lightroom writes them, with invented values (fixtures/lightroom/README.md).
@@ -14,12 +14,16 @@ const AS_SHOT = { x: 0.3457, y: 0.3585 };
 const raw = { raw: true, asShotWhite: AS_SHOT };
 
 const kindOf = (flags: ImportFlag[], setting: string) => flags.find((flag) => flag.setting === setting)?.kind;
+const reasonOf = (flags: ImportFlag[], setting: string) => flags.find((flag) => flag.setting === setting)?.reason;
 
 describe("importLightroom on Lightroom's sidecar layouts", () => {
   it('a VSCO Kodak Gold edit with masks: Adobe Standard with the sliders kept, flagged', () => {
     const { parts, flags } = importLightroom(fixture('vsco-kodak-gold-masks'), raw);
 
     expect(parts.cameraProfile).toEqual({ name: 'Adobe Standard' });
+    expect(reasonOf(flags, 'CameraProfile')).toEqual({ code: 'profile-vsco', profile: 'Kodak Gold 100 - N' });
+    expect(reasonOf(flags, 'PaintBasedCorrections')).toEqual({ code: 'not-yet', feature: 'masks' });
+    expect(reasonOf(flags, 'Highlights2012')).toEqual({ code: 'slider', setting: 'Highlights2012', limitedTo: null });
     expect(parts.light).toMatchObject({
       temperature: 6504,
       tint: 0,
@@ -62,6 +66,8 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     expect(kindOf(flags, 'Saturation')).toBe('exact');
     expect(kindOf(flags, 'CameraProfile')).toBe('approximated');
     expect(kindOf(flags, 'ConvertToGrayscale')).toBe('approximated');
+    expect(reasonOf(flags, 'CameraProfile')).toEqual({ code: 'profile-vsco', profile: 'TRI-X⁺¹ - N' });
+    expect(reasonOf(flags, 'ConvertToGrayscale')).toEqual({ code: 'black-and-white' });
     expect(kindOf(flags, 'GrayMixerBlue')).toBe('dropped');
     // Upright is on (Auto) in this sidecar: its transform is lost.
     expect(kindOf(flags, 'PerspectiveUpright')).toBe('dropped');
@@ -73,6 +79,7 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
 
     expect(parts.cameraProfile.name).toBe('Adobe Standard');
     expect(kindOf(flags, 'CameraProfile')).toBe('approximated');
+    expect(reasonOf(flags, 'CameraProfile')).toEqual({ code: 'profile-acr', profile: 'ACR 4.4' });
     expect(parts.light).toMatchObject({ highlights: -45, shadows: 20, whites: -35, blacks: 5 });
   });
 
@@ -81,6 +88,7 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
 
     expect(parts.cameraProfile.name).toBe('Adobe Standard');
     expect(kindOf(flags, 'Look')).toBe('approximated');
+    expect(reasonOf(flags, 'Look')).toEqual({ code: 'profile-adaptive', profile: 'Adobe Adaptive (beta)' });
     expect(parts.colour).toMatchObject({ vibrance: 18, saturation: 7 });
     expect(parts.grain.amount).toBe(12);
   });
@@ -116,7 +124,7 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
         [...Object.keys(settings.values), ...Object.keys(settings.lists)].map((key) => key.split('.')[0]),
       );
       expect(new Set(flags.map((flag) => flag.setting)), name).toEqual(settingNames);
-      expect(flags.every((flag) => flag.reason.length > 0)).toBe(true);
+      expect(flags.every((flag) => typeof flag.reason.code === 'string')).toBe(true);
     }
   });
 });
@@ -126,8 +134,12 @@ describe('white balance', () => {
     const { parts, flags } = importLightroom(fixture('custom-white-balance'), raw);
 
     // 5600 K, tint +12, against a near-D50 as-shot white (about 5000 K): warmer than as shot.
-    expect(parts.light.temperature).toBeGreaterThan(6504);
-    expect(parts.light.tint).toBeGreaterThan(0);
+    // Worked by hand from published values: as shot at D50 (5003 K, tint +9.9), Lightroom at 5600 K,
+    // tint +12. 10⁶/5600 − 10⁶/5003 = −21.3 mired from 6504 K is 7550 K; (12 − 9.9) × 10⁴/3000 = +7.
+    expect(Math.abs(parts.light.temperature - 7550)).toBeLessThan(15);
+    // On the slider's own step, so the control shows what is saved.
+    expect(parts.light.temperature % 10).toBe(0);
+    expect(Math.abs(parts.light.tint - 7)).toBeLessThan(2);
     for (const setting of ['WhiteBalance', 'Temperature', 'Tint']) {
       expect(kindOf(flags, setting), setting).toBe('approximated');
     }
@@ -184,15 +196,19 @@ describe('camera profile', () => {
     importLightroom({ values, lists: {}, structs: {} }, { raw: isRaw, asShotWhite: null });
 
   it.each([
-    ['Adobe Standard', 'Adobe Standard', 'exact'],
-    ['Adobe Color', 'Adobe Color', 'exact'],
-    ['Embedded', null, 'exact'],
-    ['Camera Standard', 'Adobe Standard', 'approximated'],
-    ['Fuji Superia 800 N', 'Adobe Standard', 'approximated'],
-  ] as const)('%s is %s, %s', (name, expected, kind) => {
+    ['Adobe Standard', 'Adobe Standard', 'exact', 'profile-adobe'],
+    ['Adobe Color', 'Adobe Color', 'exact', 'profile-adobe'],
+    ['Embedded', null, 'exact', 'profile-embedded'],
+    ['Camera Standard', 'Adobe Standard', 'approximated', 'profile-camera-matching'],
+    ['Fuji Superia 800 N', 'Adobe Standard', 'approximated', 'profile-vsco'],
+    ['ACR 3.7', 'Adobe Standard', 'approximated', 'profile-acr'],
+    ['Adobe Adaptive (beta)', 'Adobe Standard', 'approximated', 'profile-adaptive'],
+    ['A home-made profile', 'Adobe Standard', 'approximated', 'profile-other'],
+  ] as const)('%s is %s, %s (%s)', (name, expected, kind, code) => {
     const { parts, flags } = profile({ CameraProfile: name });
     expect(parts.cameraProfile.name).toBe(expected);
     expect(kindOf(flags, 'CameraProfile')).toBe(kind);
+    expect(reasonOf(flags, 'CameraProfile')?.code).toBe(code);
   });
 
   it('a raw with no profile named is Camera default, approximated; a JPEG, exact', () => {
@@ -224,8 +240,16 @@ describe('the rest of the import', () => {
     expect(parts.light.exposure).toBe(5);
     expect(parts.light.contrast).toBe(20);
     expect(kindOf(flags, 'Exposure2012')).toBe('approximated');
-    expect(flags.find((flag) => flag.setting === 'Exposure2012')?.reason).not.toBe(APPROXIMATED.Exposure2012);
-    expect(flags.find((flag) => flag.setting === 'Contrast2012')?.reason).toBe(APPROXIMATED.Contrast2012);
+    expect(flags.find((flag) => flag.setting === 'Exposure2012')?.reason).toEqual({
+      code: 'slider',
+      setting: 'Exposure2012',
+      limitedTo: 5,
+    });
+    expect(flags.find((flag) => flag.setting === 'Contrast2012')?.reason).toEqual({
+      code: 'slider',
+      setting: 'Contrast2012',
+      limitedTo: null,
+    });
   });
 
   it('drops a Process 2010 slider from a Process 2010 edit, and ignores it in a Process 2012 one', () => {
@@ -292,5 +316,13 @@ describe('crsDigest', () => {
     const moved = masks.replace(/crs:Radius="([^"]*)"/, 'crs:Radius="0.5"');
     expect(moved).not.toBe(masks);
     expect(crsDigest(parseCrs(moved)!)).not.toBe(crsDigest(parseCrs(masks)!));
+  });
+});
+
+describe('needsAsShotWhite', () => {
+  it('is true only for a raw whose white balance is not as shot', () => {
+    expect(needsAsShotWhite(fixture('custom-white-balance'), { raw: true })).toBe(true);
+    expect(needsAsShotWhite(fixture('custom-white-balance'), { raw: false })).toBe(false);
+    expect(needsAsShotWhite(fixture('vsco-tri-x'), { raw: true })).toBe(false);
   });
 });

@@ -4,6 +4,7 @@
   // get, an older process version (with hold to compare and Update), a camera profile shown as
   // Camera default, then the Lightroom import's flags, approximated before dropped.
   import type { ProfileFallbackReason } from '#lib/darkroom/camera-profile.ts';
+  import { flagRows } from '#lib/darkroom/import-flags.ts';
   import type { ImportFlag } from '@immich/edit-model';
   import { t, type Translations } from 'svelte-i18n';
 
@@ -14,6 +15,7 @@
     process,
     previewFallback,
     flags,
+    importStale,
     onhold,
     onupdate,
     open = $bindable(false),
@@ -25,8 +27,10 @@
     /** The edit's process version and the current one, when the edit's is older. */
     process: { version: number; current: number } | null;
     previewFallback: { profile: string; reason: ProfileFallbackReason } | null;
-    /** Import flags to show, approximated then dropped. */
+    /** The import flags of the edit shown. */
     flags: ImportFlag[];
+    /** The edit was imported from a Lightroom edit that has changed since, so its flags are gone. */
+    importStale: boolean;
     onhold: (holding: boolean) => void;
     onupdate: () => void;
     open?: boolean;
@@ -42,13 +46,16 @@
   /** immich-render's code for an original over its pixel limit: no render of it can succeed. */
   const ORIGINAL_TOO_LARGE = 'original-too-large';
 
+  const rows = $derived(flagRows(flags));
+
   const count = $derived(
     Number(!!unreadable) +
       Number(!!renderFailure) +
       Number(!!process) +
       Number(!!previewFallback) +
       Number(!!serverFallback) +
-      flags.length,
+      rows.length +
+      Number(importStale),
   );
 
   let holding = false;
@@ -140,18 +147,23 @@
             {/if}
           </section>
         {/if}
-        {#if flags.length > 0}
+        {#if rows.length > 0 || importStale}
           <section data-section="import" data-testid="darkroom-import-flags">
             <p class="t">{$t('darkroom_status_import')}</p>
+            {#if importStale}
+              <p class="d" data-testid="darkroom-import-stale">{$t('darkroom_status_import_stale')}</p>
+            {/if}
             <ul>
-              {#each flags as flag (flag.setting)}
-                <li data-kind={flag.kind} data-setting={flag.setting}>
-                  <span class="mark" class:soft={flag.kind === 'dropped'}></span>
-                  <span class="setting">{flag.setting}</span>
-                  <span class="level"
-                    >{$t(flag.kind === 'dropped' ? 'darkroom_flag_dropped' : 'darkroom_flag_approximated')}</span
+              {#each rows as row (row.settings.join(' '))}
+                <li data-kind={row.kind} data-code={row.code} data-setting={row.settings.join(' ')}>
+                  <span class="mark" class:soft={row.kind === 'dropped'}></span>
+                  <span class="why"
+                    >{$t(row.key, { values: row.values })}{#if row.note}
+                      {$t(row.note.key, { values: row.note.values })}{/if}</span
                   >
-                  <span class="why">{flag.reason}</span>
+                  <span class="level"
+                    >{$t(row.kind === 'dropped' ? 'darkroom_flag_dropped' : 'darkroom_flag_approximated')}</span
+                  >
                 </li>
               {/each}
             </ul>
@@ -252,7 +264,7 @@
   li {
     display: grid;
     grid-template-columns: 10px 1fr auto;
-    grid-template-areas: 'mark setting level' '. why why';
+    grid-template-areas: 'mark why level';
     align-items: center;
     column-gap: 6px;
     padding: 6px 0;
@@ -270,9 +282,6 @@
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--accent);
   }
-  .setting {
-    grid-area: setting;
-  }
   .level {
     grid-area: level;
     color: var(--muted);
@@ -280,7 +289,6 @@
   }
   .why {
     grid-area: why;
-    color: var(--muted);
-    font-size: 12px;
+    font-size: 12.5px;
   }
 </style>

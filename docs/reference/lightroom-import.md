@@ -8,10 +8,13 @@ How a Lightroom edit becomes one of ours (ADR 0003). The code is
 The server lists an original's Lightroom edits on every `GET /fotufilm/assets/:id/edits`
 (`server/src/services/fotufilm-lightroom.ts`), never caching them:
 
-- **Sidecars** in the original's folder whose stem is the original's, or matches it once a trailing
-  `-N` is stripped from both. `crs:RawFileName` wins when it names this original, or another file
-  that is in the folder. So `X-2.xmp` beside `X.NEF` and `IMG_N.xmp` beside `IMG_N-2.CR2` are found,
-  and `X-2.xmp` goes to `X-2.NEF` when that original exists too.
+- **Sidecars** in the original's folder whose stem is the original's, or one Lightroom copy suffix
+  (`-2`, `-3`, …) away from it: `X-2.xmp` beside `X.NEF`, `X.xmp` beside `X-2.CR2`. A number that is
+  part of the name is not a copy suffix, so `IMG-0013.xmp` is never offered to `IMG-0014.CR2`.
+  `crs:RawFileName` must agree: when it names this original, the sidecar is its; when it names
+  another file in the folder, it is that file's; when it names a file that is gone, it must have the
+  original's type and a related stem, so `X.xmp` written for a deleted `X.NEF` is not offered to
+  `X.JPG`.
 - **XMP inside the original**, for DNG, JPEG and TIFF files only, never a PSD.
 - Only `crs:` with `HasSettings="True"` is a Lightroom edit, and never one marked `AlreadyApplied`.
 - Two sidecars give two Lightroom edits.
@@ -22,18 +25,22 @@ else), never into the original or another sidecar.
 ## When it becomes an edit
 
 The browser imports a Lightroom edit from its `crs:` settings whenever it is shown, with the
-original's as-shot white from immich-render. It becomes an `ff:Edits` entry, with its `crs:` digest
+original's as-shot white from immich-render. That answer is applied whenever it arrives; until then a
+Lightroom edit whose white balance needs it cannot be saved, and the top bar says it is waiting. It becomes an `ff:Edits` entry, with its `crs:` digest
 in `ff:ImportedFrom`, only when it is saved. The digest (`crsDigest`) ignores layout, Lightroom's
 `crs:Version` and `crs:RawFileName`.
 
 A Lightroom edit is marked **new** when its digest differs from the one last seen for its source,
-which only the database remembers (`fotufilm_original.lightroomSeen`). Saving an import records every
-source as seen; picking a Lightroom edit records it. Without a record (a rebuilt database), the
-digests in the sidecar's saved edits stand in.
+which only the database remembers (`fotufilm_original.lightroomSeen`). Picking a Lightroom edit
+records it as seen, and so does saving an import of it as it is now; saving anything else, an older
+import included, leaves the mark. Without a record (a rebuilt database), the digests in the sidecar's
+saved edits stand in.
 
 ## How each setting maps
 
-Every setting gets a flag: **exact**, **approximated** or **dropped**, with a reason. A value whose
+Every setting gets a flag: **exact**, **approximated** or **dropped**, with a reason code and its
+values (`ImportReason`); the editor words the codes (`web/src/lib/darkroom/import-flags.ts`, the
+`darkroom_import_*` keys) and lists the settings it has no control for yet once per feature. A value whose
 effect engine/request/README.md defines as none (exposure 0, white balance as shot, grain 0) is
 exact. A moved slider is approximated until the contract says its field renders as Lightroom's does;
 then its key moves into `EXACT_WHEN_MOVED`.
@@ -69,6 +76,7 @@ then its key moves into `EXACT_WHEN_MOVED`.
 
 1. Add the control's part or field to `PART_SCHEMAS` (`edit.ts`) and its group to the engine request.
 2. In `import.ts`, add a row to `SLIDERS` (or code like `whiteBalance` for a setting that needs
-   converting) and its reason to `APPROXIMATED`, or its key to `EXACT_WHEN_MOVED` when the contract
-   says it renders as Lightroom's. Remove its pattern from `NOT_YET`.
+   converting), or its key to `EXACT_WHEN_MOVED` when the contract says it renders as Lightroom's.
+   Remove its pattern from `NOT_YET`. Word it in `import-flags.ts` and `i18n/en.json`
+   (`darkroom_import_slider_*`).
 3. Assert the new mapping on a real, scrubbed fixture in `import.spec.ts` (`fixtures/lightroom/`).

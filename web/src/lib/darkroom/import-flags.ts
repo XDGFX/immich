@@ -1,0 +1,156 @@
+// Immich fork: the Lightroom import's flags as the status popover lists them. The edit model gives
+// each setting a reason code; this words it for the person reading, and gathers the settings the
+// editor has no control for yet into one line per feature. Exact flags are never shown.
+import {
+  flagsToShow,
+  type FlagKind,
+  type ImportFlag,
+  type ImportReason,
+  type MissingFeature,
+} from '@immich/edit-model';
+import type { Translations } from 'svelte-i18n';
+
+export type FlagRow = {
+  kind: Exclude<FlagKind, 'exact'>;
+  /** The `crs:` settings the row is about. */
+  settings: string[];
+  /** A reason code, so a test can tell one fallback from another without reading copy. */
+  code: ImportReason['code'];
+  key: Translations;
+  values: Record<string, string | number>;
+  /** A second sentence, when Lightroom's value had to be limited to the editor's range. */
+  note?: { key: Translations; values: Record<string, string | number> };
+};
+
+type Wording = Pick<FlagRow, 'key' | 'values' | 'note'>;
+
+const SLIDERS: Record<string, Translations> = {
+  Exposure2012: 'darkroom_import_slider_exposure',
+  Contrast2012: 'darkroom_import_slider_contrast',
+  Highlights2012: 'darkroom_import_slider_highlights',
+  Shadows2012: 'darkroom_import_slider_shadows',
+  Whites2012: 'darkroom_import_slider_whites',
+  Blacks2012: 'darkroom_import_slider_blacks',
+  Vibrance: 'darkroom_import_slider_vibrance',
+  Saturation: 'darkroom_import_slider_saturation',
+  GrainAmount: 'darkroom_import_slider_grain_amount',
+  GrainSize: 'darkroom_import_slider_grain_size',
+  GrainFrequency: 'darkroom_import_slider_grain_roughness',
+};
+
+const MISSING: Record<MissingFeature, Translations> = {
+  curves: 'darkroom_import_missing_curves',
+  hsl: 'darkroom_import_missing_hsl',
+  'black-and-white-mix': 'darkroom_import_missing_black_and_white_mix',
+  'colour-grading': 'darkroom_import_missing_colour_grading',
+  calibration: 'darkroom_import_missing_calibration',
+  detail: 'darkroom_import_missing_detail',
+  presence: 'darkroom_import_missing_presence',
+  lens: 'darkroom_import_missing_lens',
+  transform: 'darkroom_import_missing_transform',
+  crop: 'darkroom_import_missing_crop',
+  vignette: 'darkroom_import_missing_vignette',
+  masks: 'darkroom_import_missing_masks',
+  retouch: 'darkroom_import_missing_retouch',
+};
+
+/** The sentence for one flag: its i18n key and values. */
+const wording = ({ setting, reason }: ImportFlag): Wording => {
+  switch (reason.code) {
+    case 'slider': {
+      return {
+        key: SLIDERS[reason.setting] ?? 'darkroom_import_unknown',
+        values: { setting },
+        note:
+          reason.limitedTo === null
+            ? undefined
+            : { key: 'darkroom_import_limited', values: { value: reason.limitedTo } },
+      };
+    }
+    case 'white-balance-converted': {
+      return {
+        key: reason.limited ? 'darkroom_import_white_balance_limited' : 'darkroom_import_white_balance_converted',
+        values: { temperature: reason.temperature, tint: reason.tint },
+      };
+    }
+    case 'white-balance-no-as-shot': {
+      return { key: 'darkroom_import_white_balance_no_as_shot', values: {} };
+    }
+    case 'white-balance-relative': {
+      return { key: 'darkroom_import_white_balance_relative', values: {} };
+    }
+    case 'white-balance-unrecorded': {
+      return { key: 'darkroom_import_white_balance_unrecorded', values: { mode: reason.mode } };
+    }
+    case 'grain-pattern': {
+      return { key: 'darkroom_import_grain_pattern', values: {} };
+    }
+    case 'black-and-white': {
+      return { key: 'darkroom_import_black_and_white', values: {} };
+    }
+    case 'profile-vsco': {
+      return { key: 'darkroom_import_profile_vsco', values: { profile: reason.profile } };
+    }
+    case 'profile-acr': {
+      return { key: 'darkroom_import_profile_acr', values: { profile: reason.profile } };
+    }
+    case 'profile-camera-matching':
+    case 'profile-adaptive':
+    case 'profile-other': {
+      return { key: 'darkroom_import_profile_unavailable', values: { profile: reason.profile } };
+    }
+    case 'profile-none': {
+      return { key: 'darkroom_import_profile_none', values: {} };
+    }
+    case 'look-adobe-color': {
+      return { key: 'darkroom_import_look_amount', values: { amount: reason.amount ?? 100 } };
+    }
+    case 'look-adobe': {
+      return { key: 'darkroom_import_profile_unavailable', values: { profile: reason.look } };
+    }
+    case 'look-creative': {
+      return { key: 'darkroom_import_look_creative', values: { look: reason.look } };
+    }
+    case 'process-old': {
+      return { key: 'darkroom_import_process_old', values: { version: reason.version } };
+    }
+    case 'legacy-dropped': {
+      return { key: 'darkroom_import_legacy', values: { setting } };
+    }
+    case 'not-a-number': {
+      return { key: 'darkroom_import_not_a_number', values: { setting, value: reason.value } };
+    }
+    default: {
+      return { key: 'darkroom_import_unknown', values: { setting } };
+    }
+  }
+};
+
+/** The popover's lines: approximated first, then dropped; missing features once each, with a count. */
+export const flagRows = (flags: ImportFlag[]): FlagRow[] => {
+  const rows: FlagRow[] = [];
+  const missing = new Map<MissingFeature, FlagRow>();
+  for (const flag of flagsToShow(flags)) {
+    const kind = flag.kind as FlagRow['kind'];
+    if (flag.reason.code === 'not-yet') {
+      const row = missing.get(flag.reason.feature);
+      if (row) {
+        row.settings.push(flag.setting);
+        row.values.count = row.settings.length;
+        continue;
+      }
+      const created: FlagRow = {
+        kind,
+        settings: [flag.setting],
+        code: 'not-yet',
+        key: MISSING[flag.reason.feature],
+        values: { count: 1 },
+      };
+      missing.set(flag.reason.feature, created);
+      rows.push(created);
+      continue;
+    }
+    rows.push({ kind, settings: [flag.setting], code: flag.reason.code, ...wording(flag) });
+  }
+  return rows;
+};

@@ -43,6 +43,30 @@ const lightroom = {
 
 const preview = (page: Page) => page.getByTestId('darkroom-preview');
 
+/** The after view's pixels once the preview has drawn past `after` frames and stopped drawing. */
+const settledPixels = async (page: Page, after = 0) => {
+  await expect
+    .poll(async () => Number(await preview(page).getAttribute('data-frames')), { timeout: 300_000 })
+    .toBeGreaterThan(after);
+  let frames = Number(await preview(page).getAttribute('data-frames'));
+  for (;;) {
+    await page.waitForTimeout(1500);
+    const now = Number(await preview(page).getAttribute('data-frames'));
+    if (now === frames) {
+      break;
+    }
+    frames = now;
+  }
+  const pixels = await page
+    .locator('canvas[data-view="after"]')
+    .evaluate((canvas: HTMLCanvasElement) => [
+      ...canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data,
+    ]);
+  return { frames, pixels };
+};
+
+const differing = (a: number[], b: number[]) => a.filter((value, index) => value !== b[index]).length;
+
 type Fixtures = Pick<Parameters<Parameters<typeof test>[1]>[0], 'data' | 'api' | 'app'>;
 
 const needs = ({ container }: { container: boolean }) => {
@@ -113,7 +137,16 @@ test.describe('a Lightroom edit with Adobe Standard, on the real engine', () => 
 
     await expect(preview(page)).toHaveAttribute('data-profile', 'Adobe Standard', { timeout: 300_000 });
     await expect(page.getByTestId('darkroom-camera-profile')).toHaveAttribute('data-fallback', 'false');
-    await expect(page.getByTestId('darkroom-status')).toHaveCount(1);
+    const withProfile = await settledPixels(page);
+
+    // The same edit on Camera default must look different, or the profile was never applied.
+    await page.getByTestId('darkroom-camera-profile').locator('select').selectOption('');
+    await expect(preview(page)).toHaveAttribute('data-profile', '');
+    const withoutProfile = await settledPixels(page, withProfile.frames);
+    expect(withProfile.pixels.length).toBe(withoutProfile.pixels.length);
+    expect(differing(withProfile.pixels, withoutProfile.pixels)).toBeGreaterThan(withProfile.pixels.length / 20);
+
+    await page.keyboard.press('ControlOrMeta+z');
     await page.getByTestId('darkroom-status').click();
     await expect(page.getByTestId('darkroom-profile-fallback')).toHaveCount(0);
     expect(errors).toEqual([]);

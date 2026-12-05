@@ -1,15 +1,18 @@
 // A Lightroom edit as one of ours (ADR 0003). Every setting in the `crs:` block is accounted for:
-// exact, approximated or dropped, each with a reason a person can read. Nothing is skipped silently.
+// exact, approximated or dropped, each with a reason. Nothing is skipped silently. Reasons are codes
+// with their values; the editor words them for the person reading (web i18n), so the server and
+// the browser share one import and no wording.
 //
 // Exact or approximated is decided from what engine/request/README.md says each field does. A
 // value whose effect the contract defines as none (exposure 0, white balance as shot, grain 0) is
-// exact: no engine can render it differently. Any other value is approximated with its reason in
-// APPROXIMATED, until the contract states that the field renders as Lightroom's does; then it moves
-// to EXACT_WHEN_MOVED. Later tickets add their own controls here.
+// exact: no engine can render it differently. Any other value of a mapped slider is approximated,
+// until the contract states that the field renders as Lightroom's does; then its key moves to
+// EXACT_WHEN_MOVED. Later tickets add their own controls here.
 import {
   CAMERA_PROFILES,
   defaultParts,
   FORMAT_VERSION,
+  PART_SCHEMAS,
   type CameraProfileName,
   type Edit,
   type Parts,
@@ -20,8 +23,60 @@ import { AS_SHOT, relativeWhiteBalance, type Chromaticity } from './white-balanc
 
 export type FlagKind = 'exact' | 'approximated' | 'dropped';
 
+/** What the editor has no control for yet, by what it is. */
+export type MissingFeature =
+  | 'curves'
+  | 'hsl'
+  | 'black-and-white-mix'
+  | 'colour-grading'
+  | 'calibration'
+  | 'detail'
+  | 'presence'
+  | 'lens'
+  | 'transform'
+  | 'crop'
+  | 'vignette'
+  | 'masks'
+  | 'retouch';
+
+/** Why a setting is flagged as it is, with the values a sentence about it needs. */
+export type ImportReason =
+  | { code: 'default' }
+  | { code: 'bookkeeping' }
+  | { code: 'not-a-number'; value: string }
+  | { code: 'as-shot' }
+  | { code: 'white-balance-converted'; temperature: number; tint: number; limited: boolean }
+  | { code: 'white-balance-no-as-shot' }
+  | { code: 'white-balance-relative' }
+  | { code: 'white-balance-unrecorded'; mode: string }
+  /** A mapped slider moved: `setting` names which, so the editor can say how ours differs. */
+  | { code: 'slider'; setting: string; limitedTo: number | null }
+  | { code: 'grain-off' }
+  | { code: 'grain-pattern' }
+  | { code: 'ignored-in-black-and-white' }
+  | { code: 'black-and-white' }
+  | { code: 'colour' }
+  | { code: 'profile-adobe'; profile: CameraProfileName }
+  | { code: 'profile-embedded' }
+  | { code: 'profile-none'; raw: boolean }
+  | { code: 'profile-vsco'; profile: string }
+  | { code: 'profile-acr'; profile: string }
+  | { code: 'profile-camera-matching'; profile: string }
+  | { code: 'profile-adaptive'; profile: string }
+  | { code: 'profile-other'; profile: string }
+  | { code: 'look-adobe-color'; amount: number | null }
+  | { code: 'look-adobe'; look: string }
+  | { code: 'look-creative'; look: string }
+  | { code: 'process-2012'; version: string }
+  | { code: 'process-old'; version: string }
+  | { code: 'legacy-unused' }
+  | { code: 'legacy-dropped' }
+  | { code: 'upright-off' }
+  | { code: 'not-yet'; feature: MissingFeature }
+  | { code: 'unknown' };
+
 /** What became of one Lightroom setting. `setting` is its `crs:` name (a struct's, for Look). */
-export type ImportFlag = { setting: string; kind: FlagKind; reason: string };
+export type ImportFlag = { setting: string; kind: FlagKind; reason: ImportReason };
 
 export type LightroomImport = {
   /** The edit's parts: every part not mapped below is at its default. */
@@ -45,6 +100,12 @@ export const isLightroomEdit = (settings: CrsSettings | null): settings is CrsSe
   /^true$/i.test(settings.values.HasSettings ?? '') &&
   !/^true$/i.test(settings.values.AlreadyApplied ?? '');
 
+/** Whether converting this edit's white balance needs the original's as-shot white. */
+export const needsAsShotWhite = (settings: CrsSettings, { raw }: Pick<ImportContext, 'raw'>) => {
+  const mode = settings.values.WhiteBalance?.trim();
+  return raw && mode !== undefined && !/^As Shot$/i.test(mode) && settings.values.Temperature !== undefined;
+};
+
 const number = (text: string | undefined) => (text === undefined ? Number.NaN : Number(text.trim().replace(/^\+/, '')));
 
 /** Process 2012, the first whose sliders (`Exposure2012`, …) these are, is version 6.7. */
@@ -53,7 +114,6 @@ const PROCESS_2012 = 6.7;
 /** Lightroom defaults that are not 0, so an untouched value is not counted as a lost setting. */
 const LIGHTROOM_DEFAULTS: Record<string, number> = {
   LuminanceNoiseReductionDetail: 50,
-  LuminanceNoiseReductionContrast: 0,
   ColorNoiseReduction: 25,
   ColorNoiseReductionDetail: 50,
   ColorNoiseReductionSmoothness: 50,
@@ -63,9 +123,7 @@ const LIGHTROOM_DEFAULTS: Record<string, number> = {
   VignetteMidpoint: 50,
   PostCropVignetteMidpoint: 50,
   PostCropVignetteFeather: 50,
-  PostCropVignetteRoundness: 0,
   PostCropVignetteStyle: 1,
-  PostCropVignetteHighlightContrast: 0,
   GrainSize: 25,
   GrainFrequency: 50,
   DefringePurpleHueLo: 30,
@@ -167,64 +225,30 @@ const LEGACY = new Set([
 ]);
 
 /** Settings this editor has no control for yet, by what they are. Later tickets map them. */
-const NOT_YET: { test: RegExp; reason: string }[] = [
-  { test: /^(ToneCurvePV2012|Parametric)/, reason: 'Tone curves are not in the editor yet.' },
-  { test: /^(Hue|Saturation|Luminance)Adjustment/, reason: 'HSL is not in the editor yet.' },
-  { test: /^GrayMixer/, reason: 'The black-and-white mix is not in the editor yet.' },
-  {
-    test: /^(SplitToning|ColorGrade)/,
-    reason: "Lightroom's colour grading is not mapped onto the Grade panel yet.",
-  },
-  { test: /^(ShadowTint|(Red|Green|Blue)(Hue|Saturation))$/, reason: 'Calibration is not in the editor yet.' },
-  {
-    test: /^(Sharpness|Sharpen|LuminanceSmoothing|LuminanceNoiseReduction|ColorNoiseReduction)/,
-    reason: 'Sharpening and noise reduction are not in the editor yet.',
-  },
-  { test: /^(Texture|Clarity2012|Dehaze)$/, reason: 'Texture, clarity and dehaze are not in the editor yet.' },
-  {
-    test: /^(LensProfile|LensManual|AutoLateralCA|Defringe|Vignette(Amount|Midpoint))/,
-    reason: 'Lens corrections are not in the editor yet.',
-  },
-  { test: /^(Perspective|Upright)/, reason: 'Transform is not in the editor yet.' },
-  { test: /^(HasCrop|Crop)/, reason: 'Crop is not in the editor yet.' },
-  { test: /^PostCropVignette/, reason: 'Post-crop vignetting is not in the editor yet.' },
+const NOT_YET: { test: RegExp; feature: MissingFeature }[] = [
+  { test: /^(ToneCurvePV2012|Parametric)/, feature: 'curves' },
+  { test: /^(Hue|Saturation|Luminance)Adjustment/, feature: 'hsl' },
+  { test: /^GrayMixer/, feature: 'black-and-white-mix' },
+  { test: /^(SplitToning|ColorGrade)/, feature: 'colour-grading' },
+  { test: /^(ShadowTint|(Red|Green|Blue)(Hue|Saturation))$/, feature: 'calibration' },
+  { test: /^(Sharpness|Sharpen|LuminanceSmoothing|LuminanceNoiseReduction|ColorNoiseReduction)/, feature: 'detail' },
+  { test: /^(Texture|Clarity2012|Dehaze)$/, feature: 'presence' },
+  { test: /^(LensProfile|LensManual|AutoLateralCA|Defringe|Vignette(Amount|Midpoint))/, feature: 'lens' },
+  { test: /^(Perspective|Upright)/, feature: 'transform' },
+  { test: /^(HasCrop|Crop)/, feature: 'crop' },
+  { test: /^PostCropVignette/, feature: 'vignette' },
   {
     test: /^(PaintBasedCorrections|GradientBasedCorrections|CircularGradientBasedCorrections|MaskGroupBasedCorrections)$/,
-    reason: 'Masks are not in the editor yet.',
+    feature: 'masks',
   },
-  { test: /^(RetouchAreas|RetouchInfo|RedEyeInfo)$/, reason: 'Spot removal and red eye are not in the editor yet.' },
+  { test: /^(RetouchAreas|RetouchInfo|RedEyeInfo)$/, feature: 'retouch' },
 ];
-
-/**
- * Why each mapped slider is approximated when it moves. Each names what the engine does instead,
- * as engine/request/README.md describes the field. A slider whose contract entry comes to say it
- * renders as Lightroom's moves out of this table.
- */
-export const APPROXIMATED: Record<string, string> = {
-  Exposure2012:
-    "Same value in stops; the engine's exposure is Fotufilm's, and the contract does not say it rolls off highlights as Lightroom's does.",
-  Contrast2012:
-    "Same slider (Lightroom's Contrast); the contract does not say the engine's tone scale matches Lightroom's.",
-  Highlights2012:
-    "Same slider value; the engine's highlights are Fotufilm's scene-referred shaping, not Lightroom's highlight recovery, so the result is close, not equal.",
-  Shadows2012:
-    "Same slider value; the engine's shadows are Fotufilm's scene-referred shaping, not Lightroom's, so the result is close, not equal.",
-  Whites2012: "Same slider (Lightroom's Whites); the contract does not say the engine's response matches Lightroom's.",
-  Blacks2012: "Same slider (Lightroom's Blacks); the contract does not say the engine's response matches Lightroom's.",
-  Vibrance: "Same slider value; the engine's vibrance is Fotufilm's chroma change, not Lightroom's.",
-  Saturation: "Same slider value, as a chroma multiplier; the contract does not say Lightroom's saturation is one.",
-  GrainAmount:
-    "Same slider (Lightroom's Grain Amount); the contract does not say the engine's grain matches Lightroom's.",
-  GrainSize: "Same slider (Lightroom's Grain Size); the contract does not say the engine's grain matches Lightroom's.",
-  GrainFrequency:
-    "Lightroom's Roughness, onto the engine's Roughness; the contract does not say the engine's grain matches Lightroom's.",
-};
 
 /** Mapped sliders whose contract entry says they render as Lightroom's. None yet. */
 export const EXACT_WHEN_MOVED = new Set<string>();
 
 /** Plain sliders: Lightroom's value, clamped to the field's range, onto one field. */
-const SLIDERS: { key: string; set: (parts: Parts, value: number) => void; min: number; max: number }[] = [
+export const SLIDERS: { key: string; set: (parts: Parts, value: number) => void; min: number; max: number }[] = [
   { key: 'Exposure2012', set: (p, v) => (p.light.exposure = v), min: -5, max: 5 },
   { key: 'Contrast2012', set: (p, v) => (p.light.contrast = v), min: -100, max: 100 },
   { key: 'Highlights2012', set: (p, v) => (p.light.highlights = v), min: -100, max: 100 },
@@ -248,13 +272,7 @@ const ACR = /^ACR \d/i;
 const VSCO = /(\s-\s|\s)\d?N$/;
 const TRI_X = /^TRI-?X/i;
 
-type ProfileChoice = {
-  name: CameraProfileName | null;
-  flags: ImportFlag[];
-  monochrome: boolean;
-};
-
-const profileFlag = (setting: string, kind: FlagKind, reason: string): ImportFlag => ({ setting, kind, reason });
+type ProfileChoice = { name: CameraProfileName | null; flags: ImportFlag[]; monochrome: boolean };
 
 /** Lightroom's camera profile, and the Adobe Color look, as the edit's camera profile part. */
 const cameraProfile = (settings: CrsSettings, raw: boolean): ProfileChoice => {
@@ -264,49 +282,33 @@ const cameraProfile = (settings: CrsSettings, raw: boolean): ProfileChoice => {
   let monochrome = false;
   let name: CameraProfileName | null = null;
 
-  const fallback = (setting: string, what: string) => {
+  const fallback = (setting: string, reason: ImportReason) => {
     name = 'Adobe Standard';
-    flags.push(
-      profileFlag(
-        setting,
-        'approximated',
-        `${what} is not available, so Adobe Standard is used with your sliders kept.`,
-      ),
-    );
+    flags.push({ setting, kind: 'approximated', reason });
   };
 
   if (profile === undefined || profile === '') {
-    flags.push(
-      raw
-        ? profileFlag(
-            'CameraProfile',
-            'approximated',
-            'The sidecar names no camera profile, so Camera default is used.',
-          )
-        : profileFlag(
-            'CameraProfile',
-            'exact',
-            "No camera profile: the file's own colour, as Camera default reads it.",
-          ),
-    );
+    flags.push({
+      setting: 'CameraProfile',
+      kind: raw ? 'approximated' : 'exact',
+      reason: { code: 'profile-none', raw },
+    });
   } else if ((CAMERA_PROFILES as readonly string[]).includes(profile)) {
     name = profile as CameraProfileName;
-    flags.push(profileFlag('CameraProfile', 'exact', `${profile}, rendered from Adobe's own profile.`));
+    flags.push({ setting: 'CameraProfile', kind: 'exact', reason: { code: 'profile-adobe', profile: name } });
   } else if (/^Embedded$/i.test(profile)) {
-    flags.push(profileFlag('CameraProfile', 'exact', "Embedded: the file's own colour, as Camera default reads it."));
+    flags.push({ setting: 'CameraProfile', kind: 'exact', reason: { code: 'profile-embedded' } });
   } else if (ADAPTIVE.test(profile)) {
-    fallback('CameraProfile', `"${profile}"`);
+    fallback('CameraProfile', { code: 'profile-adaptive', profile });
   } else if (ACR.test(profile)) {
-    fallback('CameraProfile', `The old ${profile} profile`);
+    fallback('CameraProfile', { code: 'profile-acr', profile });
   } else if (/^Camera /i.test(profile)) {
-    fallback('CameraProfile', `The camera-matching profile "${profile}"`);
+    fallback('CameraProfile', { code: 'profile-camera-matching', profile });
   } else if (VSCO.test(profile) || TRI_X.test(profile)) {
-    fallback('CameraProfile', `The VSCO profile "${profile}"`);
-    if (TRI_X.test(profile)) {
-      monochrome = true;
-    }
+    fallback('CameraProfile', { code: 'profile-vsco', profile });
+    monochrome = TRI_X.test(profile);
   } else {
-    fallback('CameraProfile', `The profile "${profile}"`);
+    fallback('CameraProfile', { code: 'profile-other', profile });
   }
 
   if (look !== undefined && look !== '') {
@@ -314,24 +316,18 @@ const cameraProfile = (settings: CrsSettings, raw: boolean): ProfileChoice => {
     const scaled = Number.isFinite(amount) && amount !== 1;
     if (/^Adobe Color$/i.test(look)) {
       name = 'Adobe Color';
-      flags.push(
-        scaled
-          ? profileFlag(
-              'Look',
-              'approximated',
-              `Adobe Color at ${Math.round(amount * 100)} %; it is rendered at full strength.`,
-            )
-          : profileFlag('Look', 'exact', "Adobe Color, rendered from Adobe's own profile."),
-      );
+      flags.push({
+        setting: 'Look',
+        kind: scaled ? 'approximated' : 'exact',
+        reason: { code: 'look-adobe-color', amount: scaled ? Math.round(amount * 100) : null },
+      });
     } else if (ADAPTIVE.test(look)) {
-      fallback('Look', `"${look}"`);
+      fallback('Look', { code: 'profile-adaptive', profile: look });
     } else if (ADOBE_LOOKS.test(look)) {
-      fallback('Look', `The ${look} profile`);
-      if (/Monochrome/i.test(look)) {
-        monochrome = true;
-      }
+      fallback('Look', { code: 'look-adobe', look });
+      monochrome ||= /Monochrome/i.test(look);
     } else {
-      flags.push(profileFlag('Look', 'dropped', `The creative profile "${look}" is not available.`));
+      flags.push({ setting: 'Look', kind: 'dropped', reason: { code: 'look-creative', look } });
     }
   }
   return { name, flags, monochrome };
@@ -343,38 +339,34 @@ const whiteBalance = (settings: CrsSettings, { raw, asShotWhite }: ImportContext
   const keys = ['WhiteBalance', 'Temperature', 'Tint', 'IncrementalTemperature', 'IncrementalTint'].filter(
     (key) => settings.values[key] !== undefined,
   );
-  const all = (kind: FlagKind, reason: string) => keys.map((setting) => ({ setting, kind, reason }));
+  const all = (kind: FlagKind, reason: ImportReason) => keys.map((setting) => ({ setting, kind, reason }));
 
   if (mode === undefined || /^As Shot$/i.test(mode)) {
     parts.light.temperature = AS_SHOT.temperature;
     parts.light.tint = AS_SHOT.tint;
-    return all('exact', 'As shot: the original keeps its own white balance.');
+    return all('exact', { code: 'as-shot' });
   }
   if (!raw) {
-    return all('dropped', "Lightroom's white balance for a non-raw file is a relative offset with no conversion yet.");
+    return all('dropped', { code: 'white-balance-relative' });
   }
   const temperature = number(settings.values.Temperature);
   const tint = number(settings.values.Tint ?? '0');
   if (!Number.isFinite(temperature) || !Number.isFinite(tint)) {
-    return all('dropped', `White balance "${mode}" records no Temperature and Tint to convert.`);
+    return all('dropped', { code: 'white-balance-unrecorded', mode });
   }
   if (!asShotWhite) {
-    return all(
-      'dropped',
-      "The original's as-shot white is not known, so the white balance cannot be converted; it is left as shot.",
-    );
+    return all('dropped', { code: 'white-balance-no-as-shot' });
   }
   const relative = relativeWhiteBalance(asShotWhite, { temperature, tint });
   const kelvin = relative.temperature > 0 && Number.isFinite(relative.temperature) ? relative.temperature : 12_000;
-  parts.light.temperature = Math.round(clamp(kelvin, 2500, 12_000));
+  // On the slider's step, so the control shows what is saved; as shot stays exactly as shot.
+  const { step } = PART_SCHEMAS.light.temperature;
+  const bounded = clamp(kelvin, 2500, 12_000);
+  parts.light.temperature =
+    Math.abs(bounded - AS_SHOT.temperature) < step / 2 ? AS_SHOT.temperature : Math.round(bounded / step) * step;
   parts.light.tint = Math.round(clamp(relative.tint, -100, 100));
-  const clamped = parts.light.temperature !== Math.round(kelvin) || parts.light.tint !== Math.round(relative.tint);
-  return all(
-    'approximated',
-    `${mode} white balance (${temperature} K, tint ${tint}) converted from the original's as-shot white` +
-      (clamped ? ', and limited to the editor’s range' : '') +
-      '; the engine balances in its own RGB, not with Lightroom’s camera matrices.',
-  );
+  const limited = kelvin < 2500 || kelvin > 12_000 || Math.abs(relative.tint) > 100;
+  return all('approximated', { code: 'white-balance-converted', temperature, tint, limited });
 };
 
 /** The settings in a `crs:` block, each once: a struct's fields ("Look.Name") count as the struct. */
@@ -386,7 +378,7 @@ const settingKeys = (settings: CrsSettings) => [
 export const importLightroom = (settings: CrsSettings, context: ImportContext): LightroomImport => {
   const parts = defaultParts();
   const flags = new Map<string, ImportFlag>();
-  const flag = (setting: string, kind: FlagKind, reason: string) => {
+  const flag = (setting: string, kind: FlagKind, reason: ImportReason) => {
     if (!flags.has(setting)) {
       flags.set(setting, { setting, kind, reason });
     }
@@ -394,13 +386,12 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
 
   const process = number(settings.values.ProcessVersion);
   const modern = Number.isFinite(process) && process >= PROCESS_2012;
-  if (settings.values.ProcessVersion !== undefined) {
+  const processText = settings.values.ProcessVersion;
+  if (processText !== undefined) {
     flag(
       'ProcessVersion',
       modern ? 'exact' : 'approximated',
-      modern
-        ? `Lightroom process ${settings.values.ProcessVersion}, whose sliders these are.`
-        : `Lightroom process ${settings.values.ProcessVersion} is older than Process 2012; only Process 2012 sliders are read.`,
+      modern ? { code: 'process-2012', version: processText } : { code: 'process-old', version: processText },
     );
   }
 
@@ -425,59 +416,53 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     }
     const value = number(text);
     if (!Number.isFinite(value)) {
-      flag(slider.key, 'dropped', `"${text}" is not a number.`);
+      flag(slider.key, 'dropped', { code: 'not-a-number', value: text });
       continue;
     }
     if (monochrome && (slider.key === 'Vibrance' || slider.key === 'Saturation')) {
-      flag(slider.key, 'exact', 'Lightroom ignores it in black and white, and so does this edit.');
+      flag(slider.key, 'exact', { code: 'ignored-in-black-and-white' });
       continue;
     }
     const mapped = clamp(value, slider.min, slider.max);
     slider.set(parts, mapped);
-    const identity = isDefault(slider.key, settings);
     const grainOff = slider.key.startsWith('Grain') && slider.key !== 'GrainAmount' && parts.grain.amount === 0;
-    if (identity || grainOff || EXACT_WHEN_MOVED.has(slider.key)) {
-      flag(
-        slider.key,
-        'exact',
-        identity ? 'At its default, which has no effect.' : 'Grain is off, so it has no effect.',
-      );
-    } else if (mapped === value) {
-      flag(slider.key, 'approximated', APPROXIMATED[slider.key]);
+    if (isDefault(slider.key, settings)) {
+      flag(slider.key, 'exact', { code: 'default' });
+    } else if (grainOff) {
+      flag(slider.key, 'exact', { code: 'grain-off' });
+    } else if (EXACT_WHEN_MOVED.has(slider.key) && mapped === value) {
+      flag(slider.key, 'exact', { code: 'slider', setting: slider.key, limitedTo: null });
     } else {
-      flag(slider.key, 'approximated', `${APPROXIMATED[slider.key]} Limited from ${value} to ${mapped}.`);
+      flag(slider.key, 'approximated', {
+        code: 'slider',
+        setting: slider.key,
+        limitedTo: mapped === value ? null : mapped,
+      });
     }
   }
 
   if (monochrome) {
     parts.colour.vibrance = 0;
     parts.colour.saturation = -100;
-    const why =
-      "Black and white is shown as Saturation −100; Lightroom's black-and-white mix is not in the editor yet.";
     for (const key of ['Treatment', 'ConvertToGrayscale']) {
       if (settings.values[key] !== undefined) {
-        flag(key, 'approximated', why);
+        flag(key, 'approximated', { code: 'black-and-white' });
       }
     }
-    if (profile.monochrome) {
-      flag('CameraProfile', 'approximated', why);
+    if (profile.monochrome && !grayscale && treatment === undefined) {
+      flags.set('CameraProfile', { ...flags.get('CameraProfile')!, kind: 'approximated' });
     }
   } else {
     for (const key of ['Treatment', 'ConvertToGrayscale']) {
       if (settings.values[key] !== undefined) {
-        flag(key, 'exact', 'Colour.');
+        flag(key, 'exact', { code: 'colour' });
       }
     }
   }
 
   if (settings.values.GrainSeed !== undefined) {
-    flag(
-      'GrainSeed',
-      parts.grain.amount > 0 ? 'approximated' : 'exact',
-      parts.grain.amount > 0
-        ? "Lightroom's grain pattern; the engine draws its own from the edit."
-        : 'Grain is off, so its pattern has no effect.',
-    );
+    const on = parts.grain.amount > 0;
+    flag('GrainSeed', on ? 'approximated' : 'exact', { code: on ? 'grain-pattern' : 'grain-off' });
   }
 
   for (const key of settingKeys(settings)) {
@@ -485,27 +470,18 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
       continue;
     }
     if (BOOKKEEPING.has(key)) {
-      flag(key, 'exact', "Lightroom's own record, not part of the look.");
-      continue;
+      flag(key, 'exact', { code: 'bookkeeping' });
+    } else if (LEGACY.has(key)) {
+      const unused = modern || isDefault(key, settings);
+      flag(key, unused ? 'exact' : 'dropped', { code: unused ? 'legacy-unused' : 'legacy-dropped' });
+    } else if (isDefault(key, settings)) {
+      flag(key, 'exact', { code: 'default' });
+    } else if (/^Upright/.test(key) && isDefault('PerspectiveUpright', settings)) {
+      flag(key, 'exact', { code: 'upright-off' });
+    } else {
+      const known = NOT_YET.find(({ test }) => test.test(key));
+      flag(key, 'dropped', known ? { code: 'not-yet', feature: known.feature } : { code: 'unknown' });
     }
-    if (LEGACY.has(key)) {
-      if (modern || isDefault(key, settings)) {
-        flag(key, 'exact', 'A Process 2010 setting, unused by this edit’s process.');
-      } else {
-        flag(key, 'dropped', 'A Process 2010 setting with no counterpart here.');
-      }
-      continue;
-    }
-    if (isDefault(key, settings)) {
-      flag(key, 'exact', 'At its default, which has no effect.');
-      continue;
-    }
-    if (/^Upright/.test(key) && isDefault('PerspectiveUpright', settings)) {
-      flag(key, 'exact', 'Upright is off, so its record has no effect.');
-      continue;
-    }
-    const known = NOT_YET.find(({ test }) => test.test(key));
-    flag(key, 'dropped', known?.reason ?? 'A Lightroom setting this editor does not know.');
   }
 
   const order = settingKeys(settings);
