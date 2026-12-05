@@ -3,18 +3,18 @@
   "processVersion": 1,
   "goldens": [
     {
-      "file": "gh5-jpg--portra400.png",
-      "original": "gh5.jpg",
+      "file": "d3200-jpg--portra400.png",
+      "original": "d3200.jpg",
       "request": {
         "film": {
           "stock": "portra400"
         }
       },
-      "sha256": "dea35c12825aadaca3efc94056b2ed636abf7e9022b4dfe8f9c430a88cc4b557"
+      "sha256": "986e68330abfa3bd085fc88484dbb49a9286ed819839cf7914fbcbd48684827a"
     },
     {
-      "file": "gh5-jpg--film-off-grade.png",
-      "original": "gh5.jpg",
+      "file": "d3200-jpg--film-off-grade.png",
+      "original": "d3200.jpg",
       "request": {
         "film": {
           "enabled": false
@@ -34,7 +34,7 @@
           }
         }
       },
-      "sha256": "f480539906670946e167888f55132cb141ddb1fbc3ee95d1b8da30d030a5804d"
+      "sha256": "706c8d264b78506545010a884a54b400b0b422fa015783211037be8a1b1dd568"
     },
     {
       "file": "pixel10-dng--portra400-light-colour-grade.png",
@@ -72,7 +72,7 @@
           }
         }
       },
-      "sha256": "53d38e80096e42d3c0efc4e3d77114285028d2074c50a8264bbb70847fbd7774"
+      "sha256": "1f6c562882798857d9af018ce5c1115045cbf4499724382398a318be5a4c3a50"
     }
   ]
 }
