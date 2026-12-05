@@ -17,7 +17,10 @@ const EMBEDDED = new Set(['.dng', '.jpg', '.jpeg', '.tif', '.tiff']);
 const lower = (name: string) => name.toLowerCase();
 const stemOf = (name: string) => parse(name).name;
 /** A name's stem without a trailing `-N`, Lightroom's suffix for a virtual copy or a renamed file. */
-const baseOf = (stem: string) => stem.replace(/-\d+$/, '');
+/** Whether `name` is `of` with Lightroom's copy suffix: `X-2` of `X`, never `IMG-0014` of `IMG-0013`. */
+const isCopyOf = (name: string, of: string) => name.startsWith(`${of}-`) && /^\d+$/.test(name.slice(of.length + 1));
+/** The same stem, or one a copy suffix away from the other. */
+const related = (a: string, b: string) => a === b || isCopyOf(a, b) || isCopyOf(b, a);
 const isSidecar = (name: string) => lower(extname(name)) === '.xmp';
 
 export const canHoldEmbeddedEdit = (originalName: string) => EMBEDDED.has(lower(extname(originalName)));
@@ -26,17 +29,15 @@ export const canHoldEmbeddedEdit = (originalName: string) => EMBEDDED.has(lower(
 export const candidateSidecars = (originalName: string, folder: string[]) => {
   const stem = lower(stemOf(originalName));
   return folder.filter((name) => {
-    if (!isSidecar(name)) {
-      return false;
-    }
     const sidecarStem = lower(stemOf(name));
-    return sidecarStem === stem || sidecarStem === lower(originalName) || baseOf(sidecarStem) === baseOf(stem);
+    return isSidecar(name) && (sidecarStem === lower(originalName) || related(sidecarStem, stem));
   });
 };
 
 /**
-Whether a sidecar's Lightroom edit is of this original. `rawFileName` is its `crs:RawFileName`,
-which wins when it names this original or another file in the folder.
+Whether a sidecar's Lightroom edit is of this original. `rawFileName` is its `crs:RawFileName`:
+when it names this original, yes; another file that is here, no; a file that is gone, only when it
+agrees with the original (the same type, and the same stem or one a copy suffix away).
 */
 export const sidecarBelongsTo = (
   originalName: string,
@@ -44,23 +45,26 @@ export const sidecarBelongsTo = (
   rawFileName: string | undefined,
   folder: string[],
 ) => {
-  const names = new Set(folder.map((name) => lower(name)));
   const stem = lower(stemOf(originalName));
   const sidecarStem = lower(stemOf(sidecarName));
-  if (sidecarStem === stem || sidecarStem === lower(originalName)) {
-    // The stem's own sidecar, unless Lightroom wrote it for another file that is here.
-    return !rawFileName || lower(rawFileName) === lower(originalName) || !names.has(lower(rawFileName));
-  }
-  if (rawFileName && lower(rawFileName) === lower(originalName)) {
-    return true;
-  }
-  if (rawFileName && names.has(lower(rawFileName))) {
+  if (sidecarStem !== lower(originalName) && !related(sidecarStem, stem)) {
     return false;
   }
-  // A mismatched name: `-N` stripped from both, the same file type, and no other original of its own.
-  const sameType = !rawFileName || lower(extname(rawFileName)) === lower(extname(originalName));
-  const hasOwnOriginal = folder.some((name) => !isSidecar(name) && lower(stemOf(name)) === sidecarStem);
-  return sameType && !hasOwnOriginal && baseOf(sidecarStem) === baseOf(stem);
+  if (rawFileName) {
+    const named = lower(rawFileName);
+    if (named === lower(originalName)) {
+      return true;
+    }
+    if (folder.some((name) => lower(name) === named)) {
+      return false;
+    }
+    return lower(extname(named)) === lower(extname(originalName)) && related(lower(stemOf(named)), stem);
+  }
+  if (sidecarStem === stem || sidecarStem === lower(originalName)) {
+    return true;
+  }
+  // A copy-suffixed sidecar with no file named: not one that has an original of its own.
+  return !folder.some((name) => !isSidecar(name) && lower(stemOf(name)) === sidecarStem);
 };
 
 /** A Lightroom edit from XMP text, or undefined when there is none (or the XMP is not well-formed). */
