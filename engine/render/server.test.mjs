@@ -8,13 +8,30 @@ import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
+import { parseDCP, parseLookXMP, profileBlob } from './camera-profiles.mjs'
 import { decodePNG16 } from './png16.mjs'
 import { LIMITS, createRenderServer, megapixelLimit } from './server.mjs'
+import { syntheticDCP, syntheticLookXMP, uniformTable } from './synthetic-profiles.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'immich-render-test-'))
 const photos = join(scratch, 'photos')
 mkdirSync(photos)
-for (const name of ['small.rw2', 'other.rw2', 'huge.rw2', 'zero.rw2', 'broken.rw2', 'big.rw2']) writeFileSync(join(photos, name), 'raw')
+for (const name of ['small.rw2', 'other.rw2', 'huge.rw2', 'zero.rw2', 'broken.rw2', 'big.rw2', 'camera.rw2', 'refused-camera.rw2'])
+  writeFileSync(join(photos, name), 'raw')
+// A profiles folder of synthetic profiles (synthetic-profiles.mjs) for the camera camera.rw2 says it
+// is, and a truncated one for another camera.
+const profilesFolder = join(scratch, 'profiles')
+mkdirSync(profilesFolder)
+const testDCP = syntheticDCP({
+  colorMatrix1: [0.9, -0.3, -0.05, -0.4, 1.2, 0.2, -0.05, 0.12, 0.6],
+  forwardMatrix1: [0.6, 0.25, 0.1, 0.27, 0.7, 0.03, 0.05, 0.0, 0.78],
+  hueSatMap: uniformTable(6, 3, 1, [10, 1, 1]),
+})
+const testLook = syntheticLookXMP({ table: uniformTable(4, 3, 2, [2, 1, 1]) })
+writeFileSync(join(profilesFolder, 'Test Camera Adobe Standard.dcp'), testDCP)
+writeFileSync(join(profilesFolder, 'Truncated Camera Adobe Standard.dcp'), syntheticDCP({ cameraModel: 'Truncated Camera', colorMatrix1: [1, 0, 0, 0, 1, 0, 0, 0, 1] }).subarray(0, 120))
+writeFileSync(join(profilesFolder, 'Adobe Color.xmp'), testLook)
+const testBlob = (name) => profileBlob(parseDCP(testDCP), name === 'Adobe Color' ? parseLookXMP(testLook) : null)
 writeFileSync(join(photos, 'notes.txt'), 'not an image')
 writeFileSync(join(scratch, 'secret.txt'), 'outside')
 symlinkSync(join(scratch, 'secret.txt'), join(photos, 'escape.rw2'))
@@ -43,7 +60,7 @@ const BIG = { width: 1024, height: 1024, pixels: randomBytes(1024 * 1024 * 8) }
  * let go when each render started.
  */
 function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
-  const fake = { active: 0, mostActive: 0, renders: [], gates: [], probed: [], freed: [], freedAtStart: [], onProbe: () => {} }
+  const fake = { active: 0, mostActive: 0, renders: [], gates: [], probed: [], freed: [], freedAtStart: [], profiles: [], onProbe: () => {} }
   fake.addon = {
     create: () => ({}),
     describe: () => JSON.stringify({ stocks: [{ id: 'portra400' }, { id: 'trix400' }, { id: failingFilm }] }),
@@ -52,13 +69,17 @@ function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
       fake.onProbe(path)
       if (!path.endsWith('.rw2')) return null
       if (path.endsWith('zero.rw2')) return { width: 0, height: 0 }
-      return path.endsWith('huge.rw2') ? { width: 10000, height: 8000 } : { width: 4, height: 2 }
+      if (path.endsWith('refused-camera.rw2')) return { width: 4, height: 2, cameraModel: 'Truncated Camera' }
+      if (path.endsWith('camera.rw2')) return { width: 4, height: 2, cameraModel: 'Test Camera' }
+      return path.endsWith('huge.rw2') ? { width: 10000, height: 8000 } : { width: 4, height: 2, cameraModel: null }
     },
     release: (pixels) => fake.freed.push(pixels),
     original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }),
-    render: async (_engine, path, json) => {
+    render: async (_engine, path, json, profile) => {
       const request = JSON.parse(json)
+      fake.profiles.push(profile ?? null)
       if (path.endsWith('broken.rw2')) throw Object.assign(new Error('cannot decode'), { code: 'open' })
+      if (profile && fake.refuseProfiles) throw Object.assign(new Error('camera profile: refused'), { code: 'profile' })
       if (request.edit.stock === failingFilm) throw Object.assign(new Error('compile failed'), { code: 'render' })
       fake.active++
       fake.mostActive = Math.max(fake.mostActive, fake.active)
@@ -79,7 +100,7 @@ async function serve(options = {}) {
   const instance = createRenderServer({
     loadAddon: options.loadAddon ?? (() => fake.addon),
     config: {
-      originals: [photos], profiles: join(scratch, 'none'), state, films: options.films ?? [], warmUpSize: [4, 2],
+      originals: [photos], profiles: options.profiles ?? join(scratch, 'none'), state, films: options.films ?? [], warmUpSize: [4, 2],
       ...(options.sendTimeoutMs ? { sendTimeoutMs: options.sendTimeoutMs } : {}),
     },
   })
@@ -181,15 +202,86 @@ test('a render answers a 16-bit PNG of the engine\'s pixels with its size, proce
   }
 })
 
-test('/original describes an original: its size and as-shot white', async () => {
-  const { base, instance, close } = await serve()
-  await instance.ready
+test('/original describes an original: its size, as-shot white, camera and camera profiles', async () => {
+  const described = (base, name) => fetch(`${base}/original?path=${encodeURIComponent(join(photos, name))}`).then((r) => r.json())
+  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }
+  const without = await serve()
+  const withFolder = await serve({ profiles: profilesFolder })
+  await Promise.all([without.instance.ready, withFolder.instance.ready])
   try {
-    const response = await fetch(`${base}/original?path=${encodeURIComponent(join(photos, 'small.rw2'))}`)
-    assert.equal(response.status, 200)
-    assert.deepEqual(await response.json(), { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } })
+    assert.deepEqual(await described(without.base, 'camera.rw2'), { ...white, cameraModel: 'Test Camera', cameraProfiles: [] })
+    assert.deepEqual(await described(withFolder.base, 'camera.rw2'), {
+      ...white,
+      cameraModel: 'Test Camera',
+      cameraProfiles: ['Adobe Standard', 'Adobe Color'],
+    })
+    // A raw LibRaw names no camera for, a camera whose only DCP is truncated, and not a raw.
+    assert.deepEqual(await described(withFolder.base, 'small.rw2'), { ...white, cameraModel: null, cameraProfiles: [] })
+    assert.deepEqual((await described(withFolder.base, 'refused-camera.rw2')).cameraProfiles, [])
+    assert.deepEqual(await described(withFolder.base, 'at-limit.png'), { ...white, cameraModel: null, cameraProfiles: [] })
   } finally {
-    close()
+    without.close()
+    withFolder.close()
+  }
+})
+
+test('/profile serves the blob for an original and a profile name, or refuses it typed', async () => {
+  const profile = (base, name, profileName) =>
+    fetch(`${base}/profile?path=${encodeURIComponent(name)}${profileName === undefined ? '' : `&name=${encodeURIComponent(profileName)}`}`)
+  const without = await serve()
+  const withFolder = await serve({ profiles: profilesFolder })
+  await Promise.all([without.instance.ready, withFolder.instance.ready])
+  try {
+    for (const name of ['Adobe Standard', 'Adobe Color']) {
+      const response = await profile(withFolder.base, join(photos, 'camera.rw2'), name)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('content-type'), 'application/octet-stream')
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), testBlob(name))
+    }
+    const refusals = [
+      [without.base, join(photos, 'camera.rw2'), 'Adobe Standard', [404, 'profile-unavailable']],
+      [withFolder.base, join(photos, 'camera.rw2'), 'Adobe Vivid', [404, 'profile-unavailable']],
+      [withFolder.base, join(photos, 'camera.rw2'), '../Adobe Standard', [404, 'profile-unavailable']],
+      [withFolder.base, join(photos, 'refused-camera.rw2'), 'Adobe Standard', [404, 'profile-unavailable']],
+      [withFolder.base, atLimit, 'Adobe Standard', [404, 'profile-unavailable']],
+      [withFolder.base, join(photos, 'camera.rw2'), undefined, [400, 'invalid-body']],
+      [withFolder.base, `${photos}/../secret.txt`, 'Adobe Standard', [403, 'outside-originals']],
+      [withFolder.base, join(photos, 'escape.rw2'), 'Adobe Standard', [403, 'outside-originals']],
+      [withFolder.base, join(photos, 'missing.rw2'), 'Adobe Standard', [404, 'original-not-found']],
+    ]
+    for (const [base, path, name, expected] of refusals)
+      assert.deepEqual(await errorOf(await profile(base, path, name)), expected, `${path} ${name}`)
+  } finally {
+    without.close()
+    withFolder.close()
+  }
+})
+
+test('a render naming a camera profile reads the original through its blob, and is refused when there is none', async () => {
+  const camera = join(photos, 'camera.rw2')
+  const without = await serve()
+  const withFolder = await serve({ profiles: profilesFolder })
+  await Promise.all([without.instance.ready, withFolder.instance.ready])
+  try {
+    assert.equal((await post(withFolder.base, { original: camera, request: { cameraProfile: 'Adobe Color' } })).status, 200)
+    assert.equal((await post(withFolder.base, { original: camera, request: {} })).status, 200)
+    // After the start-up compile's render: the profiled one, then Camera default.
+    assert.deepEqual(withFolder.fake.profiles.slice(-2), [testBlob('Adobe Color'), null])
+    // Never Camera default instead: refused before anything renders.
+    const rendersBefore = without.fake.renders.length
+    assert.deepEqual(await errorOf(await post(without.base, { original: camera, request: { cameraProfile: 'Adobe Standard' } })), [422, 'profile-unavailable'])
+    assert.deepEqual(await errorOf(await post(withFolder.base, { original: atLimit, request: { cameraProfile: 'Adobe Standard' } })), [422, 'profile-unavailable'])
+    assert.equal(without.fake.renders.length, rendersBefore)
+    assert.deepEqual(
+      await errorOf(await post(withFolder.base, { original: camera, request: { requestVersion: 1, cameraProfile: 'Adobe Standard' } })),
+      [400, 'invalid-request'],
+    )
+    // The engine refusing the blob is the same refusal.
+    withFolder.fake.refuseProfiles = true
+    assert.deepEqual(await errorOf(await post(withFolder.base, { original: camera, request: { cameraProfile: 'Adobe Standard' } })), [422, 'profile-unavailable'])
+  } finally {
+    without.close()
+    withFolder.close()
   }
 })
 
