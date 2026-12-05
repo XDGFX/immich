@@ -235,6 +235,40 @@ float raw_camera_to_xyz(unsigned index) {
 float raw_scene_scale() { return sceneScale; }
 // Immich fork: 1 when raw_pixels are 32-bit floats (the native development), 0 for 16-bit codes.
 int raw_float() { return developed.empty() ? 0 : 1; }
+// Immich fork (Apache-2.0 §4(b) change notice): a photograph (JPEG, Ultra HDR JPEG) decoded by
+// the native portable codecs' ffc_decode, as the Linux host decodes it: linear Rec. 2020 RGBA,
+// upright, with its gain map applied. web/src/photo-worker.js reads it.
+static std::vector<float> photo;
+static uint32_t photoWidth = 0, photoHeight = 0;
+static float photoHeadroom = 1;
+int photo_decode(void *bytes, unsigned length) {
+    photo = {};
+    nativeError = nullptr;
+    FILE *file = std::fopen("/photo.jpg", "wb");
+    if (!file) return 1;
+    const bool written = std::fwrite(bytes, 1, length, file) == length;
+    std::fclose(file);
+    if (!written) return 1;
+    ffc_image image{};
+    static char error[256];
+    const int decoded = ffc_decode("/photo.jpg", FFC_DECODE_SCENE, 0, &image, error, sizeof error);
+    std::remove("/photo.jpg");
+    if (decoded != 0) {
+        nativeError = error;
+        return decoded;
+    }
+    photo.assign(image.rgba, image.rgba + size_t(image.width) * image.height * 4);
+    photoWidth = image.width;
+    photoHeight = image.height;
+    photoHeadroom = image.content_headroom;
+    ffc_image_free(&image);
+    return 0;
+}
+void *photo_pixels() { return photo.data(); }
+unsigned photo_width() { return photoWidth; }
+unsigned photo_height() { return photoHeight; }
+float photo_headroom() { return photoHeadroom; }
+void photo_close() { photo = {}; }
 // Immich fork: the as-shot white, for engine/request (openOriginal's asShotWhite).
 float raw_as_shot_x() { return asShotX; }
 float raw_as_shot_y() { return asShotY; }

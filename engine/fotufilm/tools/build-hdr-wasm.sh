@@ -22,12 +22,16 @@ assert hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest() == sys.argv[2]
 PY
   tar -xzf "$BUILD/source.tar.gz" -C "$BUILD"
 fi
+# Immich fork (Apache-2.0 §4(b) change notice): against the pinned libjpeg-turbo the Linux host
+# links (engine/docker/Dockerfile, /opt/wasm/jpeg), not Emscripten's libjpeg port.
+JPEG="${IMMICH_WASM_JPEG:-/opt/wasm/jpeg}"
 emcmake cmake -S "$SOURCE" -B "$BUILD/wasm" \
   -DBUILD_SHARED_LIBS=OFF -DUHDR_BUILD_EXAMPLES=OFF -DUHDR_BUILD_TESTS=OFF \
-  -DUHDR_ENABLE_INTRINSICS=OFF -DUHDR_ENABLE_HEIF=OFF -DUHDR_ENABLE_INSTALL=OFF
+  -DUHDR_ENABLE_INTRINSICS=OFF -DUHDR_ENABLE_HEIF=OFF -DUHDR_ENABLE_INSTALL=OFF \
+  -DJPEG_INCLUDE_DIR="$JPEG/include" -DJPEG_LIBRARY="$JPEG/lib/libjpeg.a"
 cmake --build "$BUILD/wasm" --target uhdr -j"${FOTUFILM_BUILD_JOBS:-8}"
-em++ -O3 -I"$SOURCE" web/engine/hdr_wasm.cpp "$BUILD/wasm/libuhdr.a" \
-  -sUSE_LIBJPEG=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2GB -sINITIAL_MEMORY=32MB \
+em++ -O3 -I"$SOURCE" web/engine/hdr_wasm.cpp "$BUILD/wasm/libuhdr.a" "$JPEG/lib/libjpeg.a" \
+  -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2GB -sINITIAL_MEMORY=32MB \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
   -sEXPORTED_FUNCTIONS=_hdr_open,_hdr_decode,_hdr_width,_hdr_height,_hdr_gamut,_hdr_stride,_hdr_pixels,_hdr_error,_hdr_close,_hdr_sdr,_hdr_sdr_close,_hdr_sdr_gamut,_hdr_sdr_stride,_hdr_sdr_pixels,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,UTF8ToString \
@@ -36,14 +40,10 @@ cp "$SOURCE/LICENSE" "$OUTPUT/LICENSE.txt"
 cp "$SOURCE/third_party/image_io/LICENSE" "$OUTPUT/IMAGE-IO-LICENSE.txt"
 cp "$SOURCE/third_party/image_io/src/modp_b64/LICENSE" "$OUTPUT/BASE64-LICENSE.txt"
 cp "$SOURCE/adobe-hdr-gain-map-license/NOTICE" "$OUTPUT/NOTICE.txt"
-python3 - "$(em-config CACHE)/ports" "$OUTPUT" <<'PY'
+python3 - "$JPEG" "$OUTPUT" <<'PY'
 from pathlib import Path
 import sys
-ports, output = map(Path, sys.argv[1:])
-notices = sorted(ports.glob('libjpeg/*/README'))
-if not notices:
-    raise SystemExit('Missing libjpeg licence notice in Emscripten cache')
-for source in notices:
-    (output / f'{source.parent.name}-LICENSE.txt').write_bytes(source.read_bytes())
+jpeg, output = map(Path, sys.argv[1:])
+(output / 'LIBJPEG-TURBO-LICENSE.md').write_bytes((jpeg / 'LICENSE.md').read_bytes())
 PY
 echo 'Wrote web/public/hdr/decoder.{mjs,wasm} and codec notices.'

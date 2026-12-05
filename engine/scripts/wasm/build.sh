@@ -132,8 +132,9 @@ echo "Building the WebGPU module…"
 FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu EMSDK_ROOT=/opt/emsdk bash tools/build-webgpu-wasm.sh "$OUTPUT"
 
 echo "Building the decoders…"
-bash /engine/scripts/wasm/build-raw.sh
+# The HDR decoder first: the raw and photo decoder links its libultrahdr.
 EMSDK_ROOT=/opt/emsdk bash tools/build-hdr-wasm.sh
+bash /engine/scripts/wasm/build-raw.sh
 
 echo
 echo "Wrote engine/fotufilm/web/public: fotufilm.{mjs,wasm}, fotufilm-webgpu.{mjs,wasm}, $(ls web/public/packs/*.pack | wc -l | tr -d ' ') packs, raw/, hdr/."

@@ -33,45 +33,28 @@ export async function importPhoto(
     let image = standard;
     const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     if (signature[0] === 0xff && signature[1] === 0xd8) {
-      onProgress("Reading JPEG highlight range");
-      // Immich fork (Apache-2.0 §4(b) change notice): the HDR worker meters the HDR rendition
-      // against the SDR base as libultrahdr decodes it, as the Linux host does
-      // (ImmichUltraHDR.cpp), rather than against a 256-pixel canvas copy; it needs only the
-      // orientation to pair the two.
-      const reference = { orientation: metadata.orientation || 1 };
+      // Immich fork (Apache-2.0 §4(b) change notice): a JPEG is decoded by the native portable
+      // codecs in WebAssembly (photo-worker.js), the libjpeg-turbo, colour profile handling and
+      // gain-map code the Linux host runs, not by the browser's own decoder: the two decoders
+      // differed by up to 11 levels at a 4:2:0 JPEG's colour edges.
       const decoded = await decodeImageWorker(
         file,
         () =>
-          new Worker(new URL("./hdr-worker.js", import.meta.url), {
+          new Worker(new URL("./photo-worker.js", import.meta.url), {
             type: "module",
           }),
         {
           signal,
           onProgress,
-          label: "HDR JPEG",
-          message: {
-            decoderURL: assetUrl("hdr/decoder.mjs"),
-            orientation: metadata.orientation || 1,
-            reference,
-          },
+          label: "JPEG",
+          message: { decoderURL: assetUrl("raw/decoder.mjs") },
         },
       );
-      if (decoded) {
-        if (
-          decoded.width !== standard.naturalWidth ||
-          decoded.height !== standard.naturalHeight
-        )
-          throw new Error(
-            "The HDR and standard image orientations do not match.",
-          );
-        image = new LinearImage(decoded);
-        image.hdr = {
-          format: "JPEG gain map",
-          referenceGain: decoded.referenceGain,
-        };
-        image.src = url;
-        image.lensMetadata = metadata;
-      }
+      image = new LinearImage(decoded);
+      if (decoded.headroom > 1)
+        image.hdr = { format: "JPEG gain map", headroom: decoded.headroom };
+      image.src = url;
+      image.lensMetadata = metadata;
     }
     if (signal?.aborted)
       throw new DOMException("Import cancelled.", "AbortError");

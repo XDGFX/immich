@@ -109,6 +109,16 @@ our codecs are built for Linux with `-ffp-contract=off`, since WebAssembly makes
 multiply-adds and AHD demosaicing otherwise decides differently at scattered pixels; and both
 sides meter an Ultra HDR rendition against the SDR base as libultrahdr decodes it, with one median.
 Film off in the browser takes the bounded delivery knee (it compressed every value as x/(x+1)).
+Auto Levels (a screen conversion's metering, the default for slide films) is read off the browser's
+513-sample table on Linux too, rather than solved exactly at the metered highlight.
+
+**One JPEG decoder.** Both sides decode JPEGs with libjpeg-turbo 3.0.4, built from source with its
+C code paths only (`docker/Dockerfile`, stage `jpeg`, and its WebAssembly build in `wasm`): LibRaw,
+libultrahdr and the codecs link it on Linux, and the browser decodes a JPEG original through the
+same `ffc_decode` (Codecs.cpp: libjpeg-turbo, the colour profile, the Ultra HDR gain map, the
+orientation) compiled into its raw decoder (`web/wasm/photo_stubs.cpp`, `photo-worker.js`), not
+through its own `<img>` decoder, which differed by up to 11 levels at a 4:2:0 JPEG's colour edges.
+The parity set's synthetic 1999 × 1333 4:2:0 JPEG keeps it so.
 
 The parity test compares the two sides' 16-bit renders, each rounded to 8 bits: the browser's
 8-bit preview adds a one-step triangular dither, which alone accounts for differences of one level
@@ -207,7 +217,11 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | `FotufilmHalide/config-layout.json`, its lock and `include/FotufilmConfigLayout.h` | Our slot block, appended. |
 | `tools/build-hdr-wasm.sh`, `web/engine/hdr_wasm.cpp`, `web/src/hdr-worker.js`, `hdr-color.js`, `photo-import.js` | Ultra HDR metered against libultrahdr's own SDR base (parity). |
 | `web/engine/fotufilm_wasm.cpp`, `fotufilm_wasm_cpu.cpp` | The tile's place in our slots; the scene to the print. |
-| `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`, `raw-import.js` | Fixes 1 and 7; floats rather than 16-bit codes (parity); the as-shot white. |
+| `web/engine/raw_wasm.cpp`, `web/src/raw-worker.js`, `raw-import.js` | Fixes 1 and 7; floats rather than 16-bit codes (parity); the as-shot white; the JPEG photo decode. |
+| `FotufilmCore/DigitalReferenceReceiver.swift`, `ToneBase.swift` | Auto Levels read off the browser's table on Linux (parity). |
+| `CFotufilmCodecs/RawDecode.cpp` (again), `FotufilmHost/HostCodecs+Portable.swift` (again) | The decode lets LibRaw's buffers go before its output is allocated; the frame moved, not copied, into the image (memory). |
+| `web/src/photo-import.js`, `web/src/photo-worker.js` (ours) | JPEGs decoded by the native codecs in wasm (one JPEG decoder). |
+| `web/src/render-session.js` (again), the profile builder build | Halation: runtime profiles at the size rung. |
 | `web/src/engine.js`, `engine-constants.js` | Our slots; the Film-off delivery knee (parity); generated constants. |
 | `web/src/render-session.js` | A duplicate declaration renamed (a syntax error at `98f36ef8`); runtime profiles solved at the size rung (parity). |
 | `web/src/background-developer.js` | The log of which developer ran. |

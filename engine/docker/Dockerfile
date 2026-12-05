@@ -19,11 +19,30 @@ RUN apt-get update \
       libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev \
  && rm -rf /var/lib/apt/lists/*
 
+# libjpeg-turbo 3.0.4 from source: the one JPEG decoder both sides use (spec #27), static, with
+# its C code paths only (no SIMD, no fused multiply-adds) so its WebAssembly build in the wasm
+# stage decodes alike. LibRaw, libultrahdr and the codecs link it rather than Ubuntu's.
+FROM base AS jpeg
+ARG JPEG_VERSION=3.0.4
+ARG JPEG_SHA256=99130559e7d62e8d695f2c0eaeef912c5828d5b84a0537dcb24c9678c9d5b76b
+RUN curl -fsSL -o /tmp/jpeg.tar.gz \
+      "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/${JPEG_VERSION}/libjpeg-turbo-${JPEG_VERSION}.tar.gz" \
+ && echo "${JPEG_SHA256}  /tmp/jpeg.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/jpeg-src && tar -xzf /tmp/jpeg.tar.gz -C /opt/jpeg-src --strip-components=1 \
+ && cmake -G Ninja -S /opt/jpeg-src -B /tmp/jpeg-build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/opt/jpeg -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_SHARED=OFF \
+      -DENABLE_STATIC=ON -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+      -DCMAKE_C_FLAGS=-ffp-contract=off \
+ && cmake --build /tmp/jpeg-build && cmake --install /tmp/jpeg-build \
+ && cp /opt/jpeg-src/LICENSE.md /opt/jpeg/ \
+ && rm -rf /tmp/jpeg.tar.gz /tmp/jpeg-build
+
 # LibRaw 0.22.2 from source, LGPL-2.1, as a shared library the host links dynamically. Built with
 # the same switches as the browser build (no OpenMP, no LCMS) so both sides decode alike, and with
 # no fused multiply-adds, which WebAssembly does not have: fused, AHD demosaicing chose differently
 # at scattered pixels and the browser and Linux renders differed there.
 FROM base AS libraw
+COPY --from=jpeg /opt/jpeg /opt/jpeg
 ARG LIBRAW_VERSION=0.22.2
 ARG LIBRAW_SHA256=de86b035655accff8d4010f1a221fdf50d353cb7b1422ba26f14a0db92612cfa
 RUN curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRAW_VERSION}.tar.gz" \
@@ -32,8 +51,8 @@ RUN curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRA
  && cd "/tmp/LibRaw-${LIBRAW_VERSION}" \
  && ./configure --prefix=/opt/libraw --enable-shared --disable-static --disable-examples \
       --disable-openmp --disable-lcms --enable-jpeg --enable-zlib \
-      CPPFLAGS='-DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB' CFLAGS='-O2 -ffp-contract=off' \
-      CXXFLAGS='-O2 -ffp-contract=off' \
+      CPPFLAGS='-I/opt/jpeg/include -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB' LDFLAGS='-L/opt/jpeg/lib' \
+      CFLAGS='-O2 -ffp-contract=off' CXXFLAGS='-O2 -ffp-contract=off' \
  && make -j"$(nproc)" && make install \
  && cp COPYRIGHT LICENSE.LGPL /opt/libraw/ \
  && rm -rf /tmp/libraw.tar.gz "/tmp/LibRaw-${LIBRAW_VERSION}"
@@ -73,6 +92,7 @@ RUN HALIDE_PATCHES="halide-webgpu-storage-limit halide-webgpu-pipeline-cache hal
 # libultrahdr 2.0.2 (Apache-2.0), the same release the browser build decodes Ultra HDR JPEGs with,
 # with no fused multiply-adds, as LibRaw.
 FROM base AS ultrahdr
+COPY --from=jpeg /opt/jpeg /opt/jpeg
 ARG ULTRAHDR_VERSION=2.0.2
 ARG ULTRAHDR_SHA256=aa8d193bb887c348c419780511dd03b374f4e07af8812b6d3f80c8537cf1ef2c
 RUN curl -fsSL -o /tmp/uhdr.tar.gz \
@@ -84,17 +104,19 @@ RUN curl -fsSL -o /tmp/uhdr.tar.gz \
       -DUHDR_BUILD_EXAMPLES=OFF -DUHDR_BUILD_TESTS=OFF -DUHDR_BUILD_BENCHMARK=OFF \
       -DUHDR_BUILD_FUZZERS=OFF -DUHDR_BUILD_JAVA=OFF -DUHDR_BUILD_DEPS=OFF \
       -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
+      -DJPEG_INCLUDE_DIR=/opt/jpeg/include -DJPEG_LIBRARY=/opt/jpeg/lib/libjpeg.a \
  && cmake --build /tmp/uhdr-build && cmake --install /tmp/uhdr-build \
  && cp "/tmp/libultrahdr-${ULTRAHDR_VERSION}/LICENSE" /opt/ultrahdr/ \
  && rm -rf /tmp/uhdr.tar.gz /tmp/uhdr-build "/tmp/libultrahdr-${ULTRAHDR_VERSION}"
 
 # The portable codecs and their tests: no Halide or Swift needed.
 FROM base AS codecs
+COPY --from=jpeg /opt/jpeg /opt/jpeg
 COPY --from=libraw /opt/libraw /opt/libraw
 COPY --from=ultrahdr /opt/ultrahdr /opt/ultrahdr
 RUN printf '/opt/libraw/lib\n/opt/ultrahdr/lib\n' > /etc/ld.so.conf.d/engine.conf && ldconfig
-ENV CPATH=/opt/libraw/include:/opt/ultrahdr/include \
-    LIBRARY_PATH=/opt/libraw/lib:/opt/ultrahdr/lib \
+ENV CPATH=/opt/jpeg/include:/opt/libraw/include:/opt/ultrahdr/include \
+    LIBRARY_PATH=/opt/jpeg/lib:/opt/libraw/lib:/opt/ultrahdr/lib \
     PKG_CONFIG_PATH=/opt/libraw/lib/pkgconfig:/opt/ultrahdr/lib/pkgconfig
 
 FROM codecs AS linux
@@ -118,15 +140,22 @@ ARG LCMS2_VERSION=2.16
 ARG LCMS2_SHA256=d873d34ad8b9b4cea010631f1a6228d2087475e4dc5e763eb81acc23d9d45a51
 # emsdk_env.sh needs bash.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY --from=jpeg /opt/jpeg-src /opt/jpeg-src
 RUN . /opt/emsdk/emsdk_env.sh >/dev/null 2>&1 \
+ && emcmake cmake -S /opt/jpeg-src -B /tmp/jpeg-wasm -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/opt/wasm/jpeg -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_SHARED=OFF \
+      -DENABLE_STATIC=ON -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF \
+ && cmake --build /tmp/jpeg-wasm -j"$(nproc)" && cmake --install /tmp/jpeg-wasm \
+ && cp /opt/jpeg-src/LICENSE.md /opt/wasm/jpeg/ && rm -rf /tmp/jpeg-wasm \
  && curl -fsSL -o /tmp/libraw.tar.gz "https://www.libraw.org/data/LibRaw-${LIBRAW_VERSION}.tar.gz" \
  && echo "${LIBRAW_SHA256}  /tmp/libraw.tar.gz" | sha256sum -c - \
  && tar -xzf /tmp/libraw.tar.gz -C /tmp && cd "/tmp/LibRaw-${LIBRAW_VERSION}" \
  && emconfigure ./configure --host=wasm32-unknown-none --disable-shared --disable-examples \
       --disable-openmp --disable-lcms --enable-jpeg --enable-zlib \
-      CFLAGS='-O3 -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB -sUSE_LIBJPEG=1 -sUSE_ZLIB=1' \
-      CXXFLAGS='-O3 -fexceptions -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB -sUSE_LIBJPEG=1 -sUSE_ZLIB=1' \
-      LDFLAGS='-sUSE_LIBJPEG=1 -sUSE_ZLIB=1' ZLIB_CFLAGS='-sUSE_ZLIB=1' ZLIB_LIBS='-sUSE_ZLIB=1' \
+      CPPFLAGS='-I/opt/wasm/jpeg/include' \
+      CFLAGS='-O3 -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB -sUSE_ZLIB=1' \
+      CXXFLAGS='-O3 -fexceptions -DUSE_JPEG -DUSE_JPEG8 -DUSE_ZLIB -sUSE_ZLIB=1' \
+      LDFLAGS='-L/opt/wasm/jpeg/lib -sUSE_ZLIB=1' ZLIB_CFLAGS='-sUSE_ZLIB=1' ZLIB_LIBS='-sUSE_ZLIB=1' \
  && emmake make -j"$(nproc)" lib/libraw.la \
  && mkdir -p /opt/wasm/libraw/lib /opt/wasm/libraw/include \
  && cp lib/.libs/libraw.a /opt/wasm/libraw/lib/ && cp -r libraw /opt/wasm/libraw/include/ \
