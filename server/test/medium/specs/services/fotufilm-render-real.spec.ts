@@ -233,7 +233,8 @@ describe.runIf(renderUrl)('saving an edit renders through the real immich-render
         const state = await ctx.get(FotufilmEditRepository).getState(asset.id);
         expect(state?.renderFailure ?? null).toBeNull();
         expect(state?.profileFallback ?? null).toBeNull();
-        const preview = (await filesOf(ctx, asset.id, true)).find(({ type }) => type === AssetFileType.Preview)!;
+        const files = await filesOf(ctx, asset.id, true);
+        const preview = files.find(({ type }) => type === AssetFileType.Preview)!;
         return sharp(preview.path).removeAlpha().raw().toBuffer({ resolveWithObject: true });
       };
 
