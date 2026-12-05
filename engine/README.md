@@ -46,7 +46,7 @@ node engine/scripts/fixtures.mjs store-goldens <store>     # keep approved golde
 engine/scripts/test-input-fixes.sh      # fixes 1, 2, 4, 5, 6 at the codecs' C boundary (codecs image)
 engine/scripts/build-linux.sh           # libFotufilmHost.so + render + host_test → engine/build/linux
 engine/scripts/test-host.sh             # fixes 3 and 7 through fotufilm.h
-engine/scripts/test-camera-profile.sh   # the camera profile stage against the DNG specification's closed forms (synthetic profiles)
+engine/scripts/test-camera-profile.sh   # the camera profile stage against the DNG specification (synthetic profiles); --mutations: each of 11 broken copies must fail
 node engine/scripts/goldens.mjs check   # golden renders, process version 1
 node engine/scripts/goldens.mjs approve 1   # (re)write goldens: only before process version 1 first deploys
 node engine/scripts/test-render.mjs     # immich-render: tone curves at stated points, 16-bit goldens
@@ -56,7 +56,7 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection
+node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection
 
 # A profiles folder for immich-render: only what the library's cameras need, out of Camera Raw's
 # (the camera list from Immich's EXIF table; the query is in the script). Never into the repo.

@@ -64,6 +64,16 @@ int main(int argc, char **argv) {
         }
         char error[256] = {};
         const auto *bytes = reinterpret_cast<const uint8_t *>(blob.data());
+        if (tolerance < 0) {
+            // A blob that must be refused, leaving the pixels as they were.
+            const auto before = pixels;
+            const bool refused = ffc_camera_profile_apply(bytes, blob.size(), pixels.data(), count, 3, matrix,
+                                                          neutral, error, sizeof error) != 0;
+            const bool ok = refused && pixels == before;
+            failed += !ok;
+            std::printf("%s %s: %s\n", ok ? "ok" : "FAIL", name.c_str(), refused ? error : "accepted");
+            continue;
+        }
         if (ffc_camera_profile_apply(bytes, blob.size(), pixels.data(), count, 3, matrix, neutral, error,
                                      sizeof error) != 0) {
             std::printf("FAIL %s: refused: %s\n", name.c_str(), error);
@@ -71,10 +81,18 @@ int main(int argc, char **argv) {
             continue;
         }
         double largest = 0;
+        size_t worst = 0;
         for (size_t i = 0; i < pixels.size(); ++i) {
             const double scale = std::fmax(1.0, std::fabs(expected[i]));
             const double d = std::fabs(double(pixels[i]) - expected[i]) / scale;
-            if (!(d <= largest)) largest = std::isnan(d) ? INFINITY : d;
+            if (!(d <= largest)) largest = std::isnan(d) ? INFINITY : d, worst = i / 3;
+        }
+        if (largest > tolerance) {
+            const auto input = floats(dir + "/" + name + ".in");
+            std::printf("  worst colour %zu: in %.6f %.6f %.6f, out %.6f %.6f %.6f, expected %.6f %.6f %.6f\n", worst,
+                        input[worst * 3], input[worst * 3 + 1], input[worst * 3 + 2], pixels[worst * 3],
+                        pixels[worst * 3 + 1], pixels[worst * 3 + 2], expected[worst * 3], expected[worst * 3 + 1],
+                        expected[worst * 3 + 2]);
         }
         // The same blob cut short anywhere is refused, and leaves the pixels alone.
         bool refusedShort = true;
