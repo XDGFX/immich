@@ -68,6 +68,7 @@ const editedOriginal = async (ctx: ReturnType<typeof setup>['ctx'], folder: stri
   });
   await ctx.newExif({ assetId: asset.id, exifImageWidth: 1, exifImageHeight: 1 });
   const edit = newEdit({ id: 'edit-1', name: '5 Dec 2026' });
+  edit.parts.light.exposure = 0.5;
   await ctx.get(FotufilmEditRepository).replaceAll(asset.id, { edits: [edit], currentId: edit.id });
   return { asset, edit, originalPath };
 };
@@ -90,7 +91,7 @@ describe('the render seam', () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
     const { sut, ctx } = setup();
     const { asset, edit, originalPath } = await editedOriginal(ctx, folder.path);
-    ctx.getMock(FotufilmRenderRepository).render.mockResolvedValue(await rendered());
+    ctx.getMock(FotufilmRenderRepository).render.mockResolvedValue({ image: await rendered(), profileFallback: null });
 
     await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
 
@@ -111,7 +112,7 @@ describe('the render seam', () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
     const { sut, ctx } = setup();
     const { asset } = await editedOriginal(ctx, folder.path);
-    ctx.getMock(FotufilmRenderRepository).render.mockResolvedValue(await rendered());
+    ctx.getMock(FotufilmRenderRepository).render.mockResolvedValue({ image: await rendered(), profileFallback: null });
     await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
     const before = await editedFiles(ctx, asset.id);
 
@@ -127,7 +128,7 @@ describe('the render seam', () => {
     const { sut, ctx } = setup();
     const { asset } = await editedOriginal(ctx, folder.path);
     const render = ctx.getMock(FotufilmRenderRepository).render;
-    render.mockResolvedValue(await rendered());
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
     await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
     const before = await editedFiles(ctx, asset.id);
 
@@ -140,7 +141,7 @@ describe('the render seam', () => {
       renderFailure: { code: 'original-too-large', message: 'The original is over 30 megapixels' },
     });
 
-    render.mockResolvedValue(await rendered());
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
     await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
     await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ renderFailure: null });
   });
@@ -150,7 +151,7 @@ describe('the render seam', () => {
     const { sut, ctx } = setup();
     const { asset } = await editedOriginal(ctx, folder.path);
     const render = ctx.getMock(FotufilmRenderRepository).render;
-    render.mockResolvedValue(await rendered());
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
     await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
     const edited = await editedFiles(ctx, asset.id);
     const { thumbhash } = (await ctx.get(AssetRepository).getById(asset.id))!;
@@ -177,7 +178,7 @@ describe('the render seam', () => {
     const { sut, ctx } = setup();
     const { asset } = await editedOriginal(ctx, folder.path);
     const render = ctx.getMock(FotufilmRenderRepository).render;
-    render.mockResolvedValue(await rendered());
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
     const queueAll = ctx.getMock(JobRepository).queueAll;
     queueAll.mockResolvedValue();
 
@@ -194,5 +195,46 @@ describe('the render seam', () => {
     }
 
     expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a camera profile immich-render could not use, and clears it once a render uses the edit's own", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    const { asset } = await editedOriginal(ctx, folder.path);
+    const render = ctx.getMock(FotufilmRenderRepository).render;
+    const profileFallback = {
+      profile: 'Adobe Standard',
+      code: 'profile-unavailable' as const,
+      reason: 'No profiles folder',
+    };
+    render.mockResolvedValue({ image: await rendered(), profileFallback });
+
+    await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ profileFallback });
+    expect(await editedFiles(ctx, asset.id)).toHaveLength(3);
+
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
+    await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ profileFallback: null });
+  });
+
+  it('removes the edited files without asking immich-render once Camera original is current', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    const { asset } = await editedOriginal(ctx, folder.path);
+    const render = ctx.getMock(FotufilmRenderRepository).render;
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
+    await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+    expect(await editedFiles(ctx, asset.id)).toHaveLength(3);
+    const original = newEdit({ id: 'camera-original', name: 'Camera original' });
+    const { edits } = await ctx.get(FotufilmEditRepository).getEdits(asset.id);
+    await ctx.get(FotufilmEditRepository).replaceAll(asset.id, { edits: [...edits, original], currentId: original.id });
+    render.mockClear();
+
+    await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+    expect(render).not.toHaveBeenCalled();
+    await expect(editedFiles(ctx, asset.id)).resolves.toEqual([]);
   });
 });

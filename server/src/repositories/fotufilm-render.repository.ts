@@ -4,6 +4,20 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export type RenderRequest = { originalPath: string; edit: Edit };
 
+/** The camera profile an edit asked for and the render could not use, and why: Camera default was rendered. */
+export type ProfileFallback = { profile: string; code: RenderErrorCode; reason: string };
+
+export type RenderResult = { image: Buffer; profileFallback: ProfileFallback | null };
+
+/** What immich-render reports about an original (`GET /original`). */
+export type OriginalInfo = {
+  width: number;
+  height: number;
+  asShotWhite: { x: number; y: number } | null;
+  /** Adobe's camera profiles available for this original's camera; [] with no profiles folder. */
+  cameraProfiles: string[];
+};
+
 /** The contract's error codes (engine/request/README.md), and the seam's own for what it cannot reach or read. */
 export const RENDER_ERROR_CODES = [
   'invalid-body',
@@ -17,6 +31,7 @@ export const RENDER_ERROR_CODES = [
   'busy',
   'body-too-large',
   'original-too-large',
+  'profile-unavailable',
   'unreachable',
   'unexpected-response',
 ] as const;
@@ -75,19 +90,26 @@ export const toRenderPath = (originalPath: string, mapping = process.env.IMMICH_
 
 const RENDER_TIMEOUT_MS = 10 * 60 * 1000;
 
+/** How long the editor waits for immich-render to describe an original or send a profile. */
+const LOOKUP_TIMEOUT_MS = 60 * 1000;
+
 /**
 Immich fork: the render seam. The only code that talks to `immich-render`
 (engine/request/README.md), which renders one image at a time, so renders are sent one after
-another whatever the editor queue's concurrency. To be redone when upstream's sharp replacement
-ships.
+another whatever the editor queue's concurrency. It is also the only reader of Adobe's profiles: the
+server has no profiles folder of its own. To be redone when upstream's sharp replacement ships.
 */
 @Injectable()
 export class FotufilmRenderRepository {
   private tail: Promise<unknown> = Promise.resolve();
 
-  /** A lossless 16-bit Display P3 PNG of the original with the edit applied, upright and full size. */
-  render(request: RenderRequest): Promise<Buffer> {
-    const result = this.tail.then(() => this.renderNow(request));
+  /**
+  A lossless 16-bit Display P3 PNG of the original with the edit applied, upright and full size. An
+  edit whose camera profile immich-render cannot serve is rendered with Camera default, and the
+  result says so: the fallback is recorded, never silent.
+  */
+  render(request: RenderRequest): Promise<RenderResult> {
+    const result = this.tail.then(() => this.renderWithFallback(request));
     this.tail = result.catch(() => {});
     return result;
   }
@@ -98,8 +120,50 @@ export class FotufilmRenderRepository {
   */
   retry = { attempts: 30, waitMs: 2000 };
 
-  private async renderNow({ originalPath, edit }: RenderRequest): Promise<Buffer> {
-    const body = JSON.stringify({ original: toRenderPath(originalPath), request: toEngineRequest(edit) });
+  /** The original's size, as-shot white and the camera profiles available for it. One attempt. */
+  async original(originalPath: string): Promise<OriginalInfo> {
+    const response = await this.send(`/original?path=${encodeURIComponent(toRenderPath(originalPath))}`, {
+      timeoutMs: LOOKUP_TIMEOUT_MS,
+    });
+    const body = await this.json(response, (body) => body);
+    const info = body as Partial<OriginalInfo>;
+    if (typeof info.width !== 'number' || typeof info.height !== 'number') {
+      throw new RenderError('unexpected-response', `GET /original: ${JSON.stringify(body).slice(0, 200)}`, 200);
+    }
+    return {
+      width: info.width,
+      height: info.height,
+      asShotWhite: info.asShotWhite ?? null,
+      cameraProfiles: Array.isArray(info.cameraProfiles) ? info.cameraProfiles.map(String) : [],
+    };
+  }
+
+  /** One of Adobe's camera profiles for an original, as the browser engine takes it: an opaque blob. */
+  async profile(originalPath: string, name: string): Promise<Buffer> {
+    const query = `path=${encodeURIComponent(toRenderPath(originalPath))}&name=${encodeURIComponent(name)}`;
+    const response = await this.send(`/profile?${query}`, { timeoutMs: LOOKUP_TIMEOUT_MS });
+    if (response.ok && response.headers.get('content-type') === 'application/octet-stream') {
+      return this.bytes(response);
+    }
+    throw await this.errorOf(response);
+  }
+
+  private async renderWithFallback({ originalPath, edit }: RenderRequest): Promise<RenderResult> {
+    try {
+      return { image: await this.renderNow(originalPath, edit), profileFallback: null };
+    } catch (error) {
+      const profile = edit.parts.cameraProfile.name;
+      if (!(error instanceof RenderError) || error.code !== 'profile-unavailable' || !profile) {
+        throw error;
+      }
+      const image = await this.renderNow(originalPath, edit, null);
+      return { image, profileFallback: { profile, code: error.code, reason: error.detail } };
+    }
+  }
+
+  private async renderNow(originalPath: string, edit: Edit, cameraProfile?: null): Promise<Buffer> {
+    const request = toEngineRequest(edit, cameraProfile === undefined ? {} : { cameraProfile });
+    const body = JSON.stringify({ original: toRenderPath(originalPath), request });
     const deadline = Date.now() + this.retry.attempts * this.retry.waitMs;
     for (let attempt = 1; ; attempt++) {
       try {
@@ -119,25 +183,66 @@ export class FotufilmRenderRepository {
 
   /** One request: the PNG, or a RenderError. A reset or refused connection is `unreachable`. */
   private async post(body: string): Promise<Buffer> {
-    let response: Response;
-    let image: ArrayBuffer | undefined;
+    const response = await this.send('/render', {
+      method: 'POST',
+      body,
+      timeoutMs: RENDER_TIMEOUT_MS,
+    });
+    if (response.ok && response.headers.get('content-type') === 'image/png') {
+      return this.bytes(response);
+    }
+    throw await this.errorOf(response);
+  }
+
+  private async bytes(response: Response): Promise<Buffer> {
     try {
-      response = await fetch(`${renderUrl()}/render`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-        signal: AbortSignal.timeout(RENDER_TIMEOUT_MS),
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      throw new RenderError('unreachable', `the answer from ${renderUrl()} broke off`, response.status, {
+        cause: error,
       });
-      if (response.ok && response.headers.get('content-type') === 'image/png') {
-        image = await response.arrayBuffer();
-      }
+    }
+  }
+
+  private async send(
+    path: string,
+    { method = 'GET', body, timeoutMs }: { method?: string; body?: string; timeoutMs: number },
+  ): Promise<Response> {
+    try {
+      return await fetch(`${renderUrl()}${path}`, {
+        method,
+        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
     } catch (error) {
       throw new RenderError('unreachable', `no answer from ${renderUrl()}`, undefined, { cause: error });
     }
-    if (image) {
-      return Buffer.from(image);
+  }
+
+  private async json(response: Response, read: (body: unknown) => unknown) {
+    if (response.ok && response.headers.get('content-type')?.startsWith('application/json')) {
+      try {
+        return read(await response.json());
+      } catch (error) {
+        throw new RenderError('unexpected-response', `${response.status}: not JSON`, response.status, {
+          cause: error,
+        });
+      }
     }
-    const text = await response.text().catch(() => '');
+    throw await this.errorOf(response);
+  }
+
+  /** The contract's JSON error body as a RenderError; anything else is `unexpected-response`. */
+  private async errorOf(response: Response): Promise<RenderError> {
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      return new RenderError('unreachable', `the answer from ${renderUrl()} broke off`, response.status, {
+        cause: error,
+      });
+    }
     let parsed: { error?: unknown; message?: unknown } = {};
     try {
       parsed = JSON.parse(text) as typeof parsed;
@@ -145,11 +250,11 @@ export class FotufilmRenderRepository {
       // Not the contract's JSON error body.
     }
     if (!response.ok && isRenderErrorCode(parsed.error)) {
-      throw new RenderError(parsed.error, String(parsed.message ?? response.statusText), response.status, {
+      return new RenderError(parsed.error, String(parsed.message ?? response.statusText), response.status, {
         retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
       });
     }
-    throw new RenderError(
+    return new RenderError(
       'unexpected-response',
       `${response.status} ${response.headers.get('content-type') ?? ''}: ${text.slice(0, 200)}`,
       response.status,

@@ -1,3 +1,4 @@
+import { isUnedited } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { FACE_THUMBNAIL_SIZE, THUMBNAIL_DECODING_TIER } from 'src/constants.js';
 import { ImagePathOptions, StorageCore, ThumbnailPathEntity } from 'src/cores/storage.core.js';
@@ -919,7 +920,17 @@ export class MediaService extends BaseService {
       return;
     }
     const edit = await this.fotufilmEditRepository.getCurrent(asset.id);
-    return edit && this.fotufilmRenderRepository.render({ originalPath: asset.originalPath, edit });
+    // Camera original saved as current: Immich shows the original, with no edited files.
+    if (!edit || isUnedited(edit)) {
+      await this.fotufilmEditRepository.setProfileFallback(asset.id, null);
+      return;
+    }
+    const { image, profileFallback } = await this.fotufilmRenderRepository.render({
+      originalPath: asset.originalPath,
+      edit,
+    });
+    await this.fotufilmEditRepository.setProfileFallback(asset.id, profileFallback);
+    return image;
   }
 
   private warnOnTransparencyLoss(isTransparent: boolean, format: ImageFormat, assetId: string) {

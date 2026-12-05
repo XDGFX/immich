@@ -61,6 +61,12 @@ const repository = () => {
 
 const edit = newEdit({ id: 'edit-1', name: 'n' });
 
+const withProfile = () => {
+  const profiled = newEdit({ id: 'edit-2', name: 'n' });
+  profiled.parts.cameraProfile.name = 'Adobe Standard';
+  return profiled;
+};
+
 describe(FotufilmRenderRepository.name, () => {
   it("sends the original's path as immich-render mounts it and the edit model's engine request", async () => {
     const received: unknown[] = [];
@@ -93,7 +99,7 @@ describe(FotufilmRenderRepository.name, () => {
 
     const rendered = await repository().render({ originalPath: '/photos/a.jpg', edit });
 
-    expect(rendered.equals(image)).toBe(true);
+    expect(rendered.image.equals(image)).toBe(true);
   });
 
   it('waits for an engine that is still starting', async () => {
@@ -102,7 +108,10 @@ describe(FotufilmRenderRepository.name, () => {
       ++calls < 3 ? failure(response, 503, 'starting') : png(response, Buffer.from('ok')),
     );
 
-    await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual(Buffer.from('ok'));
+    await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual({
+      image: Buffer.from('ok'),
+      profileFallback: null,
+    });
     expect(calls).toBe(3);
   });
 
@@ -116,7 +125,10 @@ describe(FotufilmRenderRepository.name, () => {
       png(response, Buffer.from('ok'));
     });
 
-    await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual(Buffer.from('ok'));
+    await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual({
+      image: Buffer.from('ok'),
+      profileFallback: null,
+    });
     expect(calls).toBe(2);
   });
 
@@ -126,7 +138,7 @@ describe(FotufilmRenderRepository.name, () => {
     const render = repository().render({ originalPath: '/photos/a.jpg', edit });
     setTimeout(() => void listen((_, __, response) => png(response, Buffer.from('ok')), port), 50);
 
-    await expect(render).resolves.toEqual(Buffer.from('ok'));
+    await expect(render).resolves.toEqual({ image: Buffer.from('ok'), profileFallback: null });
   });
 
   it('waits as long as Retry-After asks when the container is busy, then asks again', async () => {
@@ -143,7 +155,10 @@ describe(FotufilmRenderRepository.name, () => {
     // A budget of 2.5 s, which a Retry-After of 1 s fits in.
     render.retry = { attempts: 5, waitMs: 500 };
 
-    await expect(render.render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual(Buffer.from('ok'));
+    await expect(render.render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual({
+      image: Buffer.from('ok'),
+      profileFallback: null,
+    });
     expect(arrivals).toHaveLength(2);
     expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(1000);
   });
@@ -214,6 +229,99 @@ describe(FotufilmRenderRepository.name, () => {
 
     await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).rejects.toMatchObject({
       code: 'unexpected-response',
+    });
+  });
+
+  describe('camera profiles', () => {
+    it('renders Camera default when immich-render cannot serve the profile, and says so', async () => {
+      const requests: Record<string, unknown>[] = [];
+      await listen((_, body, response) => {
+        const { request } = JSON.parse(body) as { request: Record<string, unknown> };
+        requests.push(request);
+        if (request.cameraProfile) {
+          failure(response, 422, 'profile-unavailable');
+        } else {
+          png(response, Buffer.from('default'));
+        }
+      });
+
+      const result = await repository().render({ originalPath: '/photos/a.NEF', edit: withProfile() });
+
+      expect(requests.map((request) => request.cameraProfile)).toEqual(['Adobe Standard', undefined]);
+      expect(result).toEqual({
+        image: Buffer.from('default'),
+        profileFallback: {
+          profile: 'Adobe Standard',
+          code: 'profile-unavailable',
+          reason: 'profile-unavailable in this test',
+        },
+      });
+    });
+
+    it('never falls back for any other error', async () => {
+      let calls = 0;
+      await listen((_, __, response) => {
+        calls++;
+        failure(response, 500, 'render-failed');
+      });
+
+      await expect(repository().render({ originalPath: '/photos/a.NEF', edit: withProfile() })).rejects.toMatchObject({
+        code: 'render-failed',
+      });
+      expect(calls).toBe(1);
+    });
+
+    it("reads an original's as-shot white and available profiles, with the path as immich-render mounts it", async () => {
+      const urls: string[] = [];
+      await listen((request, _, response) => {
+        urls.push(request.url!);
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            width: 6000,
+            height: 4000,
+            asShotWhite: { x: 0.35, y: 0.36 },
+            cameraProfiles: ['Adobe Standard'],
+          }),
+        );
+      });
+      process.env.IMMICH_RENDER_ORIGINALS_MAP = '/mnt/library=/photos';
+
+      await expect(repository().original('/mnt/library/a b.NEF')).resolves.toEqual({
+        width: 6000,
+        height: 4000,
+        asShotWhite: { x: 0.35, y: 0.36 },
+        cameraProfiles: ['Adobe Standard'],
+      });
+      expect(urls).toEqual(['/original?path=%2Fphotos%2Fa%20b.NEF']);
+    });
+
+    it('reads no profiles from a container that does not list them yet', async () => {
+      await listen((_, __, response) => {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null }));
+      });
+
+      await expect(repository().original('/photos/a.jpg')).resolves.toMatchObject({ cameraProfiles: [] });
+    });
+
+    it('passes a profile through as bytes, and a missing one as profile-unavailable', async () => {
+      const blob = randomBytes(4096);
+      await listen((request, _, response) => {
+        const url = new URL(request.url!, 'http://x');
+        if (url.pathname === '/profile' && url.searchParams.get('name') === 'Adobe Standard') {
+          response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+          response.end(blob);
+        } else {
+          failure(response, 404, 'profile-unavailable');
+        }
+      });
+
+      await expect(repository().profile('/photos/a.NEF', 'Adobe Standard')).resolves.toEqual(blob);
+      await expect(repository().profile('/photos/a.NEF', 'Adobe Color')).rejects.toMatchObject({
+        code: 'profile-unavailable',
+        status: 404,
+      });
     });
   });
 });
