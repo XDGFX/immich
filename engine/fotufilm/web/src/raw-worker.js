@@ -106,6 +106,13 @@ self.onmessage = async ({ data: { bytes, decoderURL, negative = false, exposure 
       // Immich fork (Apache-2.0 §4(b) change notice): the as-shot white, xy, or none.
       asShotWhite = module._raw_as_shot_x?.() > 0 && module._raw_as_shot_y?.() > 0
         ? [module._raw_as_shot_x(), module._raw_as_shot_y()]
+        : null,
+      // Immich fork (Apache-2.0 §4(b) change notice): what a camera profile reads of this decode.
+      cameraColour = module._raw_camera_matrix
+        ? {
+            matrix: Array.from({ length: 9 }, (_, i) => module._raw_camera_matrix(i)),
+            neutral: Array.from({ length: 3 }, (_, i) => module._raw_camera_neutral(i)),
+          }
         : null
     self.postMessage({ status: 'Copying decoded RAW pixels' })
     // Immich fork (Apache-2.0 §4(b) change notice): the native development hands over floats.
@@ -113,7 +120,7 @@ self.onmessage = async ({ data: { bytes, decoderURL, negative = false, exposure 
       ? module.HEAPF32.slice(module._raw_pixels() / 4, module._raw_pixels() / 4 + width * height * colors)
       : module.HEAPU16.slice(module._raw_pixels() / 2, module._raw_pixels() / 2 + width * height * colors)
     self.postMessage(
-      { width, height, colors, sceneScale, profile, sceneKelvin, scanSource: source, lensShot, pixels, asShotWhite },
+      { width, height, colors, sceneScale, profile, sceneKelvin, scanSource: source, lensShot, pixels, asShotWhite, cameraColour },
       [pixels.buffer],
     )
   } catch (error) {
