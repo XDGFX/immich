@@ -9,6 +9,7 @@ import {
   type Edit,
 } from '@immich/edit-model';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { basename, dirname, extname, join, parse } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { OnEvent } from 'src/decorators.js';
@@ -62,9 +63,14 @@ export class OriginalWriteError extends Error {
   }
 }
 
-/** The one rule for every file the fork writes: an `.xmp` sidecar, and never the original. */
+/**
+The one rule for every file the fork writes: an `.xmp` sidecar (or a sidecar's temporary copy, renamed
+over it once written), and never the original.
+*/
 export const assertSidecarTarget = (target: string, originalPath: string) => {
-  if (target.toLowerCase() === originalPath.toLowerCase() || !target.toLowerCase().endsWith('.xmp')) {
+  const name = target.toLowerCase();
+  const sidecar = name.endsWith('.xmp') || /\.xmp\.[\da-f-]{36}\.tmp$/.test(name);
+  if (name === originalPath.toLowerCase() || !sidecar) {
     throw new OriginalWriteError(target);
   }
 };
@@ -118,12 +124,13 @@ export class FotufilmService extends BaseService {
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
     if (edit.importedFrom !== null) {
-      // An import saved: every Lightroom edit as it is now is the baseline a later change is measured from.
+      // A Lightroom edit saved as it is now has been seen. Any other source keeps its mark: only
+      // picking a Lightroom edit clears it, and an older import saved again sees nothing new.
       const sources = await this.lightroomSources(asset);
-      await this.fotufilmEditRepository.setLightroomSeen(
-        id,
-        Object.fromEntries(sources.map(({ source, digest }) => [source, digest])),
-      );
+      const imported = sources.find((source) => source.digest === edit.importedFrom);
+      if (imported) {
+        await this.fotufilmEditRepository.setLightroomSeen(id, { [imported.source]: imported.digest });
+      }
     }
 
     return this.response(asset);
@@ -159,7 +166,7 @@ export class FotufilmService extends BaseService {
     id: string,
     { source }: FotufilmLightroomSeenDto,
   ): Promise<FotufilmEditsResponseDto> {
-    await this.requireAccess({ auth, permission: Permission.AssetEditGet, ids: [id] });
+    await this.requireAccess({ auth, permission: Permission.AssetEditCreate, ids: [id] });
     const asset = await this.imageAsset(id);
     const sources = await this.lightroomSources(asset);
     const found = sources.find((item) => item.source === source);
@@ -311,7 +318,27 @@ export class FotufilmService extends BaseService {
   `change` gets the edits the sidecar holds (or the cached ones when it cannot be read) and returns
   what to write.
   */
-  private async writeEdits(
+  private writeEdits(
+    asset: ImageAsset,
+    change: (existing: Edit[], currentId: string | null) => { edits: Edit[]; currentId: string },
+  ): Promise<void> {
+    // One write at a time per original: each reads what the last one wrote.
+    const previous = this.writes.get(asset.id) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(() => this.writeEditsNow(asset, change));
+    const settled = next.catch(() => {});
+    this.writes.set(asset.id, settled);
+    void settled.then(() => {
+      if (this.writes.get(asset.id) === settled) {
+        this.writes.delete(asset.id);
+      }
+    });
+    return next;
+  }
+
+  /** Writes and settles, per original, in the order they were asked for. */
+  private readonly writes = new Map<string, Promise<void>>();
+
+  private async writeEditsNow(
     asset: ImageAsset,
     change: (existing: Edit[], currentId: string | null) => { edits: Edit[]; currentId: string },
   ) {
@@ -340,8 +367,7 @@ export class FotufilmService extends BaseService {
       }
       throw error;
     }
-    assertSidecarTarget(sidecarPath, asset.originalPath);
-    await this.storageRepository.createOrOverwriteFile(sidecarPath, Buffer.from(text, 'utf8'));
+    await this.replaceFile(sidecarPath, asset.originalPath, Buffer.from(text, 'utf8'));
 
     await this.fotufilmEditRepository.replaceAll(asset.id, { edits, currentId });
     await this.fotufilmEditRepository.setState(asset.id, {
@@ -352,6 +378,23 @@ export class FotufilmService extends BaseService {
     // Ask Immich to re-read the sidecar: it now holds this original's metadata too.
     await this.assetRepository.upsertFile({ assetId: asset.id, type: AssetFileType.Sidecar, path: sidecarPath });
     await this.jobRepository.queue({ name: JobName.SidecarCheck, data: { id: asset.id } });
+  }
+
+  /**
+  Replaces a sidecar whole: written beside it under a temporary name, then renamed over it, so a
+  failed write leaves the sidecar (often Lightroom's own) exactly as it was.
+  */
+  private async replaceFile(sidecarPath: string, originalPath: string, data: Buffer) {
+    const temporary = `${sidecarPath}.${randomUUID()}.tmp`;
+    assertSidecarTarget(sidecarPath, originalPath);
+    assertSidecarTarget(temporary, originalPath);
+    try {
+      await this.storageRepository.createOrOverwriteFile(temporary, data);
+      await this.storageRepository.rename(temporary, sidecarPath);
+    } catch (error) {
+      await this.storageRepository.unlink(temporary).catch(() => {});
+      throw error;
+    }
   }
 
   private async imageAsset(id: string): Promise<ImageAsset> {

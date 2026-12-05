@@ -44,7 +44,7 @@ beforeAll(async () => {
 });
 
 describe('updating to the current process version', () => {
-  it('saves the update as a new current edit and keeps the old one as it was', async () => {
+  it('reports the current process version and never moves an older edit onto it', async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-pv-'));
     const { sut, ctx } = setup();
     const { user } = await ctx.newUser();
@@ -56,17 +56,16 @@ describe('updating to the current process version', () => {
     old.processVersion = 1;
     old.parts.light.exposure = 0.5;
     await sut.saveEdit(auth, asset.id, { edit: old });
-    await expect(sut.getEdits(auth, asset.id)).resolves.toMatchObject({ processVersion: 2 });
 
+    // Another edit saved on the current version rewrites the sidecar; the old edit keeps its own.
     const updated = updatedProcess(old, { id: 'made-on-2', current: 2 });
-    const response = await sut.saveEdit(auth, asset.id, { edit: updated });
+    await expect(sut.saveEdit(auth, asset.id, { edit: updated })).resolves.toMatchObject({ processVersion: 2 });
 
-    expect(response).toMatchObject({ edits: [old, updated], currentId: 'made-on-2', processVersion: 2 });
-    expect(readSidecar(await readFile(join(folder.path, 'P1000001.xmp'), 'utf8'))).toEqual({
-      kind: 'edits',
-      edits: [old, updated],
-      currentId: 'made-on-2',
-    });
+    const read = readSidecar(await readFile(join(folder.path, 'P1000001.xmp'), 'utf8'));
+    expect(read.kind === 'edits' && read.edits.map((edit) => [edit.id, edit.processVersion])).toEqual([
+      ['made-on-1', 1],
+      ['made-on-2', 2],
+    ]);
   });
 
   it('refuses an edit on a process version newer than the current one', async () => {

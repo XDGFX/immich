@@ -66,7 +66,7 @@ export class FotufilmController {
   }
 
   @Put('assets/:id/lightroom-seen')
-  @Authenticated({ permission: Permission.AssetEditGet })
+  @Authenticated({ permission: Permission.AssetEditCreate })
   @Endpoint({
     summary: 'Mark a Lightroom edit as seen',
     description: 'Clears its "new" mark until it changes in Lightroom again. Only the database remembers it.',

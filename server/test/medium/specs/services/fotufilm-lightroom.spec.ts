@@ -1,4 +1,5 @@
 import { crsDigest, newEdit, parseCrs, readSidecar, type Edit } from '@immich/edit-model';
+import { BadRequestException } from '@nestjs/common';
 import { ExifTool } from 'exiftool-vendored';
 import { Kysely } from 'kysely';
 import { copyFile, mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
@@ -256,6 +257,29 @@ describe('the "new" mark', () => {
     });
   });
 
+  it('stays when an earlier import is saved again after Lightroom changed: only picking the Lightroom edit clears it', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-lr-'));
+    const { sut, ctx } = setup();
+    const { auth, asset } = await newOriginal(ctx, folder.path, 'FRAME_0042.NEF');
+    const sidecarPath = join(folder.path, 'FRAME_0042-2.xmp');
+    const before = await fixture('renamed-copy-2');
+    await writeFile(sidecarPath, before);
+    const first = newEdit({ id: 'imported', name: '5 Dec 2026' });
+    first.importedFrom = crsDigest(parseCrs(before)!);
+    await sut.saveEdit(auth, asset.id, { edit: first });
+    await writeFile(sidecarPath, before.replace(/crs:Highlights2012="[^"]*"/, 'crs:Highlights2012="-12"'));
+
+    // Cal nudges the earlier import and saves it, without picking the Lightroom edit.
+    const nudged = {
+      ...first,
+      id: 'nudged',
+      parts: { ...first.parts, light: { ...first.parts.light, exposure: 0.3 } },
+    };
+    await expect(sut.saveEdit(auth, asset.id, { edit: nudged })).resolves.toMatchObject({
+      lightroom: [{ source: 'FRAME_0042-2.xmp', changed: true }],
+    });
+  });
+
   it('falls back to the digests the sidecar stores when the database has forgotten what was seen', async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-lr-'));
     const { sut, ctx } = setup();
@@ -316,6 +340,23 @@ describe('camera profiles', () => {
     await expect(sut.getOriginal(factory.auth({ user: stranger }), owner.asset.id)).rejects.toThrow();
     expect(ctx.getMock(FotufilmRenderRepository).profile).toHaveBeenCalledTimes(1);
     expect(ctx.getMock(FotufilmRenderRepository).original).not.toHaveBeenCalled();
+  });
+
+  it("serves only Adobe's two profiles the editor uses, and lists only those", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-lr-'));
+    const { sut, ctx } = setup();
+    const { auth, asset } = await newOriginal(ctx, folder.path, 'FRAME_0001.NEF');
+    const render = ctx.getMock(FotufilmRenderRepository);
+    render.original.mockResolvedValue({
+      width: 10,
+      height: 10,
+      asShotWhite: null,
+      cameraProfiles: ['Adobe Standard', 'Adobe Vivid', '../../etc/passwd'],
+    });
+
+    await expect(sut.getCameraProfile(auth, asset.id, 'Adobe Vivid')).rejects.toBeInstanceOf(BadRequestException);
+    expect(render.profile).not.toHaveBeenCalled();
+    await expect(sut.getOriginal(auth, asset.id)).resolves.toMatchObject({ cameraProfiles: ['Adobe Standard'] });
   });
 
   it('answers profile-unavailable when immich-render has no profile for the original', async () => {

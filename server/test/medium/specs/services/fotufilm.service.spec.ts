@@ -1,6 +1,6 @@
 import { newEdit, readSidecar, type Edit } from '@immich/edit-model';
 import { Kysely } from 'kysely';
-import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
+import { mkdtempDisposable, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FotufilmErrorCode } from 'src/dtos/fotufilm.dto.js';
@@ -150,6 +150,61 @@ describe(FotufilmService.name, () => {
         currentId: edit.id,
         unreadableReason: null,
         renderFailure: null,
+      });
+    });
+  });
+
+  describe('writing a sidecar', () => {
+    it('saving Camera original clears the edited state an earlier save set', async () => {
+      await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-'));
+      const { sut, ctx } = setup();
+      const { auth, asset } = await newOriginal(ctx, folder.path, 'P1000010.RW2');
+      await sut.saveEdit(auth, asset.id, { edit: sessionEdit('edited', 0.5) });
+      await expect(ctx.get(AssetRepository).getById(asset.id)).resolves.toMatchObject({ isEdited: true });
+
+      await sut.saveEdit(auth, asset.id, { edit: newEdit({ id: 'camera-original', name: '5 Dec 2026' }) });
+
+      await expect(ctx.get(AssetRepository).getById(asset.id)).resolves.toMatchObject({ isEdited: false });
+    });
+
+    it("leaves Lightroom's sidecar exactly as it was, and nothing beside it, when the write fails halfway", async () => {
+      await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-'));
+      const { sut, ctx } = setup();
+      const { auth, asset } = await newOriginal(ctx, folder.path, 'P1000011.RW2');
+      const sidecarPath = join(folder.path, 'P1000011.xmp');
+      const lightroom =
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+        '<rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" ' +
+        'crs:HasSettings="True" crs:Exposure2012="+0.40"/></rdf:RDF></x:xmpmeta>\n';
+      await writeFile(sidecarPath, lightroom);
+      // A crash mid-write: half the bytes reach the disk, then the write fails.
+      vi.spyOn(ctx.get(StorageRepository), 'createOrOverwriteFile').mockImplementation(async (path, buffer) => {
+        await writeFile(path, buffer.subarray(0, buffer.length / 2));
+        throw new Error('The disk went away');
+      });
+
+      await expect(sut.saveEdit(auth, asset.id, { edit: sessionEdit('edit-1', 0.5) })).rejects.toThrow(
+        'The disk went away',
+      );
+
+      await expect(readFile(sidecarPath, 'utf8')).resolves.toBe(lightroom);
+      await expect(readdir(folder.path)).resolves.toEqual(['P1000011.RW2', 'P1000011.xmp']);
+    });
+
+    it('keeps both a save and a rename asked for at the same time', async () => {
+      await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-'));
+      const { sut, ctx } = setup();
+      const { auth, asset } = await newOriginal(ctx, folder.path, 'P1000012.RW2');
+      await sut.saveEdit(auth, asset.id, { edit: sessionEdit('first', 0.5) });
+
+      await Promise.all([
+        sut.saveEdit(auth, asset.id, { edit: sessionEdit('second', 1) }),
+        sut.renameEdit(auth, asset.id, 'first', { name: 'Warm print' }),
+      ]);
+
+      expect(readSidecar(await readFile(join(folder.path, 'P1000012.xmp'), 'utf8'))).toMatchObject({
+        edits: [{ id: 'first', name: 'Warm print' }, { id: 'second' }],
+        currentId: 'second',
       });
     });
   });
