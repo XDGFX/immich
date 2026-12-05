@@ -7523,7 +7523,7 @@
             "state": "Added"
           }
         ],
-        "x-immich-permission": "asset.edit.get"
+        "x-immich-permission": "asset.edit.create"
       }
     },
     "/fotufilm/assets/{id}/original": {
