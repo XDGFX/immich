@@ -1,7 +1,7 @@
 // Image sizes read from headers (image-size.mjs): what the pixel limit checks where LibRaw cannot
 // open the file. Each header is built here to the format's specification.
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -79,4 +79,102 @@ test('anything else, or a header cut short, has no size', async () => {
   assert.equal(await imageSize(file('a.txt', 'not an image')), null)
   assert.equal(await imageSize(file('cut.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff]))), null)
   assert.equal(await imageSize(join(scratch, 'missing.jpg')), null)
+})
+
+/** A file whose bytes are `parts` at their offsets, sparse between them. */
+const sparse = (name, parts) => {
+  const path = join(scratch, name)
+  const fd = openSync(path, 'w')
+  for (const [offset, bytes] of parts) writeSync(fd, bytes, 0, bytes.length, offset)
+  closeSync(fd)
+  return path
+}
+const ifdLE = (entries, next = 0) => {
+  const b = Buffer.alloc(2 + entries.length * 12 + 4)
+  b.writeUInt16LE(entries.length, 0)
+  entries.forEach(([tag, type, count, value], i) => {
+    b.writeUInt16LE(tag, 2 + i * 12)
+    b.writeUInt16LE(type, 4 + i * 12)
+    b.writeUInt32LE(count, 6 + i * 12)
+    if (type === 3) b.writeUInt16LE(value, 10 + i * 12)
+    else b.writeUInt32LE(value, 10 + i * 12)
+  })
+  b.writeUInt32LE(next, 2 + entries.length * 12)
+  return b
+}
+const tiffHead = (ifd) => Buffer.from([0x49, 0x49, 42, 0, ...u32(ifd).reverse()])
+
+test('TIFF: an IFD after 20 MB of pixel data, as libtiff writes by default', async () => {
+  const at = 20 * 1024 * 1024
+  const path = sparse('late-ifd.tif', [[0, tiffHead(at)], [at, ifdLE([[256, 4, 1, 6000], [257, 4, 1, 4000]])]])
+  assert.deepEqual(await imageSize(path), { width: 6000, height: 4000 })
+})
+
+test('HEIF: meta after a 64-bit mdat box of 20 MB', async () => {
+  const ftyp = box('ftyp', 'heic', [0, 0, 0, 0], 'mif1heic')
+  const mdatSize = 20 * 1024 * 1024
+  const mdatHead = Buffer.from([0, 0, 0, 1, ...Buffer.from('mdat'), 0, 0, 0, 0, ...u32(mdatSize)])
+  const meta = box('meta', [0, 0, 0, 0], box('iprp', box('ipco', ispe(8064, 6048))))
+  const path = sparse('late-meta.heic', [[0, ftyp], [ftyp.length, mdatHead], [ftyp.length + mdatSize, meta]])
+  assert.deepEqual(await imageSize(path), { width: 8064, height: 6048 })
+})
+
+test('a size that is not positive is no size', async () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.alloc(13)])
+  assert.equal(await imageSize(file('zero.png', png)), null)
+  const attribute = (name, type, value) => Buffer.concat([Buffer.from(`${name}\0${type}\0`, 'latin1'), Buffer.from(u32(value.length).reverse()), value])
+  const box2i = Buffer.alloc(16)
+  ;[10, 0, 5, 3999].forEach((v, i) => box2i.writeInt32LE(v, i * 4))
+  const exr = Buffer.concat([Buffer.from([0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0]), attribute('dataWindow', 'box2i', box2i), Buffer.from([0])])
+  assert.equal(await imageSize(file('backwards.exr', exr)), null)
+})
+
+// Hostile headers: each is refused (no size) within a bounded number of reads, not after
+// walking whatever the file asks for. Each must finish well inside a health check's interval.
+const quickly = async (path) => {
+  const started = performance.now()
+  const size = await imageSize(path)
+  return { size, milliseconds: performance.now() - started }
+}
+
+test('hostile: a TIFF asking for 400 000 SubIFDs', async () => {
+  const count = 400_000
+  const list = Buffer.alloc(count * 4)
+  // Every entry points back at IFD0: each is skipped as seen, so only a cap on the list stops it.
+  for (let i = 0; i < count; i++) list.writeUInt32LE(8, i * 4)
+  const path = file('subifds.tif', Buffer.concat([tiffHead(8), ifdLE([[330, 4, count, 8 + 2 + 12 + 4]]), list]))
+  const { size, milliseconds } = await quickly(path)
+  assert.equal(size, null)
+  assert.ok(milliseconds < 500, `${milliseconds} ms`)
+})
+
+test('hostile: a JPEG of 16 MB of 0xFF fill', async () => {
+  const path = file('fill.jpg', Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(16 * 1024 * 1024, 0xff)]))
+  const { size, milliseconds } = await quickly(path)
+  assert.equal(size, null)
+  assert.ok(milliseconds < 500, `${milliseconds} ms`)
+})
+
+test('hostile: a HEIF of 2 million empty boxes', async () => {
+  const empties = Buffer.alloc(2_000_000 * 8)
+  for (let at = 0; at < empties.length; at += 8) empties.writeUInt32BE(8, at), empties.write('free', at + 4, 'latin1')
+  const path = file('boxes.heic', Buffer.concat([box('ftyp', 'heic', [0, 0, 0, 0]), empties]))
+  const { size, milliseconds } = await quickly(path)
+  assert.equal(size, null)
+  assert.ok(milliseconds < 500, `${milliseconds} ms`)
+})
+
+test('hostile: an OpenEXR of 100 000 attributes', async () => {
+  const one = Buffer.from('a\0b\0\0\0\0\0', 'latin1')
+  const path = file('attributes.exr', Buffer.concat([Buffer.from([0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0]), Buffer.concat(Array(100_000).fill(one))]))
+  const { size, milliseconds } = await quickly(path)
+  assert.equal(size, null)
+  assert.ok(milliseconds < 500, `${milliseconds} ms`)
+})
+
+test('hostile: a TIFF whose IFD declares 65 535 entries', async () => {
+  const path = sparse('wide-ifd.tif', [[0, tiffHead(8)], [8, Buffer.from([0xff, 0xff])], [8 + 2 + 65535 * 12 + 4, Buffer.alloc(1)]])
+  const { size, milliseconds } = await quickly(path)
+  assert.equal(size, null)
+  assert.ok(milliseconds < 500, `${milliseconds} ms`)
 })
