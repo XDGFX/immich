@@ -503,9 +503,14 @@ extension FilmEngineInvocation {
             let white = DigitalReferenceReceiver.retimeHighlight(scene, exposureEV: exposureEV)
             let boost = DigitalReferenceReceiver.filmBoost(for: stock, white: white,
                                                            exposureEV: exposureEV)
-            let levels = DigitalReferenceReceiver.levels(
-                for: stock, style: .autoLevels, sceneHighlightStops: white + boost,
-                exposureEV: exposureEV)
+            // Immich fork (Apache-2.0 §4(b) change notice): on the Linux host, read off the
+            // browser's table of these levels as it reads it (parity), not solved exactly.
+            let levels = FilmEngineInvocation.immichSizeLadder
+                ? DigitalReferenceReceiver.immichTabulatedLevels(
+                    for: stock, stops: Double(white + boost) - Double(exposureEV))
+                : DigitalReferenceReceiver.levels(
+                    for: stock, style: .autoLevels, sceneHighlightStops: white + boost,
+                    exposureEV: exposureEV)
             let colour = DigitalReferenceReceiver.autoColourShift(
                 for: stock, channelMedians: sceneChannelMedians(measurement).map { $0 + boost },
                 exposureEV: exposureEV)

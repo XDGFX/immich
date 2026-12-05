@@ -432,6 +432,27 @@ enum DigitalReferenceReceiver {
         }
     }
 
+    /// Immich fork (Apache-2.0 §4(b) change notice): Auto Levels' levels at `stops` (the metered
+    /// highlight less the edit's exposure) as the browser reads them: from the 513-sample table
+    /// `WebStockCatalogue.media` seals into the stock's screen meter (each sample relative to the
+    /// stock's own Auto Levels), interpolated linearly in double precision as
+    /// web/src/screen-conversion.js `tabulated` does, then made absolute again.
+    static func immichTabulatedLevels(for stock: FilmStock, stops: Double) -> (scale: Float, shift: Float) {
+        let fixed = DigitalReferenceStyle.autoLevels.receiverLevels(for: stock)
+        let samples = (0...512).map { index -> (Float, Float) in
+            let levels = DigitalReferenceStyle.autoLevels.receiverLevels(
+                for: stock, sceneHighlightStops: -12 + Float(index) * 24 / 512)
+            return (levels.scale / fixed.scale, levels.shift - fixed.shift)
+        }
+        let position = max(0, min(1, (stops - -12.0) / (12.0 - -12.0))) * Double(samples.count - 1)
+        let index = min(Int(position.rounded(.down)), samples.count - 2)
+        let t = position - Double(index)
+        let at = { (a: Float, b: Float) in Double(a) * (1 - t) + Double(b) * t }
+        let scale = at(samples[index].0, samples[index + 1].0)
+        let shift = at(samples[index].1, samples[index + 1].1)
+        return (Float(Double(fixed.scale) * scale), Float(Double(fixed.shift) + shift))
+    }
+
     /// The shift that lands a highlight `highlightStops` over mid-grey on the graded white, at
     /// the stock's graded contrast.
     static func retimeShift(for stock: FilmStock, highlightStops: Float) -> Float {

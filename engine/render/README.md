@@ -48,7 +48,8 @@ dependencies), LibRaw 0.22.2, libultrahdr 2.0.2, Halide's shared library (the JI
 `libFotufilmHost.so` with Fotufilm's film profiles, and the JavaScript of `engine/request`,
 `engine/render` and `engine/fotufilm/web/src`. No browser packs, no Adobe profiles, nothing of
 Cal's. Building it needs the `linux` toolchain stages (`engine/README.md`), whose LLVM stage is the
-large one; see the hand-off notes for the sizes measured.
+large one: `engine/README.md`, "Building, sizes and where to build", has the sizes measured and how
+to move the built image to another host (`render.sh save`).
 
 ## Memory, limits and time
 

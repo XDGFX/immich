@@ -111,7 +111,7 @@
           "stock": "velvia50"
         }
       },
-      "sha256": "20338cb6245f91c812a7b3e034423f510455af454e13eed4ca4b1739020c5a19"
+      "sha256": "3a5d2c967b11f682658ad91da72437f77ce3c136ef8c0adfdd878553eacdafba"
     },
     {
       "name": "d3200-nef--film-off",
@@ -249,7 +249,7 @@
           "exposure": 0.3
         }
       },
-      "sha256": "ab21b6f252ab69c4287a644b352bbac120a4784b9e382eff6bd2abbf1020e80f"
+      "sha256": "6368c77c56cc609960261c47a3b9560d2b014be5a6445b445b1221ca04b22fca"
     },
     {
       "name": "canon-cr2--portra400-halation-3",
