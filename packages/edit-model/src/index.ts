@@ -4,3 +4,7 @@ export * from './sidecar.js';
 export * from './engine-request.js';
 export * from './naming.js';
 export * from './stocks.js';
+export * from './lightroom/crs.js';
+export * from './lightroom/digest.js';
+export * from './lightroom/import.js';
+export * from './lightroom/white-balance.js';

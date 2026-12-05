@@ -13,3 +13,23 @@
   self-closing element with attributes, fields in a different order from ours, and one boolean in
   lower case. Lightroom has not rewritten our own layout yet; this file applies the rules it
   applied to #14's.
+
+## `lightroom/`
+
+`crs:` blocks for the importer's and the server's tests. Their layout is Lightroom's (settings as
+attributes of one `rdf:Description`, the Look as a nested struct, curves and corrections as
+`rdf:Seq` lists, masks as dabs inside corrections); every value, file name, digest and mask is
+invented, and each file holds only the settings its tests assert on. Profile and look names are
+real, because the import keys on them.
+
+| File | What it holds |
+|---|---|
+| `vsco-kodak-gold-masks.xmp` | A VSCO profile name, Process 2012 sliders, an HSL and a calibration setting, a moved curve, one brush and one radial correction |
+| `vsco-tri-x.xmp` | The VSCO Tri-X profile name with ConvertToGrayscale, a black-and-white mix setting and Auto Upright |
+| `adobe-color-look.xmp` | Adobe Standard under the Adobe Color look; tone sliders, texture, clarity and dehaze moved |
+| `custom-white-balance.xmp` | A custom white balance under the Adobe Color look |
+| `acr-4-4.xmp` | The old ACR 4.4 profile name |
+| `adobe-adaptive.xmp` | The "Adobe Adaptive (beta)" look |
+| `renamed-copy-2.xmp` | A `X-2.xmp` whose `crs:RawFileName` names a `X-2.NEF` that does not exist |
+| `raw-file-name-mismatch.xmp` | An `X.xmp` whose `crs:RawFileName` is `X.CR2`, beside `X-2.CR2` |
+| `no-settings.xmp` | A sidecar with no `crs:HasSettings`: not a Lightroom edit |

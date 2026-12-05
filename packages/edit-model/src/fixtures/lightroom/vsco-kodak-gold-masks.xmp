@@ -1,0 +1,72 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00        ">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:Version="9.1.1"
+   crs:ProcessVersion="6.7"
+   crs:WhiteBalance="As Shot"
+   crs:Temperature="5100"
+   crs:Tint="+4"
+   crs:Exposure2012="0.00"
+   crs:Contrast2012="0"
+   crs:Highlights2012="-70"
+   crs:Shadows2012="+25"
+   crs:Whites2012="-30"
+   crs:Blacks2012="+10"
+   crs:Clarity2012="+12"
+   crs:Vibrance="0"
+   crs:Saturation="-6"
+   crs:RedHue="+10"
+   crs:SaturationAdjustmentRed="-15"
+   crs:GrainAmount="15"
+   crs:GrainSize="35"
+   crs:GrainFrequency="55"
+   crs:GrainSeed="1234567"
+   crs:ToneCurveName2012="Custom"
+   crs:CameraProfile="Kodak Gold 100 - N"
+   crs:CameraProfileDigest="00000000000000000000000000000001"
+   crs:HasSettings="True"
+   crs:AlreadyApplied="False"
+   crs:RawFileName="FRAME_0101.NEF">
+   <crs:ToneCurvePV2012>
+    <rdf:Seq>
+     <rdf:li>0, 20</rdf:li>
+     <rdf:li>128, 128</rdf:li>
+     <rdf:li>255, 240</rdf:li>
+    </rdf:Seq>
+   </crs:ToneCurvePV2012>
+   <crs:PaintBasedCorrections>
+    <rdf:Seq>
+     <rdf:li>
+      <rdf:Description crs:What="Correction" crs:CorrectionAmount="1.000000" crs:CorrectionActive="true" crs:LocalExposure2012="-0.500000">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li crs:What="Mask/Paint" crs:MaskValue="1.000000" crs:Radius="0.100000" crs:Flow="1.000000" crs:CenterWeight="0.000000">
+          <crs:Dabs>
+           <rdf:Seq>
+            <rdf:li>d 0.250000 0.250000</rdf:li>
+            <rdf:li>d 0.300000 0.250000</rdf:li>
+           </rdf:Seq>
+          </crs:Dabs>
+         </rdf:li>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+    </rdf:Seq>
+   </crs:PaintBasedCorrections>
+   <crs:CircularGradientBasedCorrections>
+    <rdf:Seq>
+     <rdf:li>
+      <rdf:Description crs:What="Correction" crs:CorrectionAmount="1.000000" crs:CorrectionActive="true" crs:LocalExposure2012="0.300000">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li crs:What="Mask/CircularGradient" crs:MaskValue="1.000000" crs:Top="0.100000" crs:Left="0.100000" crs:Bottom="0.900000" crs:Right="0.900000" crs:Angle="0.000000" crs:Midpoint="+50" crs:Feather="+50" crs:Flipped="false"/>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+    </rdf:Seq>
+   </crs:CircularGradientBasedCorrections>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
