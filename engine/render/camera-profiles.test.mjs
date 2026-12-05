@@ -209,3 +209,17 @@ test('no folder, a truncated DCP, a look for another camera or a link out of the
   assert.deepEqual(await store.available('Fine Camera'), ['Adobe Standard'])
   assert.deepEqual(await store.available('Linked Camera'), [])
 })
+
+test('a profile the engine would refuse is not offered: a singular ColorMatrix, a zeroed ForwardMatrix2', async () => {
+  const root = folder('unrenderable', {
+    'Singular.dcp': fullDCP({ cameraModel: 'Singular Camera', colorMatrix2: [1, 2, 3, 2, 4, 6, 0, 0, 1] }),
+    'Zeroed.dcp': fullDCP({ cameraModel: 'Zeroed Camera', forwardMatrix2: new Array(9).fill(0) }),
+    'Fine.dcp': fullDCP({ cameraModel: 'Fine Camera' }),
+  })
+  const store = createProfileStore(root)
+  assert.deepEqual(await store.available('Singular Camera'), [])
+  assert.deepEqual(await store.available('Zeroed Camera'), [])
+  assert.equal(await store.blob('Zeroed Camera', 'Adobe Standard'), null)
+  assert.deepEqual(await store.available('Fine Camera'), ['Adobe Standard'])
+  assert.throws(() => profileBlob(parseDCP(fullDCP({ forwardMatrix2: new Array(9).fill(0) }))), ProfileFileError)
+})

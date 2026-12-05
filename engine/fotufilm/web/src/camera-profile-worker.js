@@ -17,6 +17,8 @@ self.onmessage = async ({ data: { pixels, colors, blob, matrix, neutral, decoder
       allocated.push(at);
       return at;
     };
+    // The native development hands over float scene light; anything else is not what the profile reads.
+    if (!(pixels instanceof Float32Array)) throw new Error("A camera profile applies only to a float decode.");
     const blobAt = allocate(blob.byteLength);
     module.HEAPU8.set(new Uint8Array(blob), blobAt);
     const pixelsAt = allocate(pixels.byteLength);

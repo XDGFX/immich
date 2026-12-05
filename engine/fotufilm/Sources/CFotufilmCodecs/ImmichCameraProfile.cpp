@@ -425,7 +425,11 @@ void apply(const Resolved &resolved, float *pixels, size_t count, uint32_t strid
         float r = a[0] * p[0] + a[1] * p[1] + a[2] * p[2];
         float g = a[3] * p[0] + a[4] * p[1] + a[5] * p[2];
         float b = a[6] * p[0] + a[7] * p[1] + a[8] * p[2];
+        // A non-finite sample would reach the tables' float-to-int index casts, whose result is
+        // undefined (and could differ between hosts): it takes the matrices only.
+        const bool finite = std::isfinite(r) && std::isfinite(g) && std::isfinite(b);
         for (const Step &step : resolved.steps) {
+            if (!finite) break;
             if (step.kind == Step::Exposure) {
                 r *= step.factor;
                 g *= step.factor;

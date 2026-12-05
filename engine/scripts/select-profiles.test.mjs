@@ -2,7 +2,8 @@
 // what it copies, what it reports missing, and that immich-render reads the selection as it reads
 // the whole folder. Run: node --test engine/scripts/*.test.mjs
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -82,7 +83,19 @@ test('immich-render reads the selection as it reads the whole Camera Raw folder'
   assert.deepEqual(await copy.available('Nikon D3200'), ['Adobe Standard', 'Adobe Color'])
 })
 
-test('it refuses to write inside the repository', async () => {
+test('it refuses any destination inside any git work tree, and the repository ignores profile files', async () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
-  await assert.rejects(writeSelection(cameraRaw, join(repo, 'engine', 'build', 'profiles-in-repo'), { cameras }), /inside the repository/)
+  // A worktree marks itself with a .git file, a main checkout with a .git folder.
+  const worktree = join(scratch, 'worktree'), checkout = join(scratch, 'checkout')
+  mkdirSync(worktree)
+  writeFileSync(join(worktree, '.git'), 'gitdir: /elsewhere\n')
+  mkdirSync(join(checkout, '.git'), { recursive: true })
+  for (const to of [join(repo, 'engine', 'build', 'profiles-in-repo'), join(worktree, 'deep', 'profiles'), join(checkout, 'profiles')]) {
+    await assert.rejects(writeSelection(cameraRaw, to, { cameras }), /inside the git work tree/, to)
+    assert.ok(!existsSync(to), `${to} was not made`)
+  }
+  for (const file of ['a.dcp', 'b.DCP', 'engine/c.lcp', 'web/d.LCP']) {
+    const ignored = spawnSync('git', ['check-ignore', '--no-index', '-q', file], { cwd: repo })
+    assert.equal(ignored.status, 0, `${file} is ignored`)
+  }
 })

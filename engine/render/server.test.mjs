@@ -236,6 +236,7 @@ test('/profile serves the blob for an original and a profile name, or refuses it
       const response = await profile(withFolder.base, join(photos, 'camera.rw2'), name)
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('content-type'), 'application/octet-stream')
+      assert.equal(response.headers.get('cache-control'), 'no-store')
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), testBlob(name))
     }
     const refusals = [

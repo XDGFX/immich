@@ -212,13 +212,22 @@ napi_value render(napi_env env, napi_callback_info info) {
     CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
     std::string profile;
     bool typed = false;
-    if (argc > 3 && napi_is_typedarray(env, argv[3], &typed) == napi_ok && typed) {
-        napi_typedarray_type type;
+    // A profile argument, when given, must be a non-empty Uint8Array: anything else is an error, never
+    // a render without the profile.
+    napi_valuetype kind = napi_undefined;
+    if (argc > 3) CHECK(napi_typeof(env, argv[3], &kind));
+    if (kind != napi_undefined) {
+        napi_typedarray_type type = napi_int8_array;
         size_t length = 0, offset = 0;
         void *data = nullptr;
         napi_value buffer;
-        CHECK(napi_get_typedarray_info(env, argv[3], &type, &length, &data, &buffer, &offset));
-        if (type == napi_uint8_array && length) profile.assign(static_cast<const char *>(data), length);
+        if (napi_is_typedarray(env, argv[3], &typed) == napi_ok && typed)
+            CHECK(napi_get_typedarray_info(env, argv[3], &type, &length, &data, &buffer, &offset));
+        if (!typed || type != napi_uint8_array || !length) {
+            napi_throw_type_error(env, nullptr, "immich-render: a camera profile must be a non-empty Uint8Array.");
+            return nullptr;
+        }
+        profile.assign(static_cast<const char *>(data), length);
     }
     auto *job = new RenderWork;
     job->engine = engine_argument(env, argv[0]);

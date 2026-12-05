@@ -29,3 +29,10 @@ vite.config.js.timestamp-*
 *.tsbuildinfo
 *.tsbuildInfo
 misc/release/notes.md
+
+# Adobe camera and lens profiles may never be committed (spec #27); engine/scripts/select-profiles.mjs
+# refuses to copy them into a git work tree, and these rules catch any that arrive another way.
+*.dcp
+*.DCP
+*.lcp
+*.LCP

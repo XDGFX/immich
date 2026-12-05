@@ -66,7 +66,9 @@ const profiles = new WeakMap()
 export function setCameraProfile(image, name, blob) {
   if (!CAMERA_PROFILES.includes(name))
     throw new CameraProfileError('profile-unavailable', name, `${name} is not one of ${CAMERA_PROFILES.join(', ')}.`)
-  if (!image?.raw || image.raw.colors !== 3 || !image.cameraColour)
+  // A colour raw as the native development decodes it: float scene light, with the matrix and
+  // neutral the profile reads.
+  if (!image?.raw || image.raw.colors !== 3 || !(image.raw.data instanceof Float32Array) || !image.cameraColour)
     throw new CameraProfileError('profile-unavailable', name, 'Only a colour camera raw takes a camera profile.')
   const bytes =
     blob instanceof ArrayBuffer
