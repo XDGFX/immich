@@ -3,8 +3,9 @@
 // profiles folder for immich-render (engine/render/README.md, the /profiles mount): each camera's
 // Adobe Standard DCP and the Adobe Color look, a few dozen files rather than Adobe's thousands.
 // Files keep their path under the Camera Raw folder. It reads the source only, writes only the
-// destination, and refuses a destination inside this repository: Adobe's files are never
-// committed.
+// destination, and refuses a destination inside any git work tree (this repository's, another
+// worktree's, any other): Adobe's files are never committed. The repository also ignores *.dcp and
+// *.lcp as a second line of defence.
 //
 //   node engine/scripts/select-profiles.mjs --from CAMERA_RAW --to PROFILES (--cameras FILE | --camera NAME)...
 //
@@ -25,11 +26,19 @@
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { lstat, open, readdir, readFile } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ADOBE_COLOR, ADOBE_STANDARD, LIMITS, ProfileFileError, dcpIdentity, parseLookXMP } from '../render/camera-profiles.mjs'
 
-const repo = realpathSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'))
+/** The git work tree a path lies in (a folder holding `.git`, a folder or a worktree's file), or null. */
+export function workTreeOf(path) {
+  let existing = resolve(path)
+  while (!existsSync(existing)) existing = dirname(existing)
+  for (let folder = realpathSync(existing); ; folder = dirname(folder)) {
+    if (existsSync(join(folder, '.git'))) return folder
+    if (dirname(folder) === folder) return null
+  }
+}
 
 // Makers as EXIF writes them, to the word Adobe's camera names start with.
 const MAKERS = new Map(
@@ -130,10 +139,8 @@ export async function selectProfiles(from, { cameras = [], adobeNames = [] }) {
 /** Copies the selection into `to`, which must lie outside this repository. */
 export async function writeSelection(from, to, cameras) {
   // Checked through the nearest folder that exists, before anything is made.
-  let existing = resolve(to), rest = ''
-  while (!existsSync(existing)) [existing, rest] = [dirname(existing), join(basename(existing), rest)]
-  const inside = (path) => path === repo || path.startsWith(repo + sep)
-  if (inside(join(realpathSync(existing), rest))) throw new Error(`${to} is inside the repository; Adobe's files never go there.`)
+  const tree = workTreeOf(to)
+  if (tree) throw new Error(`${to} is inside the git work tree ${tree}; Adobe's files never go there.`)
   mkdirSync(resolve(to), { recursive: true })
   const real = realpathSync(resolve(to))
   const selection = await selectProfiles(from, cameras)
