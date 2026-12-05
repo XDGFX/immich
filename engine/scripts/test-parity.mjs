@@ -172,6 +172,42 @@ try {
     await page.goto('http://127.0.0.1:5198/')
     pages[backend] = page
   }
+  // The real bundle's camera profile refusals (engine/web/camera-profiles.test.mjs tests them with
+  // the worker faked): each must be a CameraProfileError with its code, never Camera default.
+  const profileCase = cases.find((c) => c.request.cameraProfile)
+  if (profileCase) {
+    const refusals = await pages.simd.evaluate(
+      async ({ raw, jpeg }) => {
+        const engine = await import('/engine/immich-engine.js')
+        const open = async (path) => engine.openOriginal(new File([await (await fetch(path)).blob()], path.split('/').pop()))
+        const code = async (run) => {
+          try {
+            await run()
+            return 'none'
+          } catch (error) {
+            return error instanceof engine.CameraProfileError ? error.code : `${error.name}: ${error.message}`
+          }
+        }
+        const image = await open(raw), photo = await open(jpeg)
+        const session = engine.createSession()
+        const request = { cameraProfile: 'Adobe Standard', film: { enabled: false } }
+        return {
+          unknownName: await code(() => engine.setCameraProfile(image, 'Adobe Vivid', new Uint8Array(8))),
+          notRaw: await code(() => engine.setCameraProfile(photo, 'Adobe Standard', new Uint8Array(8))),
+          noBlob: await code(() => engine.render(session, image, request, { maxEdge: 256 })),
+          refusedBlob: await code(async () => {
+            engine.setCameraProfile(image, 'Adobe Standard', new TextEncoder().encode('IMCP cut short'))
+            await engine.render(session, image, request, { maxEdge: 256 })
+          }),
+        }
+      },
+      { raw: `/originals/${profileCase.original}`, jpeg: '/originals/d3200.jpg' },
+    )
+    const expected = { unknownName: 'profile-unavailable', notRaw: 'profile-unavailable', noBlob: 'profile-unavailable', refusedBlob: 'profile-invalid' }
+    const ok = JSON.stringify(refusals) === JSON.stringify(expected)
+    if (!ok) failed++
+    console.log(`${ok ? 'ok' : 'FAIL'} the bundle's camera profile refusals: ${JSON.stringify(refusals)}`)
+  }
   let first = true
   for (const c of cases) {
     const response = await fetch(`${renderUrl}/render`, {
