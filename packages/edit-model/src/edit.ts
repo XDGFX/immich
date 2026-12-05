@@ -141,6 +141,17 @@ export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?:
   parts: parts ?? defaultParts(),
 });
 
+/**
+ * Whether an edit changes nothing: every part at its default. Saving one is how Camera original is
+ * made current again, so Immich shows the original unedited.
+ */
+export const isUnedited = (edit: Pick<Edit, 'parts'>) =>
+  PART_NAMES.every((name) =>
+    Object.entries(PART_SCHEMAS[name]).every(
+      ([key, field]) => (edit.parts[name] as Record<string, unknown>)[key] === field.default,
+    ),
+  );
+
 /** Whether an edit was made on an older process version than `current`, and can be updated. */
 export const isOldProcess = (edit: Pick<Edit, 'processVersion'>, current: number = PROCESS_VERSION) =>
   edit.processVersion < current;

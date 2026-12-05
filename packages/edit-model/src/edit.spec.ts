@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isOldProcess, newEdit, updatedProcess } from './edit.js';
+import { isOldProcess, isUnedited, newEdit, updatedProcess } from './edit.js';
+
+describe('isUnedited', () => {
+  it('is true only while every part is at its default', () => {
+    const edit = newEdit({ id: 'e', name: 'Camera original' });
+    expect(isUnedited(edit)).toBe(true);
+    edit.parts.cameraProfile.name = 'Adobe Standard';
+    expect(isUnedited(edit)).toBe(false);
+  });
+});
 
 describe('process versions', () => {
   // A synthetic process version 2: only 1 exists, and the helpers take the current one as given.
