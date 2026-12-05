@@ -332,7 +332,12 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
       const path = await originalPath(url.searchParams.get('path'))
       const cameraModel = await checkSize(path)
       const blob = await profileBlob(cameraModel, name, 404)
-      response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': blob.length })
+      // Adobe's data: never kept by a cache between here and the browser.
+      response.writeHead(200, {
+        'content-type': 'application/octet-stream',
+        'content-length': blob.length,
+        'cache-control': 'no-store',
+      })
       return response.end(blob)
     }
     if (request.method !== 'POST' || url.pathname !== '/render')

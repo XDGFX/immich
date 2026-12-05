@@ -172,7 +172,9 @@ per original, so switching profiles applies it again.
 A long-lived container (built from this repo: see `engine/render/README.md` for the build and run
 commands) that renders one original at a time with the Linux engine library. It is an HTTP/1.1
 server on port 3010, with no authentication: it must only be reachable on the Docker network it
-shares with Immich's server.
+shares with Immich's server. `GET /profile` serves data derived from Adobe's camera profiles, which
+may not be redistributed: the port must never be published, and the browser reaches it only
+through Immich's authenticated proxy.
 
 ### `POST /render`
 
@@ -243,7 +245,7 @@ errors (403, 404, 422). It queues with renders.
 
 The camera profile blob for an original (`path`, as `original` above) and a profile `name`
 (`Adobe Standard` or `Adobe Color`, URL-encoded): `200`, `Content-Type: application/octet-stream`,
-the blob ("The camera profile blob"), for the browser engine's `setCameraProfile`. The name is only
+`Cache-Control: no-store`, the blob ("The camera profile blob"), for the browser engine's `setCameraProfile`. The name is only
 compared with the two known names, never used to find a file; profiles are matched to the
 original's camera by what the profile files say (the DCP's UniqueCameraModel and ProfileName, the
 look's name and base profile), not by file names. Errors:

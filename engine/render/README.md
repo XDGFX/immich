@@ -38,8 +38,11 @@ Environment: `IMMICH_RENDER_PORT` (3010), `IMMICH_RENDER_FILMS` (films to compil
 well as the remembered ones, comma separated, such as `portra400,trix400`). The container runs as
 an unprivileged user, has a health check on `/health` (which answers 503 until the start-up
 compile is done, so allow it a few minutes), and listens only for the Immich server on its Docker
-network: there is no authentication. The compose file, mounts and memory settings belong to the
-hailey repo.
+network: there is no authentication. That matters more with a profiles folder: `GET /profile`
+hands out data derived from Adobe's camera profiles, which may not be redistributed, to anyone who
+can reach the port. Publish no port; only the Immich server may reach it, and Immich's own proxy
+puts authentication in front of it for the browser. The responses say `Cache-Control: no-store`.
+The compose file, mounts and memory settings belong to the hailey repo.
 
 ## What the image ships
 
