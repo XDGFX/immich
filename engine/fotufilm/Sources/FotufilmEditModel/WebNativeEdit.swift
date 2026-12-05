@@ -38,11 +38,11 @@ public struct WebNativeEdit: Decodable {
         public var immich: Immich?
     }
 
-    /// Immich fork: our kernels' slots from 14 on, and the scene pass's parameters (nil when it
-    /// has nothing to do).
+    /// Immich fork: our kernels' slots from 14 on, and the scene pass's values in
+    /// immich-controls.mjs DETAIL_FIELDS order (nil when it has nothing to do).
     public struct Immich: Decodable {
         public var slots: [Double]?
-        public var detail: [String: Double]?
+        public var detail: [Double]?
     }
 
     /// A scanned negative's reading the editor keeps: the clear film it is measured against and

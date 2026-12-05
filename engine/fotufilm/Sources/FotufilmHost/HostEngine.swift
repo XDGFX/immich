@@ -5,6 +5,9 @@ import FotufilmCore
 #if canImport(FotufilmEditModel)
 import FotufilmEditModel
 #endif
+#if canImport(FotufilmHalide)
+import FotufilmHalide  // Immich fork: the scene pass
+#endif
 
 /// A decoded photograph and the reduced copies previews have asked for.
 public final class HostImage {
@@ -430,21 +433,46 @@ public final class HostEngine {
         // Immich fork (Apache-2.0 §4(b) change notice): a 16-bit render (immich-render's) hands
         // the CPU developer the decoded scene to own, which it drops once it has its planar copy,
         // and spends the image; a render must fit in 2 GB.
+        // Immich fork (Apache-2.0 §4(b) change notice): our scene pass (Immich/Detail.h), on the
+        // scene at the size it renders, before it reaches the film: in place on a scene this render
+        // owns, on a copy otherwise.
+        let scale = Float(width) / Float(max(image.width, 1))
+        let detail = edit.edit.immich?.detail.map { $0.map { Float($0) } }
         if target.format == .rgba16DisplayP3, developer is HalideCPUDeveloper {
             let handOver = HostSceneHandOver()
             handOver.rgba = image.takeScene(width: width, height: height)
             guard handOver.rgba.count == width * height * 4 else {
                 throw Failure(description: "This image was spent by a 16-bit render; open it again.")
             }
+            if let detail { try Self.immichScenePass(&handOver.rgba, width: width, height: height, scale: scale, values: detail) }
             HalideCPUDeveloper.sceneHandOver = handOver
             defer { HalideCPUDeveloper.sceneHandOver = nil }
             try develop([], width: width, height: height, contentHeadroom: image.contentHeadroom,
                         edit: edit, into: target)
             return (width, height)
         }
-        try develop(image.scene(width: width, height: height), width: width, height: height,
+        var scene = image.scene(width: width, height: height)
+        if let detail { try Self.immichScenePass(&scene, width: width, height: height, scale: scale, values: detail) }
+        try develop(scene, width: width, height: height,
                     contentHeadroom: image.contentHeadroom, edit: edit, into: target)
         return (width, height)
+    }
+
+    /// Immich fork: runs the scene pass over `scene` (RGBA, scene-linear Rec. 2020) in place.
+    static func immichScenePass(_ scene: inout [Float], width: Int, height: Int, scale: Float,
+                                values: [Float]) throws {
+#if canImport(FotufilmHalide)
+        var error = [CChar](repeating: 0, count: 256)
+        let status = scene.withUnsafeMutableBufferPointer { pixels in
+            values.withUnsafeBufferPointer { values in
+                fotufilm_immich_detail_frame(pixels.baseAddress, Int32(width), Int32(height), scale,
+                                             values.baseAddress, Int32(values.count), &error, error.count)
+            }
+        }
+        if status != 0 { throw Failure(description: "The scene pass failed: \(String(cString: error))") }
+#else
+        throw Failure(description: "The scene pass needs the Halide engine.")
+#endif
     }
 
     /// Develops a scene already cut to the delivered size: scene-linear Rec.2020 RGBA. A video

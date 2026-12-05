@@ -215,10 +215,17 @@ export function kernelSlots(parsed, defaults) {
   return slots
 }
 
+/** The scene pass's values in the order it reads them (Immich/DetailPlan.h DetailField). */
+export const DETAIL_FIELDS = [
+  'noiseLuminance', 'noiseLuminanceDetail', 'noiseLuminanceContrast', 'noiseColour', 'noiseColourDetail',
+  'noiseColourSmoothness', 'texture', 'clarity', 'dehaze', 'sharpenAmount', 'sharpenRadius', 'sharpenDetail',
+  'sharpenMasking', 'halationAmount', 'halationRadius', 'halationColour',
+]
+
 /**
- * The scene pass's parameters (Immich/Detail.h), in Lightroom's numbers over 100 except the
- * sharpening radius (original pixels) and the halation radius (micrometres on a 35 mm frame),
- * or null when every one is at its default.
+ * The scene pass's values (Immich/Detail.h), in DETAIL_FIELDS order: Lightroom's numbers over 100
+ * except the sharpening radius (original pixels), the halation radius (micrometres on a 35 mm
+ * frame) and its colour (0–1); or null when every one leaves the scene as it is.
  */
 export function detailParameters(parsed, defaults) {
   const on = (group) => (parsed[group].enabled ? parsed[group] : defaults[group])
@@ -244,5 +251,5 @@ export function detailParameters(parsed, defaults) {
   }
   const active = values.noiseLuminance || values.noiseColour || values.texture || values.clarity
     || values.dehaze || values.sharpenAmount || values.halationAmount
-  return active ? values : null
+  return active ? DETAIL_FIELDS.map((field) => values[field]) : null
 }

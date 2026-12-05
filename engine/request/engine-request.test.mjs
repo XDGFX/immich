@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
+import { DETAIL_FIELDS } from './immich-controls.mjs'
 import { CAMERA_PROFILES, EngineRequestError, REQUEST_VERSION, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
 
 const example = (name) => JSON.parse(readFileSync(new URL(`examples/${name}.json`, import.meta.url)))
@@ -192,7 +193,9 @@ test('a point curve’s x must rise, and the parametric splits must too', () => 
 test('the scene pass runs only for a control that does something', () => {
   // The radius, detail and masking shape sharpening, but sharpen nothing at amount 0.
   assert.equal(fotufilmRequest({ sharpening: { radius: 2, detail: 80, masking: 40 } }, 'linux').edit.immich.detail, null)
-  assert.equal(fotufilmRequest({ sharpening: { amount: 40 } }, 'linux').edit.immich.detail.sharpenAmount, 0.4)
-  assert.equal(fotufilmRequest({ light: { dehaze: -20 } }, 'browser').edit.immich.detail.dehaze, -0.2)
-  assert.equal(fotufilmRequest({ effects: { halation: { amount: 5 } } }, 'browser').edit.immich.detail.halationRadius, 150)
+  const field = (request, name) => fotufilmRequest(request, 'linux').edit.immich.detail[DETAIL_FIELDS.indexOf(name)]
+  assert.equal(field({ sharpening: { amount: 40 } }, 'sharpenAmount'), 0.4)
+  assert.equal(field({ light: { dehaze: -20 } }, 'dehaze'), -0.2)
+  assert.equal(field({ effects: { halation: { amount: 5 } } }, 'halationRadius'), 150)
+  assert.equal(fotufilmRequest({ light: { dehaze: -20 } }, 'browser').edit.immich.detail.length, DETAIL_FIELDS.length)
 })
