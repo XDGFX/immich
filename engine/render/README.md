@@ -67,8 +67,12 @@ Measured in the container under `--memory 2g` on this Mac:
 So a render costs about 33 bytes a pixel over the compiled films, and with five films compiled
 2 GB holds 31 megapixels. The server refuses originals over **30 megapixels** with
 `original-too-large` before decoding them (`IMMICH_RENDER_MAX_MEGAPIXELS`; read from a raw's header
-by LibRaw, or a JPEG's or PNG's; a TIFF or HEIF is not checked). Larger originals need a larger
-cap: about 33 MB more per megapixel.
+by LibRaw, or from a JPEG's, PNG's, TIFF's, HEIF's, AVIF's or OpenEXR's by `image-size.mjs`), and
+refuses as `undecodable-original` a file whose size neither can read. Larger originals need a
+larger cap: about 33 MB more per megapixel.
+
+A render keeps its turn in the queue until its PNG has been sent (or the caller has gone), as its
+pixels are held until then: so two large renders never overlap, however slowly a caller reads.
 
 The start-up warm-up renders a 4000 × 3000 synthetic frame through each film in use and Film off,
 so a request does not wait for a compile.

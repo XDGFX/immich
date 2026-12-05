@@ -6,7 +6,7 @@
 //   addon.describe(engine)                              // the engine's JSON description
 //   await addon.render(engine, path, requestJson)       // { width, height, pixels: Buffer }
 //   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
-//   addon.probe(engine, path)                           // a raw's { width, height } from its header, or null
+//   await addon.probe(engine, path)                     // a raw's { width, height } from its header, or null
 //
 // `pixels` is 16-bit RGBA Display P3 (sRGB transfer), FOTUFILM_PIXELS_RGBA16_DISPLAY_P3, at the
 // original's full size. A failed render rejects with an Error whose `code` is 'open' (the file
@@ -205,28 +205,58 @@ napi_value original(napi_env env, napi_callback_info info) {
     return promise;
 }
 
+struct ProbeWork {
+    napi_async_work work = nullptr;
+    napi_deferred deferred = nullptr;
+    std::string path;
+    bool opened = false;
+    uint32_t width = 0, height = 0;
+};
+
 // A camera raw's frame size, read from its header by LibRaw without decoding it: what the server
 // checks against its pixel limit before a render starts. Null for anything LibRaw cannot open.
+// On the thread pool, as a header read over a slow share would otherwise stall the server.
 napi_value probe(napi_env env, napi_callback_info info) {
     size_t argc = 2;
     napi_value argv[2];
     CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
-    const std::string path = string_argument(env, argv[1]);
-    napi_value result;
-    libraw_data_t *raw = libraw_init(0);
-    if (!raw || libraw_open_file(raw, path.c_str()) != LIBRAW_SUCCESS) {
-        if (raw) libraw_close(raw);
-        napi_get_null(env, &result);
-        return result;
-    }
-    napi_value width, height;
-    napi_create_object(env, &result);
-    napi_create_uint32(env, raw->sizes.width, &width);
-    napi_create_uint32(env, raw->sizes.height, &height);
-    napi_set_named_property(env, result, "width", width);
-    napi_set_named_property(env, result, "height", height);
-    libraw_close(raw);
-    return result;
+    auto *job = new ProbeWork;
+    job->path = string_argument(env, argv[1]);
+    napi_value promise, name;
+    CHECK(napi_create_promise(env, &job->deferred, &promise));
+    CHECK(napi_create_string_utf8(env, "immich-render-probe", NAPI_AUTO_LENGTH, &name));
+    CHECK(napi_create_async_work(
+        env, nullptr, name,
+        [](napi_env, void *data) {
+            auto *job = static_cast<ProbeWork *>(data);
+            libraw_data_t *raw = libraw_init(0);
+            if (raw && libraw_open_file(raw, job->path.c_str()) == LIBRAW_SUCCESS) {
+                job->opened = true;
+                job->width = raw->sizes.width;
+                job->height = raw->sizes.height;
+            }
+            if (raw) libraw_close(raw);
+        },
+        [](napi_env env, napi_status, void *data) {
+            auto *job = static_cast<ProbeWork *>(data);
+            napi_value result;
+            if (!job->opened) {
+                napi_get_null(env, &result);
+            } else {
+                napi_value width, height;
+                napi_create_object(env, &result);
+                napi_create_uint32(env, job->width, &width);
+                napi_create_uint32(env, job->height, &height);
+                napi_set_named_property(env, result, "width", width);
+                napi_set_named_property(env, result, "height", height);
+            }
+            napi_resolve_deferred(env, job->deferred, result);
+            napi_delete_async_work(env, job->work);
+            delete job;
+        },
+        job, &job->work));
+    CHECK(napi_queue_async_work(env, job->work));
+    return promise;
 }
 
 napi_value init(napi_env env, napi_value exports) {

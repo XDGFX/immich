@@ -2,7 +2,7 @@
 
 What the engine takes and what `immich-render` returns. The edit model maps an edit to an engine
 request; this document fixes the request and the container's API, and nothing here maps an edit.
-`schema.json` is the request as JSON Schema; `examples/` holds requests the engine tests render.
+`schema.json` is the request as JSON Schema; `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
 A change to either file is made in its own commit and named in the hand-off notes.
 
 ## The engine request
@@ -34,7 +34,7 @@ its default; an unknown field or a value outside its range is an error, never cl
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
 | `film.stock` | a stock id, or `null` | `null` | The film. `null` is also Film off. Ids are the engine's, as `stocks()` lists them in the browser. | Fotufilm |
-| `film.strength` | 0–200 | 100 | Lightroom's profile Amount, in %: 0 is the Film-off print, 100 the film, 200 the film's difference from Film off doubled. Blended in linear Display P3 after the print, before our grain and the grade; the Film-off print is the scene through the same light and colour controls at the Film-off exposure, its highlights and shadows keyed as the film's are. | ours |
+| `film.strength` | 0–200 | 100 | Lightroom's profile Amount, in %: 0 is the Film-off print, 100 the film, 200 the film's difference from Film off doubled. Blended in linear Display P3 after the print, before our grain and the grade; the Film-off print is the scene through the same light and colour controls at the Film-off exposure, its highlights and shadows keyed as the film's are, and Contrast, Whites and Blacks metered as Film off meters them (a colour film at 0 renders Film off exactly). A black-and-white film stays black and white at every strength, as Lightroom keeps a B&W profile's treatment at any Amount: the blend is made in colour and then, as the film's print is, averaged over R, G and B, so 0 is the Film-off print's channel mean, not the colour Film-off print. | ours |
 | `film.grain` | 0–2 | 1 | The film's own grain, a multiplier on the stock's measured granularity. 0 removes it. | Fotufilm (`params.grain`) |
 | `film.halation` | −6–6 | 0 | The film's halation in stops from the stock's own: 0 is the stock's look, −6 turns it off. A film setting: any value but 0 has the film's profile solved again at it, in the browser by Fotufilm's profile builder (54 MB, fetched on first use). | Fotufilm (`profile.halation`) |
 | `light.enabled` | bool | true | The Light panel's switch. `false` renders every `light` field at its default. | ours |
@@ -139,14 +139,15 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 403 | `outside-originals` | `original` is not under an originals root. |
 | 404 | `original-not-found` | No readable file at `original`. |
 | 413 | `body-too-large` | The body is over 64 KiB. |
-| 422 | `original-too-large` | The original is over 30 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering, with up to five films compiled (`engine/render/README.md` has the measurement). Checked from the file's header before decoding, for raws, JPEGs and PNGs. |
-| 422 | `undecodable-original` | The engine cannot decode the file. |
+| 422 | `original-too-large` | The original is over 30 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering, with up to five films compiled (`engine/render/README.md` has the measurement). Checked from the file's header before decoding: a raw's by LibRaw, a JPEG's, PNG's, TIFF's, HEIF's or AVIF's, or OpenEXR's by the server. |
+| 422 | `undecodable-original` | The engine cannot decode the file, or the server cannot read its size from its header (so cannot check it against the limit). |
 | 500 | `render-failed` | The engine failed while rendering. |
 | 503 | `starting` | The engine library is still loading (seconds after start). Retry later. |
-| 503 | `busy` | Eight renders are already waiting. A `Retry-After` header says when to try again. |
+| 503 | `busy` | Eight renders are already accepted: one running and seven waiting. A `Retry-After` header says when to try again. |
 
-One render runs at a time. Requests that arrive meanwhile wait their turn in order of arrival, up
-to eight, so a caller should allow for queueing in its timeout (a cold film can take 20 s to compile; a
+One render runs at a time, and holds its turn until its response has been sent or the caller has
+gone, so a caller that reads slowly delays the next. Requests that arrive meanwhile wait their turn
+in order of arrival, seven at most, so a caller should allow for queueing in its timeout (a cold film can take 20 s to compile; a
 24-megapixel raw takes seconds).
 
 ### `GET /original?path=…`

@@ -6,11 +6,13 @@
 // IMMICH_RENDER_FILMS) and Film off are compiled by rendering a synthetic frame through each, ahead
 // of any request.
 import { createServer } from 'node:http'
-import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { realpath, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { EngineRequestError, PROCESS_VERSIONS, fotufilmRequest, parseEngineRequest } from '../request/engine-request.mjs'
+import { imageSize } from './image-size.mjs'
 import { encodePNG16 } from './png16.mjs'
 
 /**
@@ -37,33 +39,25 @@ export const defaultConfig = () => ({
 })
 
 /**
- * A JPEG's or PNG's pixel size from its header, or null: what the pixel limit checks where LibRaw
- * cannot read the file. (A TIFF or HEIF is not checked before decoding.)
+ * Writes a render as a PNG and resolves once the response has finished or the client has gone: the
+ * render's pixels stay alive until then, so the server holds its queue slot until then too. A
+ * response whose client has gone never drains, hence the race with `close`.
  */
-export function headerSize(path) {
-  let bytes
-  try {
-    bytes = readFileSync(path)
-  } catch {
-    return null
+export async function sendRender(response, rendered, processVersion) {
+  response.writeHead(200, {
+    'content-type': 'image/png',
+    'x-immich-render-width': rendered.width,
+    'x-immich-render-height': rendered.height,
+    'x-immich-render-process-version': processVersion,
+    'x-immich-render-milliseconds': rendered.milliseconds,
+  })
+  const gone = new Promise((resolve) => response.once('close', resolve))
+  for await (const part of encodePNG16(rendered)) {
+    if (response.destroyed) return
+    if (!response.write(part)) await Promise.race([new Promise((resolve) => response.once('drain', resolve)), gone])
   }
-  if (bytes.length > 24 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.toString('latin1', 12, 16) === 'IHDR')
-    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
-  for (let at = 2; at + 9 < bytes.length; ) {
-    if (bytes[at] !== 0xff) return null
-    const marker = bytes[at + 1]
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-      at += 2
-      continue
-    }
-    const length = bytes.readUInt16BE(at + 2)
-    // Start of frame, any coding but DHT (C4), JPG (C8) and DAC (CC).
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
-      return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) }
-    at += 2 + length
-  }
-  return null
+  if (!response.destroyed) response.end()
+  await gone
 }
 
 class HttpError extends Error {
@@ -118,7 +112,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
   }
 
   /** The original's real path, if it is a readable file under an originals root. */
-  function originalPath(original) {
+  async function originalPath(original) {
     if (typeof original !== 'string' || !original.startsWith('/'))
       throw new HttpError(400, 'invalid-body', '`original` must be an absolute path.')
     const inside = (path) => originals.some((root) => path === root || path.startsWith(root + sep))
@@ -126,24 +120,31 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     if (!inside(asked)) throw new HttpError(403, 'outside-originals', `${original} is not under ${originals.join(', ')}.`)
     let real
     try {
-      real = realpathSync(asked)
+      real = await realpath(asked)
     } catch {
       throw new HttpError(404, 'original-not-found', `No readable file at ${original}.`)
     }
-    if (!originals.some((root) => real === root || real.startsWith(realpathSync(root) + sep)))
+    const roots = await Promise.all(originals.map((root) => realpath(root).catch(() => root)))
+    if (!roots.some((root) => real === root || real.startsWith(root + sep)))
       throw new HttpError(403, 'outside-originals', `${original} leads outside the originals.`)
     try {
-      if (!statSync(real).isFile()) throw new Error('not a file')
+      if (!(await stat(real)).isFile()) throw new Error('not a file')
     } catch {
       throw new HttpError(404, 'original-not-found', `No readable file at ${original}.`)
     }
     return real
   }
 
-  /** Refuses an original whose decoded frame would not fit the memory cap, before decoding it. */
-  function checkSize(path) {
-    const size = engine.addon.probe?.(engine.handle, path) ?? headerSize(path)
-    if (size && size.width * size.height > LIMITS.megapixels * 1e6)
+  /**
+   * Refuses an original whose decoded frame would not fit the memory cap, before decoding it: a
+   * raw sized by LibRaw, anything else by its header (image-size.mjs). A size neither can read is
+   * refused too, as the limit cannot be checked.
+   */
+  async function checkSize(path) {
+    const size = (await engine.addon.probe(engine.handle, path)) ?? (await imageSize(path))
+    if (!size)
+      throw new HttpError(422, 'undecodable-original', `${path} is not an image whose size immich-render can read.`)
+    if (size.width * size.height > LIMITS.megapixels * 1e6)
       throw new HttpError(
         422,
         'original-too-large',
@@ -168,10 +169,22 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
 
   async function render(path, parsed) {
     const started = performance.now()
-    const result = await engine.addon.render(engine.handle, path, JSON.stringify(fotufilmRequest(parsed, 'linux')))
-    if (parsed.film.enabled && parsed.film.stock) remember(parsed.film.stock)
+    let result
+    try {
+      result = await engine.addon.render(engine.handle, path, JSON.stringify(fotufilmRequest(parsed, 'linux')))
+    } catch (error) {
+      if (error.code === 'open') throw new HttpError(422, 'undecodable-original', error.message)
+      throw new HttpError(500, 'render-failed', error.message)
+    }
+    const film = parsed.film.enabled && parsed.film.stock
+    if (film) {
+      remember(film)
+      if (!status.compiled.includes(film)) status.compiled.push(film)
+      status.failed = status.failed.filter((failed) => failed !== film)
+    }
     return { ...result, milliseconds: Math.round(performance.now() - started) }
   }
+
 
   /** A frame for compiling the films: a 16-bit gradient the size of a large camera's photograph. */
   async function warmUpFrame() {
@@ -246,8 +259,8 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     }
     if (request.method === 'GET' && url.pathname === '/original') {
       if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
-      const path = originalPath(url.searchParams.get('path'))
-      checkSize(path)
+      const path = await originalPath(url.searchParams.get('path'))
+      await checkSize(path)
       let described
       try {
         described = await enqueue(() => engine.addon.original(engine.handle, path))
@@ -263,26 +276,10 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
     if (!body || typeof body !== 'object' || !('original' in body) || !('request' in body))
       throw new HttpError(400, 'invalid-body', 'The body needs `original` and `request`.')
-    const path = originalPath(body.original)
+    const path = await originalPath(body.original)
     const parsed = engineRequest(body.request)
-    checkSize(path)
-    let rendered
-    try {
-      rendered = await enqueue(() => render(path, parsed))
-    } catch (error) {
-      if (error instanceof HttpError) throw error
-      if (error.code === 'open') throw new HttpError(422, 'undecodable-original', error.message)
-      throw new HttpError(500, 'render-failed', error.message)
-    }
-    response.writeHead(200, {
-      'content-type': 'image/png',
-      'x-immich-render-width': rendered.width,
-      'x-immich-render-height': rendered.height,
-      'x-immich-render-process-version': parsed.processVersion,
-      'x-immich-render-milliseconds': rendered.milliseconds,
-    })
-    for await (const part of encodePNG16(rendered)) if (!response.write(part)) await new Promise((r) => response.once('drain', r))
-    response.end()
+    await checkSize(path)
+    await enqueue(async () => sendRender(response, await render(path, parsed), parsed.processVersion))
   }
 
   const server = createServer((request, response) => {
