@@ -25,6 +25,7 @@ import {
   VideoContainer,
 } from 'src/enum.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
+import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import { BoundingBox } from 'src/repositories/machine-learning.repository.js';
 import { BaseService } from 'src/services/base.service.js';
 import type {
@@ -163,7 +164,23 @@ export class MediaService extends BaseService {
     }
 
     // Immich fork: only this job renders an edit of ours, through immich-render (the render seam).
-    const generated = await this.generateEditedThumbnails(asset, config, await this.renderFotufilmEdit(asset));
+    let rendered: Buffer | undefined;
+    try {
+      rendered = await this.renderFotufilmEdit(asset);
+    } catch (error) {
+      // A render immich-render refused, or one it could not be reached for within the retry
+      // budget, ends here: the previous edited files stay, and the editor shows why.
+      if (!(error instanceof RenderError)) {
+        throw error;
+      }
+      this.logger.warn(`immich-render did not render asset ${id}: ${error.message}`);
+      await this.fotufilmEditRepository.setRenderFailure(id, { code: error.code, message: error.detail });
+      return JobStatus.Failed;
+    }
+    const generated = await this.generateEditedThumbnails(asset, config, rendered);
+    if (rendered) {
+      await this.fotufilmEditRepository.setRenderFailure(id, null);
+    }
     await this.syncFiles(
       asset.files.filter((file) => file.isEdited),
       generated?.files ?? [],

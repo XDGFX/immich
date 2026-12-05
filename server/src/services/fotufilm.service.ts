@@ -106,6 +106,8 @@ export class FotufilmService extends BaseService {
     });
     await this.assetRepository.update({ id, isEdited: true });
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
+    // A failure was for the edit this save replaces; the queued render reports its own.
+    await this.fotufilmEditRepository.setRenderFailure(id, null);
 
     // Ask Immich to re-read the sidecar: it now holds this original's metadata too.
     await this.assetRepository.upsertFile({ assetId: id, type: AssetFileType.Sidecar, path: sidecarPath });
@@ -178,7 +180,12 @@ export class FotufilmService extends BaseService {
   private async cached(id: string): Promise<FotufilmEditsResponseDto> {
     const { edits, currentId } = await this.fotufilmEditRepository.getEdits(id);
     const state = await this.fotufilmEditRepository.getState(id);
-    return { edits, currentId, unreadableReason: state?.unreadableReason ?? null };
+    return {
+      edits,
+      currentId,
+      unreadableReason: state?.unreadableReason ?? null,
+      renderFailure: state?.renderFailure ?? null,
+    };
   }
 
   private async readText(path: string) {

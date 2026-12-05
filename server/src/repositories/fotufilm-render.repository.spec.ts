@@ -48,8 +48,8 @@ const png = (response: ServerResponse, body: Buffer) => {
   response.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': body.length });
   response.end(body);
 };
-const failure = (response: ServerResponse, status: number, error: string) => {
-  response.writeHead(status, { 'Content-Type': 'application/json' });
+const failure = (response: ServerResponse, status: number, error: string, headers: Record<string, string> = {}) => {
+  response.writeHead(status, { 'Content-Type': 'application/json', ...headers });
   response.end(JSON.stringify({ error, message: `${error} in this test` }));
 };
 
@@ -129,6 +129,42 @@ describe(FotufilmRenderRepository.name, () => {
     await expect(render).resolves.toEqual(Buffer.from('ok'));
   });
 
+  it('waits as long as Retry-After asks when the container is busy, then asks again', async () => {
+    const arrivals: number[] = [];
+    await listen((_, __, response) => {
+      arrivals.push(Date.now());
+      if (arrivals.length === 1) {
+        failure(response, 503, 'busy', { 'Retry-After': '1' });
+        return;
+      }
+      png(response, Buffer.from('ok'));
+    });
+    const render = repository();
+    // A budget of 2.5 s, which a Retry-After of 1 s fits in.
+    render.retry = { attempts: 5, waitMs: 500 };
+
+    await expect(render.render({ originalPath: '/photos/a.jpg', edit })).resolves.toEqual(Buffer.from('ok'));
+    expect(arrivals).toHaveLength(2);
+    expect(arrivals[1] - arrivals[0]).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('gives up on a busy container at once when Retry-After is beyond what is left of the retry budget', async () => {
+    let calls = 0;
+    await listen((_, __, response) => {
+      calls++;
+      failure(response, 503, 'busy', { 'Retry-After': '30' });
+    });
+    const started = Date.now();
+
+    await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).rejects.toMatchObject({
+      code: 'busy',
+      status: 503,
+      retryable: true,
+    });
+    expect(calls).toBe(1);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('gives up once the retry budget is spent, with a typed error', async () => {
     const port = await freePort();
     process.env.IMMICH_RENDER_URL = `http://127.0.0.1:${port}`;
@@ -151,6 +187,8 @@ describe(FotufilmRenderRepository.name, () => {
     [404, 'original-not-found'],
     [422, 'undecodable-original'],
     [500, 'render-failed'],
+    [413, 'body-too-large'],
+    [422, 'original-too-large'],
   ])('maps %i %s to a typed error without retrying', async (status, code) => {
     let calls = 0;
     await listen((_, __, response) => {
