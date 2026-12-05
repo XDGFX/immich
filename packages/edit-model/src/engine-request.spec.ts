@@ -65,6 +65,19 @@ describe('toEngineRequest', () => {
     expect(request.processVersion).toBe(1);
   });
 
+  it("sends the film's strength and halation as the contract takes them: % and stops, unchanged", () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    Object.assign(edit.parts.film, { stock: 'portra400', strength: 160, halation: -2.5 });
+
+    expect(toEngineRequest(edit).film).toEqual({
+      enabled: true,
+      stock: 'portra400',
+      strength: 160,
+      grain: 1,
+      halation: -2.5,
+    });
+  });
+
   it('keeps our grain with Film off', () => {
     const edit = newEdit({ id: 'e', name: 'n' });
     edit.parts.film.enabled = false;

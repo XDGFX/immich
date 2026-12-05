@@ -140,5 +140,18 @@ test.describe('the darkroom with the real engine', () => {
     for (const [r, g, b] of blackAndWhite) {
       expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(3);
     }
+
+    // The film's strength and halation reach the engine: strength 0 prints as Film off, and a
+    // halation away from the stock's own changes the film's rendering.
+    await page.locator('[data-panel="film"]').getByRole('switch').click();
+    const filmFrame = await frameAfter(page, smooth.frames);
+    await slide(page, 'film', 'darkroom_control_strength', 0);
+    const noStrength = await frameAfter(page, filmFrame.frames);
+    expect(differing(filmFrame.pixels, noStrength.pixels)).toBeGreaterThan(filmFrame.pixels.length / 20);
+    await slide(page, 'film', 'darkroom_control_strength', 100);
+    const fullStrength = await frameAfter(page, noStrength.frames);
+    await slide(page, 'film', 'darkroom_control_halation', 6);
+    const halated = await frameAfter(page, fullStrength.frames);
+    expect(differing(fullStrength.pixels, halated.pixels)).toBeGreaterThan(0);
   });
 });
