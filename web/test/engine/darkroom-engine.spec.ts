@@ -1,6 +1,7 @@
-// Immich fork: the darkroom drawing with the real browser engine (version 2 bundle in static/engine).
+// Immich fork: the darkroom drawing with the real browser engine (the bundle in static/engine, of the API version the app expects).
 // Run with `pnpm --dir web run test:engine`; it fails without the bundle. The original is synthetic,
 // made by the test (synthetic-png.ts), so it carries no licence. The API is the medium suite's mock.
+import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
@@ -102,7 +103,9 @@ test.describe('the darkroom with the real engine', () => {
       const engine = (await import(/* @vite-ignore */ url)) as { ENGINE_API_VERSION: number };
       return engine.ENGINE_API_VERSION;
     }, '/engine/immich-engine.js');
-    expect(version, 'the bundle in static/engine must report API version 2').toBe(2);
+    expect(version, `the bundle in static/engine must report API version ${ENGINE_API_VERSION}`).toBe(
+      ENGINE_API_VERSION,
+    );
     await page.keyboard.press('e');
     await expect(page.getByTestId('darkroom')).toHaveAttribute('data-ready', 'true');
     await expect(preview(page)).toHaveAttribute('data-engine', 'ready');
