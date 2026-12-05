@@ -6,15 +6,22 @@
 #   - the raw decoder links the native portable codecs (our engine/scripts/wasm/build-raw.sh);
 #   - the demo's scene, static fallback and test pages are not built (they need macOS's sips).
 # No threads: the wasm is built without pthreads, so no cross-origin isolation is needed.
+#
+# Packs, kernels and the linked SIMD module are kept between builds while what makes them is
+# unchanged (scripts/wasm/keys.sh lists it). BUILD_DRY_RUN=1 builds only the Swift tools and
+# reports, for each, whether it would be kept or made again, then stops.
 set -euo pipefail
 source /opt/emsdk/emsdk_env.sh >/dev/null 2>&1
 export PATH="/engine/scripts/wasm/shims:$PATH"
 cd /engine/fotufilm
+source /engine/scripts/wasm/keys.sh
 
 OUTPUT=/engine/build/halide-wasm
 PACK_SIZE="${FOTUFILM_WASM_PACK_SIZE:-1600x900}"
 HALIDE_PREFIX=/opt/halide
 mkdir -p "$OUTPUT" web/public
+# Set at the end of a whole build; bundle-web.sh bundles nothing without it.
+[[ -n "${BUILD_DRY_RUN:-}" ]] || rm -f web/public/.immich-build-complete
 # Each phase's time, for the log (engine/README.md has a breakdown).
 PHASE="" PHASE_START=$(date +%s) BUILD_START=$(date +%s)
 phase() {
@@ -34,18 +41,17 @@ export ENGINE_PACKS=/engine/build/swift-packs/release/engine-packs
 CLI=/engine/scripts/wasm/fotufilm-cli
 
 phase "Exporting stock packs at ${PACK_SIZE}"
-# Exported again only when what exports them changed: the CLI and engine-packs as built, the
-# media exporter, the pack size and this step of this script. Their key is kept beside the packs.
-PACKS_KEY=$( {
-  sha256sum "$FOTUFILM_CLI" "$ENGINE_PACKS" "$CLI" tools/export-web-media.py
-  echo "$PACK_SIZE"
-  sed -n '/^phase "Exporting stock packs/,/^phase "Scene light/p' "$0"
-} | sha256sum | cut -c1-32)
+# Exported again unless their key (keys.sh pack_inputs) is the one written when they last finished.
+PACKS_KEY=$(pack_inputs | key)
 KEEP_PACKS=""
 [[ -f web/public/packs/.immich-key && "$(cat web/public/packs/.immich-key)" == "$PACKS_KEY" ]] && KEEP_PACKS=1
-[[ -n "$KEEP_PACKS" ]] && echo "  unchanged ($PACKS_KEY): kept"
+echo "  packs: key $PACKS_KEY, $([[ -n "$KEEP_PACKS" ]] && echo kept || echo to export)"
+if [[ -n "${BUILD_DRY_RUN:-}" ]]; then
+  # The kernels' report needs the masks, which the packs give: from the packs on disk, as they are.
+  KEEP_PACKS=1
+fi
 mkdir -p web/public/packs
-rm -f web/public/packs/.immich-key
+[[ -n "${BUILD_DRY_RUN:-}" ]] || rm -f web/public/packs/.immich-key
 cp licenses/FILM-PROFILES.txt licenses/CC-BY-SA-4.0.txt web/public/packs/
 [[ -n "$KEEP_PACKS" ]] || rm -f web/public/packs/*.pack web/public/packs/*.stages
 INDEX="web/public/packs/index.json"
@@ -99,7 +105,15 @@ for mask in $(python3 -c 'import json; print(*json.load(open("web/public/packs/m
   MASKS+=("$mask")
 done
 MASKS=($(printf '%s\n' "${MASKS[@]}" | sort -un))
-echo "$PACKS_KEY" > web/public/packs/.immich-key
+[[ -n "${BUILD_DRY_RUN:-}" ]] || echo "$PACKS_KEY" > web/public/packs/.immich-key
+
+KERNELS_CHANGE=""
+if [[ -n "${BUILD_DRY_RUN:-}" ]]; then
+  status=0
+  bash /engine/scripts/wasm/kernels.sh "$OUTPUT" "${MASKS[@]}" || status=$?
+  [[ $status -eq 0 || $status -eq 3 ]] || exit $status
+  [[ $status -eq 3 ]] && KERNELS_CHANGE=1
+else
 
 phase "Scene light for raw white balance"
 "$CLI" --dump-web-scene web/public/packs/scene
@@ -121,35 +135,40 @@ bash /engine/scripts/wasm/build-catalogue.sh
 
 phase "Generating SIMD kernels for ${#MASKS[@]} feature masks"
 bash /engine/scripts/wasm/kernels.sh "$OUTPUT" "${MASKS[@]}"
+fi
 
 phase "Linking the SIMD module"
-# Linked again only when something it is made from changed: every kernel, its C++ source and the
-# headers it includes, Emscripten's version and this command (kept with its key beside the kernels).
+# Linked again unless the key of what it is made from (keys.sh link_inputs) is a kept link's. Linked
+# into a folder of its own and published whole, so an interrupted link leaves nothing half-written.
 LINK=(em++ -std=c++17 -O3 web/engine/fotufilm_wasm_cpu.cpp \
   "$OUTPUT"/cpu/develop_*.a "$OUTPUT"/cpu/print_*.a "$OUTPUT"/cpu/plain_float.a "$OUTPUT"/cpu/transport.a \
   -I Sources/FotufilmHalide/include -I "$OUTPUT/cpu" \
   -msimd128 -sALLOW_MEMORY_GROWTH=1 \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker \
   -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,HEAPF32 \
-  -sEXPORTED_FUNCTIONS=_fotufilm_wasm_transport,_fotufilm_wasm_control_count,_fotufilm_wasm_control_slot,_fotufilm_wasm_set_slot,_fotufilm_wasm_cpu_render,_fotufilm_wasm_set_film_tiles,_fotufilm_wasm_frame_size_slot,_fotufilm_wasm_set_exposure,_fotufilm_wasm_set_scene,_fotufilm_wasm_set_white_balance,_fotufilm_wasm_set_grain,_fotufilm_wasm_configuration_count,_fotufilm_wasm_lut_count,_malloc,_free \
-  -o web/public/fotufilm.mjs)
-LINK_KEY=$( {
-  sha256sum "$OUTPUT"/cpu/*.a "$OUTPUT"/cpu/*.h "$OUTPUT"/cpu/*.inc web/engine/fotufilm_wasm_cpu.cpp
-  find Sources/FotufilmHalide/include -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
-  em++ --version
-  echo "${LINK[*]}"
-} | sha256sum | cut -c1-32)
+  -sEXPORTED_FUNCTIONS=_fotufilm_wasm_transport,_fotufilm_wasm_control_count,_fotufilm_wasm_control_slot,_fotufilm_wasm_set_slot,_fotufilm_wasm_cpu_render,_fotufilm_wasm_set_film_tiles,_fotufilm_wasm_frame_size_slot,_fotufilm_wasm_set_exposure,_fotufilm_wasm_set_scene,_fotufilm_wasm_set_white_balance,_fotufilm_wasm_set_grain,_fotufilm_wasm_configuration_count,_fotufilm_wasm_lut_count,_malloc,_free)
+CPU="$OUTPUT/cpu"
+if [[ -n "$KERNELS_CHANGE" ]]; then
+  echo "  link: to link (its kernels change)"
+  exit 0
+fi
+LINK_KEY=$(link_inputs | key)
 LINKED="$OUTPUT/link-cache/$LINK_KEY"
-if [[ -f "$LINKED/fotufilm.wasm" ]]; then
-  echo "  unchanged ($LINK_KEY): kept"
-  cp "$LINKED/fotufilm.mjs" "$LINKED/fotufilm.wasm" web/public/
-else
-  "${LINK[@]}"
+LINK_GOOD=""
+[[ -f "$LINKED/SHA256SUMS" ]] && (cd "$LINKED" && sha256sum --quiet -c SHA256SUMS) >/dev/null 2>&1 && LINK_GOOD=1
+echo "  link: key $LINK_KEY, $([[ -n "$LINK_GOOD" ]] && echo kept || echo to link)"
+[[ -n "${BUILD_DRY_RUN:-}" ]] && exit 0
+if [[ -z "$LINK_GOOD" ]]; then
   rm -rf "$OUTPUT/link-cache"
   mkdir -p "$LINKED.partial"
-  cp web/public/fotufilm.mjs web/public/fotufilm.wasm "$LINKED.partial/"
+  "${LINK[@]}" -o "$LINKED.partial/fotufilm.mjs"
+  (cd "$LINKED.partial" && [[ -s fotufilm.mjs && -s fotufilm.wasm ]] && sha256sum fotufilm.mjs fotufilm.wasm > SHA256SUMS)
   mv "$LINKED.partial" "$LINKED"
 fi
+for file in fotufilm.mjs fotufilm.wasm; do
+  cp "$LINKED/$file" "web/public/.$file.partial"
+  mv "web/public/.$file.partial" "web/public/$file"
+done
 
 phase "Building the WebGPU module"
 FOTUFILM_WEBGPU_HALIDE=/opt/halide-webgpu EMSDK_ROOT=/opt/emsdk bash tools/build-webgpu-wasm.sh "$OUTPUT"
@@ -160,6 +179,7 @@ EMSDK_ROOT=/opt/emsdk bash tools/build-hdr-wasm.sh
 bash /engine/scripts/wasm/build-raw.sh
 
 phase ""
+echo "$PACKS_KEY $LINK_KEY" > web/public/.immich-build-complete
 echo "[time] the whole build: $(( $(date +%s) - BUILD_START )) s"
 echo
 echo "Wrote engine/fotufilm/web/public: fotufilm.{mjs,wasm}, fotufilm-webgpu.{mjs,wasm}, $(ls web/public/packs/*.pack | wc -l | tr -d ' ') packs, raw/, hdr/."

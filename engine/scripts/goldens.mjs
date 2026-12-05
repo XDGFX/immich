@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.mjs'
 import { goldenSet } from '../goldens/sets.mjs'
 import { fotufilmRequest } from '../request/engine-request.mjs'
-import { writeBlobs } from './camera-raw.mjs'
+import { cameraRawVersion, writeBlobs } from './camera-raw.mjs'
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const build = join(engine, 'build', 'goldens')
@@ -36,7 +36,7 @@ function fail(message) {
  * profile cases with their blobs (from Camera Raw's folder, in a private folder mounted read only
  * at /profiles, removed afterwards).
  */
-async function render(lines, goldens) {
+async function render(lines, goldens, { approving = false } = {}) {
   if (!existsSync(join(engine, 'build', 'linux', 'render'))) fail('Run engine/scripts/build-linux.sh first.')
   mkdirSync(build, { recursive: true })
   const profiled = goldens.filter((golden) => golden.request.cameraProfile)
@@ -46,6 +46,21 @@ async function render(lines, goldens) {
   } catch (error) {
     fail(error.message)
   }
+  // A profile golden is checked only against the Adobe files it was made from: Camera Raw's
+  // updates change them, and then the golden is not the engine's to answer for.
+  if (blobs && !approving)
+    for (const golden of profiled) {
+      const now = JSON.stringify(blobs.sources(golden)), then = JSON.stringify(golden.profileFiles ?? null)
+      if (now !== then) {
+        blobs.remove()
+        fail(
+          `${golden.name} was approved with ${golden.cameraRaw ?? 'unrecorded'} Camera Raw files ${then}; ` +
+            `this Mac has ${cameraRawVersion() ?? 'an unknown version'} with ${now}. Approve again (goldens.mjs approve) only before ` +
+            'its process version first deploys.',
+        )
+      }
+    }
+  for (const golden of profiled) golden.profileSources = blobs.sources(golden)
   const rows = lines.map((fields, i) => {
     const golden = goldens[i]
     return golden.request.cameraProfile ? [...fields, `/profiles/${blobs.file(golden)}`] : fields
@@ -99,12 +114,16 @@ if (command === 'check') {
       '',
     ]),
     set,
+    { approving: true },
   )
   if (status) fail('Rendering failed; nothing was approved.')
   mkdirSync(goldenDir(version), { recursive: true })
   const goldens = set.map((golden) => {
     copyFileSync(join(out, golden.file), join(goldenDir(version), golden.file))
-    return { ...golden, sha256: sha256(join(out, golden.file)) }
+    const { profileSources, ...kept } = golden
+    // A profile golden records the Adobe files it was made from (path and hash, never their data).
+    const sources = profileSources ? { cameraRaw: cameraRawVersion(), profileFiles: profileSources } : {}
+    return { ...kept, ...sources, sha256: sha256(join(out, golden.file)) }
   })
   const manifest = {
     comment:

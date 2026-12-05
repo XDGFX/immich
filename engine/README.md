@@ -56,7 +56,7 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection
+node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs engine/web/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection
 
 # A profiles folder for immich-render: only what the library's cameras need, out of Camera Raw's
 # (the camera list from Immich's EXIF table; the query is in the script). Never into the repo.

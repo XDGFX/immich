@@ -2,7 +2,7 @@
 
 What the engine takes and what `immich-render` returns. The edit model maps an edit to an engine
 request; this document fixes the request and the container's API, and nothing here maps an edit.
-`schema.json` is the request as JSON Schema; `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
+`schema.json` is the request as JSON Schema (all but one rule: JSON Schema as `engine-request.mjs` reads it cannot say that `cameraProfile` needs `requestVersion` 2, so that rule is in `parseEngineRequest` and stated below); `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
 A change to either file is made in its own commit and named in the hand-off notes.
 
 ## The engine request
@@ -114,6 +114,51 @@ look of that name (a LookTable) drawn after Adobe Standard. What the engine leav
 and why: no tone curve (the profile's, or Adobe Color's point curve), no clipping (values above
 1 and below 0 keep their range), and the LookTable sees the original at its own exposure, not the
 edit's. `docs/research/camera-profiles.md` has the reasoning and what Adobe's files hold.
+
+#### Where a profile here is not Lightroom's
+
+Close, not identical. An imported Lightroom edit that names Adobe Standard or Adobe Color renders
+with Adobe's own files, but differs from Lightroom in these ways, every one of them known:
+
+1. **No tone curve.** Neither the DCP's ProfileToneCurve (56 of Adobe's 1,306 Adobe Standard files
+   have one) nor, when a profile has none, Camera Raw's default curve, nor Adobe Color's PV2012
+   point curve is applied. Adobe tuned the profiles' HueSatMaps and LookTables to be seen through
+   those curves, so saturation and hue differ too, not only contrast: Adobe Color differs from
+   Adobe Standard here by its table alone.
+2. **Adobe Color's table after Adobe Standard's** is an inference (the DNG SDK parses looks but
+   never renders them). If Camera Raw replaces the DCP's LookTable instead, Adobe Color here is off
+   by Adobe Standard's LookTable. Not checked against Lightroom.
+3. **The calibration weight is fixed by the as-shot white.** The two ColorMatrices, ForwardMatrices
+   and HueSatMaps are mixed for the original's own white; the edit's Temperature and Tint
+   (`light`) are applied later, as RGB gains, so a white balance far from the as-shot one never
+   picks the matrices again as Camera Raw's does.
+4. **The white's temperature by McCamy's formula**, as the decode's own does; the DNG SDK uses
+   Robertson's. A slightly different mixing weight.
+5. **A DNG's CameraCalibration is ignored** for the profile: the neutral it reads has only
+   AnalogBalance divided out (`RawDecode.cpp`, `camera_neutral`). Camera Raw applies a DNG's
+   CameraCalibration when its signature matches the profile's. Adobe has no profile for the
+   library's DNG cameras today (Pixel 10, DJI MC211), so it does not arise yet.
+6. **The LookTable sees the original at its own exposure.** Lightroom's sees the edit's Exposure
+   and, for a raw that is not a DNG, Camera Raw's per-camera baseline exposure; here neither. Only
+   which value division of a 3-D table a pixel reads moves.
+7. **No clipping.** Camera Raw clips to 0–1 before the HueSatMap and after the exposure ramp; here
+   values outside keep their range (inside 0–1 the result is the DNG's).
+8. **Adobe's files change.** Camera Raw updates can change a camera's profile; the goldens record
+   Camera Raw's version and the hash of each file they were made from (`goldens/pv1.json`), and
+   fail, naming them, when this Mac's differ.
+
+#### Which cameras have profiles
+
+`immich-render` matches a profile to an original exactly, by name: the DCP's UniqueCameraModel
+against the original's camera as LibRaw reads it (a DNG's UniqueCameraModel, otherwise LibRaw's
+normalised make and model, which follow Adobe's DNG Converter). A camera whose DCP spells the
+model otherwise is offered no profile (`cameraProfiles` `[]`), never another camera's. Checked on
+Cal's library (Immich's EXIF table on the trial server, December 2026; one raw of each camera
+probed with LibRaw): every raw camera that has an Adobe Standard DCP is named by LibRaw exactly as
+its DCP names it, so all are offered profiles: Nikon D3200 and D40, Panasonic DC-GH5, Canon EOS
+1100D and EOS 5D Mark III, and the 2016 Pixel's DNGs (`Pixel-Google-google`, Adobe's own name for
+them). The DJI MC211 and Pixel 10 have no Adobe profile; the other cameras in the library (iPhone
+5s, Nexus 5, LG-D855, GoPro HERO) left only JPEGs, which take none.
 
 - Only a colour camera raw takes a camera profile. Camera default (no `cameraProfile`) is unchanged.
 - **The engine never falls back.** A request naming a profile the host cannot render is refused

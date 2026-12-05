@@ -53,7 +53,8 @@ it depends on value). No file has ProfileHueSatMapEncoding, so HueSatMaps are li
 
 The three fixture cameras with an Adobe Standard DCP on this Mac are the Canon EOS 1100D, Nikon
 D3200 and Panasonic DC-GH5. There is none for the Pixel 10 or the DJI MC211, so those report no
-profiles. Adobe's camera model names match LibRaw's normalised make and model ("Nikon D3200",
+profiles. Across the library, LibRaw names every raw camera that has one exactly as its DCP does
+(the contract's "Which cameras have profiles" lists them). Adobe's camera model names match LibRaw's normalised make and model ("Nikon D3200",
 "Canon EOS 1100D", "Panasonic DC-GH5"), and a DNG's UniqueCameraModel tag (as the DNG
 specification matches a profile).
 
@@ -120,6 +121,21 @@ from the DNG pipeline on purpose in four ways:
   division of a 3-D LookTable a pixel reads.
 - **Camera default stays Fotufilm's**: no profile means exactly today's decode, Fotufilm's
   `CameraProfileCorrection` included. A profile replaces that correction, as it replaces the matrix.
+
+## Everything that keeps it from being Lightroom's
+
+The contract lists these for the importer, which flags these profiles as approximated
+(`engine/request/README.md`, "Where a profile here is not Lightroom's"):
+
+- no tone curve, and since Adobe tuned the tables under its curves, saturation and hue differ too;
+- Adobe Color's table after Adobe Standard's is an inference, unchecked against Lightroom;
+- the calibrations are mixed for the as-shot white, never re-picked for the edit's white balance;
+- McCamy's temperature rather than the DNG SDK's Robertson;
+- a DNG's CameraCalibration is not applied for the profile;
+- the LookTable reads the original's own exposure, without the edit's Exposure or Camera Raw's
+  per-camera baseline;
+- nothing is clipped;
+- Camera Raw updates change Adobe's files: the goldens record the version and each file's hash.
 
 ## What "Camera default" is not
 

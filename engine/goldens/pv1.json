@@ -403,6 +403,13 @@
         }
       },
       "cameraModel": "Nikon D3200",
+      "cameraRaw": "Camera Raw 17.1 (2100)",
+      "profileFiles": [
+        {
+          "file": "CameraProfiles/Adobe Standard/Nikon D3200 Adobe Standard.dcp",
+          "sha256": "7786dcda8376ce49b9116cf1ea088a97cbac859fa36312cbcae1144905b8b2a9"
+        }
+      ],
       "sha256": "089d4ea3e605414f2024f9b6ab64193e1fe07cc082e959525362b849ffc38ac2"
     },
     {
@@ -417,6 +424,17 @@
         }
       },
       "cameraModel": "Nikon D3200",
+      "cameraRaw": "Camera Raw 17.1 (2100)",
+      "profileFiles": [
+        {
+          "file": "CameraProfiles/Adobe Standard/Nikon D3200 Adobe Standard.dcp",
+          "sha256": "7786dcda8376ce49b9116cf1ea088a97cbac859fa36312cbcae1144905b8b2a9"
+        },
+        {
+          "file": "Settings/Adobe/Profiles/Adobe Raw/Adobe Color.xmp",
+          "sha256": "8aff634b83e835436a92d86f2ecf6a3b9d5a15660bee4e2a6ba3a197d1de4e08"
+        }
+      ],
       "sha256": "16cbb5cf03d312378f78291ca768aa4b18d0a96072dbd183733d22df67f0c1d4"
     },
     {
@@ -431,6 +449,17 @@
         }
       },
       "cameraModel": "Panasonic DC-GH5",
+      "cameraRaw": "Camera Raw 17.1 (2100)",
+      "profileFiles": [
+        {
+          "file": "CameraProfiles/Adobe Standard/Panasonic DC-GH5 Adobe Standard.dcp",
+          "sha256": "39bf677af2f38aa3c87ce3e164692fd47c07771d637df53a59e9aaa32aa4dafa"
+        },
+        {
+          "file": "Settings/Adobe/Profiles/Adobe Raw/Adobe Color.xmp",
+          "sha256": "8aff634b83e835436a92d86f2ecf6a3b9d5a15660bee4e2a6ba3a197d1de4e08"
+        }
+      ],
       "sha256": "7bae4b5dc73336cfc724db33f1b88b7e000163df86d6d919bade6e7821d3adb5"
     },
     {
@@ -450,6 +479,13 @@
         }
       },
       "cameraModel": "Panasonic DC-GH5",
+      "cameraRaw": "Camera Raw 17.1 (2100)",
+      "profileFiles": [
+        {
+          "file": "CameraProfiles/Adobe Standard/Panasonic DC-GH5 Adobe Standard.dcp",
+          "sha256": "39bf677af2f38aa3c87ce3e164692fd47c07771d637df53a59e9aaa32aa4dafa"
+        }
+      ],
       "sha256": "7cf4aa3c84fc6a28da3f00ef8a4694c32c4898e93a2e6fb44c0e21c42a5eedec"
     },
     {
@@ -464,6 +500,13 @@
         }
       },
       "cameraModel": "Canon EOS 1100D",
+      "cameraRaw": "Camera Raw 17.1 (2100)",
+      "profileFiles": [
+        {
+          "file": "CameraProfiles/Adobe Standard/Canon EOS 1100D Adobe Standard.dcp",
+          "sha256": "0edb30bfa92bcebbc23861cae1eef2656fb491c49236572dda31ba053767a098"
+        }
+      ],
       "sha256": "cd997c2d6307ff11f568098f761563cbcad1bc997bb6a5e698b5129ec5a40f63"
     },
     {

@@ -19,7 +19,10 @@ TTY=()
 # IMMICH_ENGINE_PROFILES: a folder of camera profile blobs, read only at /profiles (goldens.mjs).
 PROFILES=()
 [[ -n "${IMMICH_ENGINE_PROFILES:-}" ]] && PROFILES=(-v "$IMMICH_ENGINE_PROFILES:/profiles:ro")
-exec docker run --rm -i ${TTY[@]+"${TTY[@]}"} --memory "${IMMICH_ENGINE_MEMORY:-8g}" \
+# No swap beyond the limit: Docker's default (twice the limit) is more than OrbStack's 12 GB VM, so a
+# job that overran swapped the whole VM instead of being killed; Docker twice stopped answering.
+MEMORY="${IMMICH_ENGINE_MEMORY:-8g}"
+exec docker run --rm -i ${TTY[@]+"${TTY[@]}"} --memory "$MEMORY" --memory-swap "$MEMORY" \
   -v "$ENGINE:/engine" -v "$FIXTURES:/fixtures:ro" ${PROFILES[@]+"${PROFILES[@]}"} -w /engine \
   -e IMMICH_ENGINE_FIXTURES=/fixtures \
   "immich-engine-$TARGET" "$@"
