@@ -37,6 +37,7 @@
   } from '@immich/edit-model';
   import {
     isHttpError,
+    markFotufilmEditorPresent,
     type AssetResponseDto,
     type FotufilmEditsResponseDto,
     type FotufilmOriginalResponseDto,
@@ -81,6 +82,9 @@
   /** The error body's code when a save is refused because the sidecar cannot be parsed. */
   const SIDECAR_UNREADABLE = 'fotufilm-sidecar-unreadable';
 
+  /** How often the editor tells the server it is open: well inside the 5 minutes a rendered copy waits for. */
+  const HEARTBEAT_MS = 30_000;
+
   // svelte-ignore state_referenced_locally
   let asset = $state(opened);
   let frames = $state<AssetResponseDto[]>([]);
@@ -105,6 +109,7 @@
   let unreadable = $state<string | null>(null);
   /** Why the server last could not render this original's edit into Immich's files. */
   let renderFailure = $state<{ code: string; message: string } | null>(null);
+  let copyFailure = $state<{ code: string; message: string } | null>(null);
   let frame = $state.raw<Pixels>();
   let historyOpen = $state(false);
 
@@ -158,6 +163,7 @@
     response = next;
     unreadable = next.unreadableReason;
     renderFailure = next.renderFailure;
+    copyFailure = next.renderedCopyFailure;
     entries = toEntries(next);
   };
 
@@ -255,6 +261,21 @@
 
   onMount(() => {
     void open(asset);
+  });
+
+  /**
+  One session for as long as the editor is open, moving along the filmstrip included: the server holds
+  back the rendered copy of every original the session has had open.
+  */
+  const presenceSession = crypto.randomUUID();
+  $effect(() => {
+    const id = asset.id;
+    // A missed heartbeat only lets a rendered copy be written sooner.
+    const beat = () =>
+      void markFotufilmEditorPresent({ id, fotufilmEditorPresenceDto: { session: presenceSession } }).catch(() => {});
+    beat();
+    const timer = setInterval(beat, HEARTBEAT_MS);
+    return () => clearInterval(timer);
   });
 
   /**
@@ -524,6 +545,7 @@
       <DarkroomStatus
         {unreadable}
         {renderFailure}
+        {copyFailure}
         serverFallback={response?.profileFallback ?? null}
         process={isOldProcess(darkroom.edit, currentProcess)
           ? { version: darkroom.edit.processVersion, current: currentProcess }

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Immich fork: the one status icon in the top bar. Its popover says what is wrong or not exact
   // about the photo, most pressing first: an unreadable sidecar, a render Immich's files could not
-  // get, an older process version (with hold to compare and Update), a camera profile shown as
+  // get, a rendered copy that could not be written, an older process version (with hold to compare and Update), a camera profile shown as
   // Camera default, then the Lightroom import's flags, approximated before dropped.
   import type { ProfileFallbackReason } from '#lib/darkroom/camera-profile.ts';
   import { flagRows } from '#lib/darkroom/import-flags.ts';
@@ -11,6 +11,7 @@
   let {
     unreadable,
     renderFailure,
+    copyFailure,
     serverFallback,
     process,
     previewFallback,
@@ -22,6 +23,8 @@
   }: {
     unreadable: string | null;
     renderFailure: { code: string; message: string } | null;
+    /** Why the current edit's rendered copy beside the original could not be written. */
+    copyFailure: { code: string; message: string } | null;
     /** The camera profile Immich's files were rendered without. */
     serverFallback: { profile: string; reason: string } | null;
     /** The edit's process version and the current one, when the edit's is older. */
@@ -51,6 +54,7 @@
   const count = $derived(
     Number(!!unreadable) +
       Number(!!renderFailure) +
+      Number(!!copyFailure) +
       Number(!!process) +
       Number(!!previewFallback) +
       Number(!!serverFallback) +
@@ -105,6 +109,20 @@
               {renderFailure.code === ORIGINAL_TOO_LARGE
                 ? $t('darkroom_render_original_too_large')
                 : $t('darkroom_render_failed', { values: { reason: renderFailure.message } })}
+            </p>
+          </section>
+        {/if}
+        {#if copyFailure}
+          <section
+            data-section="copy-failure"
+            data-testid="darkroom-copy-failure"
+            data-code={copyFailure.code}
+            title={copyFailure.message}
+          >
+            <p class="t">
+              {copyFailure.code === ORIGINAL_TOO_LARGE
+                ? $t('darkroom_copy_original_too_large')
+                : $t('darkroom_copy_failed', { values: { reason: copyFailure.message } })}
             </p>
           </section>
         {/if}

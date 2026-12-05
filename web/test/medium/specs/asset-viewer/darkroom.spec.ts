@@ -348,6 +348,40 @@ test.describe('darkroom', () => {
     expect(api.updateAsset).toHaveBeenCalledWith({ params: { id: photos[1].id }, body: { rating: null } });
   });
 
+  test.describe('when the server could not write the rendered copy', () => {
+    for (const [code, key] of [
+      ['original-too-large', 'darkroom_copy_original_too_large'],
+      ['render-failed', 'darkroom_copy_failed'],
+    ] as const) {
+      test(`shows ${code} in the status popover`, async ({ page, app, data }) => {
+        data.setFotufilmEdits(photos[1].id, {
+          ...data.getFotufilmEdits(photos[1].id),
+          renderedCopyFailure: { code, message: `${code} in this test` },
+        });
+
+        await openEditor(page, app);
+        await darkroom(page).status.click();
+
+        const failure = page.getByTestId('darkroom-copy-failure');
+        await expect(failure).toHaveText(key);
+        await expect(failure).toHaveAttribute('data-code', code);
+        await expect(page.getByTestId('darkroom-render-failure')).toHaveCount(0);
+      });
+    }
+  });
+
+  test('tells the server it is open, as one session along the filmstrip', async ({ page, app, api }) => {
+    await openEditor(page, app);
+    const beats = () =>
+      api.markFotufilmEditorPresent.calls.map(({ params, body }) => ({ id: params.id, session: body.session }));
+    await expect.poll(() => beats().map(({ id }) => id)).toContain(photos[1].id);
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect.poll(() => beats().map(({ id }) => id)).toContain(photos[2].id);
+    expect(new Set(beats().map(({ session }) => session)).size).toBe(1);
+  });
+
   test('moves through the shoot with the arrow keys', async ({ page, app }) => {
     await openEditor(page, app);
     const room = darkroom(page);

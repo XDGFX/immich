@@ -155,6 +155,7 @@ export const createHandlers = (data: MockData): Handlers => {
     renameFotufilmEdit: ({ params, body }) => ({ json: data.renameFotufilmEdit(params.id, params.editId, body.name) }),
     seeFotufilmLightroomEdit: ({ params, body }) => ({ json: data.seeFotufilmLightroomEdit(params.id, body.source) }),
     getFotufilmOriginal: ({ params }) => ({ json: data.getFotufilmOriginal(params.id) }),
+    markFotufilmEditorPresent: () => ({ status: 204 }),
     getFotufilmCameraProfile: () => ({
       status: 404,
       json: { message: 'No profiles folder', code: 'profile-unavailable' },

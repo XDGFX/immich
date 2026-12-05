@@ -884,6 +884,8 @@
   "darkroom_control_vibrance": "Vibrance",
   "darkroom_control_warmth": "Warmth",
   "darkroom_control_whites": "Whites",
+  "darkroom_copy_failed": "No rendered copy of this edit was written beside the original: {reason}",
+  "darkroom_copy_original_too_large": "No rendered copy of this edit was written beside the original: it is too large for the server to render (over its pixel limit).",
   "darkroom_develop": "Develop",
   "darkroom_drag_split": "Drag to move the split",
   "darkroom_editor": "Editor",

@@ -112,6 +112,7 @@ export class MockData {
         unreadableReason: null,
         renderFailure: null,
         profileFallback: null,
+        renderedCopyFailure: null,
         processVersion: 1,
         lightroom: [],
       }
