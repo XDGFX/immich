@@ -20,6 +20,8 @@ import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { DB } from 'src/schema/index.js';
+import { up as addRenderedCopyExclusion } from 'src/schema/migrations/1796520000001-ExcludeFotufilmRenderedCopies.js';
+import { RENDERED_COPY_EXCLUSION } from 'src/services/fotufilm-files.js';
 import { LibraryService } from 'src/services/library.service.js';
 import { MetadataService } from 'src/services/metadata.service.js';
 import { systemConfigStub } from 'test/fixtures/system-config.stub.js';
@@ -141,7 +143,6 @@ class LibraryTestContext extends MediumTestContext<typeof LibraryService> {
   }
 }
 
-// eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = (db?: Kysely<DB>) => {
   const ctx = new LibraryTestContext(db || defaultDatabase);
   return { sut: ctx.sut, ctx };
@@ -479,6 +480,32 @@ describe(LibraryService.name, () => {
       await ctx.scan(library.id);
 
       await expect(ctx.getAssetPaths(library.id)).resolves.toEqual([assetB]);
+    });
+
+    // Immich fork: rendered copies sit beside their originals and never become assets.
+    it('does not import rendered copies, in any case, once the migration has run', async () => {
+      const { ctx } = setup(await getKyselyDB());
+      const original = await createFile(join(importRoot, 'P1000001.RW2'));
+      await createFile(join(importRoot, 'P1000001.RW2.edit.jpg'));
+      await createFile(join(importRoot, 'IMG_0002.JPG.EDIT.JPG'));
+      const library = await ctx.createLibrary({ importPaths: [importRoot], exclusionPatterns: ['**/@eaDir/**'] });
+
+      await addRenderedCopyExclusion(ctx.database);
+      await ctx.scan(library.id);
+
+      await expect(ctx.getAssetPaths(library.id)).resolves.toEqual([original]);
+      await expect(ctx.get(LibraryRepository).get(library.id)).resolves.toMatchObject({
+        exclusionPatterns: ['**/@eaDir/**', RENDERED_COPY_EXCLUSION],
+      });
+    });
+
+    it('excludes rendered copies from a new library', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+
+      const library = await sut.create({ ownerId: user.id });
+
+      expect(library.exclusionPatterns).toContain(RENDERED_COPY_EXCLUSION);
     });
 
     it('should not import assets covered by multiple exclusion patterns', async () => {

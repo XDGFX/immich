@@ -34,4 +34,24 @@ export class FotufilmOriginalTable {
   /** The camera profile the current edit's last render could not use, so Camera default was rendered. */
   @Column({ type: 'jsonb', nullable: true })
   profileFallback!: ProfileFallbackRecord | null;
+
+  /** When an edit was last saved, by the editor or by sync: the settle rules count from here. */
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  lastSavedAt!: Timestamp | null;
+
+  /** The save the rendered copy was last written for, or given up on; a later `lastSavedAt` is still to write. */
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  copySavedAt!: Timestamp | null;
+
+  /** Why the rendered copy of the current edit could not be written; null once one is. */
+  @Column({ type: 'jsonb', nullable: true })
+  copyFailure!: RenderFailure | null;
+
+  /** The editor session that last had the original open. Its heartbeat keeps every original it opened present. */
+  @Column({ type: 'uuid', nullable: true })
+  editorSession!: string | null;
+
+  /** When that editor session was last heard from. */
+  @Column({ type: 'timestamp with time zone', nullable: true })
+  editorSeenAt!: Timestamp | null;
 }

@@ -4,7 +4,10 @@
 // `crs:RawFileName` says which file it was written for; when that file is gone, the `-N` suffix is
 // stripped from both names to match them.
 import { crsDigest, isLightroomEdit, parseCrs, type CrsSettings } from '@immich/edit-model';
-import { extname, parse } from 'node:path';
+import { basename, dirname, extname, join, parse } from 'node:path';
+import type { LoggingRepository } from 'src/repositories/logging.repository.js';
+import type { MetadataRepository } from 'src/repositories/metadata.repository.js';
+import type { StorageRepository } from 'src/repositories/storage.repository.js';
 
 export type LightroomSourceKind = 'sidecar' | 'embedded';
 
@@ -99,4 +102,49 @@ export const isChangedInLightroom = (
     return seen[source] !== digest;
   }
   return imported.length > 0 && !imported.includes(digest);
+};
+
+type SourceReaders = {
+  storage: Pick<StorageRepository, 'readdir' | 'checkFileExists' | 'readFile'>;
+  metadata: Pick<MetadataRepository, 'readXmpPacket'>;
+  logger: Pick<LoggingRepository, 'warn'>;
+};
+
+/**
+Every Lightroom edit of an original: sidecars matched by name or `crs:RawFileName`, then the XMP
+inside a DNG, JPEG or TIFF. Derived on each request, never cached: the files are the truth.
+*/
+export const findLightroomSources = async (
+  { storage, metadata, logger }: SourceReaders,
+  originalPath: string,
+): Promise<LightroomSource[]> => {
+  const folder = dirname(originalPath);
+  const name = basename(originalPath);
+  let names: string[];
+  try {
+    names = await storage.readdir(folder);
+  } catch (error) {
+    logger.warn(`Cannot list ${folder} for Lightroom sidecars: ${error}`);
+    return [];
+  }
+
+  const sources: LightroomSource[] = [];
+  for (const sidecar of candidateSidecars(name, names).sort()) {
+    const path = join(folder, sidecar);
+    const buffer = (await storage.checkFileExists(path)) ? await storage.readFile(path) : undefined;
+    const text = buffer?.toString('utf8');
+    const found = text === undefined ? undefined : lightroomSourceOf(sidecar, 'sidecar', text);
+    if (found && sidecarBelongsTo(name, sidecar, found.settings.values.RawFileName, names)) {
+      sources.push(found);
+    }
+  }
+
+  if (canHoldEmbeddedEdit(name)) {
+    const xmp = await metadata.readXmpPacket(originalPath);
+    const found = xmp === undefined ? undefined : lightroomSourceOf(name, 'embedded', xmp);
+    if (found) {
+      sources.push(found);
+    }
+  }
+  return sources;
 };

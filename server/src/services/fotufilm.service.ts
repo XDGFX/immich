@@ -10,7 +10,7 @@ import {
 } from '@immich/edit-model';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { basename, dirname, extname, join, parse } from 'node:path';
+import { dirname, extname, join, parse } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { OnEvent } from 'src/decorators.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
@@ -26,15 +26,8 @@ import { AssetFileType, AssetType, JobName, Permission } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import { BaseService } from 'src/services/base.service.js';
-import {
-  canHoldEmbeddedEdit,
-  candidateSidecars,
-  isChangedInLightroom,
-  lightroomSourceOf,
-  sidecarBelongsTo,
-  type LightroomSource,
-} from 'src/services/fotufilm-lightroom.js';
-import { mimeTypes } from 'src/utils/mime-types.js';
+import { assertWriteTarget, removeRenderedCopy, sidecarPathFor } from 'src/services/fotufilm-files.js';
+import { findLightroomSources, isChangedInLightroom, type LightroomSource } from 'src/services/fotufilm-lightroom.js';
 
 /** A save refused because its sidecar cannot be parsed, naming the sidecar. */
 export class FotufilmSidecarUnreadableException extends ConflictException {
@@ -49,31 +42,6 @@ export class FotufilmProfileUnavailableException extends NotFoundException {
     super({ message, code: FotufilmErrorCode.ProfileUnavailable });
   }
 }
-
-/** Where an original's edits live: `NAME.xmp` beside a raw, `NAME.ext.xmp` beside anything else. */
-export const sidecarPathFor = (originalPath: string) =>
-  mimeTypes.isRaw(originalPath)
-    ? join(dirname(originalPath), `${parse(originalPath).name}.xmp`)
-    : `${originalPath}.xmp`;
-
-export class OriginalWriteError extends Error {
-  constructor(target: string) {
-    super(`Refusing to write ${target}: the editor writes sidecars only, never an original`);
-    this.name = 'OriginalWriteError';
-  }
-}
-
-/**
-The one rule for every file the fork writes: an `.xmp` sidecar (or a sidecar's temporary copy, renamed
-over it once written), and never the original.
-*/
-export const assertSidecarTarget = (target: string, originalPath: string) => {
-  const name = target.toLowerCase();
-  const sidecar = name.endsWith('.xmp') || /\.xmp\.[\da-f-]{36}\.tmp$/.test(name);
-  if (name === originalPath.toLowerCase() || !sidecar) {
-    throw new OriginalWriteError(target);
-  }
-};
 
 /** The stem-named sidecar a new `NAME.ext.xmp` would hide from Immich (a raw+JPEG pair's). */
 const stemSidecarFor = (originalPath: string) =>
@@ -101,6 +69,20 @@ export class FotufilmService extends BaseService {
   async saveEdit(auth: AuthDto, id: string, { edit }: FotufilmEditSaveDto): Promise<FotufilmEditsResponseDto> {
     await this.requireAccess({ auth, permission: Permission.AssetEditCreate, ids: [id] });
     const asset = await this.imageAsset(id);
+    await this.store(asset, edit);
+    return this.response(asset);
+  }
+
+  /**
+  A sync save (#33's job, which checks access for the whole sync): stored exactly as an editor save,
+  so it counts as a save for the rendered copy's settle rules.
+  */
+  async saveSynced(id: string, edit: Edit): Promise<void> {
+    await this.store(await this.imageAsset(id), edit);
+  }
+
+  private async store(asset: ImageAsset, edit: Edit): Promise<void> {
+    const { id } = asset;
     if (edit.formatVersion !== FORMAT_VERSION) {
       throw new BadRequestException(`Edits are saved in format version ${FORMAT_VERSION}`);
     }
@@ -123,17 +105,24 @@ export class FotufilmService extends BaseService {
     await this.fotufilmEditRepository.setRenderFailure(id, null);
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
-    if (edit.importedFrom !== null) {
-      // A Lightroom edit saved as it is now has been seen. Any other source keeps its mark: only
-      // picking a Lightroom edit clears it, and an older import saved again sees nothing new.
-      const sources = await this.lightroomSources(asset);
-      const imported = sources.find((source) => source.digest === edit.importedFrom);
-      if (imported) {
-        await this.fotufilmEditRepository.setLightroomSeen(id, { [imported.source]: imported.digest });
-      }
+    // The rendered copy waits for the edit to settle, except after a revert: then it goes at once.
+    if (isUnedited(edit)) {
+      await removeRenderedCopy(this.storageRepository, asset.originalPath);
+      await this.fotufilmEditRepository.markSaved(id, new Date(), { copyDone: true });
+    } else {
+      await this.fotufilmEditRepository.markSaved(id, new Date());
     }
 
-    return this.response(asset);
+    if (edit.importedFrom === null) {
+      return;
+    }
+    // A Lightroom edit saved as it is now has been seen. Any other source keeps its mark: only
+    // picking a Lightroom edit clears it, and an older import saved again sees nothing new.
+    const sources = await this.lightroomSources(asset);
+    const imported = sources.find((source) => source.digest === edit.importedFrom);
+    if (imported) {
+      await this.fotufilmEditRepository.setLightroomSeen(id, { [imported.source]: imported.digest });
+    }
   }
 
   /** Renames a saved edit, in its sidecar. Which edit is current does not change. */
@@ -279,38 +268,12 @@ export class FotufilmService extends BaseService {
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id: assetId } });
   }
 
-  /**
-  Every Lightroom edit of an original: sidecars matched by name or `crs:RawFileName`, then the XMP
-  inside a DNG, JPEG or TIFF. Derived on each request, never cached: the files are the truth.
-  */
-  async lightroomSources(asset: ImageAsset): Promise<LightroomSource[]> {
-    const folder = dirname(asset.originalPath);
-    const name = basename(asset.originalPath);
-    let names: string[];
-    try {
-      names = await this.storageRepository.readdir(folder);
-    } catch (error) {
-      this.logger.warn(`Cannot list ${folder} for Lightroom sidecars: ${error}`);
-      return [];
-    }
-
-    const sources: LightroomSource[] = [];
-    for (const sidecar of candidateSidecars(name, names).sort()) {
-      const text = await this.readText(join(folder, sidecar));
-      const found = text === undefined ? undefined : lightroomSourceOf(sidecar, 'sidecar', text);
-      if (found && sidecarBelongsTo(name, sidecar, found.settings.values.RawFileName, names)) {
-        sources.push(found);
-      }
-    }
-
-    if (canHoldEmbeddedEdit(name)) {
-      const xmp = await this.metadataRepository.readXmpPacket(asset.originalPath);
-      const found = xmp === undefined ? undefined : lightroomSourceOf(name, 'embedded', xmp);
-      if (found) {
-        sources.push(found);
-      }
-    }
-    return sources;
+  /** Every Lightroom edit of an original, found afresh from its files. */
+  lightroomSources(asset: ImageAsset): Promise<LightroomSource[]> {
+    return findLightroomSources(
+      { storage: this.storageRepository, metadata: this.metadataRepository, logger: this.logger },
+      asset.originalPath,
+    );
   }
 
   /**
@@ -386,8 +349,8 @@ export class FotufilmService extends BaseService {
   */
   private async replaceFile(sidecarPath: string, originalPath: string, data: Buffer) {
     const temporary = `${sidecarPath}.${randomUUID()}.tmp`;
-    assertSidecarTarget(sidecarPath, originalPath);
-    assertSidecarTarget(temporary, originalPath);
+    assertWriteTarget(sidecarPath, originalPath);
+    assertWriteTarget(temporary, originalPath);
     try {
       await this.storageRepository.createOrOverwriteFile(temporary, data);
       await this.storageRepository.rename(temporary, sidecarPath);
@@ -427,6 +390,7 @@ export class FotufilmService extends BaseService {
       unreadableReason: state?.unreadableReason ?? null,
       renderFailure: state?.renderFailure ?? null,
       profileFallback: state?.profileFallback ?? null,
+      renderedCopyFailure: state?.copyFailure ?? null,
       processVersion: PROCESS_VERSION,
       lightroom,
     };
