@@ -30,6 +30,7 @@ const darkroom = (page: Page) => {
     save: root.getByRole('button', { name: 'darkroom_save', exact: true }),
     saveError: page.getByTestId('darkroom-save-error'),
     unreadable: page.getByTestId('darkroom-unreadable'),
+    status: page.getByTestId('darkroom-status'),
   };
 };
 
@@ -208,6 +209,7 @@ test.describe('darkroom', () => {
     await room.save.click();
 
     await expect(room.saveError).toBeVisible();
+    await room.status.click();
     await expect(room.unreadable).toHaveAttribute('title', /IMG_0002\.JPG\.xmp is not well-formed XML/);
     await expect(room.root).toHaveAttribute('data-ready', 'true');
     expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
@@ -219,15 +221,14 @@ test.describe('darkroom', () => {
       ['original-too-large', 'darkroom_render_original_too_large'],
       ['render-failed', 'darkroom_render_failed'],
     ] as const) {
-      test(`shows ${code} in the top bar`, async ({ page, app, data }) => {
+      test(`shows ${code} in the status popover`, async ({ page, app, data }) => {
         data.setFotufilmEdits(photos[1].id, {
-          edits: [],
-          currentId: null,
-          unreadableReason: null,
+          ...data.getFotufilmEdits(photos[1].id),
           renderFailure: { code, message: `${code} in this test` },
         });
 
         await openEditor(page, app);
+        await darkroom(page).status.click();
 
         const failure = page.getByTestId('darkroom-render-failure');
         await expect(failure).toHaveText(key);
@@ -238,6 +239,7 @@ test.describe('darkroom', () => {
 
     test('shows nothing when the last render succeeded', async ({ page, app }) => {
       await openEditor(page, app);
+      await expect(darkroom(page).status).toHaveCount(0);
       await expect(page.getByTestId('darkroom-render-failure')).toHaveCount(0);
     });
   });

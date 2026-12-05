@@ -1,6 +1,6 @@
 // Immich fork: the develop panels in engine order, and how each slider looks. Ranges and defaults
 // come from the edit model's part schemas; this adds only labels, ramps and formatting.
-import { PART_SCHEMAS, type PartName } from '@immich/edit-model';
+import { PART_SCHEMAS, type PanelPartName as PartName } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
 /** A hairline ramp showing what a control does, with a swatch at each end. */

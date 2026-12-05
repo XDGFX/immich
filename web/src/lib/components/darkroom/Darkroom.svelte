@@ -2,17 +2,39 @@
   // Immich fork: the editor, in the Safelight style. Presets and history on the left, the photo and
   // its shoot's filmstrip in the centre, scopes and the develop panels in engine order on the right.
   // It replaces Immich's crop/rotate/mirror editor (AssetViewer.svelte).
+  import { previewProfile } from '#lib/darkroom/camera-profile.ts';
   import { PANELS, type Control } from '#lib/darkroom/controls.ts';
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
   import { Darkroom, type CompareMode, type StepKind, type StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
+  import {
+    editForEntry,
+    editToSave,
+    importFlagsFor,
+    openingEntry,
+    versionEntries,
+    type VersionEntry,
+    type VersionsInput,
+  } from '#lib/darkroom/versions.ts';
   import { executeMutation, queryClient } from '#lib/queries/client.ts';
-  import { getFotufilmEditsQuery, saveFotufilmEditMutation } from '#lib/queries/fotufilm.query.ts';
+  import {
+    getFotufilmEditsQuery,
+    getFotufilmOriginalQuery,
+    renameFotufilmEditMutation,
+    saveFotufilmEditMutation,
+    seeFotufilmLightroomEditMutation,
+  } from '#lib/queries/fotufilm.query.ts';
   import { getServerErrorMessage } from '#lib/utils/handle-error.ts';
   import '@fontsource-variable/hanken-grotesk';
-  import { STOCKS, editName, newEdit, type Edit, type PartName } from '@immich/edit-model';
-  import { isHttpError, type AssetResponseDto } from '@immich/sdk';
+  import { STOCKS, isOldProcess, updatedProcess, type Edit, type PanelPartName as PartName } from '@immich/edit-model';
   import {
+    isHttpError,
+    type AssetResponseDto,
+    type FotufilmEditsResponseDto,
+    type FotufilmOriginalResponseDto,
+  } from '@immich/sdk';
+  import {
+    mdiCameraIris,
     mdiClose,
     mdiCompare,
     mdiFilmstrip,
@@ -30,9 +52,12 @@
   } from '@mdi/js';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
+  import CameraProfilePicker from './CameraProfilePicker.svelte';
   import CuratedSlider from './CuratedSlider.svelte';
   import DarkroomIcon from './DarkroomIcon.svelte';
   import DarkroomPreview from './DarkroomPreview.svelte';
+  import DarkroomStatus from './DarkroomStatus.svelte';
+  import DarkroomVersions from './DarkroomVersions.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import PanelSection from './PanelSection.svelte';
@@ -52,15 +77,25 @@
   let frames = $state<AssetResponseDto[]>([]);
   let darkroom = $state<Darkroom>();
   let sessionId = $state(crypto.randomUUID());
-  let savedOnce = $state(false);
+  /** The edit this session saved to, once it has: later saves in the session change it. */
+  let savedId = $state<string | null>(null);
   let savedAny = $state(false);
+  let response = $state<FotufilmEditsResponseDto>();
+  /** immich-render's description of the original; null when it could not be had in time. */
+  let original = $state<FotufilmOriginalResponseDto | null>(null);
+  // Raw: entries are replaced whole, never changed in place, and a saved edit is cloned from them.
+  let entries = $state.raw<VersionEntry[]>([]);
+  let loaded = $state.raw<VersionEntry>();
+  /** Whether the preview's engine renders camera profiles; undefined until it has loaded. */
+  let engineProfiles = $state<boolean>();
+  let profileFailed = $state(false);
+  let versionsOpen = $state(false);
+  let statusOpen = $state(false);
   let saving = $state(false);
   let saveError = $state<string>();
   let unreadable = $state<string | null>(null);
   /** Why the server last could not render this original's edit into Immich's files. */
   let renderFailure = $state<{ code: string; message: string } | null>(null);
-  /** immich-render's code for an original over its pixel limit: no render of it can succeed. */
-  const ORIGINAL_TOO_LARGE = 'original-too-large';
   let frame = $state.raw<Pixels>();
   let historyOpen = $state(false);
 
@@ -76,8 +111,72 @@
     switch: mdiToggleSwitchOutline,
     film: mdiFilmstrip,
     reset: mdiRestore,
+    profile: mdiCameraIris,
     cull: mdiStar,
   };
+
+  /** How long opening waits for immich-render to describe the original before going on without it. */
+  const ORIGINAL_WAIT_MS = 8000;
+  /** Files Lightroom keeps non-raw white balance for (a relative offset, not kelvin). */
+  const NOT_RAW = /\.(jpe?g|tiff?|png|heic|heif|webp|avif|gif)$/i;
+
+  const sessionTarget = $derived(savedId ?? sessionId);
+  const currentProcess = $derived(response?.processVersion ?? 1);
+  const preview = $derived(
+    darkroom
+      ? previewProfile(darkroom.edit.parts.cameraProfile.name, {
+          available: original && !original.problem ? original.cameraProfiles : null,
+          engine: engineProfiles,
+          failed: profileFailed,
+        })
+      : { render: null, fallback: null },
+  );
+
+  const toEntries = (edits: FotufilmEditsResponseDto) =>
+    versionEntries(edits as unknown as VersionsInput, {
+      raw: !NOT_RAW.test(asset.originalFileName),
+      asShotWhite: original?.asShotWhite ?? null,
+    });
+
+  const applyResponse = (next: FotufilmEditsResponseDto, loadedKey = loaded?.key) => {
+    response = next;
+    unreadable = next.unreadableReason;
+    renderFailure = next.renderFailure;
+    entries = toEntries(next);
+    loaded = entries.find((entry) => entry.key === loadedKey) ?? loaded;
+  };
+
+  /** Loads a version into the editor. Only Save makes it current. */
+  const load = (entry: VersionEntry) => {
+    loaded = entry;
+    darkroom = new Darkroom(editForEntry(entry, { sessionTarget, processVersion: currentProcess }));
+  };
+
+  const pick = (entry: VersionEntry) => {
+    load(entry);
+    if (entry.kind === 'lightroom' && entry.changed) {
+      void executeMutation(
+        seeFotufilmLightroomEditMutation,
+        [{ id: asset.id, fotufilmLightroomSeenDto: { source: entry.source } }],
+        { onSuccess: (next) => applyResponse(next, entry.key) },
+      );
+    }
+  };
+
+  const rename = async (editId: string, name: string) => {
+    await executeMutation(renameFotufilmEditMutation, [{ id: asset.id, editId, fotufilmEditRenameDto: { name } }], {
+      onSuccess: (next) => {
+        applyResponse(next);
+        if (darkroom?.edit.id === editId) {
+          darkroom.edit.name = name;
+        }
+      },
+    });
+  };
+
+  /** Within a time limit, or undefined: opening never waits long for immich-render. */
+  const within = <T,>(promise: Promise<T>, ms: number) =>
+    Promise.race([promise, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms))]);
 
   const stockName = (id: string | null) => (id ? (STOCKS[id]?.name ?? id) : undefined);
 
@@ -86,53 +185,53 @@
       values: { ...values, ...Object.fromEntries(Object.entries(terms ?? {}).map(([name, term]) => [name, $t(term)])) },
     });
 
-  /** Opens a photo: its current edit, as a new edit of this session, or a fresh one. */
+  /** Opens a photo on its current edit, else its Lightroom edit, else Camera original. */
   const open = async (photo: AssetResponseDto) => {
     asset = photo;
     darkroom = undefined;
     frame = undefined;
     saveError = undefined;
     sessionId = crypto.randomUUID();
-    savedOnce = false;
-    const {
-      edits,
-      currentId,
-      unreadableReason,
-      renderFailure: failure,
-    } = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
+    savedId = null;
+    engineProfiles = undefined;
+    profileFailed = false;
+    versionsOpen = false;
+    statusOpen = false;
+    const [edits, described] = await Promise.all([
+      queryClient.fetchQuery(getFotufilmEditsQuery(photo.id)),
+      within(
+        queryClient.fetchQuery(getFotufilmOriginalQuery(photo.id)).catch(() => undefined),
+        ORIGINAL_WAIT_MS,
+      ),
+    ]);
     if (photo.id !== asset.id) {
       return;
     }
-    unreadable = unreadableReason;
-    renderFailure = failure;
-    const current = (edits as Edit[]).find((edit) => edit.id === currentId);
-    darkroom = new Darkroom(newEdit({ id: sessionId, name: current?.name ?? '', parts: current?.parts }));
+    original = described ?? null;
+    applyResponse(edits, undefined);
+    load(openingEntry(entries));
   };
 
   onMount(() => {
     void open(asset);
   });
 
-  const save = async () => {
-    if (!darkroom || saving) {
+  /** Saves an edit and makes it current; the session saves to it from then on. */
+  const persist = async (edit: Edit) => {
+    if (!darkroom || !loaded || saving) {
       return;
     }
     saving = true;
     saveError = undefined;
-    const edit = $state.snapshot(darkroom.edit) as Edit;
-    if (!savedOnce) {
-      edit.name = editName({
-        film: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
-        date: new Date(),
-      });
-    }
+    const room = darkroom;
     await executeMutation(saveFotufilmEditMutation, [{ id: asset.id, fotufilmEditSaveDto: { edit: edit as never } }], {
-      onSuccess: () => {
-        darkroom!.edit.name = edit.name;
-        savedOnce = true;
+      onSuccess: (next) => {
+        savedId = edit.id;
         savedAny = true;
-        unreadable = null;
-        renderFailure = null;
+        room.edit.id = edit.id;
+        room.edit.name = edit.name;
+        room.edit.processVersion = edit.processVersion;
+        applyResponse(next, `saved:${edit.id}`);
       },
       onError: (error) => {
         const reason = getServerErrorMessage(error) ?? String(error);
@@ -144,6 +243,32 @@
       },
     });
     saving = false;
+  };
+
+  const save = () => {
+    if (!darkroom || !loaded) {
+      return;
+    }
+    const edit = $state.snapshot(darkroom.edit) as Edit;
+    return persist(
+      editToSave(edit, {
+        loaded,
+        sessionTarget,
+        savedInSession: savedId !== null,
+        filmName: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
+        now: new Date(),
+      }),
+    );
+  };
+
+  /** Update to current process: a new edit on the current process version; the old one is kept. */
+  const updateProcess = () => {
+    if (!darkroom) {
+      return;
+    }
+    darkroom.processPreview = null;
+    const edit = $state.snapshot(darkroom.edit) as Edit;
+    return persist(updatedProcess(edit, { id: crypto.randomUUID(), current: currentProcess }));
   };
 
   const close = () => onClose(asset, savedAny);
@@ -236,7 +361,10 @@
     switch (key) {
       case 'Escape': {
         return () => {
-          if (!room.leaveMode()) {
+          if (versionsOpen || statusOpen) {
+            versionsOpen = false;
+            statusOpen = false;
+          } else if (!room.leaveMode()) {
             close();
           }
         };
@@ -315,22 +443,8 @@
       ><DarkroomIcon path={mdiClose} /></button
     >
     <span class="file">{asset.originalFileName}</span>
-    {#if darkroom?.edit.name}<span class="edit-name">{darkroom.edit.name}</span>{/if}
-    {#if renderFailure}
-      <span
-        class="status"
-        title={renderFailure.message}
-        data-testid="darkroom-render-failure"
-        data-code={renderFailure.code}
-        >{renderFailure.code === ORIGINAL_TOO_LARGE
-          ? $t('darkroom_render_original_too_large')
-          : $t('darkroom_render_failed', { values: { reason: renderFailure.message } })}</span
-      >
-    {/if}
-    {#if unreadable}
-      <span class="status" title={unreadable} data-testid="darkroom-unreadable"
-        >{$t('darkroom_sidecar_unreadable')}</span
-      >
+    {#if darkroom && loaded}
+      <DarkroomVersions {entries} {loaded} onpick={pick} onrename={rename} bind:open={versionsOpen} />
     {/if}
     <span class="spacer"></span>
     {#if darkroom}
@@ -343,6 +457,23 @@
           { value: 'split', label: $t('darkroom_compare_split'), icon: mdiViewSplitVertical },
           { value: 'side', label: $t('darkroom_compare_side'), icon: mdiCompare },
         ]}
+      />
+    {/if}
+    {#if darkroom && loaded}
+      <DarkroomStatus
+        {unreadable}
+        {renderFailure}
+        serverFallback={response?.profileFallback ?? null}
+        process={isOldProcess(darkroom.edit, currentProcess)
+          ? { version: darkroom.edit.processVersion, current: currentProcess }
+          : null}
+        previewFallback={preview.fallback
+          ? { profile: darkroom.edit.parts.cameraProfile.name ?? '', reason: preview.fallback }
+          : null}
+        flags={importFlagsFor(loaded, entries)}
+        onhold={(holding) => darkroom && (darkroom.processPreview = holding ? currentProcess : null)}
+        onupdate={() => void updateProcess()}
+        bind:open={statusOpen}
       />
     {/if}
     {#if saveError}<span class="save-error" role="alert" title={saveError} data-testid="darkroom-save-error"
@@ -389,7 +520,16 @@
     <main class="centre">
       {#if darkroom}
         {#key asset.id}
-          <DarkroomPreview {asset} {darkroom} onframe={(pixels) => (frame = pixels)} />
+          <DarkroomPreview
+            {asset}
+            {darkroom}
+            cameraProfile={preview.render}
+            onframe={(pixels) => (frame = pixels)}
+            onprofile={(state) => {
+              engineProfiles = state.engine;
+              profileFailed = state.failed;
+            }}
+          />
         {/key}
       {:else}
         <div class="stage-placeholder"></div>
@@ -414,6 +554,21 @@
         <Scopes {frame} />
         {#if darkroom}
           {const room = darkroom}
+          <CameraProfilePicker
+            profile={room.edit.parts.cameraProfile.name}
+            available={original?.cameraProfiles ?? []}
+            fallback={preview.fallback !== null}
+            onchange={(name) =>
+              room.change(
+                'cameraProfile',
+                'name',
+                name,
+                name
+                  ? { key: 'darkroom_step_profile', values: { profile: name } }
+                  : { key: 'darkroom_step_profile', terms: { profile: 'darkroom_camera_default' } },
+                'profile',
+              )}
+          />
           {#each PANELS as panel (panel.part)}
             {const part = room.edit.parts[panel.part]}
             {const changed = changedIn(panel.part)}
@@ -543,20 +698,8 @@
     padding: 0 var(--pad);
     border-bottom: 1px solid var(--line);
   }
-  .file,
-  .edit-name {
+  .file {
     color: var(--muted);
-  }
-  .edit-name::before {
-    content: '·';
-    margin-right: 8px;
-  }
-  .status {
-    padding: 2px 8px;
-    border-radius: var(--r-sm);
-    color: var(--accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
-    font-size: 12px;
   }
   .spacer {
     flex: 1;

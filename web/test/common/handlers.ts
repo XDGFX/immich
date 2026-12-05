@@ -152,6 +152,13 @@ export const createHandlers = (data: MockData): Handlers => {
     getAssetsByOriginalPath: ({ params }) => ({ json: data.assetsInFolder(params.path) }),
     getFotufilmEdits: ({ params }) => ({ json: data.getFotufilmEdits(params.id) }),
     saveFotufilmEdit: ({ params, body }) => ({ json: data.saveFotufilmEdit(params.id, body.edit) }),
+    renameFotufilmEdit: ({ params, body }) => ({ json: data.renameFotufilmEdit(params.id, params.editId, body.name) }),
+    seeFotufilmLightroomEdit: ({ params, body }) => ({ json: data.seeFotufilmLightroomEdit(params.id, body.source) }),
+    getFotufilmOriginal: ({ params }) => ({ json: data.getFotufilmOriginal(params.id) }),
+    getFotufilmCameraProfile: () => ({
+      status: 404,
+      json: { message: 'No profiles folder', code: 'profile-unavailable' },
+    }),
 
     getAllSharedLinks: () => ({ json: data.sharedLinkList() }),
     getMySharedLink: ({ params = {} }) => {

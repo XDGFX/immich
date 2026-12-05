@@ -7,6 +7,7 @@
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
   import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
+  import { giveCameraProfile, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
   import {
     ENGINE_API_VERSION,
     EngineVersionError,
@@ -14,14 +15,33 @@
     type EngineBackend,
     type EngineRender,
   } from '#lib/engine/engine.ts';
+  import { queryClient } from '#lib/queries/client.ts';
+  import { getFotufilmCameraProfileQuery } from '#lib/queries/fotufilm.query.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { toEngineRequest } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
 
-  let { asset, darkroom, onframe }: { asset: AssetResponseDto; darkroom: Darkroom; onframe: (frame: Pixels) => void } =
-    $props();
+  let {
+    asset,
+    darkroom,
+    cameraProfile,
+    onframe,
+    onprofile,
+  }: {
+    asset: AssetResponseDto;
+    darkroom: Darkroom;
+    /** The camera profile to render, once immich-render has it for this original; null is Camera default. */
+    cameraProfile: string | null;
+    onframe: (frame: Pixels) => void;
+    /** Whether this engine renders camera profiles, and whether the profile failed to load. */
+    onprofile: (state: { engine: boolean; failed: boolean }) => void;
+  } = $props();
+
+  /** Profiles given to the engine for this original, so a request may name them. */
+  let given = $state<string[]>([]);
+  let profileFailed = $state(false);
 
   /** Without a version-2 bundle the photo shows unedited and saving still works (the server renders). */
   type Status = 'loading' | 'ready' | 'missing' | 'wrong-version' | 'failed';
@@ -36,7 +56,8 @@
   let foundVersion = $state<string>();
   let engine: Engine | undefined;
   let image: unknown;
-  let beforeDrawn = false;
+  /** The edit the before view was drawn from; another version picked draws it again. */
+  let beforeOf: unknown;
 
   const fallback = $derived(
     getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey: asset.thumbhash, edited: false }),
@@ -76,6 +97,7 @@
         throw new Error(`The original could not be fetched: ${response.status}`);
       }
       image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
+      onprofile({ engine: supportsCameraProfiles(engine), failed: false });
       const session = engine.createSession();
       renderer = new PreviewRenderer<EngineRender>({
         render: (request, maxEdge) => engine!.render(session, image, request, { maxEdge }),
@@ -95,8 +117,32 @@
     }
   });
 
+  // A profile is fetched through the server and given to the engine the first time an edit wants it.
   $effect(() => {
-    const request = toEngineRequest($state.snapshot(darkroom.edit));
+    const name = cameraProfile;
+    if (status !== 'ready' || !name || given.includes(name) || !supportsCameraProfiles(engine!)) {
+      return;
+    }
+    void queryClient
+      .fetchQuery(getFotufilmCameraProfileQuery(asset.id, name))
+      .then((profile) => giveCameraProfile(engine!, image, name, profile))
+      .then(() => (given = [...given, name]))
+      .catch((error: unknown) => {
+        console.warn(`[darkroom] ${name} could not be given to the engine`, error);
+        profileFailed = true;
+        onprofile({ engine: true, failed: true });
+      });
+  });
+
+  /** The request for an edit: its own profile once the engine has it, and the process version held for compare. */
+  const requestFor = (edit: typeof darkroom.edit) => {
+    const profile = cameraProfile && given.includes(cameraProfile) ? cameraProfile : null;
+    const processVersion = darkroom.processPreview ?? edit.processVersion;
+    return toEngineRequest({ ...edit, processVersion }, { cameraProfile: profile });
+  };
+
+  $effect(() => {
+    const request = requestFor($state.snapshot(darkroom.edit));
     const dragging = darkroom.dragging;
     if (status === 'ready') {
       renderer?.request(request, dragging).catch((error: unknown) => console.warn('[darkroom] preview failed', error));
@@ -104,13 +150,14 @@
   });
 
   $effect(() => {
-    if (status !== 'ready' || beforeDrawn || (!darkroom.showingBefore && darkroom.compare === 'edit')) {
+    const opened = darkroom.opened;
+    if (status !== 'ready' || beforeOf === opened || (!darkroom.showingBefore && darkroom.compare === 'edit')) {
       return;
     }
-    beforeDrawn = true;
+    beforeOf = opened;
     const session = engine!.createSession();
     void engine!
-      .render(session, image, toEngineRequest(darkroom.opened), { maxEdge: fullEdge() })
+      .render(session, image, requestFor(darkroom.opened), { maxEdge: fullEdge() })
       .then((result) => (before = copy(result.canvas)));
   });
 
@@ -161,6 +208,9 @@
   data-resolution={resolution}
   data-backend={backend}
   data-frames={frames}
+  data-profile={cameraProfile && given.includes(cameraProfile) ? cameraProfile : ''}
+  data-profile-failed={profileFailed}
+  data-process-preview={darkroom.processPreview ?? ''}
 >
   {#if ['missing', 'wrong-version', 'failed'].includes(status)}
     <p class="notice" role="status" data-testid="darkroom-engine-notice">

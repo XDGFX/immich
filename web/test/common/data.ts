@@ -90,6 +90,7 @@ export class MockData {
   private readonly tags = new Map<string, TagResponseDto>();
   private readonly activities = new Map<string, ActivityResponseDto>();
   private readonly fotufilmEdits = new Map<string, ResponseOf<'getFotufilmEdits'>>();
+  private readonly fotufilmOriginals = new Map<string, ResponseOf<'getFotufilmOriginal'>>();
 
   /** The originals directly in a folder, as the server's folder view returns them: no subfolders, no trash. */
   assetsInFolder(path: string) {
@@ -105,8 +106,42 @@ export class MockData {
   /** Immich fork: an original's edits as the server caches them. */
   getFotufilmEdits(assetId: string): ResponseOf<'getFotufilmEdits'> {
     return (
-      this.fotufilmEdits.get(assetId) ?? { edits: [], currentId: null, unreadableReason: null, renderFailure: null }
+      this.fotufilmEdits.get(assetId) ?? {
+        edits: [],
+        currentId: null,
+        unreadableReason: null,
+        renderFailure: null,
+        profileFallback: null,
+        processVersion: 1,
+        lightroom: [],
+      }
     );
+  }
+
+  /** Immich fork: what immich-render says of an original. None of Adobe's profiles by default. */
+  getFotufilmOriginal(assetId: string): ResponseOf<'getFotufilmOriginal'> {
+    return this.fotufilmOriginals.get(assetId) ?? { asShotWhite: null, cameraProfiles: [], problem: null };
+  }
+
+  setFotufilmOriginal(assetId: string, original: ResponseOf<'getFotufilmOriginal'>) {
+    this.fotufilmOriginals.set(assetId, original);
+    return this;
+  }
+
+  renameFotufilmEdit(assetId: string, editId: string, name: string) {
+    const response = this.getFotufilmEdits(assetId);
+    return this.setFotufilmEdits(assetId, {
+      ...response,
+      edits: response.edits.map((edit) => (edit.id === editId ? { ...edit, name } : edit)),
+    }).getFotufilmEdits(assetId);
+  }
+
+  seeFotufilmLightroomEdit(assetId: string, source: string) {
+    const response = this.getFotufilmEdits(assetId);
+    return this.setFotufilmEdits(assetId, {
+      ...response,
+      lightroom: response.lightroom.map((item) => (item.source === source ? { ...item, changed: false } : item)),
+    }).getFotufilmEdits(assetId);
   }
 
   setFotufilmEdits(assetId: string, edits: ResponseOf<'getFotufilmEdits'>) {
@@ -115,11 +150,12 @@ export class MockData {
   }
 
   saveFotufilmEdit(assetId: string, edit: ResponseOf<'getFotufilmEdits'>['edits'][number]) {
-    const { edits } = this.getFotufilmEdits(assetId);
-    const saved = edits.some((item) => item.id === edit.id)
-      ? edits.map((item) => (item.id === edit.id ? edit : item))
-      : [...edits, edit];
+    const response = this.getFotufilmEdits(assetId);
+    const saved = response.edits.some((item) => item.id === edit.id)
+      ? response.edits.map((item) => (item.id === edit.id ? edit : item))
+      : [...response.edits, edit];
     return this.setFotufilmEdits(assetId, {
+      ...response,
       edits: saved,
       currentId: edit.id,
       unreadableReason: null,

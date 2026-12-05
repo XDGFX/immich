@@ -1,13 +1,13 @@
 // Immich fork: the editor's state for one session. The edit being made, the history of steps
 // (edits and culling, undone in one order), compare and the shown panels. The edit model owns the
 // edit's shape; this owns what the editor does with it.
-import { PART_NAMES, type Edit, type Part, type PartName } from '@immich/edit-model';
+import { PANEL_PART_NAMES, type Edit, type PanelPartName, type Part, type PartName } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
 export type CompareMode = 'edit' | 'split' | 'side';
 
 /** What a history entry did, which picks its icon. */
-export type StepKind = 'slider' | 'switch' | 'film' | 'reset' | 'cull';
+export type StepKind = 'slider' | 'switch' | 'film' | 'profile' | 'reset' | 'cull';
 
 /** A history entry's text: an i18n key, its values, and the values that are keys themselves. */
 export type StepLabel = {
@@ -37,9 +37,11 @@ export class Darkroom {
   split = $state(0.5);
   panelsHidden = $state(false);
   filmstripHidden = $state(false);
-  open = $state(Object.fromEntries(PART_NAMES.map((name) => [name, true])) as Record<PartName, boolean>);
+  open = $state(Object.fromEntries(PANEL_PART_NAMES.map((name) => [name, true])) as Record<PanelPartName, boolean>);
   /** A slider is being dragged: the preview may drop resolution to keep up. */
   dragging = $state(false);
+  /** While "Hold to compare" is held: the process version the preview renders the edit with. */
+  processPreview = $state<number | null>(null);
 
   #dragFrom: Edit | undefined;
 
@@ -80,7 +82,7 @@ export class Darkroom {
   }
 
   /** A panel's on/off switch, which also compares that panel's contribution. */
-  toggle(part: PartName, panel: Translations) {
+  toggle(part: PanelPartName, panel: Translations) {
     const enabled = !this.edit.parts[part].enabled;
     this.change(
       part,
