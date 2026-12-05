@@ -105,9 +105,10 @@ export class FotufilmService extends BaseService {
       sidecarModifiedAt: await this.modifiedAt(sidecarPath),
     });
     await this.assetRepository.update({ id, isEdited: true });
-    await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
-    // A failure was for the edit this save replaces; the queued render reports its own.
+    // A failure was for the edit this save replaces. Cleared before queueing, so the render's own
+    // failure is never overwritten.
     await this.fotufilmEditRepository.setRenderFailure(id, null);
+    await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
     // Ask Immich to re-read the sidecar: it now holds this original's metadata too.
     await this.assetRepository.upsertFile({ assetId: id, type: AssetFileType.Sidecar, path: sidecarPath });

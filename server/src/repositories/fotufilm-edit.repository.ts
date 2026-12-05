@@ -94,7 +94,7 @@ export class FotufilmEditRepository {
     );
   }
 
-  /** Records why immich-render refused the current edit for good, or clears it (null). */
+  /** Records why the current edit's render failed, or clears it (null). */
   async setRenderFailure(assetId: string, renderFailure: RenderFailure | null): Promise<void> {
     await this.db
       .insertInto('fotufilm_original')

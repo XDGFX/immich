@@ -17,7 +17,7 @@ export class FotufilmOriginalTable {
   @Column({ type: 'timestamp with time zone', nullable: true })
   sidecarModifiedAt!: Timestamp | null;
 
-  /** Why immich-render last refused to render the current edit for good; null once a render succeeds. */
+  /** Why the current edit's render last failed, refused or unreachable; null once a render succeeds. */
   @Column({ type: 'jsonb', nullable: true })
   renderFailure!: RenderFailure | null;
 }
