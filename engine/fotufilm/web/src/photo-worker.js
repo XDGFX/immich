@@ -21,7 +21,8 @@ self.onmessage = async ({ data: { bytes, decoderURL } }) => {
       start = module._photo_pixels() / 4;
     const pixels = module.HEAPF32.slice(start, start + width * height * 4);
     self.postMessage(
-      { result: { width, height, pixels, headroom: module._photo_headroom() } },
+      // Immich fork: with the EXIF orientation the decode applied.
+      { result: { width, height, pixels, headroom: module._photo_headroom(), orientation: module._photo_orientation?.() || 1 } },
       [pixels.buffer],
     );
   } catch (error) {

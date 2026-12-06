@@ -23,6 +23,8 @@ enum PortableCodecs {
         /// A RAW's as-shot white (CIE x and y), and the matrix its channels balanced on that
         /// white were mixed into Rec. 2020 with, nine values by rows; nil where unknown.
         var white: [Float]?
+        /// Immich fork: the EXIF orientation the decode applied (`ffc_image.orientation`).
+        var orientation: Int32 = 1
         var cameraMatrix: [Float]?
         /// Immich fork: the camera neutral a camera profile reads (`ffc_image.camera_neutral`).
         var cameraNeutral: [Float]?
@@ -89,6 +91,7 @@ enum PortableCodecs {
         if image.as_shot_x > 0, image.as_shot_y > 0 {
             decoded.white = [image.as_shot_x, image.as_shot_y]
         }
+        decoded.orientation = (1...8).contains(image.orientation) ? image.orientation : 1
         let matrix = withUnsafeBytes(of: image.camera_matrix) { Array($0.bindMemory(to: Float.self)) }
         if matrix.contains(where: { $0 != 0 }) { decoded.cameraMatrix = matrix }
         let neutral = withUnsafeBytes(of: image.camera_neutral) { Array($0.bindMemory(to: Float.self)) }
@@ -159,6 +162,7 @@ struct PortableImageDecoder: HostImageDecoder {
         image.sensorFrame = scene.sensorFrame
         image.isRAW = scene.isRAW
         image.asShotWhite = scene.white  // Immich fork: for fotufilm_image_as_shot_white
+        image.orientation = scene.orientation  // Immich fork: for fotufilm_image_orientation
         if scene.isRAW {
             image.decodeReduced = { longEdge in
                 let reduced = try Self.scene(url, rawLongEdge: longEdge, options: options, profile: profile)

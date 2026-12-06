@@ -135,6 +135,13 @@ public func cdecl_fotufilm_image_as_shot_white(_ handle: OpaquePointer?, _ x: Un
     return 1
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): the EXIF orientation, 1 to 8, the decode applied
+/// to make the photograph; 1 when it turned nothing, and for an image not decoded from a file.
+@_cdecl("fotufilm_image_orientation")
+public func cdecl_fotufilm_image_orientation(_ handle: OpaquePointer?) -> Int32 {
+    image(handle)?.orientation ?? 1
+}
+
 @_cdecl("fotufilm_image_release")
 public func cdecl_fotufilm_image_release(_ handle: OpaquePointer?) {
     guard let handle else { return }
@@ -164,13 +171,8 @@ public func cdecl_fotufilm_render(
         error?.pointee = duplicate("An engine, an image, a request and a target are required.")
         return Int32(FOTUFILM_ERROR)
     }
-    let size = image.renderSize(maxEdge: Int(target.max_edge))
-    let bytesPerPixel = format == .rgba8DisplayP3 ? 4 : format == .rgba16DisplayP3 ? 8 : 16  // Immich fork: 16-bit target
-    if target.row_bytes < size.width * bytesPerPixel
-        || target.capacity < target.row_bytes * (size.height - 1) + size.width * bytesPerPixel {
-        error?.pointee = duplicate("The target holds less than \(size.width)x\(size.height).")
-        return Int32(FOTUFILM_TARGET_TOO_SMALL)
-    }
+    // Immich fork (Apache-2.0 §4(b) change notice): the target is checked by `HostEngine.render`
+    // against what the request delivers (a crop's frame is not the photograph's size).
     let start = DispatchTime.now().uptimeNanoseconds
     do {
         let delivered = try draining {
@@ -186,6 +188,9 @@ public func cdecl_fotufilm_render(
         return Int32(FOTUFILM_OK)
     } catch let failure as HostEngine.Failure where failure.cancelled {
         return Int32(FOTUFILM_CANCELLED)
+    } catch let failure as HostEngine.Failure where failure.targetTooSmall {
+        report(failure, into: error)
+        return Int32(FOTUFILM_TARGET_TOO_SMALL)
     } catch let failure {
         report(failure, into: error)
         return Int32(FOTUFILM_ERROR)

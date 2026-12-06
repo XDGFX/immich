@@ -9,7 +9,7 @@
 //   await addon.render(engine, image, requestJson, width, height)  // a render at the size the request's
 //                                                       // geometry gives (width × height), then
 //   addon.close(image)                                  // frees the decoded original now
-//   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
+//   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null, orientation }
 //   await addon.probe(engine, path)                     // a raw's { width, height, cameraModel } from its header, or null
 //   addon.release(pixels)                               // frees a render's pixels now (the array is then empty)
 //
@@ -114,6 +114,7 @@ struct RenderWork {
     uint32_t width = 0, height = 0;
     bool describe = false, white = false;
     float x = 0, y = 0;
+    int32_t orientation = 1; // the EXIF orientation the decode applied
 };
 
 void execute(napi_env, void *data) {
@@ -146,6 +147,7 @@ void execute(napi_env, void *data) {
     }
     if (job->describe) {
         job->white = fotufilm_image_as_shot_white(image, &job->x, &job->y) == 1;
+        job->orientation = fotufilm_image_orientation(image);
         fotufilm_image_release(image);
         return;
     }
@@ -215,6 +217,9 @@ void complete(napi_env env, napi_status, void *data) {
             napi_get_null(env, &white);
         }
         napi_set_named_property(env, result, "asShotWhite", white);
+        napi_value orientation;
+        napi_create_int32(env, job->orientation, &orientation);
+        napi_set_named_property(env, result, "orientation", orientation);
         napi_resolve_deferred(env, job->deferred, result);
     } else if (!job->pixels) {
         napi_value message, code, error;

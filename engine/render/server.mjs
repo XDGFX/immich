@@ -34,7 +34,8 @@ import { encodePNG16 } from './png16.mjs'
  * megapixels; 30 keeps a margin. More films compiled lower it (up to 0.18 GB each).
  */
 export const LIMITS = {
-  bodyBytes: 64 * 1024,
+  // The largest request the contract allows: masks at MASK_LIMITS, every point at full precision.
+  bodyBytes: 16 * 1024 * 1024,
   queue: 8,
   megapixels: megapixelLimit(process.env.IMMICH_RENDER_MAX_MEGAPIXELS),
   // How long a render's response may take to send. A caller that stops reading holds the only

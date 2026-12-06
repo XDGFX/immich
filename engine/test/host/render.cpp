@@ -133,10 +133,17 @@ int main(int argc, char **argv) {
         }
         uint32_t width = 0, height = 0;
         fotufilm_render_size(image, maxEdge, &width, &height);
-        // A square of the long edge holds any frame a crop gives, turned or not.
-        const uint32_t side = std::max(width, height);
-        std::vector<uint8_t> rgba(size_t(side) * side * 4);
-        fotufilm_render_target target{maxEdge, FOTUFILM_PIXELS_RGBA8_DISPLAY_P3, rgba.data(), size_t(side) * 4, rgba.size()};
+        // Exactly what will be delivered, as immich-render's addon allocates it: the frame a crop
+        // gives (the request's geometry, engine-request.mjs `geometryFor`), else the photograph.
+        const std::string key = "\"geometry\":{\"width\":";
+        if (const size_t at = request.find(key); at != std::string::npos) {
+            const char *rest = request.c_str() + at + key.size();
+            char *end = nullptr;
+            width = uint32_t(std::strtoul(rest, &end, 10));
+            if (std::strncmp(end, ",\"height\":", 10) == 0) height = uint32_t(std::strtoul(end + 10, nullptr, 10));
+        }
+        std::vector<uint8_t> rgba(size_t(width) * height * 4);
+        fotufilm_render_target target{maxEdge, FOTUFILM_PIXELS_RGBA8_DISPLAY_P3, rgba.data(), size_t(width) * 4, rgba.size()};
         fotufilm_render_info info{};
         const auto started = std::chrono::steady_clock::now();
         const int rendered = fotufilm_render(engine, image, request.c_str(), &target, &info, &error);

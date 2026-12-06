@@ -43,6 +43,7 @@ struct DNG {
     std::vector<uint8_t> opcodeList2, opcodeList3;
     uint32_t black = 512, white = 65535;
     std::string make = "Immich", model = "Synthetic";
+    uint32_t orientation = 1;  // EXIF Orientation (tag 274)
     // Camera-RGB signal for a pixel's channel, as a fraction of the range above black; clipped
     // at the white level.
     std::function<double(uint32_t x, uint32_t y, int channel)> signal =
@@ -56,7 +57,7 @@ struct DNG {
             numbers(257, LONG, {double(height)}),
             numbers(258, SHORT, std::vector<double>(channels, 16)), numbers(259, SHORT, {1}),
             numbers(262, SHORT, {mosaic ? 32803.0 : 34892.0}), text(271, make),
-            text(272, model), numbers(273, LONG, {0}), numbers(274, SHORT, {1}),
+            text(272, model), numbers(273, LONG, {0}), numbers(274, SHORT, {double(orientation)}),
             numbers(277, SHORT, {double(channels)}), numbers(278, LONG, {double(height)}),
             numbers(279, LONG, {double(dataBytes)}), numbers(284, SHORT, {1}),
             numbers(50706, BYTE, {1, 4, 0, 0}), numbers(50707, BYTE, {1, 1, 0, 0}),

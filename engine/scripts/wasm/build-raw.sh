@@ -25,7 +25,7 @@ em++ -O3 -std=c++17 -fexceptions -DFFC_PORTABLE_CODECS=1 \
   /opt/wasm/jpeg/lib/libjpeg.a \
   -sUSE_ZLIB=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sSTACK_SIZE=1MB \
   -sINITIAL_MEMORY=32MB -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
-  -sEXPORTED_FUNCTIONS=_raw_open,_raw_open_negative,_raw_open_exposure,_raw_unpack,_raw_process,_raw_width,_raw_height,_raw_colors,_raw_make,_raw_model,_raw_lens_model,_raw_lens_make,_raw_focal_length,_raw_aperture,_raw_camera_channels,_raw_camera_wb,_raw_camera_to_xyz,_raw_scene_scale,_raw_as_shot_x,_raw_as_shot_y,_raw_float,_raw_pixels,_raw_close,_raw_error,_raw_dng_colour,_raw_camera_matrix,_raw_camera_neutral,_ffc_camera_profile_apply,_photo_decode,_photo_pixels,_photo_width,_photo_height,_photo_headroom,_photo_close,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_raw_open,_raw_open_negative,_raw_open_exposure,_raw_unpack,_raw_process,_raw_width,_raw_height,_raw_colors,_raw_make,_raw_model,_raw_lens_model,_raw_lens_make,_raw_focal_length,_raw_aperture,_raw_camera_channels,_raw_camera_wb,_raw_camera_to_xyz,_raw_scene_scale,_raw_as_shot_x,_raw_as_shot_y,_raw_orientation,_photo_orientation,_raw_float,_raw_pixels,_raw_close,_raw_error,_raw_dng_colour,_raw_camera_matrix,_raw_camera_neutral,_ffc_camera_profile_apply,_photo_decode,_photo_pixels,_photo_width,_photo_height,_photo_headroom,_photo_close,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,HEAPF32,UTF8ToString \
   -o "$OUT/decoder.mjs"
 cp /opt/wasm/libraw/COPYRIGHT "$OUT/LIBRAW-COPYRIGHT.txt"

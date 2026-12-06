@@ -74,7 +74,7 @@ function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
       return path.endsWith('huge.rw2') ? { width: 10000, height: 8000 } : { width: 4, height: 2, cameraModel: null }
     },
     release: (pixels) => fake.freed.push(pixels),
-    original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }),
+    original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, orientation: 6 }),
     // An opened original renders at the size its request's geometry gives (the 4th and 5th arguments).
     open: async (_engine, path, profile) => {
       if (path.endsWith('broken.rw2')) throw Object.assign(new Error('cannot decode'), { code: 'open' })
@@ -239,7 +239,7 @@ test('/original describes an original: its size, as-shot white, camera and camer
     make: null, model: null, focalLength: null, aperture: null, distance: null,
     builtIn: { kind: null, chromaticAberration: false, vignetting: false }, adobe: [], lensfun: [],
   }
-  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, lens }
+  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, orientation: 6, lens }
   const without = await serve()
   const withFolder = await serve({ profiles: profilesFolder })
   await Promise.all([without.instance.ready, withFolder.instance.ready])
@@ -519,4 +519,21 @@ test('health is 503 until the films in use have compiled; a film that fails is n
   } finally {
     close()
   }
+})
+
+test('the body limit holds the largest request the contract allows: masks at their limits, points at full precision', async () => {
+  const { MASK_LIMITS, parseEngineRequest } = await import('../request/engine-request.mjs')
+  const point = { x: -0.12345678901234567, y: 10.987654321098765 }
+  const stroke = { size: 399.99999999999994, feather: 59.999999999999986, flow: 99.99999999999999, density: 99.99999999999999, erase: false, pts: Array(10000).fill(point) }
+  const brush = (strokes) => ({ kind: 'brush', op: 'intersect', invert: false, strokes })
+  const strokes = Array(MASK_LIMITS.points / 10000 - 1).fill(stroke)
+  // The rest of the strokes allowed, one point each, spread over the masks.
+  const short = { ...stroke, pts: [point] }
+  const masks = Array.from({ length: 32 }, (_, m) => ({
+    adjustments: { exposure: -3.9999999999999996, colourHue: 359.99999999999994 },
+    comps: m === 0 ? [brush(strokes)] : [brush(Array(Math.floor((MASK_LIMITS.strokes - strokes.length) / 31)).fill(short))],
+  }))
+  const body = JSON.stringify({ original: '/photos/' + 'a'.repeat(200), request: { requestVersion: 5, masks } })
+  assert.doesNotThrow(() => parseEngineRequest(JSON.parse(body).request))
+  assert.ok(Buffer.byteLength(body) <= LIMITS.bodyBytes, `${Buffer.byteLength(body)} bytes`)
 })

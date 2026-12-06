@@ -295,17 +295,9 @@ stays on Cal's list.
   container cannot find, or `builtIn` for an original without built-in data. Never rendered without
   it instead.
 
-The **browser bundle**, API version 5:
-
-| Export | What |
-|---|---|
-| `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
-| `lensfunLenses(maker)`, `lensfunMakers()` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `lensfunMakers()` is `[{ maker, lenses }]`, `lensfunLenses(maker)` `[{ maker, model, mounts, cropFactor }]` (a lens fits several mounts). |
-| `builtInLens(image)` | What `GET /original`'s `lens` says of the original itself (its lens fields and `builtIn`), read from the opened original's file. |
-| `frameSize(image, request)` | `{ width, height }` of the frame: the cropped, turned size; without `request`, the photograph. A `region` is given in this frame. |
-| `validRegion(image, request)` | The part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
-| `validRegion` and `frameSize` | `validRegion` resolves (it may load a Lensfun maker's file); `frameSize` is immediate, as lens correction never changes the frame's size. |
-| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` and `validRegion` reject with it; the engine never renders without the correction. |
+The browser bundle's exports for geometry (`setLensProfile`, `lensfunMakers`, `lensfunLenses`,
+`builtInLens`, `frameSize(image, request)`, `validRegion`, `LensError`) are in its one table, "The
+browser bundle" below.
 
 `render` with a `region` of a cropped frame develops only that region: the geometry stage makes the
 frame's region and a margin of 512 frame pixels around it (what the film's tiles and the scene pass
@@ -564,8 +556,7 @@ blob that is cut short, too long or out of range, untouched.
 ## The browser bundle
 
 `web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **6**, the version that renders
-request version 5 (masks), with no export of its own; version 5 added request version 4's exports
-("What the hosts report and serve for geometry"):
+request version 5 (masks); version 6 added `orientation`, version 5 the lens and frame exports below:
 
 | Export | What |
 |---|---|
@@ -578,9 +569,15 @@ request version 5 (masks), with no export of its own; version 5 added request ve
 | `stocks()` | `[{ id, name }]`, the films this bundle carries. |
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
+| `orientation(image)` | The EXIF orientation, 1 to 8, the decode applied to make an opened original's photograph: `GET /original`'s `orientation`, from the bundle's own decoders. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
-| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
-| `frameSize(image)` | `{ width, height }` of an opened original's full-size render (after its orientation): the frame a `region` is given in, and the size `GET /original` reports. |
+| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image, request)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
+| `frameSize(image, request)` | `{ width, height }` of the full-size frame: the cropped, turned size the request's `crop` gives; without `request`, the photograph after its orientation (the size `GET /original` reports). A `region` is given in this frame. Immediate: lens correction never changes the frame's size. |
+| `validRegion(image, request)` | Resolves (it may load a Lensfun maker's file) to the part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
+| `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
+| `lensfunMakers()`, `lensfunLenses(maker)` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `lensfunMakers()` resolves to `[{ maker, lenses }]`, `lensfunLenses(maker)` to `[{ maker, model, mounts, cropFactor }]` (a lens fits several mounts). |
+| `builtInLens(image)` | What `GET /original`'s `lens` says of the original itself (its lens fields and `builtIn`), read from the opened original's file. |
+| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` and `validRegion` reject with it; the engine never renders without the correction. |
 | `filmHalation(stockId)` | Resolves to a film's own halation in the Effects panel's numbers, `{ amount, radius, colour }` (`effects.halation`), read from its pack: what the panel starts from when a film is set. Rejects for a film the bundle does not carry. |
 
 The scene pass (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation,
@@ -642,7 +639,7 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 400 | `unsupported-process-version` | The container does not render that process version. |
 | 403 | `outside-originals` | `original` is not under an originals root. |
 | 404 | `original-not-found` | No readable file at `original`. |
-| 413 | `body-too-large` | The body is over 64 KiB. |
+| 413 | `body-too-large` | The body is over 16 MiB (raised from 64 KiB on 6 Dec 2026 for version 5: the largest request the masks' limits allow, every point at full precision, is under it). |
 | 422 | `original-too-large` | The original is over 30 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering, with up to five films compiled (`engine/render/README.md` has the measurement). Checked from the file's header before decoding: a raw's by LibRaw, a JPEG's, PNG's, TIFF's, HEIF's or AVIF's, or OpenEXR's by the server. |
 | 422 | `undecodable-original` | The engine cannot decode the file, or the server cannot read its size from its header (so cannot check it against the limit). |
 | 422 | `profile-unavailable` | The request names a `cameraProfile` the container cannot render for this original: no profiles folder, no profile of that name for its camera, not a camera raw, or a profile file it cannot read. Not retryable; never rendered as Camera default. |
@@ -662,15 +659,28 @@ Decodes an original and reports
 
 ```json
 { "width": 6034, "height": 4012, "asShotWhite": { "x": 0.3456, "y": 0.3591 } | null,
+  "orientation": 6,
   "cameraModel": "Nikon D3200" | null, "cameraProfiles": ["Adobe Standard", "Adobe Color"] }
 ```
 
 its full size after orientation and default crop (the size `POST /render` returns), its as-shot
-white, its camera as a camera profile names it (a DNG's UniqueCameraModel, otherwise LibRaw's
+white, `orientation` (below), its camera as a camera profile names it (a DNG's UniqueCameraModel, otherwise LibRaw's
 normalised make and model; `null` for anything but a camera raw), and the camera profiles the
 container can render for it: a subset of `["Adobe Standard", "Adobe Color"]` in that order, `[]`
 with no profiles folder or none for that camera. `path` is as `original` above, with the same
 errors (403, 404, 422). It queues with renders.
+
+**`orientation`** (added 6 Dec 2026): the EXIF orientation value, 1 to 8, that the engine's own
+decode applied to the decoded pixels to make the photograph whose `width` and `height` it reports.
+A camera raw (DNG included): LibRaw's flip, which is the file's orientation as LibRaw reads it,
+given as the EXIF value that makes the same turn. A JPEG, PNG or TIFF: its own orientation tag.
+HEIF and AVIF turn by their own rotation and mirror boxes; the value is then what the decoder
+reports, normally 1. 1 when the decode turned nothing, including an original whose pixels are
+stored upright or that records no orientation. The photograph is the decoded pixels turned by it
+(`geometry.mjs orientedPoint` maps a decoded point into it), so a Lightroom importer turns a
+sensor-orientation crop or mask point by this value, never by a database's or a sidecar's
+`tiff:Orientation`. The browser bundle's `orientation(image)` gives the same value for an opened
+original.
 
 ### `GET /profile?path=…&name=…`
 

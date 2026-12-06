@@ -47,6 +47,8 @@ public final class HostImage {
     var sensorFrame: SensorFrame?
     /// Immich fork (Apache-2.0 §4(b) change notice): a RAW's as-shot white, CIE 1931 xy.
     var asShotWhite: [Float]?
+    /// Immich fork: the EXIF orientation (1 to 8) the decode applied to make the photograph.
+    var orientation: Int32 = 1
     /// What a scanned negative's file says of its camera and of how it was decoded
     /// (`HostScanDecoder.decodeScan`), nil where the decoder cannot say.
     var scanSource: NegativeScanCapture?
@@ -236,6 +238,8 @@ public final class HostEngine {
     public struct Failure: Error, CustomStringConvertible {
         public var description: String
         public var cancelled = false
+        /// Immich fork: the target cannot hold what this render delivers.
+        public var targetTooSmall = false
     }
 
     public struct Target {
@@ -436,7 +440,7 @@ public final class HostEngine {
         let bytesPerPixel = target.format == .rgba8DisplayP3 ? 4 : target.format == .rgba16DisplayP3 ? 8 : 16
         guard target.rowBytes >= width * bytesPerPixel,
               target.capacity >= target.rowBytes * (height - 1) + width * bytesPerPixel else {
-            throw Failure(description: "The target holds less than \(width)x\(height).")
+            throw Failure(description: "The target holds less than \(width)x\(height).", targetTooSmall: true)
         }
         // Immich fork (Apache-2.0 §4(b) change notice): a 16-bit render (immich-render's) hands
         // the CPU developer the decoded scene to own, which it drops once it has its planar copy,

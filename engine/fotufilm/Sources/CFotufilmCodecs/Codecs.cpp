@@ -125,6 +125,8 @@ extern "C" int32_t ffc_decode(const char *path, uint32_t options, uint32_t raw_l
         if (kind == Kind::JPEG)
             immich_fixes::applyUltraHDR(readFile(path), rgba, width, height, out->content_headroom);
         orient(rgba, width, height, raster.orientation);
+        // Immich fork: what orient() applied (it turns nothing outside 2 to 8).
+        out->orientation = raster.orientation >= 2 && raster.orientation <= 8 ? raster.orientation : 1;
         out->rgba = static_cast<float *>(std::malloc(rgba.size() * sizeof(float)));
         if (!out->rgba) throw std::bad_alloc();
         std::memcpy(out->rgba, rgba.data(), rgba.size() * sizeof(float));

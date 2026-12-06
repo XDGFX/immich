@@ -25,6 +25,8 @@ int status = 0;
 float sceneScale = 1;
 // Immich fork: the as-shot white the native development found (CIE 1931 xy), 0 when unknown.
 float asShotX = 0, asShotY = 0;
+// Immich fork: the EXIF orientation the native development applied (ffc_image.orientation).
+int32_t rawOrientation = 1;
 bool negativeCapture = false;
 constexpr uint64_t maxPixels = 120000000;
 // Immich fork: the photograph's file, its native development as 16-bit samples, and whether that
@@ -76,6 +78,7 @@ void raw_close() {
     decoder.reset();
     sceneScale = 1;
     asShotX = asShotY = 0;  // Immich fork
+    rawOrientation = 1;     // Immich fork
     negativeCapture = false;
     source = {};
     developed = {};
@@ -166,6 +169,7 @@ static int develop_natively() {
     sceneScale = 65535;  // Immich fork: the samples are scene light already (scale 1)
     asShotX = image.as_shot_x;  // Immich fork
     asShotY = image.as_shot_y;
+    rawOrientation = image.orientation;
     std::copy(image.camera_matrix, image.camera_matrix + 9, cameraMatrix);  // Immich fork
     std::copy(image.camera_neutral, image.camera_neutral + 3, cameraNeutral);
     ffc_image_free(&image);
@@ -183,6 +187,9 @@ int raw_process() {
     if (!negativeCapture) return status = develop_natively(); // Immich fork
     status = decoder->dcraw_process();
     if (!status) image = decoder->dcraw_make_mem_image(&status);
+    // Immich fork: LibRaw's flip as its EXIF orientation, as the native development reports it.
+    static constexpr int32_t kFlipOrientation[8] = {1, 2, 4, 3, 5, 8, 6, 7};
+    if (!status) rawOrientation = kFlipOrientation[decoder->imgdata.sizes.flip & 7];
     if (!status && (!image || image->type != LIBRAW_IMAGE_BITMAP || image->bits != 16
         || (image->colors != 3 && image->colors != 1)
         || uint64_t(image->width) * image->height > maxPixels))
@@ -248,6 +255,7 @@ int raw_float() { return developed.empty() ? 0 : 1; }
 static std::vector<float> photo;
 static uint32_t photoWidth = 0, photoHeight = 0;
 static float photoHeadroom = 1;
+static int32_t photoOrientation = 1;  // Immich fork: what the decode applied
 int photo_decode(void *bytes, unsigned length) {
     photo = {};
     nativeError = nullptr;
@@ -268,6 +276,7 @@ int photo_decode(void *bytes, unsigned length) {
     photoWidth = image.width;
     photoHeight = image.height;
     photoHeadroom = image.content_headroom;
+    photoOrientation = image.orientation;
     ffc_image_free(&image);
     return 0;
 }
@@ -279,6 +288,9 @@ void photo_close() { photo = {}; }
 // Immich fork: the as-shot white, for engine/request (openOriginal's asShotWhite).
 float raw_as_shot_x() { return asShotX; }
 float raw_as_shot_y() { return asShotY; }
+// Immich fork: the EXIF orientation (1 to 8) each decode applied to make its pixels upright.
+int raw_orientation() { return rawOrientation; }
+int photo_orientation() { return photoOrientation; }
 // Immich fork: the camera matrix (nine, by rows) and neutral (three) a camera profile reads; zero
 // when the development records none. ffc_camera_profile_apply is exported beside them.
 float raw_camera_matrix(unsigned index) { return index < 9 ? cameraMatrix[index] : 0; }

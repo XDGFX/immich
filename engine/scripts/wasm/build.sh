@@ -161,7 +161,9 @@ echo "  link: key $LINK_KEY, $([[ -n "$LINK_GOOD" ]] && echo kept || echo to lin
 if [[ -z "$LINK_GOOD" ]]; then
   rm -rf "$OUTPUT/link-cache"
   mkdir -p "$LINKED.partial"
-  "${LINK[@]}" -o "$LINKED.partial/fotufilm.mjs"
+  # wasm-opt holds the whole module (85 MB, the 49 develop variants) as its IR, about 9.5 GB; four
+  # cores rather than every one keep its peak under the 10 GB the container has (measured 9.67 GB).
+  BINARYEN_CORES="${BINARYEN_CORES:-4}" "${LINK[@]}" -o "$LINKED.partial/fotufilm.mjs"
   (cd "$LINKED.partial" && [[ -s fotufilm.mjs && -s fotufilm.wasm ]] && sha256sum fotufilm.mjs fotufilm.wasm > SHA256SUMS)
   mv "$LINKED.partial" "$LINKED"
 fi
