@@ -15,6 +15,8 @@ None of the build output is committed, and the web app and server build and test
 | `fotufilm/` | Fotufilm at upstream `98f36ef8` (DhaliwalX/fotufilm-engine, 2 Dec 2026), without its other apps, docs, CI and branding. Licence files are verbatim. Changed files say so at the top or at the change (Apache-2.0 §4(b)); see "Changes to Fotufilm" below. |
 | `fotufilm/Sources/FotufilmHalide/Immich/Hooks.h` | The two hooks (ours). |
 | `fotufilm/Sources/FotufilmHalide/Immich/Stages.h` | Our per-pixel stages behind them: calibration, Contrast, Whites and Blacks before the film; grain after the print; the tone curve, HSL, the black-and-white mix, split toning and the vignette after a black-and-white film's channels are averaged (ours). |
+| `fotufilm/Sources/FotufilmHalide/Immich/Geometry.h`, `GeometryHost.cpp` | The geometry stage: lens correction (a radius table), the manual lens vignette, turns, mirror, straighten and crop in one resample, before everything else (ours). Planned by `request/geometry.mjs`; lens data as one radial model (`request/lens-model.mjs`) from a raw's own tags (`lens-builtin.mjs`), an Adobe lens profile (`lens-adobe.mjs`, read by `render/lens-profiles.mjs`) or a Lensfun lens (`lens-lensfun.mjs`). |
+| `tools/lensfun/` | Lensfun's database converted to our JSON at a pinned commit (the `lensfun` Dockerfile stage); shipped in `immich-render` and the browser bundle, CC BY-SA 3.0 (`THIRD_PARTY_NOTICES.md`). The LGPL library is never linked. |
 | `fotufilm/Sources/FotufilmHalide/Immich/Detail.h`, `DetailPlan.h`, `DetailHost.cpp` | The scene pass: our stages that read neighbouring pixels (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation), run by each host on the scene before Fotufilm's kernels. Not included by them (ours). |
 | `request/` | The engine request: the contract (`README.md`), its schema, examples, the parity set, and `engine-request.mjs`, which both hosts render a request through (ours). |
 | `render/` | `immich-render`: the Node server, its Node-API addon and its PNG writer (ours). |
@@ -48,7 +50,8 @@ engine/scripts/test-input-fixes.sh      # fixes 1, 2, 4, 5, 6 at the codecs' C b
 engine/scripts/build-linux.sh           # libFotufilmHost.so + render + host_test → engine/build/linux
 engine/scripts/test-host.sh             # fixes 3 and 7 through fotufilm.h
 engine/scripts/test-camera-profile.sh   # the camera profile stage against the DNG specification (synthetic profiles); --mutations: each of 11 broken copies must fail
-engine/scripts/test-stages.sh           # our stages and the scene pass against a second implementation; --mutations: each of 27 broken copies must fail
+engine/scripts/test-stages.sh           # our stages and the scene pass against a second implementation; --mutations: each of 31 broken copies must fail
+engine/scripts/test-geometry.sh         # the geometry stage against a second implementation, whole and in pieces; --mutations: each of 9 must fail
 node engine/scripts/goldens.mjs check   # golden renders, process version 1
 node engine/scripts/goldens.mjs approve 1   # (re)write goldens: only before process version 1 first deploys
 node engine/scripts/test-render.mjs     # immich-render: tone curves at stated points, 16-bit goldens
@@ -58,7 +61,7 @@ engine/scripts/build-wasm.sh            # browser engine → engine/fotufilm/web
 engine/scripts/test-web-page.sh         # web build, then /utilities/engine renders an original (Playwright)
 node engine/scripts/test-webgpu-gate.mjs    # Fotufilm's WebGPU-versus-CPU gate, Playwright's Chromium
 
-node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs engine/test/stages/*.test.mjs engine/web/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection, the stages' reference, the scene pass's tiling
+node --test engine/request/*.test.mjs engine/render/*.test.mjs engine/scripts/*.test.mjs engine/test/camera-profile/*.test.mjs engine/test/stages/*.test.mjs engine/web/*.test.mjs engine/tools/lensfun/*.test.mjs  # translator, immich-render's API, sizes, PNG writer and profiles, fixtures, profile selection, the stages' reference, the scene pass's tiling
 
 # A profiles folder for immich-render: only what the library's cameras need, out of Camera Raw's
 # (the camera list from Immich's EXIF table; the query is in the script). Never into the repo.
@@ -280,7 +283,8 @@ are not listed. `git diff 20be1d420 -- engine/fotufilm` shows them all against t
 | `FotufilmHalide/config-layout.json`, its lock, `include/FotufilmConfigLayout.h`, `web/src/engine-constants.js` (again) | Our block grew to 846 slots (curve tables, HSL, mix, toning, calibration, vignette), so packs are exported again. |
 | `FotufilmHalide/include/module.modulemap`, `FotufilmHost/HostEngine.swift` (again) | The scene pass (`Immich/Detail*`, `include/FotufilmImmichDetail.h`): the Linux host runs it on the scene in `render`. |
 | `FotufilmEditModel/WebNativeEdit.swift` (again), `web/src/engine.js` (again) | Our slots from 14 on (`edit.immich.slots`) and the scene pass's values (`edit.immich.detail`). |
-| `web/src/render-session.js` (again) | The scene pass on the frame, the meter and a viewport's region (`scenePass`); our slots into the controls. |
+| `web/src/render-session.js` (again) | The scene pass on the frame, the meter and a viewport's region (`scenePass`); our slots into the controls; the geometry stage making the frame from the photograph (`geometry`, #36). |
+| `FotufilmHost/HostEngine.swift` (again), `FotufilmEditModel/WebNativeEdit.swift` (again) | The geometry stage: the photograph at the plan's scale made into the frame, which then renders (`edit.immich.geometry`). |
 
 Fotufilm's CLI is not changed: `tools/packs` does its pack export on Linux.
 

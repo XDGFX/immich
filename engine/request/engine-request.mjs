@@ -6,8 +6,13 @@ import { whiteBalanceGains } from '../fotufilm/web/src/color-controls.js'
 import { defaultEdit } from '../fotufilm/web/src/editor-state.js'
 import schema from './schema.json' with { type: 'json' }
 import { detailParameters, kernelSlots } from './immich-controls.mjs'
+import { geometryPlan } from './geometry.mjs'
+import { LensUnavailableError, lensModelFor } from './lens.mjs'
+import { lensTable } from './lens-model.mjs'
 
-export const REQUEST_VERSION = 3
+export { LensUnavailableError }
+
+export const REQUEST_VERSION = 4
 export const PROCESS_VERSIONS = schema.properties.processVersion.enum
 /** The camera profiles a request can name; absent is Camera default (README.md). */
 export const CAMERA_PROFILES = schema.properties.cameraProfile.enum
@@ -31,6 +36,9 @@ function check(node, value, path, version) {
   const field = path || '(request)'
   // A field newer than the request's version is refused: an older request keeps its meaning.
   if (value !== undefined && node.since > version) throw new EngineRequestError(field, `needs requestVersion ${node.since}`)
+  // A group that may be null (lens.profile): null, and its default, stand as they are.
+  if (node.properties && [node.type].flat().includes('null') && (value === null || (value === undefined && node.default === null)))
+    return null
   if (node.type === 'object' || node.properties) {
     if (value === undefined) value = {}
     if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
@@ -80,6 +88,22 @@ export function parseEngineRequest(request) {
   const { shadowSplit, midtoneSplit, highlightSplit } = parsed.curve.parametric
   if (!(shadowSplit < midtoneSplit)) throw new EngineRequestError('curve.parametric.midtoneSplit', 'must be above shadowSplit')
   if (!(midtoneSplit < highlightSplit)) throw new EngineRequestError('curve.parametric.highlightSplit', 'must be above midtoneSplit')
+  const { crop, lens } = parsed
+  if (crop.left === crop.right && crop.top === crop.bottom)
+    throw new EngineRequestError('crop.right', 'must not be the same corner as crop.left and crop.top')
+  const profile = lens.profile
+  if (profile) {
+    if (profile.source === undefined) throw new EngineRequestError('lens.profile.source', 'is required')
+    const adobe = profile.source === 'adobe'
+    if (adobe && profile.file === undefined && profile.digest === undefined)
+      throw new EngineRequestError('lens.profile', 'an Adobe profile needs its file, its digest, or both')
+    if (!adobe && (profile.maker === undefined || profile.model === undefined))
+      throw new EngineRequestError('lens.profile', 'a Lensfun lens needs its maker and model')
+    for (const key of adobe ? ['maker', 'model'] : ['file', 'digest'])
+      if (profile[key] !== undefined) throw new EngineRequestError(`lens.profile.${key}`, `is not a field of ${adobe ? 'an Adobe profile' : 'a Lensfun lens'}`)
+    if (lens.builtIn && lens.enabled)
+      throw new EngineRequestError('lens.builtIn', 'a lens profile in use replaces built-in correction: send builtIn false')
+  }
   // Filled in, an older request is this version's at its defaults, and parses again as one.
   parsed.requestVersion = REQUEST_VERSION
   return parsed
@@ -90,16 +114,52 @@ const AXES = ['warmth', 'tint', 'level']
 const capital = (word) => word[0].toUpperCase() + word.slice(1)
 
 /**
+ * What the geometry stage is planned from (geometry.mjs geometryPlan's inputs), or null when a
+ * parsed request's crop and lens change nothing; geometryFor plans it at the render's scale. `context` is the host's: `photograph` ({ width, height } at full size,
+ * after the orientation), `maxEdge` (the render's long edge at most; none for full size),
+ * `lensData` (lens-builtin.mjs readLensData of the original), and for a lens profile `adobe` or
+ * `lensfun` (lens.mjs lensModelFor). Throws a LensUnavailableError for lens data the host lacks.
+ */
+export function geometryInputs(parsed, context) {
+  const { crop, lens } = parsed
+  const cropping = crop.enabled && (crop.quarterTurns || crop.mirror || crop.angle || crop.left || crop.top || crop.right !== 1 || crop.bottom !== 1)
+  const correcting = lens.builtIn || (lens.enabled && lens.profile) || lens.vignetteAmount || lens.manualDistortion
+  if (!cropping && !correcting) return null
+  const { photograph } = context
+  if (!photograph) throw new EngineRequestError(cropping ? 'crop' : 'lens', "needs the photograph's size, which the host gives")
+  const orientation = context.lensData?.orientation ?? 1
+  const decoded = orientation >= 5 ? { width: photograph.height, height: photograph.width } : photograph
+  let model = lensModelFor(lens, { decoded, lensData: context.lensData, adobe: context.adobe, lensfun: context.lensfun })
+  // Manual distortion alone bends about the photograph's centre.
+  if (!model && lens.manualDistortion)
+    model = { ...decoded, centre: [decoded.width / 2, decoded.height / 2], source: (_, r) => r, attenuation: () => 1, distortion: false, chromaticAberration: false, vignetting: false }
+  return { crop, lens, photograph, orientation, model, table: lensTable(model, lens) }
+}
+
+function geometryFor(parsed, context) {
+  const inputs = geometryInputs(parsed, context)
+  if (!inputs) return null
+  const { crop, lens, ...shot } = inputs
+  const full = geometryPlan({ crop, lens }, { ...shot, scale: 1 })
+  if (!full) return null
+  const longest = Math.max(full.frame.width, full.frame.height)
+  const scale = context.maxEdge ? Math.min(1, context.maxEdge / longest) : 1
+  const plan = scale === 1 ? full : geometryPlan({ crop, lens }, { ...shot, scale })
+  return { width: plan.output.width, height: plan.output.height, inputScale: scale, values: plan.values, table: plan.table }
+}
+
+/**
  * What Fotufilm's engine renders for a request: its editor's edit and, for the Linux host, the
  * film settings it reads beside it. `host` is 'browser' or 'linux'. The Linux host is handed the
  * browser's white-balance gains rather than a temperature and tint, since it would otherwise move
  * the scene's light spectrally where the browser multiplies RGB. Switched-off groups render at
  * their defaults.
  */
-export function fotufilmRequest(request, host) {
+export function fotufilmRequest(request, host, context = {}) {
   if (host !== 'browser' && host !== 'linux') throw new Error(`Unknown host ${host}.`)
   const parsed = parseEngineRequest(request)
   const defaults = parseEngineRequest({})
+  const geometry = geometryFor(parsed, context)
   const on = (group) => (parsed[group].enabled ? parsed[group] : defaults[group])
   const film = parsed.film.enabled && parsed.film.stock ? parsed.film : null
   const light = on('light'), colour = on('colour'), grade = on('grade'), grain = on('grain')
@@ -136,7 +196,7 @@ export function fotufilmRequest(request, host) {
     for (const axis of AXES) edit.params[`grade${capital(band)}${capital(axis)}`] = grade[band][axis]
   // Our stages beyond the first block (immich-controls.mjs): the kernels' slots from 14 on, and
   // the scene pass's parameters, null when it has nothing to do.
-  edit.immich = { slots: kernelSlots(parsed, defaults), detail: detailParameters(parsed, defaults) }
+  edit.immich = { slots: kernelSlots(parsed, defaults), detail: detailParameters(parsed, defaults), geometry }
 
   if (host === 'browser') return { edit }
   const [r, g, b] = whiteBalanceGains(light.temperature, light.tint)

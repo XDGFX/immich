@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { DETAIL_FIELDS } from './immich-controls.mjs'
-import { CAMERA_PROFILES, EngineRequestError, REQUEST_VERSION, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
+import { CAMERA_PROFILES, EngineRequestError, LensUnavailableError, REQUEST_VERSION, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
 
 const example = (name) => JSON.parse(readFileSync(new URL(`examples/${name}.json`, import.meta.url)))
 
@@ -144,6 +144,7 @@ const VERSION_3 = {
 test('a version-1 or version-2 request carrying a version-3 field is refused, naming it', () => {
   for (const requestVersion of [1, 2])
     for (const [group, value] of Object.entries(VERSION_3)) {
+      // (version 4's fields are refused below)
       const field = group === 'light' ? 'light.texture' : group
       assert.throws(
         () => parseEngineRequest({ requestVersion, [group]: value }),
@@ -173,6 +174,42 @@ test('a version-3 group switched off renders as if it were left out', () => {
   off.light.enabled = false
   delete left.light
   assert.deepEqual(fotufilmRequest(off, 'browser'), fotufilmRequest(left, 'browser'))
+})
+
+// Version 3's numeric fields and their ranges, as request/README.md's table gives them.
+const BAND_NAMES = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta']
+const VERSION_3_RANGES = [
+  ...['texture', 'clarity', 'dehaze'].map((name) => [`light.${name}`, -100, 100]),
+  ...['shadows', 'darks', 'lights', 'highlights'].map((name) => [`curve.parametric.${name}`, -100, 100]),
+  ['curve.parametric.shadowSplit', 0, 100], ['curve.parametric.highlightSplit', 0, 100],
+  ...['hue', 'saturation', 'luminance'].flatMap((kind) => BAND_NAMES.map((band) => [`hsl.${kind}.${band}`, -100, 100])),
+  ...BAND_NAMES.map((band) => [`blackAndWhite.${band}`, -100, 100]),
+  ['splitToning.shadowHue', 0, 360], ['splitToning.highlightHue', 0, 360],
+  ['splitToning.shadowSaturation', 0, 100], ['splitToning.highlightSaturation', 0, 100], ['splitToning.balance', -100, 100],
+  ...['red', 'green', 'blue'].flatMap((primary) => [[`calibration.${primary}Hue`, -100, 100], [`calibration.${primary}Saturation`, -100, 100]]),
+  ['calibration.shadowTint', -100, 100],
+  ['vignette.amount', -100, 100], ['vignette.midpoint', 0, 100], ['vignette.roundness', -100, 100],
+  ['vignette.feather', 0, 100], ['vignette.highlights', 0, 100],
+  ['sharpening.amount', 0, 150], ['sharpening.radius', 0.5, 3], ['sharpening.detail', 0, 100], ['sharpening.masking', 0, 100],
+  ...['luminance', 'luminanceDetail', 'luminanceContrast', 'colour', 'colourDetail', 'colourSmoothness'].map((name) => [`noiseReduction.${name}`, 0, 100]),
+  ['effects.halation.amount', 0, 100], ['effects.halation.radius', 0, 1000], ['effects.halation.colour', 0, 1],
+]
+
+test('each version-3 number is taken at its ends and refused just past them, naming it', () => {
+  const at = (field, value) => field.split('.').reduceRight((inner, key) => ({ [key]: inner }), value)
+  for (const [field, low, high] of VERSION_3_RANGES) {
+    // The parametric splits' ends are where the other splits' defaults let them reach.
+    const ends = field.endsWith('Split') ? [field.includes('shadow') ? 0 : 100] : [low, high]
+    for (const value of ends) assert.doesNotThrow(() => parseEngineRequest(at(field, value)), `${field} ${value}`)
+    const outside = field.endsWith('Split') ? [field.includes('shadow') ? -0.01 : 100.01] : [low - 0.01, high + 0.01]
+    for (const value of [...outside, Number.NaN, Number.POSITIVE_INFINITY])
+      assert.throws(
+        () => parseEngineRequest(at(field, value)),
+        (error) => error instanceof EngineRequestError && error.field === field,
+        `${field} ${value}`,
+      )
+  }
+  assert.equal(VERSION_3_RANGES.length, 3 + 4 + 2 + 24 + 8 + 5 + 7 + 5 + 4 + 6 + 3)
 })
 
 test('a point curve’s x must rise, and the parametric splits must too', () => {
@@ -208,4 +245,71 @@ test('a parsed request of any version parses again, as immich-render parses then
     assert.deepEqual(parseEngineRequest(parsed), parsed)
     assert.deepEqual(fotufilmRequest(parsed, 'linux'), fotufilmRequest(request, 'linux'))
   }
+})
+
+test('crop and lens are version 4: an older request carrying either is refused, naming it', () => {
+  for (const requestVersion of [1, 2, 3])
+    for (const field of ['crop', 'lens'])
+      assert.throws(
+        () => parseEngineRequest({ requestVersion, [field]: {} }),
+        (error) => error instanceof EngineRequestError && error.field === field && /requestVersion 4/.test(error.message),
+      )
+})
+
+test('crop and lens at their defaults: the whole photograph, no correction', () => {
+  const { crop, lens } = parseEngineRequest({})
+  assert.deepEqual(crop, { enabled: true, quarterTurns: 0, mirror: false, angle: 0, left: 0, top: 0, right: 1, bottom: 1 })
+  assert.equal(lens.builtIn, false)
+  assert.equal(lens.profile, null)
+  assert.deepEqual([lens.distortionScale, lens.vignettingScale, lens.chromaticAberrationScale], [100, 100, 100])
+})
+
+test('a crop’s corners must differ; a lens profile must say which lens it is', () => {
+  for (const [request, field] of [
+    [{ crop: { left: 0.6, right: 0.6, top: 0.3, bottom: 0.3 } }, 'crop.right'],
+    [{ crop: { quarterTurns: 4 } }, 'crop.quarterTurns'],
+    [{ crop: { angle: 46 } }, 'crop.angle'],
+    [{ lens: { profile: {} } }, 'lens.profile.source'],
+    [{ lens: { profile: { source: 'adobe' } } }, 'lens.profile'],
+    [{ lens: { profile: { source: 'lensfun', maker: 'Nikon' } } }, 'lens.profile'],
+    [{ lens: { profile: { source: 'adobe', file: 'a.lcp', model: 'x' } } }, 'lens.profile.model'],
+    [{ lens: { profile: { source: 'lensfun', maker: 'a', model: 'b', digest: '0'.repeat(32) } } }, 'lens.profile.digest'],
+    [{ lens: { profile: { source: 'adobe', file: '../a.lcp' } } }, 'lens.profile.file'],
+    [{ lens: { builtIn: true, profile: { source: 'adobe', file: 'a.lcp' } } }, 'lens.builtIn'],
+  ])
+    assert.throws(
+      () => parseEngineRequest(request),
+      (error) => error instanceof EngineRequestError && error.field === field,
+      JSON.stringify(request),
+    )
+  // A profile kept but switched off leaves built-in correction on, as Lightroom does.
+  assert.doesNotThrow(() => parseEngineRequest({ lens: { enabled: false, builtIn: true, profile: { source: 'adobe', file: 'a.lcp' } } }))
+})
+
+test('geometry needs the photograph from the host; lens data it lacks is refused, never replaced', () => {
+  const photograph = { width: 600, height: 400 }
+  for (const [request, field] of [[{ crop: { quarterTurns: 1 } }, 'crop'], [{ lens: { vignetteAmount: 10 } }, 'lens']])
+    assert.throws(
+      () => fotufilmRequest(request, 'linux'),
+      (error) => error instanceof EngineRequestError && error.field === field,
+      JSON.stringify(request),
+    )
+  for (const request of [
+    { lens: { builtIn: true } },
+    { lens: { profile: { source: 'adobe', file: 'a.lcp' } } },
+    { lens: { profile: { source: 'lensfun', maker: 'a', model: 'b' } } },
+  ])
+    assert.throws(() => fotufilmRequest(request, 'linux', { photograph, lensData: { builtIn: null } }), LensUnavailableError, JSON.stringify(request))
+  // A crop renders at the frame's size; a render's long edge scales the frame, never the other way.
+  const { geometry } = fotufilmRequest({ crop: { left: 0.25, right: 0.75 } }, 'linux', { photograph }).edit.immich
+  assert.deepEqual([geometry.width, geometry.height, geometry.inputScale], [300, 400, 1])
+  const small = fotufilmRequest({ crop: { left: 0.25, right: 0.75 } }, 'browser', { photograph, maxEdge: 200 }).edit.immich.geometry
+  assert.deepEqual([small.width, small.height, small.inputScale], [150, 200, 0.5])
+  // Changing no pixel needs nothing from the host: a crop switched off, a profile kept but off.
+  for (const request of [
+    { crop: { enabled: false, left: 0.2 } },
+    { lens: { enabled: false, profile: { source: 'adobe', file: 'a.lcp' }, distortionScale: 50 } },
+  ])
+    assert.deepEqual(fotufilmRequest(request, 'linux'), fotufilmRequest({}, 'linux'), JSON.stringify(request))
+  assert.equal(fotufilmRequest({}, 'linux').edit.immich.geometry, null)
 })

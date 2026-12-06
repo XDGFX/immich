@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/XDGFX/immich/engine/request/3",
-  "title": "Engine request, version 3",
+  "$id": "https://github.com/XDGFX/immich/engine/request/4",
+  "title": "Engine request, version 4",
   "description": "What the engine renders an original with. See engine/request/README.md for each field's meaning. A field marked `since` arrived in that requestVersion: an older request carrying it is refused.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "requestVersion": { "enum": [1, 2, 3], "default": 3 },
+    "requestVersion": { "enum": [1, 2, 3, 4], "default": 4 },
     "processVersion": { "enum": [1], "default": 1 },
     "film": {
       "type": "object",
@@ -208,6 +208,48 @@
             "colour": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
           }
         }
+      }
+    },
+    "crop": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 4,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "quarterTurns": { "enum": [0, 1, 2, 3], "default": 0 },
+        "mirror": { "type": "boolean", "default": false },
+        "angle": { "type": "number", "minimum": -45, "maximum": 45, "default": 0 },
+        "left": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "top": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "right": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "bottom": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 }
+      }
+    },
+    "lens": {
+      "type": "object",
+      "additionalProperties": false,
+      "since": 4,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "builtIn": { "type": "boolean", "default": false },
+        "profile": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "default": null,
+          "properties": {
+            "source": { "enum": ["adobe", "lensfun"] },
+            "file": { "type": "string", "pattern": "^[^/\\\\]{1,255}\\.lcp$" },
+            "digest": { "type": "string", "pattern": "^[0-9A-Fa-f]{32}$" },
+            "maker": { "type": "string", "pattern": "^.{1,200}$" },
+            "model": { "type": "string", "pattern": "^.{1,200}$" }
+          }
+        },
+        "distortionScale": { "type": "number", "minimum": 0, "maximum": 200, "default": 100 },
+        "vignettingScale": { "type": "number", "minimum": 0, "maximum": 200, "default": 100 },
+        "chromaticAberrationScale": { "type": "number", "minimum": 0, "maximum": 200, "default": 100 },
+        "manualDistortion": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "vignetteAmount": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "vignetteMidpoint": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 }
       }
     },
     "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 0 },

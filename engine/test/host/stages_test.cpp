@@ -3,11 +3,17 @@
 //
 //   stages_test DIR
 //
-// Each line of DIR/kernel.txt: NAME STAGE TOLERANCE, STAGE `calibration` or `finish`; the slots, the
-// samples (r, g, b, x, y) and the expected colours beside it. Prints the largest difference relative
-// to the expected value's size (at least 1); fails above the tolerance. Tolerance 0 is bit for bit.
+// Each line of DIR/kernel.txt: NAME STAGE TOLERANCE [CHECK], STAGE `calibration` or `finish`; the
+// slots, the samples (r, g, b, x, y) and the expected colours beside it. CHECK is what must hold:
+//   expected (the default): each colour as expected, the largest difference relative to the
+//     expected value's size (at least 1) within the tolerance; tolerance 0 is bit for bit;
+//   luminance: each colour's Display P3 luminance the expected colour's, within the tolerance;
+//   continuous: the samples are a path, and every colour is finite, no channel below the lower of
+//     0 and its sample's lowest, and no step moves a channel more than TOLERANCE times as far as
+//     the sample moved (the expected colours are unread).
 #include "Immich/Hooks.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -60,9 +66,9 @@ int main(int argc, char **argv) {
     while (std::getline(list, line)) {
         if (line.empty()) continue;
         std::istringstream fields(line);
-        std::string name, stage;
+        std::string name, stage, check = "expected";
         double tolerance = 0;
-        fields >> name >> stage >> tolerance;
+        fields >> name >> stage >> tolerance >> check;
         ++cases;
         const auto slots = floats(dir + "/" + name + ".slots");
         const auto input = floats(dir + "/" + name + ".in");
@@ -86,16 +92,51 @@ int main(int argc, char **argv) {
         samples.set(in);
         Buffer<float> out = (stage == "finish" ? finish : calibration).realize({count, 3});
         double worst = 0;
-        bool exact = true;
-        for (int n = 0; n < count; ++n)
-            for (int k = 0; k < 3; ++k) {
-                const double want = expected[size_t(n) * 3 + k], got = out(n, k);
-                exact = exact && std::memcmp(&expected[size_t(n) * 3 + k], &out(n, k), 4) == 0;
-                worst = std::max(worst, std::fabs(got - want) / std::max(1.0, std::fabs(want)));
+        bool exact = true, ok = true;
+        auto luminance = [](double r, double g, double b) { return 0.2289746 * r + 0.6917385 * g + 0.0792869 * b; };
+        if (check == "expected") {
+            for (int n = 0; n < count; ++n)
+                for (int k = 0; k < 3; ++k) {
+                    const double want = expected[size_t(n) * 3 + k], got = out(n, k);
+                    exact = exact && std::memcmp(&expected[size_t(n) * 3 + k], &out(n, k), 4) == 0;
+                    worst = std::max(worst, std::fabs(got - want) / std::max(1.0, std::fabs(want)));
+                }
+            ok = tolerance == 0 ? exact : worst <= tolerance;
+        } else if (check == "luminance") {
+            for (int n = 0; n < count; ++n) {
+                const float *want = &expected[size_t(n) * 3];
+                const double y = luminance(want[0], want[1], want[2]);
+                worst = std::max(worst, std::fabs(luminance(out(n, 0), out(n, 1), out(n, 2)) - y) / std::max(1.0, std::fabs(y)));
             }
-        const bool ok = tolerance == 0 ? exact : worst <= tolerance;
+            ok = worst <= tolerance;
+        } else if (check == "continuous") {
+            for (int n = 0; n < count; ++n) {
+                const float *sample = &input[size_t(n) * 5];
+                const double floor = std::min({0.0f, sample[0], sample[1], sample[2]});
+                for (int k = 0; k < 3; ++k) {
+                    if (!std::isfinite(out(n, k)) || out(n, k) < floor - 1e-6) {
+                        if (ok) std::printf("  sample %d leaves the gamut: %g %g %g\n", n, out(n, 0), out(n, 1), out(n, 2));
+                        ok = false;
+                    }
+                }
+                if (n == 0) continue;
+                const float *before = &input[size_t(n - 1) * 5];
+                const double moved = std::hypot(sample[0] - before[0], sample[1] - before[1], sample[2] - before[2]);
+                for (int k = 0; k < 3; ++k) {
+                    const double step = std::fabs(double(out(n, k)) - out(n - 1, k));
+                    ok = ok && step <= tolerance * moved + 1e-6;
+                    worst = std::max(worst, step / std::max(moved, 1e-12));
+                }
+            }
+        } else {
+            std::printf("FAIL %s: unknown check %s\n", name.c_str(), check.c_str());
+            ++failed;
+            continue;
+        }
         failed += !ok;
-        std::printf("%s %s: %s %.3g\n", ok ? "ok" : "FAIL", name.c_str(), tolerance == 0 ? (exact ? "bit for bit," : "not bit for bit,") : "largest", worst);
+        std::printf("%s %s: %s %.3g\n", ok ? "ok" : "FAIL", name.c_str(),
+                    check == "continuous" ? "continuous, steepest" : check == "luminance" ? "luminance, largest"
+                        : tolerance == 0 ? (exact ? "bit for bit," : "not bit for bit,") : "largest", worst);
     }
     std::printf("%d of %d kernel cases pass\n", cases - failed, cases);
     return failed || !cases ? 1 : 0;

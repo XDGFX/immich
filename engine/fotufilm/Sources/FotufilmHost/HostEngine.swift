@@ -424,7 +424,15 @@ public final class HostEngine {
         // sensor, as in `HostService.Prepared.developing`.
         do { edit = try JSONDecoder().decode(WebNativeEdit.self, from: request) }
         catch { throw Failure(description: "Unreadable render request: \(error)") }
-        let (width, height) = image.renderSize(maxEdge: target.maxEdge)
+        // Immich fork (Apache-2.0 §4(b) change notice): our geometry stage (Immich/Geometry.h) makes
+        // the frame from the photograph at the plan's scale; the frame is then what renders.
+        let geometry = edit.edit.immich?.geometry
+        var (width, height) = image.renderSize(maxEdge: target.maxEdge)
+        var scale = Float(width) / Float(max(image.width, 1))
+        if let geometry {
+            (width, height) = (geometry.width, geometry.height)
+            scale = Float(geometry.inputScale)
+        }
         let bytesPerPixel = target.format == .rgba8DisplayP3 ? 4 : target.format == .rgba16DisplayP3 ? 8 : 16
         guard target.rowBytes >= width * bytesPerPixel,
               target.capacity >= target.rowBytes * (height - 1) + width * bytesPerPixel else {
@@ -432,30 +440,66 @@ public final class HostEngine {
         }
         // Immich fork (Apache-2.0 §4(b) change notice): a 16-bit render (immich-render's) hands
         // the CPU developer the decoded scene to own, which it drops once it has its planar copy,
-        // and spends the image; a render must fit in 2 GB.
-        // Immich fork (Apache-2.0 §4(b) change notice): our scene pass (Immich/Detail.h), on the
-        // scene at the size it renders, before it reaches the film: in place on a scene this render
-        // owns, on a copy otherwise.
-        let scale = Float(width) / Float(max(image.width, 1))
+        // and spends the image; a render must fit in 2 GB. Our scene pass (Immich/Detail.h) runs on
+        // the frame before it reaches the film: in place on a scene this render owns, on a copy
+        // otherwise.
+        let owns = target.format == .rgba16DisplayP3 && developer is HalideCPUDeveloper
         let detail = edit.edit.immich?.detail.map { $0.map { Float($0) } }
-        if target.format == .rgba16DisplayP3, developer is HalideCPUDeveloper {
-            let handOver = HostSceneHandOver()
-            handOver.rgba = image.takeScene(width: width, height: height)
-            guard handOver.rgba.count == width * height * 4 else {
+        var scene: [Float]
+        if let geometry {
+            let pw = Int((Double(image.width) * geometry.inputScale).rounded())
+            let ph = Int((Double(image.height) * geometry.inputScale).rounded())
+            var photograph = owns ? image.takeScene(width: pw, height: ph) : []
+            if photograph.isEmpty { photograph = image.scene(width: pw, height: ph) }
+            guard photograph.count == pw * ph * 4 else {
                 throw Failure(description: "This image was spent by a 16-bit render; open it again.")
             }
-            if let detail { try Self.immichScenePass(&handOver.rgba, width: width, height: height, scale: scale, values: detail) }
+            scene = try Self.immichGeometry(photograph, width: pw, height: ph, plan: geometry)
+        } else {
+            scene = owns ? image.takeScene(width: width, height: height) : image.scene(width: width, height: height)
+            guard scene.count == width * height * 4 else {
+                throw Failure(description: "This image was spent by a 16-bit render; open it again.")
+            }
+        }
+        if let detail { try Self.immichScenePass(&scene, width: width, height: height, scale: scale, values: detail) }
+        if owns {
+            let handOver = HostSceneHandOver()
+            swap(&handOver.rgba, &scene)
             HalideCPUDeveloper.sceneHandOver = handOver
             defer { HalideCPUDeveloper.sceneHandOver = nil }
             try develop([], width: width, height: height, contentHeadroom: image.contentHeadroom,
                         edit: edit, into: target)
             return (width, height)
         }
-        var scene = image.scene(width: width, height: height)
-        if let detail { try Self.immichScenePass(&scene, width: width, height: height, scale: scale, values: detail) }
         try develop(scene, width: width, height: height,
                     contentHeadroom: image.contentHeadroom, edit: edit, into: target)
         return (width, height)
+    }
+
+    /// Immich fork: the frame the geometry stage makes from `photograph` (RGBA at the plan's scale).
+    static func immichGeometry(_ photograph: [Float], width: Int, height: Int,
+                               plan: WebNativeEdit.Geometry) throws -> [Float] {
+#if canImport(FotufilmHalide)
+        var frame = [Float](repeating: 0, count: plan.width * plan.height * 4)
+        var error = [CChar](repeating: 0, count: 256)
+        let values = plan.values.map { Float($0) }, table = (plan.table ?? []).map { Float($0) }
+        let status = photograph.withUnsafeBufferPointer { input in
+            frame.withUnsafeMutableBufferPointer { output in
+                values.withUnsafeBufferPointer { values in
+                    table.withUnsafeBufferPointer { table in
+                        fotufilm_immich_geometry(input.baseAddress, Int32(width), Int32(height), output.baseAddress,
+                                                 Int32(plan.width), Int32(plan.height), values.baseAddress,
+                                                 Int32(values.count), table.baseAddress, Int32(table.count / 4),
+                                                 &error, error.count)
+                    }
+                }
+            }
+        }
+        if status != 0 { throw Failure(description: "The geometry stage failed: \(String(cString: error))") }
+        return frame
+#else
+        throw Failure(description: "The geometry stage needs the Halide engine.")
+#endif
     }
 
     /// Immich fork: runs the scene pass over `scene` (RGBA, scene-linear Rec. 2020) in place.

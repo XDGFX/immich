@@ -2,7 +2,7 @@
 
 What the engine takes and what `immich-render` returns. The edit model maps an edit to an engine
 request; this document fixes the request and the container's API, and nothing here maps an edit.
-`schema.json` is the request as JSON Schema (all but one rule: JSON Schema as `engine-request.mjs` reads it cannot say that `cameraProfile` needs `requestVersion` 2, so that rule is in `parseEngineRequest` and stated below); `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
+`schema.json` is the request as JSON Schema, with one keyword of ours, `since`, the `requestVersion` a field needs (a field newer than its request is refused). Rules that compare one field with another are not in it but in `parseEngineRequest`, each stated with its field below: a point curve's x strictly increasing, the parametric splits strictly increasing, the crop's left before right and top before bottom, and a `lens.profile`'s fields and its exclusion of `builtIn`. `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
 A change to either file is made in its own commit and named in the hand-off notes.
 
 ## The engine request
@@ -60,7 +60,7 @@ defaults; "Version 3: the remaining develop controls" below has each field):
 
 | Field | Range | Default | Unit, meaning | Whose |
 |---|---|---|---|---|
-| `requestVersion` | 1, 2 or 3 | 3 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 3. | ours |
+| `requestVersion` | 1–4 | 4 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls; version 4 `crop` and `lens` (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 4. | ours |
 | `cameraProfile` | `"Adobe Standard"`, `"Adobe Color"`, or absent | absent | How a camera raw's colours are first read (see "The camera profile" below). Absent is Camera default: the raw's own colour as the engine read it before version 2, bit for bit. `null` is refused, as is any other name. | ours |
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
@@ -106,16 +106,23 @@ original that is not a camera raw or records none: the browser as `asShotWhite(i
 original, `immich-render` as `GET /original`. The parity test checks that the two agree. Turning xy
 into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit model's.
 
-Panels that later tickets add (lens, crop, masks) arrive as new groups in a later
-`requestVersion`; a request of an earlier version never changes meaning.
+Masks (#35) arrive as a group in a later `requestVersion`; a request of an earlier version never
+changes meaning.
 
 ### Version 3: the remaining develop controls
 
 Every field takes Lightroom's parameter, range and default (ADR 0003) except the Effects panel's
 halation, which takes the engine's own. Each group has its panel switch, `enabled`, as the groups
 above, except `blackAndWhite`, whose `enabled` is Lightroom's Treatment (Black & White) and is off
-by default. Every field at its default costs nothing: the stage is skipped, and a request with
-every version-3 field at its default renders bit for bit as one without them.
+by default. A request with every version-3 field at its default renders bit for bit as one without
+them. What a stage at its default costs: the scene pass (noise reduction, texture, clarity, dehaze,
+sharpening, halation) and the geometry stage are not run at all; the per-pixel stages in Fotufilm's
+kernels (curves, HSL, the mix, toning, calibration, vignette) are compiled into every kernel and,
+on the CPU, still computed under their switches: measured, 30 ms per 8.4 megapixels on the Linux
+host's 12 threads where a plain copy takes 2 to 3 ms, so about 90 ms on a 24-megapixel render and
+more in the browser's single-threaded SIMD; on WebGPU it is a little shader arithmetic. They add
+0.3% to a SIMD kernel's code (1,668,410 bytes against 1,663,622 for one develop variant), so they
+are not what made the SIMD link need 10 GB.
 
 | Field | Range | Default | Unit, meaning | Lightroom (`crs:`) |
 |---|---|---|---|---|
@@ -125,7 +132,7 @@ every version-3 field at its default renders bit for bit as one without them.
 | `curve.parametric.{shadows,darks,lights,highlights}` | −100–100 | 0 | Lightroom's parametric curve: each region raised (+) or lowered (−). | `ParametricShadows`, `ParametricDarks`, `ParametricLights`, `ParametricHighlights` |
 | `curve.parametric.shadowSplit`, `midtoneSplit`, `highlightSplit` | 0–100, strictly increasing | 25, 50, 75 | Where the four regions meet, % of the tone scale. A split not above the one before it is refused. | `ParametricShadowSplit`, `ParametricMidtoneSplit`, `ParametricHighlightSplit` |
 | `curve.point.{rgb,red,green,blue}` | 2–32 points `[x, y]`, each 0–255, x strictly increasing | `[[0, 0], [255, 255]]` | Lightroom's point curves: the composite, then each channel's, through the points; held flat left of the first point and right of the last. | `ToneCurvePV2012`, `ToneCurvePV2012Red`, `…Green`, `…Blue` (`x, y` pairs) |
-| `hsl.{hue,saturation,luminance}.{red,orange,yellow,green,aqua,blue,purple,magenta}` | −100–100 | 0 | Lightroom's HSL, per band. Hue turns the band's colours by up to 30° (toward the next band at +100); saturation scales their chroma (−100 is grey, +100 doubles it); luminance moves their light by up to 1.5 stops, more the more saturated a colour is. Band centres (hue, degrees): red 0, orange 30, yellow 60, green 120, aqua 180, blue 240, purple 270, magenta 300. | `HueAdjustment<Band>`, `SaturationAdjustment<Band>`, `LuminanceAdjustment<Band>` |
+| `hsl.{hue,saturation,luminance}.{red,orange,yellow,green,aqua,blue,purple,magenta}` | −100–100 | 0 | Lightroom's HSL, per band. Hue turns the band's colours by up to 30° about the neutral axis (toward the next band at +100), their luminance kept; a colour the turn would take below zero (or below its own lowest channel, where that is negative) gives up only as much chroma as keeps it there; saturation scales their chroma (−100 is grey, +100 doubles it); luminance moves their light by up to 1.5 stops, more the more saturated a colour is. Band centres (hue, degrees): red 0, orange 30, yellow 60, green 120, aqua 180, blue 240, purple 270, magenta 300. | `HueAdjustment<Band>`, `SaturationAdjustment<Band>`, `LuminanceAdjustment<Band>` |
 | `blackAndWhite.enabled` | bool | false | Lightroom's Treatment: true renders black and white, and `hsl` is then not applied (Lightroom keeps HSL's values but shows the B&W Mix in their place). | `ConvertToGrayscale` |
 | `blackAndWhite.{red,…,magenta}` | −100–100 | 0 | How light each band's colours render in grey, up to a stop either way for a saturated colour. All 0 is the luminance of the colour as printed. | `GrayMixerRed`, … `GrayMixerMagenta` |
 | `splitToning.shadowHue`, `highlightHue` | 0–360 | 0 | Hue of the tint, degrees. | `SplitToningShadowHue`, `SplitToningHighlightHue` |
@@ -136,7 +143,7 @@ every version-3 field at its default renders bit for bit as one without them.
 | `calibration.shadowTint` | −100–100 | 0 | Green (−) or magenta (+) in the shadows. | `ShadowTint` |
 | `vignette.amount` | −100–100 | 0 | Darkens (−) or lightens (+) toward the frame's corners. 0 is none. | `PostCropVignetteAmount` |
 | `vignette.midpoint` | 0–100 | 50 | How far in the falloff starts (0: near the centre). | `PostCropVignetteMidpoint` |
-| `vignette.roundness` | −100–100 | 0 | 0 follows the frame's shape as an ellipse; 100 is a circle; −100 a rounded rectangle. | `PostCropVignetteRoundness` |
+| `vignette.roundness` | −100–100 | 0 | 0 follows the frame's shape as an ellipse; 100 is a circle; −100 a rectangle of the frame's shape, its corners square. | `PostCropVignetteRoundness` |
 | `vignette.feather` | 0–100 | 50 | Softness of the falloff's edge. | `PostCropVignetteFeather` |
 | `vignette.highlights` | 0–100 | 0 | In `highlight-priority` and `colour-priority`, how much bright areas keep their light under a darkening vignette. | `PostCropVignetteHighlightContrast` |
 | `vignette.style` | `"highlight-priority"`, `"colour-priority"`, `"paint-overlay"` | `"highlight-priority"` | Lightroom's Style: 1, 2, 3. | `PostCropVignetteStyle` |
@@ -151,7 +158,7 @@ every version-3 field at its default renders bit for bit as one without them.
 | `noiseReduction.colourDetail` | 0–100 | 50 | Higher keeps more colour at fine edges. | `ColorNoiseReductionDetail` |
 | `noiseReduction.colourSmoothness` | 0–100 | 50 | Higher smooths colour over a larger area. | `ColorNoiseReductionSmoothness` |
 | `effects.halation.amount` | 0–100 | 0 | The engine's Halation Return: the light a bright area returns around itself as a halo, % of its red light. 0 is none. Films measure about 3; 10–15 is the heavy glow of scanned CineStill. | none (the engine's own, `halationReturn`) |
-| `effects.halation.radius` | 0–1000 | 150 | The halo's spread, a Gaussian sigma in micrometres of a 35 mm frame (24 mm on the short edge). | none |
+| `effects.halation.radius` | 0–1000 | 150 | The halo's spread, a Gaussian sigma in micrometres of a 35 mm frame (24 mm on the short edge), and never less than two pixels of the render (below that a halo cannot be seen, and its grid would be the whole frame's size). | none |
 | `effects.halation.colour` | 0–1 | 0 | The engine's Halo Colour: 0 is a colour film's red halo (green returned at 5% of red, blue at 1%); 1 keeps the light's own colour, as a black-and-white film's halo does. | none (the engine's own, `halationColour`) |
 
 The Effects panel's halation is ours and works with Film off. With a film set it adds to the film's
@@ -159,13 +166,171 @@ own halation (`film.halation`), which is a film setting; `filmHalation(stockId)`
 bundle gives a film's halation in these three numbers, for the panel to start from. To have ours
 stand in for the film's, the app also sets `film.halation` to −6 (off).
 
+### Version 4: geometry (crop and lens corrections)
+
+Two groups, `crop` and `lens`. Both are the identity at their defaults, and a request without them
+renders as before, pixel for pixel: no lens correction (as today) and the whole photograph.
+The geometry stage (`Immich/Geometry.h`) renders them on both hosts, planned by `geometry.mjs`; the
+host gives the plan the photograph's size and the original's lens data (`lens-builtin.mjs`), so a
+request with a crop or lens correction needs an opened original, not just a path.
+
+```json
+{
+  "crop": { "enabled": true, "quarterTurns": 0, "mirror": false, "angle": 0,
+            "left": 0, "top": 0, "right": 1, "bottom": 1 },
+  "lens": { "enabled": true, "builtIn": false, "profile": null,
+            "distortionScale": 100, "vignettingScale": 100, "chromaticAberrationScale": 100,
+            "manualDistortion": 0, "vignetteAmount": 0, "vignetteMidpoint": 50 }
+}
+```
+
+| Field | Range | Default | Meaning | Lightroom (`crs:` / `tiff:`) |
+|---|---|---|---|---|
+| `crop.enabled` | bool | true | The crop's switch: false renders the whole photograph, unturned, unmirrored. | — |
+| `crop.quarterTurns` | 0, 1, 2, 3 | 0 | Clockwise quarter turns of the photograph. | `tiff:Orientation`, the part of it the user set |
+| `crop.mirror` | bool | false | Mirror left to right, after the turns. | `tiff:Orientation`'s mirrored values |
+| `crop.angle` | −45–45 | 0 | Straighten, degrees: the crop rectangle's sides turned from the photograph's axes; positive turns the rectangle clockwise, so the photograph shows turned anticlockwise. | `CropAngle` |
+| `crop.left`, `crop.top` | 0–1 | 0, 0 | One corner of the crop rectangle, a point of the turned photograph: fractions of its width and height. | `CropLeft`, `CropTop` |
+| `crop.right`, `crop.bottom` | 0–1, not the same point as (`left`, `top`) | 1, 1 | The opposite corner, likewise. With `angle` 0 these are the rectangle's edges; with an angle they are still its two corners as points of the photograph, and its sides run along the photograph's axes turned by `angle`. | `CropRight`, `CropBottom` |
+| `lens.enabled` | bool | true | Lightroom's Enable Profile Corrections: whether `profile` corrects. Built-in correction does not follow it. | `LensProfileEnable` |
+| `lens.builtIn` | bool | false | Correct by the original's own data: a Panasonic RW2's tag `0x0119` (distortion, with its zoom) or a DNG's WarpRectilinear (distortion, and lateral chromatic aberration with three planes) and FixVignetteRadial. Refused (`lens-unavailable`) for an original without such data (`GET /original` says which have it). A lens profile in use replaces it: `builtIn: true` with an enabled `profile` is refused. | `LensProfileIsEmbedded`, and Lightroom's always-on built-in correction for Micro Four Thirds and DNG |
+| `lens.profile` | `null`, `{ "source": "adobe", "file", "digest" }`, or `{ "source": "lensfun", "maker", "model" }` | null | The lens profile. Adobe's: the `.lcp` file's name, its MD5 (32 hex digits), or both; matched by digest first, then file name, among the profiles folder's files, whatever lens the photograph was taken with. Lensfun's: the lens's maker and model exactly as Lensfun's database spells them. A profile the host cannot find is refused (`lens-unavailable`), never replaced. | `LensProfileFilename`, `LensProfileDigest`, `LensProfileName` (Adobe only) |
+| `lens.distortionScale`, `lens.vignettingScale`, `lens.chromaticAberrationScale` | 0–200 | 100 | How much of the profile's (or built-in data's) distortion, vignetting and lateral chromatic aberration correction to apply, %: 0 none, 100 the profile's, 200 twice it. | `LensProfileDistortionScale`, `LensProfileVignettingScale`, `LensProfileChromaticAberrationScale` |
+| `lens.manualDistortion` | −100–100 | 0 | Manual distortion on top of the profile: + corrects barrel (pulls the middle in), − pincushion. | `LensManualDistortionAmount` |
+| `lens.vignetteAmount` | −100–100 | 0 | Manual lens vignetting on top of the profile: + lightens the corners, − darkens them; about the photograph's centre, not the crop's (unlike `vignette`). | `VignetteAmount` |
+| `lens.vignetteMidpoint` | 0–100 | 50 | Where its falloff starts, from the centre. | `VignetteMidpoint` |
+
+`lens.enabled` false with a `profile` keeps the profile recorded but unused (an imported Lightroom
+edit with the profile switched off); built-in correction still applies if `builtIn` is true.
+Lightroom's `AutoLateralCA` and defringe are not in version 4.
+
+The focal length, aperture and focus distance a profile is interpolated at are the original's own
+(EXIF), as `GET /original` reports them; with no focus distance recorded, the profile's farthest
+calibration is used. A Lensfun calibration is scaled from its crop factor to the camera's, the
+camera's crop factor taken from Lensfun's camera list by the original's make and model (the
+calibration's own when the camera is not listed).
+
+#### Coordinate spaces, and where geometry sits
+
+Geometry is the first step after the decode: one resample, so the photograph is interpolated once.
+
+1. **The original** as the camera stored it, before its EXIF orientation. Lens data is defined
+   here (an `.lcp`'s and a WarpRectilinear's centres and axes, a RW2 tag's radius); the engine maps
+   it through the orientation.
+2. **The photograph**: the original after its EXIF orientation, lens-corrected. The same size as the
+   oriented original (`GET /original`'s `width` × `height`): lens correction moves pixels within it
+   and never changes its size (a RW2's own zoom included). GainMap stays in the decode (input fix 2),
+   always applied, before any of this. Lens vignetting correction and the manual lens vignette act
+   here, as gains about the photograph's centre.
+3. **The turned photograph**: the photograph after `quarterTurns` and then `mirror`, `W × H` pixels
+   (width and height swapped for an odd number of turns). `crop.left` … `crop.bottom` are fractions of
+   it. **This is the space masks (#35) should use**, as Lightroom's masks do: a point `(u, v)` is
+   `(u·W, v·H)` in it, and re-cropping or straightening leaves a mask on the same content.
+4. **The frame**: the crop rectangle, `Wf × Hf` pixels, `Wf = round(w)` and `Hf = round(h)` (half
+   rounds up) with `w`, `h` below, at the photograph's own scale (never resampled up or down at
+   full size). Everything after geometry works here, in this order: the scene pass,
+   Fotufilm's scene edits, our pre-film stages, the film, our post-film stages (grain, the tone curve
+   … the post-crop `vignette`), the grade. "The frame" in every earlier section of this document is
+   this frame; with the default crop it is the photograph.
+
+A frame point `(s, t)` (fractions of `Wf × Hf`; a pixel's centre is `((x + 0.5)/Wf, (y + 0.5)/Hf)`)
+lies at this point of the turned photograph, in pixels:
+
+```
+a  = angle in radians;  c = cos a;  n = sin a                       (y down)
+cx = (left + right)/2 · W        cy = (top + bottom)/2 · H          the frame's centre
+DX = (right − left) · W          DY = (bottom − top) · H            corner to corner
+w  = |DX·c + DY·n|               h  = |−DX·n + DY·c|                the frame's size
+dx = (s − 0.5) · w               dy = (t − 0.5) · h
+X  = cx + dx·c − dy·n            Y  = cy + dx·n + dy·c
+```
+
+`request/geometry.mjs` (`cropFrame`, `frameToTurned`, `turnedToFrame`) is this formula, the one the
+hosts use. A crop whose frame comes to under one pixel either way is refused (`invalid-request`,
+field `crop`).
+
+so a frame-relative point and a turned-photograph point convert both ways with that formula and its
+inverse; this is how the engine will place a mask (or anything given in turned-photograph
+fractions) at each frame pixel, and how an app that keeps mask positions "relative to the frame"
+(sync) converts them. A frame pixel whose point falls outside the photograph (a crop past the
+edge, a straighten without enough crop, the blank edge a pincushion correction leaves) takes the
+nearest edge pixel of the photograph; the app keeps the crop inside with `validRegion` (below), as
+Lightroom's crop is always kept inside the image. The engine does not move or shrink a crop itself.
+
+**Lightroom's crop.** `CropLeft`, `CropTop`, `CropRight`, `CropBottom` are two opposite corners of
+the crop box as points of the image in the **sensor's** orientation (before EXIF orientation),
+normalised by its width and height, and `CropAngle` turns the box as `angle` does here (a positive
+value turns the image anticlockwise on screen). The importer's one conversion: turn each corner into
+the turned photograph (the camera's orientation and the user's turns from Lightroom's
+`tiff:Orientation`, which go to `quarterTurns` and `mirror`), and copy `CropAngle` unchanged. Checked
+(6 Dec 2026) against immich-raw's Lightroom crop importer (LorinMuehlebach/immich-raw `425cee43`,
+`packages/xmp/src/crop.ts`, which follows darktable's): for three Lightroom crops (no turn, angle 10;
+a portrait camera turn, angle −3.56; a half turn, angle 25), `geometry.mjs` gives its centres and box
+sizes to 1e-6 px (`geometry.test.mjs`). Not yet checked against a render by Lightroom itself: that
+stays on Cal's list.
+
+#### What the hosts report and serve for geometry
+
+- **`POST /render`** returns the frame: `Wf × Hf`, the cropped edit at full resolution, never
+  upscaled. `X-Immich-Render-Width` / `-Height` give it. `maxEdge` (the browser's) scales the frame.
+- **`GET /original`** adds `lens`:
+
+  ```json
+  { "lens": { "make": "Panasonic", "model": "LUMIX G VARIO 12-60/F3.5-5.6", "focalLength": 25,
+              "aperture": 5.6, "distance": null,
+              "builtIn": { "kind": "rw2-distortion" | "dng-warp" | null, "chromaticAberration": false, "vignetting": false },
+              "adobe": [ { "name": "Adobe (…)", "file": "….lcp", "digest": "32 hex", "maker": "Nikon", "model": "…", "matches": true } ],
+              "lensfun": [ { "maker": "Panasonic", "model": "Lumix G Vario 12-60mm f/3.5-5.6 Asph. Power OIS", "matches": true } ] } }
+  ```
+
+  `make`/`model` the lens as the original records it (`null` when it records none: the detected
+  lens for the Model menu); `builtIn.kind` whether the original carries built-in correction data
+  and which; `adobe` every lens profile in the profiles folder (`[]` with no folder), `matches` true
+  for those whose lens and camera fit this original, matching ones first; `lensfun` the lenses
+  Lensfun's data matches for this camera and lens (the whole catalogue is the bundle's, below).
+- **`GET /lens-profile?path=…&file=…&digest=…`** (either or both): the Adobe lens profile's
+  numbers as our own blob (never the `.lcp`), `Cache-Control: no-store`, like `GET /profile`.
+  `404 lens-unavailable` when the folder has no such profile.
+- **`POST /render`** errors add `422 lens-unavailable` (not retryable): a `lens.profile` the
+  container cannot find, or `builtIn` for an original without built-in data. Never rendered without
+  it instead.
+
+The **browser bundle**, API version 5:
+
+| Export | What |
+|---|---|
+| `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
+| `lensfunLenses(maker)`, `lensfunMakers()` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `lensfunMakers()` is `[{ maker, lenses }]`, `lensfunLenses(maker)` `[{ maker, model, mounts, cropFactor }]` (a lens fits several mounts). |
+| `builtInLens(image)` | What `GET /original`'s `lens` says of the original itself (its lens fields and `builtIn`), read from the opened original's file. |
+| `frameSize(image, request)` | `{ width, height }` of the frame: the cropped, turned size; without `request`, the photograph. A `region` is given in this frame. |
+| `validRegion(image, request)` | The part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
+| `validRegion` and `frameSize` | `validRegion` resolves (it may load a Lensfun maker's file); `frameSize` is immediate, as lens correction never changes the frame's size. |
+| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` and `validRegion` reject with it; the engine never renders without the correction. |
+
+`render` with a `region` of a cropped frame develops only that region: the geometry stage makes the
+frame's region and a margin of 512 frame pixels around it (what the film's tiles and the scene pass
+read beyond the region), from only the part of the photograph that needs. A film whose apron and a
+scene pass whose reach together pass 512 pixels make such a render fail (`not run over this part of
+the frame`) rather than render wrongly.
+
+**Lensfun's matching** (`lens-lensfun.mjs matchLensfun`, after Lensfun's own `FindLenses`): the
+camera by EXIF make and model; a lens must fit its mount and have a calibration usable on its crop
+factor; every word of the EXIF lens model must appear in the Lensfun name, scored by the share they
+have in common; a focal range named in both must agree. With no aperture recorded, Lensfun gives no
+vignetting correction; a zoom with no focal length recorded gives no model (lens-unavailable).
+
+**The engine never falls back.** Every substitution (a missing Adobe profile replaced by the
+automatic choice, built-in replaced by a profile, a Lensfun lens for a missing Adobe one) is the
+app's, made before it sends the request, and always flagged.
+
 ### The pipeline's order
 
 Where every control acts, in order. "Scene" is scene-linear Rec. 2020; "print" is linear Display P3.
 
 1. **Decode** (both hosts' native codecs), with the camera profile (`cameraProfile`).
-2. **Geometry** (#36, not built): lens corrections and transforms, then the crop. A stage here
-   changes which pixels exist; everything below sees the cropped frame.
+2. **Geometry** (version 4, its stages to come): lens correction, the turns and mirror, straighten
+   and crop, in one resample ("Version 4: geometry" has the spaces). Everything below works in the
+   frame it gives.
 3. **The scene pass** (ours, `Immich/Detail.h`), on the scene before any other edit, reading
    neighbouring pixels: noise reduction, then dehaze, clarity, texture and sharpening on the noise
    reduced scene, then the Effects panel's halation. Skipped when every one is at its default.
@@ -199,20 +364,20 @@ even when its value carries over unchanged.
 | `light.blacks` | `Blacks2012` (−100–100) | Same number. | Approximate: tones 2–6 stops below mid-grey moved by up to 1.5 stops. |
 | `colour.vibrance` | `Vibrance` (−100–100) | Lightroom's ÷ 100. | Approximate: chroma × (1 + vibrance × (1 − colourfulness)) about Rec. 2020 luminance; Lightroom also protects skin tones, which this does not. |
 | `colour.saturation` | `Saturation` (−100–100) | 1 + Lightroom's ÷ 100 (−100 is 0, grey, as in Lightroom). | Approximate: a chroma multiplier about Rec. 2020 luminance; exact only at −100 (grey) and 0. |
-| `grain.amount`, `grain.size`, `grain.roughness` | `GrainAmount`, `GrainSize`, `GrainFrequency` (each 0–100; size 25 and roughness 50 by default, as here) | Same numbers. | Approximate: our value noise (`Immich/Stages.h grain`), not Adobe's grain. |
+| `grain.amount`, `grain.size`, `grain.roughness` | `GrainAmount`, `GrainSize`, `GrainFrequency` (each 0–100; size 25 and roughness 50 by default, as here) | Same numbers. | Approximate: our value noise (`Immich/Stages.h grain`), not Adobe's grain. Ours comes straight after the film, before the tone curve, HSL, the black-and-white mix, split toning and the vignette; Lightroom's grain is the last step, so here a curve or vignette also changes the grain's strength. |
 | `film.strength` | a profile's Amount (0–200) | Same number, for a film. | Approximate: a blend with the Film-off print. |
 | `cameraProfile` | `CameraProfile` "Adobe Standard", "Adobe Color" | Same name. | Adobe's own files, with the differences "The camera profile" lists: no profile tone curve, Adobe Color's look table after Adobe Standard's. Close, not identical. |
 | `light.texture` | `Texture` (−100–100) | Same number. | Approximate: the scene pass adds (or takes away) the band between Gaussians of 1.5 and 6 original pixels of log2 luminance, soft-limited at half a stop, as a gain on the pixel's light. Lightroom's frequency split and its protection of skin and smooth areas are not reproduced. |
 | `light.clarity` | `Clarity2012` (−100–100) | Same number. | Approximate: 0.7 × the pixel's log2 luminance less its surroundings' (a Gaussian of 0.8% of the short edge), soft-limited at a stop. Lightroom's clarity is edge-aware and weighted toward the midtones; ours is neither, so strong values halo at large edges more. |
 | `light.dehaze` | `Dehaze` (−100–100) | Same number. | Approximate, a different model: haze is judged from the darkest channel's local average against the local luminance (3% of the short edge), in scene light before the film; removing it subtracts that floor and stretches the rest, adding it mixes toward the local average. Lightroom estimates a global airlight and a transmission map, and its result differs in contrast and colour, most at strong values. |
 | `curve.parametric.*` | `Parametric*` | Same numbers. | Approximate: our own shape (each region a smooth bump reaching to the splits either side, the curve then held monotone); Adobe's is unpublished. The four regions and three splits mean what Lightroom's mean. |
-| `curve.point.*` | `ToneCurvePV2012`, `…Red`, `…Green`, `…Blue` | The points as they are. | Close: a natural cubic spline through the points (Lightroom's spline differs a little between widely spaced points), read through a table of 257 samples; applied to the print's sRGB-encoded values, which is close to but not Lightroom's working space; the composite curve on each channel then the channel's own, as Lightroom does. Exact at the points themselves. |
-| `hsl.*` | `HueAdjustment*`, `SaturationAdjustment*`, `LuminanceAdjustment*` | Same numbers. | Approximate: the bands are HSV hue on the print (Lightroom's bands are its own hue measure), each weighted by a smoothstep between neighbouring centres; hue turns by up to 30°, saturation scales chroma, luminance moves light by up to 1.5 stops in proportion to saturation. |
+| `curve.point.*` | `ToneCurvePV2012`, `…Red`, `…Green`, `…Blue` | The points as they are. | Close: a natural cubic spline through the points (Lightroom's spline differs a little between widely spaced points), read through a table of 257 samples; applied to the print's sRGB-encoded values, which is close to but not Lightroom's working space; the composite curve on each channel then the channel's own, as Lightroom does. Through the points to within a tenth of an 8-bit level, falling curves included (an inversion is `[[0, 255], [255, 0]]`); only the parametric curve is held monotone. |
+| `hsl.*` | `HueAdjustment*`, `SaturationAdjustment*`, `LuminanceAdjustment*` | Same numbers. | Approximate: the bands are HSV hue on the print (Lightroom's bands are its own hue measure), each weighted by a smoothstep between neighbouring centres; hue turns by up to 30° at constant luminance, giving up chroma rather than going below zero, saturation scales chroma, luminance moves light by up to 1.5 stops in proportion to saturation. |
 | `blackAndWhite.*` | `ConvertToGrayscale`, `GrayMixer*` | Same numbers. | Approximate: the print's luminance moved by up to a stop by the colour's bands, in proportion to saturation. Lightroom sets an automatic mix when converting; an import carries the sidecar's numbers. With a black-and-white film the print is already grey, so the mix changes nothing (Fotufilm's own colour filters do that job before the film). |
 | `splitToning.*` | `SplitToning*` | Same numbers. | Approximate: each channel multiplied toward the tint colour (HSV hue, luminance kept) by a smoothstep crossing of the encoded tone, the balance moving the crossing. Lightroom 10's Color Grading (midtones, blending) is not covered: an import with Color Grading beyond split toning is approximated by its shadows and highlights only. |
 | `calibration.*` | `ShadowTint`, `RedHue` … `BlueSaturation` | Same numbers. | Approximate: a 3 × 3 matrix on the scene after white balance (Lightroom changes the camera profile's primaries before it); hue up to 15°, saturation up to ±50%, white kept; shadow tint up to about 20% on green, in the tones two to five stops below mid-grey. |
-| `vignette.*` | `PostCropVignette*` | Same numbers; style 1, 2, 3 by name. | Approximate: shape and falloff are ours (an ellipse of the frame's shape blended toward a circle or a rectangle), on the print. Lightroom's Highlights (`PostCropVignetteHighlightContrast`) is our sparing of bright areas. Post-crop: the frame is the crop once #36 adds crops. |
-| `sharpening.*` | `Sharpness`, `SharpenRadius`, `SharpenDetail`, `SharpenEdgeMasking` | Same numbers. | Approximate: an unsharp mask on log2 luminance in the scene pass, before the film; detail mixes the raw high-pass with one soft-limited at 0.15 stops; masking keeps it to where the blurred luminance's slope passes a threshold. Lightroom's deconvolution at high detail is not reproduced. With a film set, the film's own MTF softens what sharpening adds, as an enlarger would. |
+| `vignette.*` | `PostCropVignette*` | Same numbers; style 1, 2, 3 by name. | Approximate: shape and falloff are ours (an ellipse of the frame's shape blended toward a circle or a rectangle), on the print; at roundness −100 ours is a rectangle with square corners, Lightroom's a rounded one. Lightroom's Highlights (`PostCropVignetteHighlightContrast`) is our sparing of bright areas. Post-crop: the frame is the crop once #36 adds crops. |
+| `sharpening.*` | `Sharpness`, `SharpenRadius`, `SharpenDetail`, `SharpenEdgeMasking` | Same numbers. | Approximate: an unsharp mask on log2 luminance in the scene pass, before the film; detail mixes the high-pass soft-limited at a stop with one soft-limited at 0.15 stops, so a pixel's light moves by at most amount × a stop (×2.8 at 150), even beside clipped black; masking keeps it to where the blurred luminance's slope passes a threshold. Lightroom's deconvolution at high detail is not reproduced. With a film set, the film's own MTF softens what sharpening adds, as an enlarger would. |
 | `noiseReduction.*` | `LuminanceSmoothing`, `LuminanceNoiseReductionDetail`, `…Contrast`, `ColorNoiseReduction`, `ColorNoiseReductionDetail`, `ColorNoiseReductionSmoothness` | Same numbers. | Approximate: luminance by a guided filter on log2 luminance (1.5 original pixels), colour by averaging each channel's ratio to luminance (a Gaussian of 1 to 7 original pixels), luminance kept. Lightroom's (and its AI Denoise) are far stronger on a noisy raw. |
 | `effects.halation` | none | — | The engine's own effect: no Lightroom counterpart. |
 
@@ -318,15 +483,18 @@ request version 3 and full-size regions:
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
-| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
+| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
 | `frameSize(image)` | `{ width, height }` of an opened original's full-size render (after its orientation): the frame a `region` is given in, and the size `GET /original` reports. |
 | `filmHalation(stockId)` | Resolves to a film's own halation in the Effects panel's numbers, `{ amount, radius, colour }` (`effects.halation`), read from its pack: what the panel starts from when a film is set. Rejects for a film the bundle does not carry. |
 
 The scene pass (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation)
 runs in a worker of its own on the CPU (wasm SIMD) before each render that asks for it, whichever
 developer then runs; its result is kept per prepared frame while its values stay the same, so
-moving any other control does not run it again. Its cost grows with the frame: a 1600-pixel preview
-is quick, a full-size whole frame is not, which is what `region` is for. Its module
+moving any other control does not run it again. A newer render's pass of the same frame stops an
+older one still waiting or running (that render rejects with an Error whose `superseded` is true,
+for the app to drop quietly), so dragging a slider
+runs the pass for the latest value, not for every value on the way. Its cost grows with the
+frame: a 1600-pixel preview is quick, a full-size whole frame is not, which is what `region` is for. Its module
 (`immich/detail.wasm`, under a megabyte) is fetched with the first render that asks for it.
 
 A film's pack is fetched the first time a render uses it, not at page load. A camera profile is

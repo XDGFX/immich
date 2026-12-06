@@ -1,4 +1,4 @@
-// Immich fork: runs the browser's scene pass (engine/web/wasm/detail_wasm.cpp, the Halide graph
+// Immich fork: runs the browser's geometry stage (Immich/Geometry.h) and scene pass (engine/web/wasm/detail_wasm.cpp, the Halide graph
 // Immich/Detail.h compiled ahead of time) for scene-pass.js, one message at a time. Each message
 // gets one reply: the answer, or { error }.
 import { relatedAssetUrl } from '../fotufilm/web/src/runtime-assets.js'
@@ -46,6 +46,23 @@ self.onmessage = async ({ data }) => {
         }
       })
       self.postMessage({ pixels: pixelsOut }, [pixelsOut.buffer])
+    } else if (data.kind === 'geometry') {
+      // The frame's rectangle (ox, oy, ow, oh) from the photograph's (ix, iy, iw, ih): Immich/Geometry.h.
+      const { pixels, ix, iy, iw, ih, ox, oy, ow, oh, values, table } = data
+      const frame = withFloats(pixels, (input) =>
+        withFloats(values, (at) =>
+          withFloats(table.length ? table : [1, 1, 1, 1, 1, 1, 1, 1], (radii) => {
+            const output = module._malloc(ow * oh * 16)
+            if (!output) throw new Error('Not enough memory for the geometry stage.')
+            try {
+              const status = module._geometry_run(input, ix, iy, iw, ih, output, ox, oy, ow, oh, at, values.length, radii, table.length / 4)
+              if (status !== 0) throw new Error(`The geometry stage failed (${status}).`)
+              return module.HEAPF32.slice(output / 4, output / 4 + ow * oh * 4)
+            } finally {
+              module._free(output)
+            }
+          })))
+      self.postMessage({ pixels: frame }, [frame.buffer])
     } else {
       throw new Error(`Unknown scene pass message ${data.kind}.`)
     }

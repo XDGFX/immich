@@ -9,8 +9,10 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createProfileStore } from '../render/camera-profiles.mjs'
+import { createLensProfileStore, lcpDigest } from '../render/lens-profiles.mjs'
+import { syntheticLCP } from '../render/synthetic-lens-profiles.mjs'
 import { syntheticDCP, syntheticLookXMP, uniformTable } from '../render/synthetic-profiles.mjs'
-import { sameCamera, selectProfiles, writeSelection } from './select-profiles.mjs'
+import { sameCamera, selectProfiles, sidecarLensProfiles, writeSelection } from './select-profiles.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'select-profiles-test-'))
 const dcp = (cameraModel, profileName = 'Adobe Standard') =>
@@ -21,6 +23,7 @@ const dcp = (cameraModel, profileName = 'Adobe Standard') =>
     hueSatMap: uniformTable(6, 3, 1, [cameraModel.length, 1, 1]),
   })
 const look = (name) => syntheticLookXMP({ name, table: uniformTable(4, 3, 2, [name.length, 1, 1]) })
+const lcp = (lens) => syntheticLCP({ lens, entries: [{ focalLength: 50, aperture: 4, perspective: { focalLengthX: 0.8, radial: [lens.length / 1000, 0, 0] } }] })
 const cameraRaw = join(scratch, 'CameraRaw')
 const tree = {
   'CameraProfiles/Adobe Standard/Nikon D3200 Adobe Standard.dcp': dcp('Nikon D3200'),
@@ -33,6 +36,11 @@ const tree = {
   'Settings/Adobe/Profiles/Adobe Raw/Adobe Color.xmp': look('Adobe Color'),
   'Settings/Adobe/Profiles/Adobe Raw/Adobe Vivid.xmp': look('Adobe Vivid'),
   'LensProfiles/1.0/Nikon/Some Lens.lcp': 'not a camera profile',
+  'LensProfiles/1.0/Nikon/Nikon Zoom - RAW.lcp': lcp('Nikon Zoom 18-55mm'),
+  'LensProfiles/1.0/Nikon/Nikon Zoom.txt': lcp('Nikon Zoom 18-55mm'),
+  'LensProfiles/1.0/Canon/Canon Prime - RAW.lcp': lcp('Canon Prime 50mm'),
+  'LensProfiles/1.0/Sigma/By Digest - RAW.lcp': lcp('Sigma A'),
+  'LensProfiles/1.0/Sigma/By Name - RAW.lcp': lcp('Sigma B'),
 }
 for (const [path, bytes] of Object.entries(tree)) {
   mkdirSync(dirname(join(cameraRaw, path)), { recursive: true })
@@ -68,6 +76,33 @@ test('the selection is each camera’s Adobe Standard and the Adobe Color look, 
   assert.deepEqual(unmatched, ['Google\tPixel 10'])
   const byName = await selectProfiles(cameraRaw, { adobeNames: ['Nikon D3300'] })
   assert.ok(byName.files.includes('CameraProfiles/Adobe Standard/Nikon D3300 Adobe Standard.dcp'))
+})
+
+test('the selection adds the lens profiles of the listed lenses and those sidecars name, and only lens profiles', async () => {
+  const sidecars = join(scratch, 'library')
+  const sidecar = (name, body) => {
+    mkdirSync(join(sidecars, 'deep'), { recursive: true })
+    writeFileSync(join(sidecars, 'deep', name), `<x:xmpmeta><rdf:RDF><rdf:Description ${body}/></rdf:RDF></x:xmpmeta>`)
+  }
+  const byDigest = lcpDigest(Buffer.from(tree['LensProfiles/1.0/Sigma/By Digest - RAW.lcp']))
+  sidecar('a.xmp', `crs:LensProfileDigest="${byDigest.toLowerCase()}" crs:LensProfileFilename="Renamed since.lcp"`)
+  sidecar('b.xmp', `crs:LensProfileFilename="By Name - RAW.lcp"`)
+  sidecar('c.xmp', `crs:LensProfileFilename="Some Lens.lcp"`)
+  sidecar('d.xmp', `crs:LensProfileDigest="${'0'.repeat(32)}"`)
+  const lensProfiles = await sidecarLensProfiles(sidecars)
+  const withLenses = [['NIKON CORPORATION', 'NIKON D3200', 'Nikon Zoom 18.0-55.0 mm'], ['NIKON CORPORATION', 'NIKON D3200', 'Unprofiled Lens']]
+  const selection = await selectProfiles(cameraRaw, { cameras: withLenses, lensProfiles })
+  assert.deepEqual(
+    selection.files.filter((file) => file.startsWith('LensProfiles/')),
+    ['LensProfiles/1.0/Nikon/Nikon Zoom - RAW.lcp', 'LensProfiles/1.0/Sigma/By Digest - RAW.lcp', 'LensProfiles/1.0/Sigma/By Name - RAW.lcp'],
+  )
+  assert.deepEqual(selection.unmatched, [], 'one camera, listed once per lens')
+  assert.deepEqual(selection.unmatchedLenses, ['Unprofiled Lens'])
+  assert.deepEqual(selection.unmatchedLensProfiles.map((ref) => ref.file ?? ref.digest).sort(), ['0'.repeat(32), 'Some Lens.lcp'])
+  // immich-render finds the copied profiles as it finds them in the whole folder.
+  const selected = join(scratch, 'profiles-with-lenses')
+  await writeSelection(cameraRaw, selected, { cameras: withLenses, lensProfiles })
+  assert.equal((await createLensProfileStore(selected).find({ digest: byDigest })).file, 'By Digest - RAW.lcp')
 })
 
 test('immich-render reads the selection as it reads the whole Camera Raw folder', async () => {

@@ -554,6 +554,10 @@ export class RenderSession {
     // it develops when the edit asks for one (edit.immich.detail): `scenePass(source, values,
     // { scale, rect })` resolves to the scene after it (engine/web/scene-pass.js).
     scenePass = null,
+    // Immich fork (Apache-2.0 §4(b) change notice): our geometry stage, which makes the frame from the
+    // photograph (engine/web/geometry-pass.js): { photograph: its full size, planFor(scale), run(source,
+    // plan, rect) }. With a viewport, the viewport is the frame's and the photograph is prepared whole.
+    geometry = null,
     // Develops the grey ramp of tone-curve.js as this photograph would develop, for its curve.
     toneCurve = false,
     stale = () => false,
@@ -664,10 +668,26 @@ export class RenderSession {
           cacheSource,
           report,
           stale,
-          viewport ? { width: viewport.width, height: viewport.height } : null,
+          viewport ? (geometry ? geometry.photograph : { width: viewport.width, height: viewport.height }) : null,
         )
         if (!prepared || stale()) return null
-        const { source: whole } = prepared
+        // Immich fork: the frame, from the photograph by our geometry stage (for a viewport, its region
+        // and a margin for what later stages read around it: the film's apron and the scene pass's reach).
+        const photographEdge = geometry ? Math.max(geometry.photograph.width, geometry.photograph.height) : 1
+        const framed = async (photograph, rect = null) => {
+          if (!geometry) return photograph
+          const plan = geometry.planFor(Math.max(photograph.width, photograph.height) / photographEdge)
+          if (!plan) return photograph
+          const frame = await geometry.run(photograph, plan, rect)
+          frame.immichScale = plan.inputScale
+          return frame
+        }
+        const margin = (r, by, width, height) => {
+          const x = Math.max(0, r.x - by), y = Math.max(0, r.y - by)
+          return { x, y, width: Math.min(width, r.x + r.width + by) - x, height: Math.min(height, r.y + r.height + by) - y }
+        }
+        const whole = await framed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
+        if (!whole || stale()) return null
         // A film border shows the part of the photograph its aperture fills, and the rest of the
         // render is of that part.
         const framePlan = framed && !viewport
@@ -723,11 +743,16 @@ export class RenderSession {
         // is known, below.
         const detail = scenePass && edit.immich?.detail
         const originalEdge = Math.max(image.naturalWidth || image.width || 1, image.naturalHeight || image.height || 1)
+        // A pass a newer one of the same frame replaced resolves to null: this render is stale.
         const passed = (pixels, rect = null) =>
-          scenePass(pixels, detail, { scale: Math.max(pixels.width, pixels.height) / originalEdge, rect })
+          scenePass(pixels, detail, { scale: pixels.immichScale ?? Math.max(pixels.width, pixels.height) / originalEdge, rect })
+            .catch((error) => {
+              if (error?.superseded) return null
+              throw error
+            })
         const plainSource = scene(scan)
         const source = detail && !region ? await passed(plainSource) : plainSource
-        if (stale()) return null
+        if (!source || stale()) return null
         // The light over the whole strip, the photograph's own continued past its edges.
         const film = strip ? stripSource(source, strip) : source
         const sourceCanvas = plain || frameCrop ? null : prepared.canvas
@@ -776,13 +801,14 @@ export class RenderSession {
               )
             : prepared
         if (!meter || stale()) return null
-        // Immich fork: the meter reads the scene after our pass, as the Linux host's does.
+        // Immich fork: the meter reads the frame after our pass, as the Linux host's does.
+        const meterScene = meter === prepared ? scene(whole) : scene(await framed(meter.source))
         const meterSource = !detail
-          ? scene(meter.source)
+          ? meterScene
           : meter === prepared && !region
             ? source
-            : await passed(scene(meter.source))
-        if (stale()) return null
+            : await passed(meterScene)
+        if (!meterSource || stale()) return null
         const selected = edit.stock === null ? null : stage
         const pack = dynamic
           ? parsePack(
@@ -860,7 +886,7 @@ export class RenderSession {
                      height: Math.min(film.height, region.y + region.height + apron) - y }
           })()
           developing = await passed(film, rect)
-          if (stale()) return null
+          if (!developing || stale()) return null
         }
         const developed = developer
           ? await developer.develop(developing, controls, rendering, stale, output)

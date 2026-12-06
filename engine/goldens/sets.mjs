@@ -136,9 +136,52 @@ export async function goldenSet(processVersion) {
       grain: { amount: 20 },
       seed: 3,
     }),
+    // The other vignette style, at a hard rectangle; texture, clarity and dehaze taking away; the
+    // scene pass on a JPEG (the browser reads it through its 8-bit decode); HSL's hue at its ends,
+    // where turning saturated colours runs out of gamut; a halation smaller than two pixels.
+    golden('canon.cr2', 'vignette-colour-priority', { film: { enabled: false }, vignette: { amount: -55, midpoint: 35, roundness: -100, feather: 40, highlights: 70, style: 'colour-priority' } }),
+    golden('gh5.rw2', 'negative-texture-clarity-dehaze', { film: { enabled: false }, light: { texture: -60, clarity: -50, dehaze: -40 } }),
+    golden('d3200.jpg', 'portra400-scene-pass', {
+      film: { stock: 'portra400' },
+      light: { texture: 30, clarity: 35, dehaze: 25 },
+      sharpening: { amount: 80, detail: 60 },
+      noiseReduction: { luminance: 30, colour: 40 },
+      effects: { halation: { amount: 10, radius: 200 } },
+    }),
+    golden('pixel10-ultrahdr.jpg', 'hsl-hue-ends', { film: { enabled: false }, hsl: { hue: { red: -100, orange: 100, green: -100, aqua: 100, blue: 100, purple: -100 } } }),
+    golden('dji.dng', 'halation-small', { film: { enabled: false }, effects: { halation: { amount: 60, radius: 5, colour: 1 } } }),
     // Every version-3 control at its default: byte for byte the request without them.
     golden('d3200.nef', 'portra400-version-3-defaults', { ...structuredClone(defaults), film: { stock: 'portra400' } },
       undefined, 'd3200-nef--portra400'),
+    // Request version 4: geometry (written with #36; approved only with the integrated branch).
+    // A Lightroom-style crop (turned, straightened); each kind of lens data: a RW2's built-in tag
+    // under a film, a DNG's three-plane warp, an off-centre warp on an orientation-6 DNG, an Adobe
+    // lens profile pinned for another lens (Camera Raw's folder), a Lensfun lens (converted data);
+    // the manual settings alone.
+    golden('d3200.nef', 'crop-turned-straightened', {
+      requestVersion: 4,
+      film: { enabled: false },
+      crop: { quarterTurns: 1, angle: -3.56, left: 0.08, top: 0.0766, right: 0.93, bottom: 0.95 },
+    }),
+    golden('gh5.rw2', 'portra400-built-in-lens', { requestVersion: 4, film: { stock: 'portra400' }, lens: { builtIn: true } }),
+    golden('dji.dng', 'built-in-lens-cropped', {
+      requestVersion: 4,
+      film: { enabled: false },
+      lens: { builtIn: true, chromaticAberrationScale: 150 },
+      crop: { angle: 2, left: 0.05, top: 0.05, right: 0.95, bottom: 0.95 },
+    }),
+    golden('pixel10.dng', 'built-in-lens-off-centre', { requestVersion: 4, film: { enabled: false }, lens: { builtIn: true } }),
+    golden('d3200.nef', 'adobe-lens-profile', {
+      requestVersion: 4,
+      film: { enabled: false },
+      lens: { profile: { source: 'adobe', file: 'NIKON D90 (Nikon AF-S DX Zoom-NIKKOR 18-55mm f3.5-5.6G ED II) - RAW.lcp' }, vignettingScale: 90 },
+    }),
+    golden('canon.cr2', 'lensfun-lens', {
+      requestVersion: 4,
+      film: { enabled: false },
+      lens: { profile: { source: 'lensfun', maker: 'Canon', model: 'Canon EF-S 18-55mm f/3.5-5.6 IS II' } },
+    }),
+    golden('d3200.jpg', 'manual-lens', { requestVersion: 4, film: { enabled: false }, lens: { manualDistortion: 30, vignetteAmount: -40, vignetteMidpoint: 30 } }),
     // Every panel switched off renders as if left out.
     golden('gh5.rw2', 'panels-off', {
       film: { stock: 'trix400', strength: 150 },

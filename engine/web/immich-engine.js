@@ -10,21 +10,29 @@ import { importRaw, withCameraProfile } from '../fotufilm/web/src/raw-import.js'
 import { CameraProfileError, createCameraProfiles } from './camera-profiles.js'
 import { filmHalation as halationOf } from './film-halation.js'
 import { createScenePass } from './scene-pass.js'
+import { createGeometryPass } from './geometry-pass.js'
+import { cropFrame, geometryPlan, validRegion as regionWithPixels } from '../request/geometry.mjs'
+import { readLensData } from '../request/lens-builtin.mjs'
+import { LensProfileError, readLensProfileBlob } from '../request/lens-adobe.mjs'
+import { findLensfunCamera, lensfunModel } from '../request/lens-lensfun.mjs'
 import { RenderSession } from '../fotufilm/web/src/render-session.js'
 import { loadStockIndex } from '../fotufilm/web/src/stock-index.js'
 import {
   CAMERA_PROFILES,
   EngineRequestError,
   PROCESS_VERSIONS,
+  LensUnavailableError,
   REQUEST_VERSION,
   fotufilmRequest,
+  geometryInputs,
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 4: request version 3 (the remaining develop controls and the scene pass), `render` of a region
-/// at full size, `frameSize`, `filmHalation`. 3 added camera profiles; 2 rendered the engine
-/// request without them; 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 4
+/// 5: request version 4 (crop and lens corrections): `frameSize(image, request)`, `validRegion`,
+/// `setLensProfile`, `lensfunMakers`, `lensfunLenses`, `builtInLens`, `LensError`. 4 added request
+/// version 3 and full-size regions; 3 camera profiles; 2 rendered the engine request without them;
+/// 1 took Fotufilm's own edit.
+export const ENGINE_API_VERSION = 5
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 
@@ -33,10 +41,120 @@ export async function stocks() {
   return (await loadStockIndex()).map(({ id, name }) => ({ id, name }))
 }
 
-/// Decodes an original (camera raw, JPEG, PNG, TIFF, HEIF) into scene light.
+/// Decodes an original (camera raw, JPEG, PNG, TIFF, HEIF) into scene light. Its lens data (EXIF,
+/// built-in correction) is read from the file's bytes as immich-render reads it.
 export async function openOriginal(file, { onProgress } = {}) {
-  const { image } = await (isRawFile(file) ? importRaw : importPhoto)(file, { onProgress })
+  const [{ image }, bytes] = await Promise.all([
+    (isRawFile(file) ? importRaw : importPhoto)(file, { onProgress }),
+    file.arrayBuffer(),
+  ])
+  lenses.set(image, { data: readLensData(new Uint8Array(bytes)), adobe: new Map() })
   return image
+}
+
+/// A lens correction the engine cannot render as asked: `code` 'lens-unavailable' (no blob set for
+/// that Adobe profile, an unknown Lensfun lens, no built-in data) or 'lens-invalid' (a blob refused).
+export class LensError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.name = 'LensError'
+    this.code = code
+  }
+}
+
+// Per opened original: its lens data and the Adobe lens profiles' numbers it was given.
+const lenses = new WeakMap()
+const lensKey = (profile) => (profile.digest ? `digest:${profile.digest.toUpperCase()}` : `file:${profile.file}`)
+
+/// Gives an opened original the blob `GET /lens-profile` served for an Adobe `profile`
+/// ({ source: 'adobe', file, digest }). Throws a LensError 'lens-invalid' for a blob it refuses.
+export function setLensProfile(image, profile, blob) {
+  let numbers
+  try {
+    numbers = readLensProfileBlob(blob instanceof ArrayBuffer ? new Uint8Array(blob) : blob)
+  } catch (error) {
+    if (error instanceof LensProfileError) throw new LensError('lens-invalid', error.message)
+    throw error
+  }
+  const held = lenses.get(image)
+  if (!held) throw new LensError('lens-unavailable', 'Open the original with openOriginal first.')
+  for (const key of [profile.digest && lensKey({ digest: profile.digest }), profile.file && lensKey({ file: profile.file })])
+    if (key) held.adobe.set(key, numbers)
+}
+
+/// What the original's own file carries for its lens: { make, model, focalLength, aperture,
+/// distance, builtIn: { kind, chromaticAberration, vignetting } }, as GET /original's `lens`.
+export function builtInLens(image) {
+  const data = lenses.get(image)?.data ?? readLensData(new Uint8Array(0))
+  const builtIn = data.builtIn
+  return {
+    make: data.lensMake, model: data.lensModel, focalLength: data.focalLength, aperture: data.aperture,
+    distance: Number.isFinite(data.distance) ? data.distance : null,
+    builtIn: {
+      kind: builtIn?.kind ?? null,
+      chromaticAberration: builtIn?.kind === 'dng-warp' && (builtIn.warp?.planes.length ?? 0) > 1,
+      vignetting: builtIn?.kind === 'dng-warp' && !!builtIn.vignette,
+    },
+  }
+}
+
+// Lensfun's converted data (engine/tools/lensfun), shipped in the bundle and loaded per maker.
+let lensfunData = null
+const lensfunFiles = new Map()
+const lensfunJSON = async (path) => {
+  const response = await fetch(assetUrl(`lensfun/${path}`))
+  if (!response.ok) throw new Error(`No Lensfun data at ${path} (${response.status}).`)
+  return response.json()
+}
+const lensfunBase = () => (lensfunData ??= Promise.all([lensfunJSON('index.json'), lensfunJSON('cameras.json')]).then(([index, cameras]) => ({ index, cameras })))
+async function lensfunMaker(maker) {
+  const { index } = await lensfunBase()
+  const entry = index.makers.find((m) => m.maker === maker)
+  if (!entry) return []
+  if (!lensfunFiles.has(maker)) lensfunFiles.set(maker, lensfunJSON(entry.file).then((f) => f.lenses ?? f))
+  return lensfunFiles.get(maker)
+}
+
+/// Lensfun's makers: [{ maker, lenses }], for the Make menu.
+export async function lensfunMakers() {
+  return (await lensfunBase()).index.makers.map(({ maker, lenses }) => ({ maker, lenses }))
+}
+
+/// A Lensfun maker's lenses: [{ maker, model, mounts, cropFactor }], for the Model menu.
+export async function lensfunLenses(maker) {
+  return (await lensfunMaker(maker)).map(({ maker, model, mounts, cropFactor }) => ({ maker, model, mounts, cropFactor }))
+}
+
+/// What fotufilmRequest's context needs for an opened original and a parsed request.
+async function geometryContext(image, parsed) {
+  const held = lenses.get(image)
+  const context = { photograph: frameSize(image), lensData: held?.data ?? null }
+  const profile = parsed.lens.enabled ? parsed.lens.profile : null
+  if (profile?.source === 'adobe')
+    context.adobe = (profile.digest && held?.adobe.get(lensKey({ digest: profile.digest }))) || (profile.file && held?.adobe.get(lensKey({ file: profile.file }))) || null
+  if (profile?.source === 'lensfun') {
+    const lens = (await lensfunMaker(profile.maker)).find((l) => l.model === profile.model)
+    if (lens) {
+      const camera = findLensfunCamera((await lensfunBase()).cameras, { cameraMake: held?.data.make, cameraModel: held?.data.model })
+      context.lensfun = (_maker, _model, shot) => lensfunModel(lens, camera, shot)
+    }
+  }
+  return context
+}
+
+const lensErrorOf = (error) => (error instanceof LensUnavailableError ? new LensError('lens-unavailable', error.message) : error)
+
+/// The part of the turned photograph that has pixels after a request's lens correction, as a
+/// polygon of turned-photograph fractions, for "Keep photo in frame".
+export async function validRegion(image, request) {
+  const parsed = parseEngineRequest(request)
+  try {
+    const inputs = geometryInputs(parsed, await geometryContext(image, parsed))
+    if (!inputs) return [[0, 0], [1, 0], [1, 1], [0, 1]]
+    return regionWithPixels({ crop: inputs.crop, lens: inputs.lens }, inputs)
+  } catch (error) {
+    throw lensErrorOf(error)
+  }
 }
 
 /// The white the camera recorded for a raw original, as CIE 1931 { x, y }, or null (any other
@@ -46,11 +164,16 @@ export const asShotWhite = (image) =>
 
 export const createSession = () => new RenderSession()
 
-/// The size, in pixels, of an opened original's full-size render: the frame a `region` is in.
-export const frameSize = (image) => ({
-  width: image.naturalWidth || image.width,
-  height: image.naturalHeight || image.height,
-})
+/// The size, in pixels, of an opened original's full-size render for `request`: its crop's frame
+/// (README.md, "Version 4: geometry"), or without one the photograph. A `region` is in this frame.
+export function frameSize(image, request = null) {
+  const photograph = { width: image.naturalWidth || image.width, height: image.naturalHeight || image.height }
+  if (!request) return photograph
+  const { crop } = parseEngineRequest(request)
+  const turned = crop.enabled && crop.quarterTurns % 2 ? { width: photograph.height, height: photograph.width } : photograph
+  const frame = cropFrame(crop, turned.width, turned.height)
+  return { width: Math.max(1, frame.pixelWidth), height: Math.max(1, frame.pixelHeight) }
+}
 
 /// A film's own halation in the Effects panel's numbers (`effects.halation`), from its pack, for
 /// the panel to start from: { amount, radius, colour }.
@@ -63,7 +186,7 @@ export async function filmHalation(stockId) {
 // The scene pass's worker, started on first use and kept.
 let sceneWorker = null
 const sceneReplies = []
-const scenePass = createScenePass((message, transfer) => {
+const sendToWorker = (message, transfer) => {
   if (!sceneWorker) {
     sceneWorker = new Worker(new URL('./scene-pass-worker.js', import.meta.url), { type: 'module' })
     sceneWorker.onmessage = ({ data }) => sceneReplies.shift()?.(data)
@@ -77,7 +200,9 @@ const scenePass = createScenePass((message, transfer) => {
     sceneReplies.push(resolve)
     sceneWorker.postMessage({ ...message, moduleURL: assetUrl('immich/detail.mjs') }, transfer)
   })
-}, decodeRGBA)
+}
+const scenePass = createScenePass(sendToWorker, decodeRGBA)
+const geometryPass = createGeometryPass(sendToWorker, decodeRGBA)
 
 const profiles = createCameraProfiles(applyProfile)
 
@@ -127,19 +252,38 @@ function applyProfile(image, name, blob) {
 /// that breaks the schema rejects with an EngineRequestError naming the field; one naming a camera
 /// profile this original has no usable blob for, with a CameraProfileError.
 export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null } = {}) {
-  const { cameraProfile } = parseEngineRequest(request)
-  const { edit } = fotufilmRequest(request, 'browser')
-  const source = cameraProfile ? await profiles.profiled(image, cameraProfile) : image
-  const frame = frameSize(image)
+  const parsed = parseEngineRequest(request)
+  const { cameraProfile } = parsed
+  const frame = frameSize(image, request)
   if (region && !(['x', 'y', 'width', 'height'].every((k) => Number.isSafeInteger(region[k]))
       && region.x >= 0 && region.y >= 0 && region.width >= 1 && region.height >= 1
       && region.x + region.width <= frame.width && region.y + region.height <= frame.height))
     throw new RangeError(`The region must be whole pixels inside the ${frame.width} × ${frame.height} frame.`)
+  let edit, inputs
+  try {
+    const context = await geometryContext(image, parsed)
+    ;({ edit } = fotufilmRequest(request, 'browser', { ...context, maxEdge: region ? undefined : maxEdge }))
+    inputs = geometryInputs(parsed, context)
+  } catch (error) {
+    throw lensErrorOf(error)
+  }
+  const plan = edit.immich.geometry
+  // With geometry, the photograph is prepared at the frame's scale and the stage makes the frame.
+  const photograph = frameSize(image)
+  const geometry = plan && inputs
+    ? {
+        photograph,
+        planFor: (scale) => geometryPlan({ crop: inputs.crop, lens: inputs.lens }, { ...inputs, scale }),
+        run: geometryPass,
+      }
+    : null
+  const source = cameraProfile ? await profiles.profiled(image, cameraProfile) : image
+  const photographEdge = geometry && !region ? Math.round(Math.max(photograph.width, photograph.height) * plan.inputScale) : null
   const result = await session.render({
     image: source,
     edit,
     stock: edit.stock,
-    maxEdge: region ? Math.max(frame.width, frame.height) : maxEdge,
+    maxEdge: region ? Math.max(photograph.width, photograph.height, frame.width, frame.height) : photographEdge ?? maxEdge,
     viewport: region ? { width: frame.width, height: frame.height, region } : null,
     comparison: false,
     encode: false,
@@ -147,8 +291,9 @@ export async function render(session, image, request, { maxEdge = 1600, onProgre
     bitDepth,
     onProgress,
     scenePass,
+    geometry,
   })
-  if (!result) throw new Error('The render was superseded.')
+  if (!result) throw Object.assign(new Error('The render was superseded.'), { superseded: true })
   if (bitDepth === 16)
     return { canvas: null, pixels: result.pixels, width: result.width, height: result.height, backend: result.backend }
   return {

@@ -5,6 +5,10 @@
 //   const engine = addon.create()                       // throws on failure
 //   addon.describe(engine)                              // the engine's JSON description
 //   await addon.render(engine, path, requestJson[, profile])  // { width, height, pixels: Uint8Array }
+//   await addon.open(engine, path[, profile])           // { image, width, height }: decoded once, for
+//   await addon.render(engine, image, requestJson, width, height)  // a render at the size the request's
+//                                                       // geometry gives (width × height), then
+//   addon.close(image)                                  // frees the decoded original now
 //   await addon.original(engine, path)                  // { width, height, asShotWhite: {x, y} | null }
 //   await addon.probe(engine, path)                     // a raw's { width, height, cameraModel } from its header, or null
 //   addon.release(pixels)                               // frees a render's pixels now (the array is then empty)
@@ -91,10 +95,18 @@ std::unordered_map<void *, Pixels *> &live() {
     return pixels;
 }
 
+/// An original opened by `open`, until `close` or V8's collection releases it (image then null).
+struct Opened {
+    fotufilm_image *image = nullptr;
+};
+
 struct RenderWork {
     napi_async_work work = nullptr;
     napi_deferred deferred = nullptr;
     fotufilm_engine *engine = nullptr;
+    Opened *opened = nullptr; // render an opened original (not released here), or open `path`
+    bool open_only = false;
+    uint32_t output_width = 0, output_height = 0; // the size asked for, with `opened`
     std::string path, request, error, code;
     std::string profile; // a camera profile blob's bytes, empty for none
     uint8_t *pixels = nullptr;
@@ -107,26 +119,46 @@ struct RenderWork {
 void execute(napi_env, void *data) {
     auto *job = static_cast<RenderWork *>(data);
     char *error = nullptr;
-    fotufilm_image *image = job->profile.empty()
-        ? fotufilm_image_open(job->engine, job->path.c_str(), &error)
-        : fotufilm_image_open_profiled(job->engine, job->path.c_str(),
-                                       reinterpret_cast<const uint8_t *>(job->profile.data()),
-                                       job->profile.size(), &error);
+    fotufilm_image *image = nullptr;
+    if (job->opened) {
+        image = job->opened->image;
+        if (!image) {
+            job->code = "open";
+            job->error = "The original was closed before it rendered.";
+            return;
+        }
+    } else {
+        image = job->profile.empty()
+            ? fotufilm_image_open(job->engine, job->path.c_str(), &error)
+            : fotufilm_image_open_profiled(job->engine, job->path.c_str(),
+                                           reinterpret_cast<const uint8_t *>(job->profile.data()),
+                                           job->profile.size(), &error);
+    }
     if (!image) {
         job->error = take(error);
         job->code = job->error.rfind("camera profile:", 0) == 0 ? "profile" : "open";
         return;
     }
     fotufilm_render_size(image, 0, &job->width, &job->height);
+    if (job->open_only) {
+        job->opened = new Opened{image};
+        return;
+    }
     if (job->describe) {
         job->white = fotufilm_image_as_shot_white(image, &job->x, &job->y) == 1;
         fotufilm_image_release(image);
         return;
     }
+    // An opened original renders at the size its request's geometry gives.
+    if (job->opened && job->output_width && job->output_height) {
+        job->width = job->output_width;
+        job->height = job->output_height;
+    }
+    const auto done = [&] { if (!job->opened) fotufilm_image_release(image); };
     job->bytes = size_t(job->width) * job->height * 8;
     job->pixels = static_cast<uint8_t *>(std::malloc(job->bytes));
     if (!job->pixels) {
-        fotufilm_image_release(image);
+        done();
         job->code = "render";
         job->error = "Out of memory for the rendered image.";
         return;
@@ -136,7 +168,7 @@ void execute(napi_env, void *data) {
     fotufilm_render_info rendered{};
     const int32_t status = fotufilm_render(job->engine, image, job->request.c_str(), &target,
                                            &rendered, &error);
-    fotufilm_image_release(image);
+    done();
     if (status != FOTUFILM_OK) {
         job->code = "render";
         job->error = take(error);
@@ -150,7 +182,22 @@ void execute(napi_env, void *data) {
 
 void complete(napi_env env, napi_status, void *data) {
     auto *job = static_cast<RenderWork *>(data);
-    if (job->describe && job->code.empty()) {
+    if (job->open_only && job->code.empty()) {
+        napi_value result, image, width, height;
+        napi_create_object(env, &result);
+        napi_create_external(
+            env, job->opened, [](napi_env, void *data, void *) {
+                auto *opened = static_cast<Opened *>(data);
+                if (opened->image) fotufilm_image_release(opened->image);
+                delete opened;
+            }, nullptr, &image);
+        napi_create_uint32(env, job->width, &width);
+        napi_create_uint32(env, job->height, &height);
+        napi_set_named_property(env, result, "image", image);
+        napi_set_named_property(env, result, "width", width);
+        napi_set_named_property(env, result, "height", height);
+        napi_resolve_deferred(env, job->deferred, result);
+    } else if (job->describe && job->code.empty()) {
         napi_value result, width, height, white = nullptr;
         napi_create_object(env, &result);
         napi_create_uint32(env, job->width, &width);
@@ -206,10 +253,84 @@ void complete(napi_env env, napi_status, void *data) {
     delete job;
 }
 
-napi_value render(napi_env env, napi_callback_info info) {
-    size_t argc = 4;
-    napi_value argv[4];
+/// The profile argument at `index`, if given: a non-empty Uint8Array, or a thrown TypeError.
+bool profile_argument(napi_env env, size_t argc, napi_value *argv, size_t index, std::string &profile) {
+    napi_valuetype kind = napi_undefined;
+    if (argc > index && napi_typeof(env, argv[index], &kind) != napi_ok) return false;
+    if (kind == napi_undefined) return true;
+    bool typed = false;
+    napi_typedarray_type type = napi_int8_array;
+    size_t length = 0, offset = 0;
+    void *data = nullptr;
+    napi_value buffer;
+    if (napi_is_typedarray(env, argv[index], &typed) == napi_ok && typed)
+        napi_get_typedarray_info(env, argv[index], &type, &length, &data, &buffer, &offset);
+    if (!typed || type != napi_uint8_array || !length) {
+        napi_throw_type_error(env, nullptr, "immich-render: a camera profile must be a non-empty Uint8Array.");
+        return false;
+    }
+    profile.assign(static_cast<const char *>(data), length);
+    return true;
+}
+
+napi_value open(napi_env env, napi_callback_info info) {
+    size_t argc = 3;
+    napi_value argv[3];
     CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    std::string profile;
+    if (!profile_argument(env, argc, argv, 2, profile)) return nullptr;
+    auto *job = new RenderWork;
+    job->open_only = true;
+    job->engine = engine_argument(env, argv[0]);
+    job->path = string_argument(env, argv[1]);
+    job->profile = std::move(profile);
+    napi_value promise, name;
+    CHECK(napi_create_promise(env, &job->deferred, &promise));
+    CHECK(napi_create_string_utf8(env, "immich-render-open", NAPI_AUTO_LENGTH, &name));
+    CHECK(napi_create_async_work(env, nullptr, name, execute, complete, job, &job->work));
+    CHECK(napi_queue_async_work(env, job->work));
+    return promise;
+}
+
+napi_value close(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    void *data = nullptr;
+    if (argc > 0 && napi_get_value_external(env, argv[0], &data) == napi_ok && data) {
+        auto *opened = static_cast<Opened *>(data);
+        if (opened->image) fotufilm_image_release(opened->image);
+        opened->image = nullptr;
+    }
+    napi_value undefined;
+    napi_get_undefined(env, &undefined);
+    return undefined;
+}
+
+napi_value render(napi_env env, napi_callback_info info) {
+    size_t argc = 5;
+    napi_value argv[5];
+    CHECK(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr));
+    napi_valuetype target = napi_undefined;
+    CHECK(napi_typeof(env, argv[1], &target));
+    if (target == napi_external) {
+        void *data = nullptr;
+        CHECK(napi_get_value_external(env, argv[1], &data));
+        auto *job = new RenderWork;
+        job->engine = engine_argument(env, argv[0]);
+        job->opened = static_cast<Opened *>(data);
+        job->request = string_argument(env, argv[2]);
+        if (argc > 4) {
+            CHECK(napi_get_value_uint32(env, argv[3], &job->output_width));
+            CHECK(napi_get_value_uint32(env, argv[4], &job->output_height));
+        }
+        napi_value promise, name;
+        CHECK(napi_create_promise(env, &job->deferred, &promise));
+        CHECK(napi_create_string_utf8(env, "immich-render", NAPI_AUTO_LENGTH, &name));
+        CHECK(napi_create_async_work(env, nullptr, name, execute, complete, job, &job->work));
+        CHECK(napi_queue_async_work(env, job->work));
+        return promise;
+    }
     std::string profile;
     bool typed = false;
     // A profile argument, when given, must be a non-empty Uint8Array: anything else is an error, never
@@ -363,8 +484,10 @@ napi_value init(napi_env env, napi_value exports) {
         {"original", nullptr, original, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"probe", nullptr, probe, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"release", nullptr, release, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"open", nullptr, open, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"close", nullptr, close, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
-    napi_define_properties(env, exports, 6, properties);
+    napi_define_properties(env, exports, 8, properties);
     return exports;
 }
 
