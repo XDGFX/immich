@@ -34,7 +34,18 @@ export type Step =
       /** For a version picked: which was loaded before and after. */
       loaded?: { before: Loaded; after: Loaded };
     }
-  | { kind: ActionKind; label: StepLabel; undo: () => Promise<void>; redo: () => Promise<void> };
+  | ActionStep;
+
+export type ActionStep = {
+  kind: ActionKind;
+  label: StepLabel;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  /** A sync's entry: the id of the sync that made it, kept through redos. */
+  key?: string;
+};
+
+const isAction = (step: Step): step is ActionStep => 'undo' in step;
 
 const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
 const same = (a: Edit, b: Edit) => JSON.stringify($state.snapshot(a)) === JSON.stringify($state.snapshot(b));
@@ -149,14 +160,15 @@ export class Darkroom {
   }
 
   /** A finished or cancelled sync: one entry, whose undo reverses the whole sync. */
-  recordSync(label: StepLabel, undo: () => Promise<void>, redo: () => Promise<void>) {
-    this.#push({ kind: 'sync', label, undo, redo });
+  recordSync(key: string, label: StepLabel, undo: () => Promise<void>, redo: () => Promise<void>) {
+    this.#push({ kind: 'sync', key, label, undo, redo });
   }
 
   /** Removes a sync's entry once its Undo toast has reversed it outside the history. */
-  forgetSync(label: StepLabel) {
-    this.steps = this.steps.filter((step) => !(step.kind === 'sync' && step.label === label));
-    this.undone = this.undone.filter((step) => !(step.kind === 'sync' && step.label === label));
+  forgetSync(key: string) {
+    const kept = (step: Step) => !(isAction(step) && step.kind === 'sync' && step.key === key);
+    this.steps = this.steps.filter(kept);
+    this.undone = this.undone.filter(kept);
   }
 
   #push(step: Step) {
@@ -171,7 +183,7 @@ export class Darkroom {
     }
     this.steps = this.steps.slice(0, -1);
     this.undone = [step, ...this.undone];
-    if (step.kind === 'cull' || step.kind === 'sync') {
+    if (isAction(step)) {
       await step.undo();
       return;
     }
@@ -188,7 +200,7 @@ export class Darkroom {
     }
     this.undone = rest;
     this.steps = [...this.steps, step];
-    if (step.kind === 'cull' || step.kind === 'sync') {
+    if (isAction(step)) {
       await step.redo();
       return;
     }

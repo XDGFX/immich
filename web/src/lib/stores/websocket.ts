@@ -10,6 +10,7 @@ import { createEventEmitter } from '#lib/utils/eventemitter.ts';
 import {
   MaintenanceAction,
   type AssetResponseDto,
+  type FotufilmSyncResponseDto,
   type MaintenanceStatusResponseDto,
   type NotificationDto,
   type ReleaseEventV1,
@@ -41,6 +42,8 @@ export interface Events {
   on_new_release: (event: ReleaseEventV1) => void;
   on_session_delete: (sessionId: string) => void;
   on_notification: (notification: NotificationDto) => void;
+  // Immich fork: a sync's progress, sent to its owner on every change.
+  on_fotufilm_sync: (sync: FotufilmSyncResponseDto) => void;
 
   AppRestartV1: (event: AppRestartEvent) => void;
 

@@ -1,13 +1,17 @@
 <script lang="ts">
   // Immich fork: the Film panel's current stock. Its name, speed in the accent, maker and kind from
-  // the engine's film profiles, and six colour patches and a ramp as the film renders them. A plain
-  // stock list stands in for the film browser until it arrives.
+  // the engine's film profiles, and six colour patches and a ramp as the film renders them. Clicking
+  // it opens the film browser; the plain stock list below is kept for keyboard and tests.
   import type { Signature } from '#lib/darkroom/film-signature.ts';
   import { filmSignature } from '#lib/darkroom/film-signatures.ts';
   import { STOCKS } from '@immich/edit-model';
   import { t } from 'svelte-i18n';
 
-  let { stock, onchange }: { stock: string | null; onchange: (stock: string | null) => void } = $props();
+  let {
+    stock,
+    onchange,
+    onopen,
+  }: { stock: string | null; onchange: (stock: string | null) => void; onopen: () => void } = $props();
 
   const film = $derived(stock ? STOCKS[stock] : undefined);
   const speed = $derived(film?.name.match(/(\d+)\D*$/)?.[1]);
@@ -32,26 +36,33 @@
   });
 </script>
 
-<div class="current" data-testid="darkroom-stock" data-stock={stock ?? ''}>
-  <div class="line">
+<button
+  type="button"
+  class="current"
+  data-testid="darkroom-stock"
+  data-stock={stock ?? ''}
+  title={$t('darkroom_film_browser_open')}
+  onclick={onopen}
+>
+  <span class="line">
     <span class="name">{film?.name ?? stock ?? $t('darkroom_no_film')}</span>
     {#if speed}<span class="speed">{speed}</span>{/if}
-  </div>
+  </span>
   {#if film}
-    <div class="about">
+    <span class="about">
       {#if film.maker}<span data-testid="darkroom-stock-maker">{film.maker}</span>{/if}
       <span data-testid="darkroom-stock-kind" data-kind={film.kind}
         >{$t('darkroom_film_kind', { values: { kind: film.kind } })}</span
       >
-    </div>
+    </span>
     {#if signature}
-      <div class="patches" data-testid="darkroom-stock-patches">
+      <span class="patches" data-testid="darkroom-stock-patches">
         {#each signature.patches as colour, index (index)}<i style:background={colour}></i>{/each}
-      </div>
-      <div class="ramp" style:background={`linear-gradient(90deg,${signature.ramp.join(',')})`}></div>
+      </span>
+      <span class="ramp" style:background={`linear-gradient(90deg,${signature.ramp.join(',')})`}></span>
     {/if}
   {/if}
-</div>
+</button>
 
 <label class="pick">
   <span>{$t('darkroom_film_stock')}</span>
@@ -65,7 +76,16 @@
 
 <style>
   .current {
-    padding: 4px 0 10px;
+    display: block;
+    width: calc(100% + 16px);
+    margin: 0 -8px;
+    padding: 4px 8px 10px;
+    border-radius: var(--r-md);
+    text-align: left;
+    transition: background-color var(--t-fade) ease-out;
+  }
+  .current:hover {
+    background: color-mix(in srgb, var(--raised) 55%, transparent);
   }
   .line {
     display: flex;
@@ -100,6 +120,7 @@
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .ramp {
+    display: block;
     height: 6px;
     margin-top: 6px;
     border-radius: var(--r-xs);

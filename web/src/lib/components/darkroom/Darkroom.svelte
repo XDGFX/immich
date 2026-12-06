@@ -72,11 +72,20 @@
   import DarkroomPreview from './DarkroomPreview.svelte';
   import DarkroomStatus from './DarkroomStatus.svelte';
   import DarkroomVersions from './DarkroomVersions.svelte';
+  import DarkroomPresets from './DarkroomPresets.svelte';
+  import FilmBrowser from './FilmBrowser.svelte';
+  import { appliedPresetName, defaultPresetFor, presetStep, withPreset } from '#lib/darkroom/presets.ts';
+  import { getFotufilmPresetsQuery } from '#lib/queries/fotufilm-preset.query.ts';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
+  import DarkroomSync from './DarkroomSync.svelte';
+  import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import PanelSection from './PanelSection.svelte';
   import Scopes from './Scopes.svelte';
   import SegControl from './SegControl.svelte';
+  import CropOverlay from './CropOverlay.svelte';
+  import CropPanel from './CropPanel.svelte';
+  import { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
 
   let {
     asset: opened,
@@ -112,7 +121,29 @@
   let renderFailure = $state<{ code: string; message: string } | null>(null);
   let copyFailure = $state<{ code: string; message: string } | null>(null);
   let frame = $state.raw<Pixels>();
+  /** The film browser is open over the right-hand column. */
+  let browsing = $state(false);
+  /** A preset's menu or the save-preset dialog is open. */
+  let presetsOpen = $state(false);
   let historyOpen = $state(false);
+  /** Crop mode's ratio and "Keep photo in frame", made each time crop mode opens. */
+  let cropSession = $state<CropSession>();
+  const toggleCrop = () => {
+    const room = darkroom!;
+    if (room.mode === 'crop') {
+      room.mode = 'develop';
+      return;
+    }
+    const keepInFrame = cropSession?.keepInFrame ?? true;
+    cropSession = new CropSession(room, asset.width && asset.height ? asset.width / asset.height : 1.5);
+    cropSession.keepInFrame = keepInFrame;
+    room.mode = 'crop';
+  };
+  // svelte-ignore state_referenced_locally
+  let selection = $state.raw<FilmstripSelection>(selectOnly(opened.id));
+  let syncDialogOpen = $state(false);
+  let sync = $state<DarkroomSync>();
+  let filmstrip = $state<Filmstrip>();
 
   const ICONS: Record<PartName, string> = {
     film: mdiFilmstrip,
@@ -161,7 +192,11 @@
   const imports = $derived(loaded ? importFlagsFor(loaded, entries) : { flags: [], stale: false });
 
   const toEntries = (edits: FotufilmEditsResponseDto) =>
-    versionEntries(edits as unknown as VersionsInput, { raw: isRaw(), asShotWhite: original?.asShotWhite ?? null });
+    versionEntries(edits as unknown as VersionsInput, {
+      raw: isRaw(),
+      asShotWhite: original?.asShotWhite ?? null,
+      orientation: Number(asset.exifInfo?.orientation) || null,
+    });
 
   const applyResponse = (next: FotufilmEditsResponseDto) => {
     response = next;
@@ -254,13 +289,37 @@
     profileFailed = false;
     versionsOpen = false;
     statusOpen = false;
+    browsing = false;
+    presetsOpen = false;
     void describe(photo);
+    const presets = queryClient.fetchQuery(getFotufilmPresetsQuery()).catch(() => []);
     const edits = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
+    const defaultPreset = defaultPresetFor(toEntries(edits), await presets);
     if (photo.id !== asset.id) {
       return;
     }
     applyResponse(edits);
     show(openingEntry(entries));
+    // An original with no edit of any kind opens on Camera original with the default preset as the
+    // first step: unsaved until Save, and undo goes back to Camera original.
+    // Set by show() and describe() since this function reset them, which TypeScript cannot see.
+    const room = darkroom as Darkroom | undefined;
+    const described = original as FotufilmOriginalResponseDto | null;
+    if (defaultPreset && room) {
+      const profiles = described && !described.problem ? described.cameraProfiles : null;
+      room.replace(
+        withPreset($state.snapshot(room.edit) as Edit, defaultPreset, profiles),
+        presetStep(defaultPreset.name, { isDefault: true }),
+        'preset',
+      );
+    }
+  };
+
+  const closeBrowser = () => {
+    browsing = false;
+    if (darkroom) {
+      darkroom.hover = null;
+    }
   };
 
   onMount(() => {
@@ -333,6 +392,7 @@
       loaded,
       newId,
       createdInSession,
+      presetName: appliedPresetName(darkroom.steps),
       filmName: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
       now: new Date(),
     });
@@ -436,7 +496,10 @@
           return () => void (event.shiftKey ? room.redo() : room.undo());
         }
         case 's': {
-          return () => void save();
+          return event.shiftKey ? () => sync?.openDialog() : () => void save();
+        }
+        case 'a': {
+          return event.shiftKey ? undefined : () => (selection = pickFrames(selection, frames, 'all', asset.id));
         }
       }
       return;
@@ -445,11 +508,19 @@
       return;
     }
     switch (key) {
+      case 'r':
+      case 'R': {
+        return toggleCrop;
+      }
       case 'Escape': {
         return () => {
           if (versionsOpen || statusOpen) {
             versionsOpen = false;
             statusOpen = false;
+          } else if (presetsOpen) {
+            presetsOpen = false;
+          } else if (browsing) {
+            closeBrowser();
           } else if (!room.leaveMode()) {
             close();
           }
@@ -481,7 +552,21 @@
   /** Lightroom's shortcuts. Every key stops here, so the viewer behind the editor never acts on one. */
   const onkeydown = (event: KeyboardEvent) => {
     event.stopPropagation();
+    // The sync dialog takes every key but Escape, which closes it.
+    if (syncDialogOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        syncDialogOpen = false;
+      }
+      return;
+    }
     if (isTyping(event.target)) {
+      // Esc in the film browser's search or a preset's name field closes them all the same.
+      if (event.key === 'Escape' && (browsing || presetsOpen)) {
+        event.preventDefault();
+        presetsOpen = false;
+        closeBrowser();
+      }
       return;
     }
     // While the next photo loads, only moving on and closing work.
@@ -544,6 +629,14 @@
           { value: 'side', label: $t('darkroom_compare_side'), icon: mdiCompare },
         ]}
       />
+      <button
+        type="button"
+        class="ghost icon"
+        aria-pressed={darkroom.mode === 'crop'}
+        aria-label={$t('darkroom_crop_mode')}
+        title={$t('darkroom_crop_mode')}
+        onclick={toggleCrop}><DarkroomIcon path={mdiCrop} /></button
+      >
     {/if}
     {#if darkroom && loaded}
       <DarkroomStatus
@@ -580,7 +673,14 @@
     <aside class="left" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_presets')}>
       <div class="pane">
         <h2 class="section">{$t('darkroom_presets')}</h2>
-        <p class="note">{$t('darkroom_no_presets')}</p>
+        {#if darkroom}
+          <DarkroomPresets
+            {darkroom}
+            assetId={asset.id}
+            cameraProfiles={original && !original.problem ? original.cameraProfiles : null}
+            bind:open={presetsOpen}
+          />
+        {/if}
         <button
           type="button"
           class="history-head"
@@ -613,22 +713,36 @@
 
     <main class="centre">
       {#if darkroom}
-        {#key asset.id}
-          <DarkroomPreview
-            {asset}
-            {darkroom}
-            cameraProfile={preview.render}
-            onframe={(pixels) => (frame = pixels)}
-            onprofile={(state) => {
-              engineProfiles = state.engine;
-              profileFailed = state.failed;
-            }}
-          />
-        {/key}
+        <div class="stage-wrap">
+          {#key asset.id}
+            <DarkroomPreview
+              {asset}
+              {darkroom}
+              cameraProfile={preview.render}
+              onframe={(pixels) => (frame = pixels)}
+              onprofile={(state) => {
+                engineProfiles = state.engine;
+                profileFailed = state.failed;
+              }}
+            />
+          {/key}
+          {#if darkroom.mode === 'crop' && cropSession}
+            <CropOverlay {asset} session={cropSession} pixels={frame} />
+          {/if}
+        </div>
       {:else}
         <div class="stage-placeholder"></div>
       {/if}
       <div class="strip-bar">
+        <DarkroomSync
+          bind:this={sync}
+          bind:dialogOpen={syncDialogOpen}
+          {darkroom}
+          {asset}
+          {frames}
+          {selection}
+          onsettle={() => void filmstrip?.reload()}
+        />
         <button
           type="button"
           class="ghost small"
@@ -638,7 +752,16 @@
       </div>
       <div class="fold" class:open={!darkroom?.filmstripHidden} inert={darkroom?.filmstripHidden}>
         <div class="fold-inner">
-          <Filmstrip {asset} bind:frames onselect={select} />
+          <Filmstrip
+            bind:this={filmstrip}
+            {asset}
+            bind:frames
+            bind:selection
+            progress={sync?.job.progress ?? new Map()}
+            canSync={sync?.canSync() ?? false}
+            onselect={select}
+            onsync={() => sync?.openDialog()}
+          />
         </div>
       </div>
     </main>
@@ -646,7 +769,9 @@
     <aside class="right" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_develop')}>
       <div class="pane">
         <Scopes {frame} />
-        {#if darkroom}
+        {#if darkroom?.mode === 'crop' && cropSession}
+          <CropPanel session={cropSession} ondone={toggleCrop} />
+        {:else if darkroom}
           {const room = darkroom}
           <CameraProfilePicker
             profile={room.edit.parts.cameraProfile.name}
@@ -683,6 +808,7 @@
               {#if panel.part === 'film'}
                 <FilmCurrent
                   stock={room.edit.parts.film.stock}
+                  onopen={() => (browsing = true)}
                   onchange={(stock) =>
                     room.change(
                       'film',
@@ -718,6 +844,9 @@
         {/if}
       </div>
     </aside>
+    {#if darkroom && browsing && !darkroom.panelsHidden}
+      <FilmBrowser {darkroom} assetId={asset.id} onclose={closeBrowser} />
+    {/if}
   </div>
 </div>
 
@@ -881,6 +1010,13 @@
   .stage-placeholder {
     flex: 1;
   }
+  .stage-wrap {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
   .strip-bar {
     display: flex;
     justify-content: flex-end;
@@ -890,11 +1026,6 @@
     margin: 0;
     font-size: var(--title-size);
     font-weight: var(--title-weight);
-  }
-  .note {
-    margin: 8px 0 18px;
-    color: var(--muted);
-    font-size: 13px;
   }
   .count {
     color: var(--muted);

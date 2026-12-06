@@ -153,6 +153,20 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     case 'not-a-number': {
       return { key: 'darkroom_import_not_a_number', values: { setting, value: reason.value } };
     }
+    case 'crop': {
+      return {
+        key: 'darkroom_import_crop',
+        values: { setting },
+        note:
+          reason.limitedTo === null
+            ? undefined
+            : { key: 'darkroom_import_limited', values: { value: reason.limitedTo } },
+      };
+    }
+    case 'crop-off':
+    case 'crop-empty': {
+      return { key: 'darkroom_import_crop_dropped', values: { setting } };
+    }
     default: {
       return { key: 'darkroom_import_unknown', values: { setting } };
     }
