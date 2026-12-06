@@ -27,6 +27,7 @@
   import { getServerErrorMessage } from '#lib/utils/handle-error.ts';
   import '@fontsource-variable/hanken-grotesk';
   import {
+    EDITOR_HEARTBEAT_MS,
     STOCKS,
     editName,
     isOldProcess,
@@ -81,9 +82,6 @@
 
   /** The error body's code when a save is refused because the sidecar cannot be parsed. */
   const SIDECAR_UNREADABLE = 'fotufilm-sidecar-unreadable';
-
-  /** How often the editor tells the server it is open: well inside the 5 minutes a rendered copy waits for. */
-  const HEARTBEAT_MS = 30_000;
 
   // svelte-ignore state_referenced_locally
   let asset = $state(opened);
@@ -274,7 +272,7 @@
     const beat = () =>
       void markFotufilmEditorPresent({ id, fotufilmEditorPresenceDto: { session: presenceSession } }).catch(() => {});
     beat();
-    const timer = setInterval(beat, HEARTBEAT_MS);
+    const timer = setInterval(beat, EDITOR_HEARTBEAT_MS);
     return () => clearInterval(timer);
   });
 
@@ -546,6 +544,8 @@
         {unreadable}
         {renderFailure}
         {copyFailure}
+        followFailure={response?.followFailure ?? null}
+        copyFallback={response?.renderedCopyProfileFallback ?? null}
         serverFallback={response?.profileFallback ?? null}
         process={isOldProcess(darkroom.edit, currentProcess)
           ? { version: darkroom.edit.processVersion, current: currentProcess }

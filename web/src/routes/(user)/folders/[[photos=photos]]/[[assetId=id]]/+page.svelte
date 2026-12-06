@@ -16,6 +16,7 @@
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
   import FavoriteAction from '#lib/components/timeline/actions/FavoriteAction.svelte';
   import SetVisibilityAction from '#lib/components/timeline/actions/SetVisibilityAction.svelte';
+  import { getRenderedCopyActions } from '#lib/darkroom/rendered-copies.ts';
   import SkipLink from '#lib/elements/SkipLink.svelte';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import type { Viewport } from '#lib/managers/timeline-manager/types.ts';
@@ -83,6 +84,9 @@
     void triggerAssetUpdate();
   };
 
+  // Immich fork: the hand-started "write rendered copies" job for this folder.
+  const { WriteRenderedCopies } = $derived(getRenderedCopyActions($t, data.tree.path));
+
   const handleSelectAllAssets = () => {
     if (!data.pathAssets) {
       return;
@@ -92,7 +96,7 @@
   };
 </script>
 
-<UserPageLayout title={data.meta.title}>
+<UserPageLayout title={data.meta.title} actions={[WriteRenderedCopies]}>
   {#snippet sidebar()}
     <Sidebar>
       <SkipLink target={`#${headerId}`} text={$t('skip_to_folders')} breakpoint="md" />

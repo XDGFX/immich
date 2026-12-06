@@ -1,7 +1,8 @@
 <script lang="ts">
   // Immich fork: the one status icon in the top bar. Its popover says what is wrong or not exact
   // about the photo, most pressing first: an unreadable sidecar, a render Immich's files could not
-  // get, a rendered copy that could not be written, an older process version (with hold to compare and Update), a camera profile shown as
+  // get, a rendered copy that could not be written, sidecars or a copy that could not follow a moved
+  // original, an older process version (with hold to compare and Update), a camera profile shown as
   // Camera default, then the Lightroom import's flags, approximated before dropped.
   import type { ProfileFallbackReason } from '#lib/darkroom/camera-profile.ts';
   import { flagRows } from '#lib/darkroom/import-flags.ts';
@@ -12,7 +13,9 @@
     unreadable,
     renderFailure,
     copyFailure,
+    followFailure,
     serverFallback,
+    copyFallback,
     process,
     previewFallback,
     flags,
@@ -25,8 +28,12 @@
     renderFailure: { code: string; message: string } | null;
     /** Why the current edit's rendered copy beside the original could not be written. */
     copyFailure: { code: string; message: string } | null;
+    /** The files that stayed behind when Immich last moved the original. */
+    followFailure: { problems: Array<{ file: string; reason: string }> } | null;
     /** The camera profile Immich's files were rendered without. */
     serverFallback: { profile: string; reason: string } | null;
+    /** The camera profile the rendered copy was written without. */
+    copyFallback: { profile: string; reason: string } | null;
     /** The edit's process version and the current one, when the edit's is older. */
     process: { version: number; current: number } | null;
     previewFallback: { profile: string; reason: ProfileFallbackReason } | null;
@@ -49,15 +56,29 @@
   /** immich-render's code for an original over its pixel limit: no render of it can succeed. */
   const ORIGINAL_TOO_LARGE = 'original-too-large';
 
+  /** The server's code for a file of the copy's name that Immich did not write, and leaves alone. */
+  const COPY_NOT_OURS = 'copy-not-ours';
+
+  const copyMessage = (failure: { code: string; message: string }) => {
+    if (failure.code === ORIGINAL_TOO_LARGE) {
+      return $t('darkroom_copy_original_too_large');
+    }
+    if (failure.code === COPY_NOT_OURS) {
+      return $t('darkroom_copy_not_ours');
+    }
+    return $t('darkroom_copy_failed', { values: { reason: failure.message } });
+  };
+
   const rows = $derived(flagRows(flags));
 
   const count = $derived(
     Number(!!unreadable) +
       Number(!!renderFailure) +
       Number(!!copyFailure) +
+      Number(!!followFailure) +
       Number(!!process) +
       Number(!!previewFallback) +
-      Number(!!serverFallback) +
+      Number(!!(serverFallback || copyFallback)) +
       rows.length +
       Number(importStale),
   );
@@ -119,11 +140,15 @@
             data-code={copyFailure.code}
             title={copyFailure.message}
           >
-            <p class="t">
-              {copyFailure.code === ORIGINAL_TOO_LARGE
-                ? $t('darkroom_copy_original_too_large')
-                : $t('darkroom_copy_failed', { values: { reason: copyFailure.message } })}
-            </p>
+            <p class="t">{copyMessage(copyFailure)}</p>
+          </section>
+        {/if}
+        {#if followFailure}
+          <section data-section="follow-failure" data-testid="darkroom-follow-failure">
+            <p class="t">{$t('darkroom_follow_failed')}</p>
+            {#each followFailure.problems as problem (problem.file)}
+              <p class="d" data-file={problem.file} title={problem.reason}>{problem.file}</p>
+            {/each}
           </section>
         {/if}
         {#if process}
@@ -146,7 +171,7 @@
             </div>
           </section>
         {/if}
-        {#if previewFallback || serverFallback}
+        {#if previewFallback || serverFallback || copyFallback}
           <section data-section="profile" data-testid="darkroom-profile-fallback" data-kind="approximated">
             <p class="t"><span class="mark"></span>{$t('darkroom_status_profile')}</p>
             {#if previewFallback}
@@ -160,6 +185,13 @@
               <p class="d" data-testid="darkroom-profile-fallback-server">
                 {$t('darkroom_profile_fallback_server', {
                   values: { profile: serverFallback.profile, reason: serverFallback.reason },
+                })}
+              </p>
+            {/if}
+            {#if copyFallback}
+              <p class="d" data-testid="darkroom-profile-fallback-copy">
+                {$t('darkroom_profile_fallback_copy', {
+                  values: { profile: copyFallback.profile, reason: copyFallback.reason },
                 })}
               </p>
             {/if}
