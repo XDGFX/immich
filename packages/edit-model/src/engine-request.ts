@@ -87,7 +87,7 @@ export const toEngineRequest = (
 const baseRequest = (
   id: string,
   processVersion: number,
-  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile'>,
+  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile' | 'crop'>,
 ): EngineRequest => ({
   requestVersion: ENGINE_REQUEST_VERSION,
   processVersion,

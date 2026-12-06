@@ -15,8 +15,8 @@ export const PROCESS_VERSION = 1;
 export const CAMERA_PROFILES = ['Adobe Standard', 'Adobe Color'] as const;
 export type CameraProfileName = (typeof CAMERA_PROFILES)[number];
 
-/** The parts that are panels with a switch: every part but the camera profile. */
-export type PanelPartName = Exclude<PartName, 'cameraProfile'>;
+/** The parts that are panels with a switch: every part but the camera profile and the crop (a mode). */
+export type PanelPartName = Exclude<PartName, 'cameraProfile' | 'crop'>;
 
 type NumberField = { kind: 'number'; default: number; min: number; max: number; step: number };
 type BooleanField = { kind: 'boolean'; default: boolean };
@@ -46,6 +46,25 @@ export const PART_SCHEMAS = {
      * Camera default, the raw's own colour as Fotufilm reads it.
      */
     name: optionalString(),
+  },
+  /**
+   * Crop mode's part, in Lightroom's parameters (ADR 0003), applied after lens corrections. The edges
+   * are fractions of the photo as its original is oriented, before `quarterTurns` and `mirror`: the
+   * crop rectangle, turned by `angle` about its centre, has its top-left corner at (left, top) and its
+   * bottom-right at (right, bottom), as Lightroom's `crs:CropLeft`… do. The quarter turns and the
+   * mirror apply to the cropped photo.
+   */
+  crop: {
+    top: number(0, 0, 1, 0.0001),
+    left: number(0, 0, 1, 0.0001),
+    bottom: number(1, 0, 1, 0.0001),
+    right: number(1, 0, 1, 0.0001),
+    /** Straighten, degrees: Lightroom's `crs:CropAngle`. */
+    angle: number(0, -45, 45, 0.01),
+    /** Clockwise quarter turns. */
+    quarterTurns: number(0, 0, 3),
+    /** Mirrored left to right, after the turns. */
+    mirror: enabled(false),
   },
   film: {
     enabled: enabled(),
@@ -100,7 +119,9 @@ export const PART_SCHEMAS = {
 
 export type PartName = keyof typeof PART_SCHEMAS;
 export const PART_NAMES = Object.keys(PART_SCHEMAS) as PartName[];
-export const PANEL_PART_NAMES = PART_NAMES.filter((name): name is PanelPartName => name !== 'cameraProfile');
+export const PANEL_PART_NAMES = PART_NAMES.filter(
+  (name): name is PanelPartName => name !== 'cameraProfile' && name !== 'crop',
+);
 
 type ValueOf<F> = F extends NumberField ? number : F extends BooleanField ? boolean : string | null;
 
@@ -110,6 +131,7 @@ export type Part<P extends PartName> = {
 export type Parts = { [P in PartName]: Part<P> };
 
 export type CameraProfilePart = Part<'cameraProfile'>;
+export type CropPart = Part<'crop'>;
 export type FilmPart = Part<'film'>;
 export type LightPart = Part<'light'>;
 export type ColourPart = Part<'colour'>;
