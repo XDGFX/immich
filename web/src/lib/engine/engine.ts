@@ -26,13 +26,21 @@ export type Engine = {
   /** Gives an opened original one of Adobe's camera profiles. Reached only through camera-profile.ts. */
   setCameraProfile(image: unknown, name: string, profile: Uint8Array): Promise<void> | void;
   createSession(): unknown;
+  /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
   render(
     session: unknown,
     image: unknown,
     request: object,
-    options?: { maxEdge?: number; onProgress?: (text: string) => void },
+    options?: { maxEdge?: number; onProgress?: (text: string) => void; region?: EngineRegion },
   ): Promise<EngineRender>;
+  /** The size of an opened original's full-size render: the frame a region is given in. */
+  frameSize(image: unknown): { width: number; height: number };
+  /** A film's own halation in the Effects panel's numbers; rejects for a film the bundle lacks. */
+  filmHalation(stockId: string): Promise<{ amount: number; radius: number; colour: number }>;
 };
+
+/** Whole pixels of the full-size render. */
+export type EngineRegion = { x: number; y: number; width: number; height: number };
 
 export class EngineUnavailableError extends Error {
   constructor(cause: unknown) {

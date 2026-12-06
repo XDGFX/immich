@@ -3,6 +3,7 @@
 // editor has no control for yet into one line per feature. Exact flags are never shown.
 import {
   flagsToShow,
+  type DevelopControl,
   type FlagKind,
   type ImportFlag,
   type ImportReason,
@@ -42,19 +43,31 @@ const SLIDERS: Record<string, Translations> = {
 };
 
 const MISSING: Record<MissingFeature, Translations> = {
-  curves: 'darkroom_import_missing_curves',
-  hsl: 'darkroom_import_missing_hsl',
-  'black-and-white-mix': 'darkroom_import_missing_black_and_white_mix',
-  'colour-grading': 'darkroom_import_missing_colour_grading',
-  calibration: 'darkroom_import_missing_calibration',
-  detail: 'darkroom_import_missing_detail',
-  presence: 'darkroom_import_missing_presence',
   lens: 'darkroom_import_missing_lens',
   transform: 'darkroom_import_missing_transform',
   crop: 'darkroom_import_missing_crop',
-  vignette: 'darkroom_import_missing_vignette',
   masks: 'darkroom_import_missing_masks',
   retouch: 'darkroom_import_missing_retouch',
+};
+
+/**
+ * How each later develop control differs from Lightroom's, from the engine contract's list
+ * (engine/request/README.md, "Lightroom's sliders"). One line per control, however many settings.
+ */
+const DEVELOP: Record<DevelopControl, Translations> = {
+  texture: 'darkroom_import_develop_texture',
+  clarity: 'darkroom_import_develop_clarity',
+  dehaze: 'darkroom_import_develop_dehaze',
+  'parametric-curve': 'darkroom_import_develop_parametric_curve',
+  'point-curve': 'darkroom_import_develop_point_curve',
+  hsl: 'darkroom_import_develop_hsl',
+  'black-and-white-mix': 'darkroom_import_develop_black_and_white_mix',
+  'split-toning': 'darkroom_import_develop_split_toning',
+  'colour-grading': 'darkroom_import_develop_colour_grading',
+  calibration: 'darkroom_import_develop_calibration',
+  vignette: 'darkroom_import_develop_vignette',
+  sharpening: 'darkroom_import_develop_sharpening',
+  'noise-reduction': 'darkroom_import_develop_noise_reduction',
 };
 
 /** The sentence for one flag: its i18n key and values. */
@@ -153,6 +166,9 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     case 'not-a-number': {
       return { key: 'darkroom_import_not_a_number', values: { setting, value: reason.value } };
     }
+    case 'curve-unreadable': {
+      return { key: 'darkroom_import_curve_unreadable', values: { setting, points: reason.points } };
+    }
     default: {
       return { key: 'darkroom_import_unknown', values: { setting } };
     }
@@ -163,6 +179,7 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
 export const flagRows = (flags: ImportFlag[]): FlagRow[] => {
   const rows: FlagRow[] = [];
   const missing = new Map<MissingFeature, FlagRow>();
+  const develop = new Map<DevelopControl, FlagRow>();
   for (const flag of flagsToShow(flags)) {
     const kind = flag.kind as FlagRow['kind'];
     if (flag.reason.code === 'not-yet') {
@@ -180,6 +197,26 @@ export const flagRows = (flags: ImportFlag[]): FlagRow[] => {
         values: { count: 1 },
       };
       missing.set(flag.reason.feature, created);
+      rows.push(created);
+      continue;
+    }
+    if (flag.reason.code === 'develop') {
+      const { control, limitedTo } = flag.reason;
+      const row = develop.get(control);
+      if (row) {
+        row.settings.push(flag.setting);
+        row.values.count = row.settings.length;
+        continue;
+      }
+      const created: FlagRow = {
+        kind,
+        settings: [flag.setting],
+        code: 'develop',
+        key: DEVELOP[control],
+        values: { count: 1 },
+        note: limitedTo === null ? undefined : { key: 'darkroom_import_limited', values: { value: limitedTo } },
+      };
+      develop.set(control, created);
       rows.push(created);
       continue;
     }

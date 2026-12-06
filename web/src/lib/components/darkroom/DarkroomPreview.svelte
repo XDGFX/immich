@@ -6,6 +6,7 @@
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
   import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
+  import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import { giveCameraProfile, isCameraProfileError, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
   import {
@@ -29,6 +30,7 @@
     cameraProfile,
     onframe,
     onprofile,
+    onsource,
   }: {
     asset: AssetResponseDto;
     darkroom: Darkroom;
@@ -37,6 +39,8 @@
     onframe: (frame: Pixels) => void;
     /** Whether this engine renders camera profiles, and whether the profile failed to load. */
     onprofile: (state: { engine: boolean; failed: boolean }) => void;
+    /** The original, once the engine has opened it, for whatever else renders the edit (the 1:1 view). */
+    onsource?: (source: PreviewSource) => void;
   } = $props();
 
   /** Profiles given to the engine for this original, so a request may name them. */
@@ -111,6 +115,7 @@
         },
       });
       status = 'ready';
+      onsource?.({ engine, image, requestFor });
     } catch (error) {
       console.warn('[darkroom] the preview engine could not open this original:', error);
       status = 'failed';

@@ -1,0 +1,579 @@
+import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
+import { Route } from '#lib/route.ts';
+import type { MockApi } from '#test/common/dispatcher.ts';
+import { factory } from '#test/common/factories.ts';
+import { expect, test } from '#test/medium/fixtures.ts';
+import { CURVE_MAX, FILM_HALATION_OFF, HSL_BANDS, newEdit, type Edit, type EngineRequest } from '@immich/edit-model';
+import type { AssetResponseDto } from '@immich/sdk';
+import type { Locator, Page } from '@playwright/test';
+
+// Immich fork: the later develop controls in the darkroom: the curve editor, the colour mixer's
+// bands, the Detail panel's 1:1 view and the Effects panel's halation. Specs about what an editor
+// does to the edit block the engine and check what is saved; those about what is rendered load a
+// stand-in engine that records every render it is asked for. The UI runs in the dev locale, so text
+// is located by its i18n key.
+
+/** The full-size frame the stand-in engine reports. */
+const FRAME = { width: 6000, height: 4000 };
+/** A film's own halation as the stand-in engine gives it, and as the sliders hold it. */
+const FILM_HALATION = { amount: 3.0732, radius: 152.4, colour: 0.0349 };
+const FILM_ON_SLIDERS = { amount: 3.1, radius: 152, colour: 0.03 };
+
+/**
+A stand-in for the browser engine bundle: it draws nothing, records each render's request and
+region (window.__engine.renders), and takes window.__engine.delay milliseconds over a region.
+*/
+const standInEngine = `
+  globalThis.__engine = { renders: [], delay: 0 };
+  export const ENGINE_API_VERSION = ${ENGINE_API_VERSION};
+  export const stocks = async () => [];
+  export const openOriginal = async () => ({});
+  export const asShotWhite = () => null;
+  export const createSession = () => ({});
+  export const setCameraProfile = async () => {};
+  export const frameSize = () => (${JSON.stringify(FRAME)});
+  export const filmHalation = async () => (${JSON.stringify(FILM_HALATION)});
+  export const render = async (session, image, request, options = {}) => {
+    const region = options.region ?? null;
+    globalThis.__engine.renders.push({ request, region });
+    if (region && globalThis.__engine.delay) {
+      await new Promise((resolve) => setTimeout(resolve, globalThis.__engine.delay));
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = region ? region.width : 4;
+    canvas.height = region ? region.height : 3;
+    const pixels = new Uint8ClampedArray(canvas.width * canvas.height * 4);
+    return { canvas, pixels, width: canvas.width, height: canvas.height, backend: 'simd' };
+  };
+`;
+
+type Region = { x: number; y: number; width: number; height: number };
+type Render = { request: EngineRequest; region: Region | null };
+const renders = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __engine: { renders: Render[] } }).__engine.renders);
+/** The last render of the whole frame (the preview), or of a region (the 1:1 view). */
+const lastRender = async (page: Page, kind: 'frame' | 'region') =>
+  (await renders(page)).findLast((render) => (render.region !== null) === (kind === 'region'));
+const regionRenders = async (page: Page) => (await renders(page)).filter((render) => render.region !== null);
+
+const ui = (page: Page) => {
+  const root = page.getByTestId('darkroom');
+  const panel = (name: string) => root.locator(`[data-panel="${name}"]`);
+  const curve = page.getByTestId('darkroom-curve');
+  const loupe = page.getByTestId('darkroom-loupe');
+  return {
+    root,
+    panel,
+    panels: root.locator('[data-panel]'),
+    slider: (name: string, key: string) => panel(name).getByRole('slider', { name: key, exact: true }),
+    sliders: (name: string) => panel(name).getByRole('slider'),
+    radio: (name: string, key: string) => panel(name).getByRole('radio', { name: key, exact: true }),
+    save: root.getByRole('button', { name: 'darkroom_save', exact: true }),
+    history: page.getByTestId('darkroom-history'),
+    file: root.locator('.file'),
+    preview: page.getByTestId('darkroom-preview'),
+    curve,
+    plot: page.getByTestId('darkroom-curve-plot'),
+    points: page.getByTestId('darkroom-curve-point'),
+    addPoint: curve.getByRole('button', { name: 'darkroom_curve_add_point', exact: true }),
+    resetCurve: curve.getByRole('button', { name: 'darkroom_curve_reset', exact: true }),
+    mixer: page.getByTestId('darkroom-mixer'),
+    loupe,
+    loupeView: loupe.getByRole('button', { name: 'darkroom_loupe_pan', exact: true }),
+    halation: page.getByTestId('darkroom-halation'),
+    useFilmHalation: page.getByTestId('darkroom-halation-clear'),
+  };
+};
+
+/** Sets a range input as a drag would end: input, then change. */
+const slide = async (slider: Locator, value: number) => {
+  await slider.evaluate((input: HTMLInputElement, next) => {
+    input.value = String(next);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+};
+
+/** The curve's points as the editor holds them for the channel on show. */
+const pointsOf = async (page: Page) => JSON.parse((await ui(page).curve.getAttribute('data-points'))!) as number[][];
+
+/**
+The whole pixel on the screen nearest a place on the curve's 0–255 square (y pointing up), and the
+point of the curve that pixel is: the pointer lands on pixels, the curve on whole numbers.
+*/
+const onPlot = async (page: Page, x: number, y: number) => {
+  const box = (await ui(page).plot.boundingBox())!;
+  const screen = {
+    x: Math.round(box.x + (x / CURVE_MAX) * box.width),
+    y: Math.round(box.y + (1 - y / CURVE_MAX) * box.height),
+  };
+  const point = [
+    Math.round(((screen.x - box.x) / box.width) * CURVE_MAX),
+    Math.round((1 - (screen.y - box.y) / box.height) * CURVE_MAX),
+  ];
+  return { screen, point };
+};
+
+const regionOf = async (loupe: Locator, attribute: 'data-region' | 'data-drawn'): Promise<Region> => {
+  const [x, y, width, height] = (await loupe.getAttribute(attribute))!.split(',').map(Number);
+  return { x, y, width, height };
+};
+
+test.describe('darkroom develop controls', () => {
+  let photos: AssetResponseDto[];
+  const defaults = newEdit({ id: 'x', name: '' }).parts;
+
+  const openEditor = async (
+    page: Page,
+    app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+  ) => {
+    await page.goto(Route.viewAsset({ id: photos[1].id }));
+    await app.viewer.waitForAsset(photos[1]);
+    await page.keyboard.press('e');
+    await expect(ui(page).root).toHaveAttribute('data-ready', 'true');
+  };
+
+  const blockEngine = (page: Page) =>
+    page.route('**/engine/**', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
+    );
+  const useStandInEngine = (page: Page) =>
+    page.route('**/engine/immich-engine.js', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: standInEngine }),
+    );
+
+  /** Presses Save and checks the edit it sends: each part given, whole. */
+  const saveAndExpect = async (page: Page, api: MockApi, parts: Partial<Edit['parts']>) => {
+    const before = api.saveFotufilmEdit.calls.length;
+    await ui(page).save.click();
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(before + 1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photos[1].id },
+      body: { edit: expect.objectContaining({ parts: expect.objectContaining(parts) }) },
+    });
+  };
+
+  test.beforeEach(({ data }) => {
+    photos = ['IMG_0001.JPG', 'IMG_0002.JPG', 'IMG_0003.JPG'].map((name, index) =>
+      factory.asset({
+        originalFileName: name,
+        originalPath: `/photos/2026/06/20/${name}`,
+        fileCreatedAt: `2026-06-20T0${8 + index}:00:00.000Z`,
+        width: 3000,
+        height: 2000,
+      }),
+    );
+    data.addAssets(photos);
+  });
+
+  test.describe('the curve editor', () => {
+    test.beforeEach(async ({ page }) => {
+      await blockEngine(page);
+    });
+
+    test('pressing on the plot adds a point and dragging moves it, down as well as up; one step, saved as the curve', async ({
+      page,
+      app,
+      api,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.plot.scrollIntoViewIfNeeded();
+      expect(await pointsOf(page)).toEqual(defaults.light.curveRgb);
+
+      const from = await onPlot(page, 102, 102);
+      const to = await onPlot(page, 153, 51);
+      await page.mouse.move(from.screen.x, from.screen.y);
+      await page.mouse.down();
+      await expect(room.points).toHaveCount(3);
+      expect((await pointsOf(page))[1]).toEqual(from.point);
+      await page.mouse.move(to.screen.x, to.screen.y, { steps: 4 });
+      await page.mouse.up();
+
+      // Rightwards and down: a point goes anywhere between its neighbours.
+      expect(to.point[0]).toBeGreaterThan(from.point[0]);
+      expect(to.point[1]).toBeLessThan(from.point[1]);
+      const bent = [[0, 0], to.point, [CURVE_MAX, CURVE_MAX]] as Edit['parts']['light']['curveRgb'];
+      expect(await pointsOf(page)).toEqual(bent);
+      await expect(room.history.locator('[data-kind="slider"]')).toHaveCount(1);
+      await saveAndExpect(page, api, { light: { ...defaults.light, curveRgb: bent } });
+    });
+
+    test('a point stops short of its neighbours, and a double click removes it, but never one of the last two', async ({
+      page,
+      app,
+      api,
+      data,
+    }) => {
+      const edit = newEdit({ id: 'a', name: 'Curve' });
+      edit.parts.light.curveRgb = [
+        [0, 0],
+        [100, 120],
+        [200, 180],
+        [CURVE_MAX, CURVE_MAX],
+      ];
+      data.setFotufilmEdits(photos[1].id, { ...data.getFotufilmEdits(photos[1].id), edits: [edit], currentId: 'a' });
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.plot.scrollIntoViewIfNeeded();
+      await expect(room.points).toHaveCount(4);
+
+      const past = await onPlot(page, 240, 60);
+      await room.points.nth(1).hover();
+      await page.mouse.down();
+      await page.mouse.move(past.screen.x, past.screen.y, { steps: 4 });
+      await page.mouse.up();
+      // Dragged past the point at 200, it stops one short of it.
+      expect((await pointsOf(page))[1]).toEqual([199, past.point[1]]);
+
+      await room.points.nth(1).dblclick();
+      await expect(room.points).toHaveCount(3);
+      await room.points.nth(1).dblclick();
+      await expect(room.points).toHaveCount(2);
+      await room.points.nth(0).dblclick();
+      await expect(room.points).toHaveCount(2);
+
+      await saveAndExpect(page, api, { light: defaults.light });
+    });
+
+    test('each channel has its own curve; the keyboard adds, nudges and removes a point without moving the filmstrip; reset straightens it', async ({
+      page,
+      app,
+      api,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.plot.scrollIntoViewIfNeeded();
+      await room.radio('light', 'darkroom_curve_red').click();
+      await expect(room.curve).toHaveAttribute('data-channel', 'red');
+      await expect(room.resetCurve).toBeDisabled();
+
+      await room.addPoint.focus();
+      await page.keyboard.press('Enter');
+      await expect(room.points).toHaveCount(3);
+      expect((await pointsOf(page))[1]).toEqual([128, 128]);
+
+      await room.points.nth(1).focus();
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('ArrowLeft');
+      expect((await pointsOf(page))[1]).toEqual([137, 130]);
+      // The arrows moved the point, not the shoot: the same photo is still open.
+      await expect(room.file).toHaveText(photos[1].originalFileName);
+
+      await saveAndExpect(page, api, {
+        light: {
+          ...defaults.light,
+          curveRed: [
+            [0, 0],
+            [137, 130],
+            [CURVE_MAX, CURVE_MAX],
+          ],
+        },
+      });
+
+      await room.radio('light', 'darkroom_curve_rgb').click();
+      expect(await pointsOf(page)).toEqual(defaults.light.curveRgb);
+      await room.radio('light', 'darkroom_curve_red').click();
+      await room.points.nth(1).focus();
+      await page.keyboard.press('Delete');
+      await expect(room.points).toHaveCount(2);
+
+      await room.addPoint.focus();
+      await page.keyboard.press('Enter');
+      await expect(room.resetCurve).toBeEnabled();
+      await room.resetCurve.click();
+      expect(await pointsOf(page)).toEqual(defaults.light.curveRed);
+      await expect(room.resetCurve).toBeDisabled();
+    });
+  });
+
+  test.describe('the colour mixer', () => {
+    test("shows Lightroom's eight bands for hue, saturation and luminance, each with its own values, and renders and saves them", async ({
+      page,
+      app,
+      api,
+    }) => {
+      await useStandInEngine(page);
+      await openEditor(page, app);
+      const room = ui(page);
+      const bands = HSL_BANDS.map((band) => `darkroom_band_${band}`);
+      const bandSliders = room.mixer.getByRole('slider');
+
+      await expect(room.mixer).toHaveAttribute('data-axis', 'hue');
+      expect(
+        await bandSliders.evaluateAll((inputs) => inputs.map((input) => input.getAttribute('aria-label'))),
+      ).toEqual(bands);
+      await slide(room.slider('colour', 'darkroom_band_red'), 20);
+
+      await room.radio('colour', 'darkroom_mixer_saturation').click();
+      await expect(room.mixer).toHaveAttribute('data-axis', 'saturation');
+      await expect(room.slider('colour', 'darkroom_band_red')).toHaveValue('0');
+      await slide(room.slider('colour', 'darkroom_band_orange'), -30);
+
+      await room.radio('colour', 'darkroom_mixer_luminance').click();
+      await slide(room.slider('colour', 'darkroom_band_blue'), 15);
+
+      await room.radio('colour', 'darkroom_mixer_hue').click();
+      await expect(room.slider('colour', 'darkroom_band_red')).toHaveValue('20');
+
+      await expect
+        .poll(async () => (await lastRender(page, 'frame'))?.request.hsl)
+        .toMatchObject({ enabled: true, hue: { red: 20 }, saturation: { orange: -30 }, luminance: { blue: 15 } });
+      await saveAndExpect(page, api, {
+        colour: { ...defaults.colour, hueRed: 20, saturationOrange: -30, luminanceBlue: 15 },
+      });
+    });
+
+    test("black and white shows the mix in the bands' place, keeps HSL's values, and goes off with the Colour panel", async ({
+      page,
+      app,
+      api,
+    }) => {
+      await useStandInEngine(page);
+      await openEditor(page, app);
+      const room = ui(page);
+      await slide(room.slider('colour', 'darkroom_band_red'), 20);
+
+      await room.radio('colour', 'darkroom_treatment_black_and_white').click();
+      await expect(room.mixer).toHaveAttribute('data-axis', 'mix');
+      await expect(room.radio('colour', 'darkroom_mixer_hue')).toHaveCount(0);
+      await expect(room.mixer.getByRole('slider')).toHaveCount(HSL_BANDS.length);
+      await expect(room.slider('colour', 'darkroom_band_red')).toHaveValue('0');
+      await slide(room.slider('colour', 'darkroom_band_green'), 40);
+
+      await expect
+        .poll(async () => (await lastRender(page, 'frame'))?.request.blackAndWhite)
+        .toMatchObject({ enabled: true, green: 40 });
+      await saveAndExpect(page, api, {
+        colour: { ...defaults.colour, hueRed: 20, blackAndWhite: true, mixGreen: 40 },
+      });
+
+      await room.panel('colour').getByRole('switch').click();
+      await expect.poll(async () => (await lastRender(page, 'frame'))?.request.blackAndWhite.enabled).toBe(false);
+
+      await room.panel('colour').getByRole('switch').click();
+      await room.radio('colour', 'darkroom_treatment_colour').click();
+      await expect(room.mixer).toHaveAttribute('data-axis', 'hue');
+      await expect(room.slider('colour', 'darkroom_band_red')).toHaveValue('20');
+    });
+  });
+
+  test.describe('the 1:1 detail preview', () => {
+    test.beforeEach(async ({ page }) => {
+      await useStandInEngine(page);
+    });
+
+    /** The region a view of the 1:1 view's size shows at the frame's centre. */
+    const centred = async (page: Page): Promise<Region> => {
+      const box = (await ui(page).loupeView.boundingBox())!;
+      const ratio = await page.evaluate(() => globalThis.devicePixelRatio);
+      const width = Math.round(box.width * ratio);
+      const height = Math.round(box.height * ratio);
+      return {
+        x: Math.round(FRAME.width / 2 - width / 2),
+        y: Math.round(FRAME.height / 2 - height / 2),
+        width,
+        height,
+      };
+    };
+
+    test("draws a region of the full-size frame, one pixel to one, with the edit's own request, and again when sharpening moves", async ({
+      page,
+      app,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeView.scrollIntoViewIfNeeded();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      await expect(room.loupe).toHaveAttribute('data-frame', `${FRAME.width}x${FRAME.height}`);
+
+      const region = await centred(page);
+      expect(await regionOf(room.loupe, 'data-region')).toEqual(region);
+      expect(await regionOf(room.loupe, 'data-drawn')).toEqual(region);
+      const first = await lastRender(page, 'region');
+      expect(first?.region).toEqual(region);
+      // The 1:1 view and the preview render one request.
+      expect(first?.request).toEqual((await lastRender(page, 'frame'))?.request);
+
+      await slide(room.slider('detail', 'darkroom_control_amount'), 80);
+      await slide(room.slider('detail', 'darkroom_control_luminance'), 35);
+
+      await expect
+        .poll(async () => {
+          const last = await lastRender(page, 'region');
+          return [last?.request.sharpening.amount, last?.request.noiseReduction.luminance, last?.region];
+        })
+        .toEqual([80, 35, region]);
+    });
+
+    test('dragging it pans across the frame, rendering when the drag ends and not on the way', async ({
+      page,
+      app,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeView.scrollIntoViewIfNeeded();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      const start = await centred(page);
+      const ratio = await page.evaluate(() => globalThis.devicePixelRatio);
+      const box = (await room.loupeView.boundingBox())!;
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const moves = 12;
+      const before = (await regionRenders(page)).length;
+
+      await page.mouse.move(middle.x, middle.y);
+      await page.mouse.down();
+      await page.mouse.move(middle.x - 60, middle.y + 24, { steps: moves });
+      await page.mouse.up();
+
+      // The photo follows the pointer: dragged left and down, the view shows what was right and up.
+      const moved = { ...start, x: start.x + 60 * ratio, y: start.y - 24 * ratio };
+      expect(await regionOf(room.loupe, 'data-region')).toEqual(moved);
+      await expect.poll(() => regionOf(room.loupe, 'data-drawn')).toEqual(moved);
+      const after = await regionRenders(page);
+      // One render when the drag ends, and one more only where the pointer rested: never one a move.
+      expect(after.length - before).toBeLessThan(moves / 2);
+      expect(after.at(-1)?.region).toEqual(moved);
+    });
+
+    test('while a slider is dragged it waits for the drag to rest, then renders', async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeView.scrollIntoViewIfNeeded();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      const amount = room.slider('detail', 'darkroom_control_amount');
+
+      // A drag in progress: input without the change that ends it. After each move the editor is
+      // given a turn of the event loop, in which a render for every move would have been asked for.
+      const counts = await amount.evaluate(async (input: HTMLInputElement) => {
+        const engine = (globalThis as unknown as { __engine: { renders: { region: unknown }[] } }).__engine;
+        const regions = () => engine.renders.filter((render) => render.region !== null).length;
+        const before = regions();
+        for (const value of [20, 40, 60]) {
+          input.value = String(value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        return { before, during: regions() };
+      });
+      expect(counts.during).toBe(counts.before);
+
+      // Left to rest, the drag is rendered once, as it stands.
+      await expect.poll(async () => (await regionRenders(page)).length).toBe(counts.before + 1);
+      expect((await lastRender(page, 'region'))?.request.sharpening.amount).toBe(60);
+    });
+
+    test('does not draw a render that a newer one has overtaken', async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeView.scrollIntoViewIfNeeded();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      const start = await regionOf(room.loupe, 'data-region');
+      const drawnBefore = Number(await room.loupe.getAttribute('data-frames'));
+      await page.evaluate(() => ((globalThis as unknown as { __engine: { delay: number } }).__engine.delay = 1000));
+
+      // Two pans in quick succession: the first render is still running when the second is asked for.
+      await room.loupeView.focus();
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      const final = await regionOf(room.loupe, 'data-region');
+      expect(final.x).toBeGreaterThan(start.x);
+
+      await expect.poll(() => regionOf(room.loupe, 'data-drawn')).toEqual(final);
+      // Both were rendered, one after the other, but only the one still wanted was drawn.
+      expect(Number(await room.loupe.getAttribute('data-frames'))).toBe(drawnBefore + 1);
+      await expect(room.file).toHaveText(photos[1].originalFileName);
+    });
+  });
+
+  test.describe('the Effects panel', () => {
+    test.beforeEach(async ({ page }) => {
+      await useStandInEngine(page);
+    });
+
+    test('comes after Grain; its halation works with Film off, and its vignette takes a style', async ({
+      page,
+      app,
+      api,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      expect(await room.panels.evaluateAll((panels) => panels.map((panel) => panel.dataset.panel).slice(-2))).toEqual([
+        'grain',
+        'effects',
+      ]);
+      await expect(room.halation).toHaveAttribute('data-source', 'none');
+
+      await slide(room.slider('effects', 'darkroom_control_halation_amount'), 12);
+      await slide(room.slider('effects', 'darkroom_control_vignette_amount'), -30);
+      await page.getByTestId('darkroom-vignette-style').selectOption('paint-overlay');
+
+      await expect(room.halation).toHaveAttribute('data-source', 'own');
+      await expect
+        .poll(async () => {
+          const request = (await lastRender(page, 'frame'))?.request;
+          return [request?.film.stock, request?.effects, request?.vignette.amount, request?.vignette.style];
+        })
+        .toEqual([null, { enabled: true, halation: { amount: 12, radius: 150, colour: 0 } }, -30, 'paint-overlay']);
+      await saveAndExpect(page, api, {
+        effects: {
+          ...defaults.effects,
+          ownHalation: true,
+          halationAmount: 12,
+          vignetteAmount: -30,
+          vignetteStyle: 'paint-overlay',
+        },
+      });
+    });
+
+    test("with a film set, halation starts from the film's values, then stands in for the film's own until it is given back", async ({
+      page,
+      app,
+      api,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      const filmHalation = room.slider('film', 'darkroom_control_halation');
+      const halationOf = async () => {
+        const request = (await lastRender(page, 'frame'))?.request;
+        return [request?.film.halation, request?.effects.halation];
+      };
+
+      await room.panel('film').getByRole('combobox').selectOption('portra400');
+      await expect(room.halation).toHaveAttribute('data-source', 'film');
+      await expect(room.slider('effects', 'darkroom_control_halation_amount')).toHaveValue(
+        String(FILM_ON_SLIDERS.amount),
+      );
+      await expect(room.slider('effects', 'darkroom_control_radius')).toHaveValue(String(FILM_ON_SLIDERS.radius));
+      await expect(room.slider('effects', 'darkroom_control_halo_colour')).toHaveValue(String(FILM_ON_SLIDERS.colour));
+      // Untouched, nothing of ours is sent: the film renders its own halation.
+      await expect.poll(halationOf).toEqual([0, { amount: 0, radius: 150, colour: 0 }]);
+      await expect(filmHalation).toBeEnabled();
+
+      await slide(room.slider('effects', 'darkroom_control_radius'), 300);
+
+      await expect(room.halation).toHaveAttribute('data-source', 'own');
+      await expect.poll(halationOf).toEqual([FILM_HALATION_OFF, { ...FILM_ON_SLIDERS, radius: 300 }]);
+      await expect(filmHalation).toBeDisabled();
+      await expect(room.history.locator('[data-kind="slider"]')).toHaveCount(1);
+      await saveAndExpect(page, api, {
+        effects: {
+          ...defaults.effects,
+          ownHalation: true,
+          halationAmount: FILM_ON_SLIDERS.amount,
+          halationRadius: 300,
+          halationColour: FILM_ON_SLIDERS.colour,
+        },
+      });
+
+      await room.useFilmHalation.click();
+
+      await expect(room.halation).toHaveAttribute('data-source', 'film');
+      await expect.poll(halationOf).toEqual([0, { amount: 0, radius: 150, colour: 0 }]);
+      await expect(filmHalation).toBeEnabled();
+      await saveAndExpect(page, api, { effects: defaults.effects });
+    });
+  });
+});

@@ -12,9 +12,9 @@ describe('flagRows', () => {
     const rows = flagRows(
       imported({
         CameraProfile: 'Embedded',
-        RedHue: '+10',
-        Texture: '+20',
-        GreenHue: '-5',
+        CropLeft: '0.1',
+        PerspectiveVertical: '+12',
+        CropTop: '0.2',
         Highlights2012: '-40',
         Exposure2012: '0',
       }),
@@ -22,10 +22,54 @@ describe('flagRows', () => {
 
     expect(rows.map(({ kind, code, settings }) => [kind, code, settings])).toEqual([
       ['approximated', 'slider', ['Highlights2012']],
-      ['dropped', 'not-yet', ['RedHue', 'GreenHue']],
-      ['dropped', 'not-yet', ['Texture']],
+      ['dropped', 'not-yet', ['CropLeft', 'CropTop']],
+      ['dropped', 'not-yet', ['PerspectiveVertical']],
     ]);
-    expect(rows[1]).toMatchObject({ key: 'darkroom_import_missing_calibration', values: { count: 2 } });
+    expect(rows[1]).toMatchObject({ key: 'darkroom_import_missing_crop', values: { count: 2 } });
+  });
+
+  it('lists the later develop controls once each, however many of their settings moved', () => {
+    const rows = flagRows(
+      imported({
+        CameraProfile: 'Embedded',
+        RedHue: '+10',
+        Texture: '+20',
+        GreenHue: '-5',
+        HueAdjustmentRed: '0',
+        Sharpness: '40',
+        SharpenRadius: '+1.4',
+        ColorGradeMidtoneSat: '12',
+      }),
+    );
+
+    expect(rows.map(({ kind, code, key, settings }) => [kind, code, key, settings])).toEqual([
+      ['approximated', 'develop', 'darkroom_import_develop_calibration', ['RedHue', 'GreenHue']],
+      ['approximated', 'develop', 'darkroom_import_develop_texture', ['Texture']],
+      ['approximated', 'develop', 'darkroom_import_develop_sharpening', ['Sharpness', 'SharpenRadius']],
+      ['dropped', 'develop', 'darkroom_import_develop_colour_grading', ['ColorGradeMidtoneSat']],
+    ]);
+    expect(rows[0].values).toEqual({ count: 2 });
+  });
+
+  it('says which curve could not be taken, and how many points it had', () => {
+    const flags = importLightroom(
+      {
+        values: { HasSettings: 'True', CameraProfile: 'Embedded' },
+        lists: { ToneCurvePV2012Green: ['0, 0', '90, 80', '90, 120', '255, 255'] },
+        structs: {},
+      },
+      { raw: true, asShotWhite: null },
+    ).flags;
+
+    expect(flagRows(flags)).toEqual([
+      {
+        kind: 'dropped',
+        settings: ['ToneCurvePV2012Green'],
+        code: 'curve-unreadable',
+        key: 'darkroom_import_curve_unreadable',
+        values: { setting: 'ToneCurvePV2012Green', points: 4 },
+      },
+    ]);
   });
 
   it("tells the VSCO fallback from the old ACR profile's", () => {

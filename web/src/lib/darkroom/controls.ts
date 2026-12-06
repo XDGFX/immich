@@ -1,6 +1,6 @@
 // Immich fork: the develop panels in engine order, and how each slider looks. Ranges and defaults
 // come from the edit model's part schemas; this adds only labels, ramps and formatting.
-import { PART_SCHEMAS, type PanelPartName as PartName } from '@immich/edit-model';
+import { PART_SCHEMAS, type PanelPartName as PartName, type Parts } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
 /** A hairline ramp showing what a control does, with a swatch at each end. */
@@ -16,14 +16,19 @@ export type Control = {
   default: number;
   ramp: Ramp;
   format: (value: number) => string;
+  /** Holds a value the slider was moved to within what the rest of the edit allows. */
+  limit?: (value: number, parts: Parts) => number;
 };
 
 export type Panel = {
   part: PartName;
   label: Translations;
   icon: string;
-  groups: { label?: Translations; controls: Control[] }[];
+  groups: { label?: Translations; controls: Control[]; editor?: GroupEditor }[];
 };
+
+/** A group's own editor, drawn above its sliders (develop-controls.ts, DevelopGroupEditor.svelte). */
+export type GroupEditor = 'curve' | 'mixer' | 'vignette-style' | 'halation' | 'loupe';
 
 const SPECTRUM = ['#c5584c', '#c79a4f', '#8fb05a', '#55a99f', '#5d7fc4', '#9a62b8'];
 const CONIC = `conic-gradient(${[...SPECTRUM, SPECTRUM[0]].join(',')})`;
@@ -32,9 +37,9 @@ const NOISE =
 
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 const integer = (value: number) => signed(Math.round(value));
-const plain = (value: number) => String(Math.round(value));
+export const plain = (value: number) => String(Math.round(value));
 
-const control = (
+export const control = (
   part: PartName,
   key: string,
   label: Translations,
@@ -60,7 +65,7 @@ const control = (
   };
 };
 
-const grey = (from = '#4a4a4a', to = '#8a8a8a'): Ramp => ({ stops: [from, to] });
+export const grey = (from = '#4a4a4a', to = '#8a8a8a'): Ramp => ({ stops: [from, to] });
 
 const gradeBand = (band: 'shadows' | 'midtones' | 'highlights', label: Translations) => ({
   label,

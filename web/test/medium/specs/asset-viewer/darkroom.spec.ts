@@ -83,13 +83,15 @@ test.describe('darkroom', () => {
     await openEditor(page, app);
     const room = darkroom(page);
 
-    await expect(room.panels).toHaveCount(5);
+    await expect(room.panels).toHaveCount(7);
     expect(await room.panels.evaluateAll((panels) => panels.map((panel) => panel.dataset.panel))).toEqual([
       'film',
       'light',
       'colour',
+      'detail',
       'grade',
       'grain',
+      'effects',
     ]);
     for (const control of [
       'editor_rotate_left',

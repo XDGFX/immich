@@ -3,6 +3,7 @@
   // each end, a fine tick scale with a dot above at the default, and a ring knob that turns red once
   // the value has moved. Double-click resets; release records one history step.
   import type { Control } from '#lib/darkroom/controls.ts';
+  import { tick } from 'svelte';
   import { t } from 'svelte-i18n';
 
   let {
@@ -52,7 +53,12 @@
         {value}
         {disabled}
         aria-label={$t(control.label)}
-        oninput={(event) => oninput(Number(event.currentTarget.value))}
+        oninput={(event) => {
+          const input = event.currentTarget;
+          oninput(Number(input.value));
+          // The value may be held back (a split against its neighbour): the knob stays with the value.
+          void tick().then(() => (input.value = String(value)));
+        }}
         onchange={() => onchange()}
       />
     </span>

@@ -1,3 +1,4 @@
+import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
@@ -10,7 +11,7 @@ import type { Page } from '@playwright/test';
 // load a stand-in engine (fakeEngine) that records every request it is asked to render. The UI runs
 // in the dev locale, so text is located by its i18n key.
 
-/** A Lightroom edit: a VSCO profile (approximated as Adobe Standard), moved sliders and texture (dropped). */
+/** A Lightroom edit: a VSCO profile (approximated as Adobe Standard), moved sliders and a transform (dropped). */
 const settings: CrsSettings = {
   values: {
     HasSettings: 'True',
@@ -20,6 +21,7 @@ const settings: CrsSettings = {
     Exposure2012: '+0.50',
     Highlights2012: '-40',
     Texture: '+20',
+    PerspectiveVertical: '+12',
   },
   lists: {},
   structs: {},
@@ -54,6 +56,8 @@ const fakeEngine = (version: number) => `
   export const openOriginal = async () => ({});
   export const asShotWhite = () => null;
   export const createSession = () => ({});
+  export const frameSize = () => ({ width: 3000, height: 2000 });
+  export const filmHalation = async () => ({ amount: 0, radius: 150, colour: 0 });
   export const setCameraProfile = async (image, name, bytes) => { globalThis.__engine.profiles.push([name, bytes.length]); };
   export const render = async (session, image, request) => {
     globalThis.__engine.requests.push(request);
@@ -109,7 +113,7 @@ const blockEngine = (page: Page) =>
 
 const useFakeEngine = (page: Page) =>
   page.route('**/engine/immich-engine.js', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: fakeEngine(3) }),
+    route.fulfill({ contentType: 'text/javascript', body: fakeEngine(ENGINE_API_VERSION) }),
   );
 
 test.describe('darkroom versions', () => {
@@ -420,6 +424,7 @@ test.describe('darkroom versions', () => {
       ['approximated', 'profile-vsco'],
       ['approximated', 'slider'],
       ['approximated', 'slider'],
+      ['approximated', 'develop'],
       ['dropped', 'not-yet'],
     ]);
   });

@@ -1,0 +1,122 @@
+import {
+  DEVELOP_PANELS,
+  HALATION_CONTROLS,
+  MIXER_CONTROLS,
+  changedCount,
+  isStoodInFor,
+} from '#lib/darkroom/develop-controls.ts';
+import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
+
+const parts = () => newEdit({ id: 'e', name: 'n' }).parts;
+const controlsOf = (part: string) =>
+  DEVELOP_PANELS.find((panel) => panel.part === part)!.groups.flatMap((group) => group.controls);
+const control = (part: string, key: string) => controlsOf(part).find((item) => item.key === key)!;
+
+describe('the develop panels', () => {
+  it('are in engine order, with Detail after Colour and Effects after Grain', () => {
+    expect(DEVELOP_PANELS.map((panel) => panel.part)).toEqual([
+      'film',
+      'light',
+      'colour',
+      'detail',
+      'grade',
+      'grain',
+      'effects',
+    ]);
+  });
+
+  it('give each group with an editor of its own that editor: curve, mixer, 1:1 view, vignette style, halation', () => {
+    const editors = DEVELOP_PANELS.flatMap((panel) =>
+      panel.groups.filter((group) => group.editor).map((group) => [panel.part, group.editor]),
+    );
+
+    expect(editors).toEqual([
+      ['light', 'curve'],
+      ['colour', 'mixer'],
+      ['detail', 'loupe'],
+      ['effects', 'vignette-style'],
+      ['effects', 'halation'],
+    ]);
+  });
+
+  it('name every slider in a panel differently, so each can be told from the rest', () => {
+    for (const panel of DEVELOP_PANELS) {
+      const labels = panel.groups.flatMap((group) => group.controls).map((item) => item.label);
+      const expected = panel.part === 'grade' ? 3 : labels.length;
+
+      expect(new Set(labels).size, panel.part).toBe(expected);
+    }
+  });
+
+  it("have the mixer's eight bands in Lightroom's order on each axis", () => {
+    for (const [axis, controls] of Object.entries(MIXER_CONTROLS)) {
+      expect(controls.map((item) => item.key)).toEqual(
+        HSL_BANDS.map((band) => `${axis}${band[0].toUpperCase()}${band.slice(1)}`),
+      );
+    }
+    expect(Object.keys(MIXER_CONTROLS)).toEqual(['hue', 'saturation', 'luminance', 'mix']);
+  });
+
+  it("show halation in the engine's own three numbers", () => {
+    expect(HALATION_CONTROLS.map((item) => [item.key, item.min, item.max, item.default])).toEqual([
+      ['halationAmount', 0, 100, 0],
+      ['halationRadius', 0, 1000, 150],
+      ['halationColour', 0, 1, 0],
+    ]);
+  });
+});
+
+describe("the parametric curve's splits", () => {
+  it('stop a split one step short of its neighbour', () => {
+    const edit = parts();
+
+    expect(control('light', 'curveMidtoneSplit').limit!(90, edit)).toBe(edit.light.curveHighlightSplit - SPLIT_GAP);
+    expect(control('light', 'curveMidtoneSplit').limit!(5, edit)).toBe(edit.light.curveShadowSplit + SPLIT_GAP);
+    expect(control('light', 'curveShadowSplit').limit!(70, edit)).toBe(edit.light.curveMidtoneSplit - SPLIT_GAP);
+    expect(control('light', 'curveHighlightSplit').limit!(60, edit)).toBe(60);
+  });
+});
+
+describe('changedCount', () => {
+  it('counts the values that have moved, a curve and the treatment among them', () => {
+    const edit = parts();
+    expect(changedCount('light', edit)).toBe(0);
+
+    edit.light.exposure = 0.5;
+    edit.light.curveRed = [
+      [0, 0],
+      [128, 150],
+      [255, 255],
+    ];
+    edit.colour.blackAndWhite = true;
+    edit.colour.mixBlue = -20;
+
+    expect(changedCount('light', edit)).toBe(2);
+    expect(changedCount('colour', edit)).toBe(2);
+  });
+
+  it("does not count a panel's switch, the film chosen, or that halation is set", () => {
+    const edit = parts();
+    edit.film.stock = 'portra400';
+    edit.film.enabled = false;
+    Object.assign(edit.effects, { ownHalation: true, halationAmount: 4 });
+
+    expect(changedCount('film', edit)).toBe(0);
+    expect(changedCount('effects', edit)).toBe(1);
+  });
+});
+
+describe('isStoodInFor', () => {
+  it("is true of the film's halation once the Effects panel's is set and on", () => {
+    const edit = parts();
+    const halation = control('film', 'halation');
+    expect(isStoodInFor(halation, edit)).toBe(false);
+
+    edit.effects.ownHalation = true;
+    expect(isStoodInFor(halation, edit)).toBe(true);
+    expect(isStoodInFor(control('film', 'strength'), edit)).toBe(false);
+
+    edit.effects.enabled = false;
+    expect(isStoodInFor(halation, edit)).toBe(false);
+  });
+});

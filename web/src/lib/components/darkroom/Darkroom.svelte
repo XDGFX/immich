@@ -3,9 +3,11 @@
   // its shoot's filmstrip in the centre, scopes and the develop panels in engine order on the right.
   // It replaces Immich's crop/rotate/mirror editor (AssetViewer.svelte).
   import { previewProfile } from '#lib/darkroom/camera-profile.ts';
-  import { PANELS, type Control } from '#lib/darkroom/controls.ts';
+  import { type Control } from '#lib/darkroom/controls.ts';
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
   import { Darkroom, type CompareMode, type StepKind, type StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
+  import { DEVELOP_PANELS as PANELS, changedCount, isStoodInFor } from '#lib/darkroom/develop-controls.ts';
+  import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import {
     editForEntry,
@@ -45,9 +47,11 @@
     mdiCameraIris,
     mdiClose,
     mdiCompare,
+    mdiCreationOutline,
     mdiFilmstrip,
     mdiGrain,
     mdiImageFilterBlackWhite,
+    mdiImageFilterCenterFocus,
     mdiImageOutline,
     mdiLayersOutline,
     mdiPalette,
@@ -67,6 +71,7 @@
   import DarkroomPreview from './DarkroomPreview.svelte';
   import DarkroomStatus from './DarkroomStatus.svelte';
   import DarkroomVersions from './DarkroomVersions.svelte';
+  import DevelopGroupEditor from './DevelopGroupEditor.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import PanelSection from './PanelSection.svelte';
@@ -106,14 +111,18 @@
   /** Why the server last could not render this original's edit into Immich's files. */
   let renderFailure = $state<{ code: string; message: string } | null>(null);
   let frame = $state.raw<Pixels>();
+  /** The original as the preview opened it, for the Detail panel's 1:1 view. */
+  let source = $state.raw<PreviewSource>();
   let historyOpen = $state(false);
 
   const ICONS: Record<PartName, string> = {
     film: mdiFilmstrip,
     light: mdiWhiteBalanceSunny,
     colour: mdiPalette,
+    detail: mdiImageFilterCenterFocus,
     grade: mdiImageFilterBlackWhite,
     grain: mdiGrain,
+    effects: mdiCreationOutline,
   };
   const STEP_ICONS: Record<StepKind, string> = {
     slider: mdiTuneVertical,
@@ -237,6 +246,7 @@
     asset = photo;
     darkroom = undefined;
     frame = undefined;
+    source = undefined;
     saveError = undefined;
     createdInSession = new Set();
     original = null;
@@ -455,6 +465,11 @@
 
   /** Lightroom's shortcuts. Every key stops here, so the viewer behind the editor never acts on one. */
   const onkeydown = (event: KeyboardEvent) => {
+    // A control that takes keys for itself (a curve point's arrows) lists them in data-keys and stops them there.
+    const own = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-keys]') : null;
+    if (own?.dataset.keys?.split(' ').includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      return;
+    }
     event.stopPropagation();
     if (isTyping(event.target)) {
       return;
@@ -477,13 +492,7 @@
     }
   };
 
-  const changedIn = (part: PartName) =>
-    darkroom
-      ? PANELS.find((panel) => panel.part === part)!
-          .groups.flatMap((group) => group.controls)
-          .filter((control) => (darkroom!.edit.parts[part] as Record<string, unknown>)[control.key] !== control.default)
-          .length
-      : 0;
+  const changedIn = (part: PartName) => (darkroom ? changedCount(part, darkroom.edit.parts) : 0);
 
   const valueOf = (control: Control) =>
     (darkroom!.edit.parts[control.part] as Record<string, unknown>)[control.key] as number;
@@ -591,6 +600,7 @@
             {darkroom}
             cameraProfile={preview.render}
             onframe={(pixels) => (frame = pixels)}
+            onsource={(opened) => (source = opened)}
             onprofile={(state) => {
               engineProfiles = state.engine;
               profileFailed = state.failed;
@@ -669,13 +679,21 @@
               {/if}
               {#each panel.groups as group, index (index)}
                 {#if group.label}<h3 class="group">{$t(group.label)}</h3>{/if}
+                {#if group.editor}
+                  <DevelopGroupEditor editor={group.editor} {room} {source} disabled={!part.enabled} />
+                {/if}
                 <div class={panel.part === 'grade' ? 'grade-band' : undefined}>
                   {#each group.controls as control (control.key)}
                     <CuratedSlider
                       {control}
                       value={valueOf(control)}
-                      disabled={!part.enabled}
-                      oninput={(value) => room.set(control.part, control.key as never, value as never)}
+                      disabled={!part.enabled || isStoodInFor(control, room.edit.parts)}
+                      oninput={(value) =>
+                        room.set(
+                          control.part,
+                          control.key as never,
+                          (control.limit?.(value, room.edit.parts) ?? value) as never,
+                        )}
                       onchange={() =>
                         room.commit({
                           key: 'darkroom_step_slider',
