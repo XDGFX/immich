@@ -7,7 +7,7 @@ import { defaultEdit } from '../fotufilm/web/src/editor-state.js'
 import schema from './schema.json' with { type: 'json' }
 import { detailParameters, kernelSlots } from './immich-controls.mjs'
 
-export const REQUEST_VERSION = 3
+export const REQUEST_VERSION = 4
 export const PROCESS_VERSIONS = schema.properties.processVersion.enum
 /** The camera profiles a request can name; absent is Camera default (README.md). */
 export const CAMERA_PROFILES = schema.properties.cameraProfile.enum
@@ -31,6 +31,9 @@ function check(node, value, path, version) {
   const field = path || '(request)'
   // A field newer than the request's version is refused: an older request keeps its meaning.
   if (value !== undefined && node.since > version) throw new EngineRequestError(field, `needs requestVersion ${node.since}`)
+  // A group that may be null (lens.profile): null, and its default, stand as they are.
+  if (node.properties && [node.type].flat().includes('null') && (value === null || (value === undefined && node.default === null)))
+    return null
   if (node.type === 'object' || node.properties) {
     if (value === undefined) value = {}
     if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
@@ -80,6 +83,22 @@ export function parseEngineRequest(request) {
   const { shadowSplit, midtoneSplit, highlightSplit } = parsed.curve.parametric
   if (!(shadowSplit < midtoneSplit)) throw new EngineRequestError('curve.parametric.midtoneSplit', 'must be above shadowSplit')
   if (!(midtoneSplit < highlightSplit)) throw new EngineRequestError('curve.parametric.highlightSplit', 'must be above midtoneSplit')
+  const { crop, lens } = parsed
+  if (!(crop.left < crop.right)) throw new EngineRequestError('crop.right', 'must be right of crop.left')
+  if (!(crop.top < crop.bottom)) throw new EngineRequestError('crop.bottom', 'must be below crop.top')
+  const profile = lens.profile
+  if (profile) {
+    if (profile.source === undefined) throw new EngineRequestError('lens.profile.source', 'is required')
+    const adobe = profile.source === 'adobe'
+    if (adobe && profile.file === undefined && profile.digest === undefined)
+      throw new EngineRequestError('lens.profile', 'an Adobe profile needs its file, its digest, or both')
+    if (!adobe && (profile.maker === undefined || profile.model === undefined))
+      throw new EngineRequestError('lens.profile', 'a Lensfun lens needs its maker and model')
+    for (const key of adobe ? ['maker', 'model'] : ['file', 'digest'])
+      if (profile[key] !== undefined) throw new EngineRequestError(`lens.profile.${key}`, `is not a field of ${adobe ? 'an Adobe profile' : 'a Lensfun lens'}`)
+    if (lens.builtIn && lens.enabled)
+      throw new EngineRequestError('lens.builtIn', 'a lens profile in use replaces built-in correction: send builtIn false')
+  }
   // Filled in, an older request is this version's at its defaults, and parses again as one.
   parsed.requestVersion = REQUEST_VERSION
   return parsed
@@ -101,6 +120,13 @@ export function fotufilmRequest(request, host) {
   const parsed = parseEngineRequest(request)
   const defaults = parseEngineRequest({})
   const on = (group) => (parsed[group].enabled ? parsed[group] : defaults[group])
+  // Version 4's geometry is a contract before its stages: refused rather than rendered as if absent.
+  const crop = parsed.crop.enabled ? parsed.crop : defaults.crop
+  if (['quarterTurns', 'mirror', 'angle', 'left', 'top', 'right', 'bottom'].some((key) => crop[key] !== defaults.crop[key]))
+    throw new EngineRequestError('crop', 'is not rendered by this engine yet')
+  const lens = parsed.lens
+  if (lens.builtIn || (lens.enabled && lens.profile) || lens.manualDistortion || lens.vignetteAmount)
+    throw new EngineRequestError('lens', 'is not rendered by this engine yet')
   const film = parsed.film.enabled && parsed.film.stock ? parsed.film : null
   const light = on('light'), colour = on('colour'), grade = on('grade'), grain = on('grain')
 

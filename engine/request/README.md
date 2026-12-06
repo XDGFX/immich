@@ -60,7 +60,7 @@ defaults; "Version 3: the remaining develop controls" below has each field):
 
 | Field | Range | Default | Unit, meaning | Whose |
 |---|---|---|---|---|
-| `requestVersion` | 1, 2 or 3 | 3 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 3. | ours |
+| `requestVersion` | 1–4 | 4 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls; version 4 `crop` and `lens` (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 4. | ours |
 | `cameraProfile` | `"Adobe Standard"`, `"Adobe Color"`, or absent | absent | How a camera raw's colours are first read (see "The camera profile" below). Absent is Camera default: the raw's own colour as the engine read it before version 2, bit for bit. `null` is refused, as is any other name. | ours |
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
@@ -106,8 +106,8 @@ original that is not a camera raw or records none: the browser as `asShotWhite(i
 original, `immich-render` as `GET /original`. The parity test checks that the two agree. Turning xy
 into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit model's.
 
-Panels that later tickets add (lens, crop, masks) arrive as new groups in a later
-`requestVersion`; a request of an earlier version never changes meaning.
+Masks (#35) arrive as a group in a later `requestVersion`; a request of an earlier version never
+changes meaning.
 
 ### Version 3: the remaining develop controls
 
@@ -159,13 +159,146 @@ own halation (`film.halation`), which is a film setting; `filmHalation(stockId)`
 bundle gives a film's halation in these three numbers, for the panel to start from. To have ours
 stand in for the film's, the app also sets `film.halation` to −6 (off).
 
+### Version 4: geometry (crop and lens corrections)
+
+Two groups, `crop` and `lens`. Both are the identity at their defaults, and a request without them
+renders as before, pixel for pixel: no lens correction (as today) and the whole photograph.
+**Contract only so far**: version 4 parses and is validated; the stages that render it are #36's
+next step, and until they land a host refuses a version-4 request whose `crop` or `lens` is not at
+its defaults (`invalid-request`, field `crop` or `lens`), never rendering it as if absent.
+
+```json
+{
+  "crop": { "enabled": true, "quarterTurns": 0, "mirror": false, "angle": 0,
+            "left": 0, "top": 0, "right": 1, "bottom": 1 },
+  "lens": { "enabled": true, "builtIn": false, "profile": null,
+            "distortionScale": 100, "vignettingScale": 100, "chromaticAberrationScale": 100,
+            "manualDistortion": 0, "vignetteAmount": 0, "vignetteMidpoint": 50 }
+}
+```
+
+| Field | Range | Default | Meaning | Lightroom (`crs:` / `tiff:`) |
+|---|---|---|---|---|
+| `crop.enabled` | bool | true | The crop's switch: false renders the whole photograph, unturned, unmirrored. | — |
+| `crop.quarterTurns` | 0, 1, 2, 3 | 0 | Clockwise quarter turns of the photograph. | `tiff:Orientation`, the part of it the user set |
+| `crop.mirror` | bool | false | Mirror left to right, after the turns. | `tiff:Orientation`'s mirrored values |
+| `crop.angle` | −45–45 | 0 | Straighten, degrees: the crop rectangle turned about its own centre over the turned photograph; positive turns the rectangle clockwise, so the photograph shows turned anticlockwise. | `CropAngle` |
+| `crop.left`, `crop.right` | 0–1, left < right | 0, 1 | The crop rectangle's left and right edges, as fractions of the turned photograph's width, measured along the rectangle (before `angle` turns it about its centre). | `CropLeft`, `CropRight` |
+| `crop.top`, `crop.bottom` | 0–1, top < bottom | 0, 1 | The same, as fractions of the turned photograph's height. | `CropTop`, `CropBottom` |
+| `lens.enabled` | bool | true | Lightroom's Enable Profile Corrections: whether `profile` corrects. Built-in correction does not follow it. | `LensProfileEnable` |
+| `lens.builtIn` | bool | false | Correct by the original's own data: a Panasonic RW2's tag `0x0119` (distortion, with its zoom) or a DNG's WarpRectilinear (distortion, and lateral chromatic aberration with three planes) and FixVignetteRadial. Refused (`lens-unavailable`) for an original without such data (`GET /original` says which have it). A lens profile in use replaces it: `builtIn: true` with an enabled `profile` is refused. | `LensProfileIsEmbedded`, and Lightroom's always-on built-in correction for Micro Four Thirds and DNG |
+| `lens.profile` | `null`, `{ "source": "adobe", "file", "digest" }`, or `{ "source": "lensfun", "maker", "model" }` | null | The lens profile. Adobe's: the `.lcp` file's name, its MD5 (32 hex digits), or both; matched by digest first, then file name, among the profiles folder's files, whatever lens the photograph was taken with. Lensfun's: the lens's maker and model exactly as Lensfun's database spells them. A profile the host cannot find is refused (`lens-unavailable`), never replaced. | `LensProfileFilename`, `LensProfileDigest`, `LensProfileName` (Adobe only) |
+| `lens.distortionScale`, `lens.vignettingScale`, `lens.chromaticAberrationScale` | 0–200 | 100 | How much of the profile's (or built-in data's) distortion, vignetting and lateral chromatic aberration correction to apply, %: 0 none, 100 the profile's, 200 twice it. | `LensProfileDistortionScale`, `LensProfileVignettingScale`, `LensProfileChromaticAberrationScale` |
+| `lens.manualDistortion` | −100–100 | 0 | Manual distortion on top of the profile: + corrects barrel (pulls the middle in), − pincushion. | `LensManualDistortionAmount` |
+| `lens.vignetteAmount` | −100–100 | 0 | Manual lens vignetting on top of the profile: + lightens the corners, − darkens them; about the photograph's centre, not the crop's (unlike `vignette`). | `VignetteAmount` |
+| `lens.vignetteMidpoint` | 0–100 | 50 | Where its falloff starts, from the centre. | `VignetteMidpoint` |
+
+`lens.enabled` false with a `profile` keeps the profile recorded but unused (an imported Lightroom
+edit with the profile switched off); built-in correction still applies if `builtIn` is true.
+Lightroom's `AutoLateralCA` and defringe are not in version 4.
+
+The focal length, aperture and focus distance a profile is interpolated at are the original's own
+(EXIF), as `GET /original` reports them; with no focus distance recorded, the profile's farthest
+calibration is used. A Lensfun calibration is scaled from its crop factor to the camera's, the
+camera's crop factor taken from Lensfun's camera list by the original's make and model (the
+calibration's own when the camera is not listed).
+
+#### Coordinate spaces, and where geometry sits
+
+Geometry is the first step after the decode: one resample, so the photograph is interpolated once.
+
+1. **The original** as the camera stored it, before its EXIF orientation. Lens data is defined
+   here (an `.lcp`'s and a WarpRectilinear's centres and axes, a RW2 tag's radius); the engine maps
+   it through the orientation.
+2. **The photograph**: the original after its EXIF orientation, lens-corrected. The same size as the
+   oriented original (`GET /original`'s `width` × `height`): lens correction moves pixels within it
+   and never changes its size (a RW2's own zoom included). GainMap stays in the decode (input fix 2),
+   always applied, before any of this. Lens vignetting correction and the manual lens vignette act
+   here, as gains about the photograph's centre.
+3. **The turned photograph**: the photograph after `quarterTurns` and then `mirror`, `W × H` pixels
+   (width and height swapped for an odd number of turns). `crop.left` … `crop.bottom` are fractions of
+   it. **This is the space masks (#35) should use**, as Lightroom's masks do: a point `(u, v)` is
+   `(u·W, v·H)` in it, and re-cropping or straightening leaves a mask on the same content.
+4. **The frame**: the crop rectangle, `Wf × Hf` pixels with `Wf = round((right − left)·W)` and
+   `Hf = round((bottom − top)·H)` (half rounds up), at the photograph's own scale (never resampled
+   up or down at full size). Everything after geometry works here, in this order: the scene pass,
+   Fotufilm's scene edits, our pre-film stages, the film, our post-film stages (grain, the tone curve
+   … the post-crop `vignette`), the grade. "The frame" in every earlier section of this document is
+   this frame; with the default crop it is the photograph.
+
+A frame point `(s, t)` (fractions of `Wf × Hf`; a pixel's centre is `((x + 0.5)/Wf, (y + 0.5)/Hf)`)
+lies at this point of the turned photograph, in pixels:
+
+```
+cx = (left + right)/2 · W        cy = (top + bottom)/2 · H
+dx = (s − 0.5) · (right − left) · W
+dy = (t − 0.5) · (bottom − top) · H
+X  = cx + dx·cos(a) − dy·sin(a)  Y = cy + dx·sin(a) + dy·cos(a)     (a = angle in radians, y down)
+```
+
+so a frame-relative point and a turned-photograph point convert both ways with that formula and its
+inverse; this is how the engine will place a mask (or anything given in turned-photograph
+fractions) at each frame pixel, and how an app that keeps mask positions "relative to the frame"
+(sync) converts them. A frame pixel whose point falls outside the photograph (a crop past the
+edge, a straighten without enough crop, the blank edge a pincushion correction leaves) takes the
+nearest edge pixel of the photograph; the app keeps the crop inside with `validRegion` (below), as
+Lightroom's crop is always kept inside the image. The engine does not move or shrink a crop itself.
+
+Lightroom's crop values import as they are, with one conversion that is the importer's: they are
+recorded against the photograph as Lightroom held it (its `tiff:Orientation`), so a Lightroom edit
+whose orientation the user changed has its user turns go to `quarterTurns`/`mirror` and its crop
+edges stated in that turned photograph. Not yet checked against a Lightroom render of a fixture
+(#36's tests do).
+
+#### What the hosts report and serve for geometry
+
+- **`POST /render`** returns the frame: `Wf × Hf`, the cropped edit at full resolution, never
+  upscaled. `X-Immich-Render-Width` / `-Height` give it. `maxEdge` (the browser's) scales the frame.
+- **`GET /original`** adds `lens`:
+
+  ```json
+  { "lens": { "make": "Panasonic", "model": "LUMIX G VARIO 12-60/F3.5-5.6", "focalLength": 25,
+              "aperture": 5.6, "distance": null,
+              "builtIn": { "kind": "rw2-distortion" | "dng-warp" | null, "chromaticAberration": false, "vignetting": false },
+              "adobe": [ { "name": "Adobe (…)", "file": "….lcp", "digest": "32 hex", "maker": "Nikon", "model": "…", "matches": true } ],
+              "lensfun": [ { "maker": "Panasonic", "model": "Lumix G Vario 12-60mm f/3.5-5.6 Asph. Power OIS", "matches": true } ] } }
+  ```
+
+  `make`/`model` the lens as the original records it (`null` when it records none: the detected
+  lens for the Model menu); `builtIn.kind` whether the original carries built-in correction data
+  and which; `adobe` every lens profile in the profiles folder (`[]` with no folder), `matches` true
+  for those whose lens and camera fit this original, matching ones first; `lensfun` the lenses
+  Lensfun's data matches for this camera and lens (the whole catalogue is the bundle's, below).
+- **`GET /lens-profile?path=…&file=…&digest=…`** (either or both): the Adobe lens profile's
+  numbers as our own blob (never the `.lcp`), `Cache-Control: no-store`, like `GET /profile`.
+  `404 lens-unavailable` when the folder has no such profile.
+- **`POST /render`** errors add `422 lens-unavailable` (not retryable): a `lens.profile` the
+  container cannot find, or `builtIn` for an original without built-in data. Never rendered without
+  it instead.
+
+The **browser bundle**, API version 5 (when the stages land):
+
+| Export | What |
+|---|---|
+| `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
+| `lensfunLenses(maker)`, `lensfunMakers()` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `[{ maker, model, mount, cropFactor }]`. |
+| `builtInLens(image)` | What `GET /original`'s `lens.builtIn` says, read from the opened original. |
+| `frameSize(image, request)` | `{ width, height }` of the frame: the cropped, turned size; without `request`, the photograph. A `region` is given in this frame. |
+| `validRegion(image, request)` | The part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
+| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` rejects with it; never renders without the correction. |
+
+**The engine never falls back.** Every substitution (a missing Adobe profile replaced by the
+automatic choice, built-in replaced by a profile, a Lensfun lens for a missing Adobe one) is the
+app's, made before it sends the request, and always flagged.
+
 ### The pipeline's order
 
 Where every control acts, in order. "Scene" is scene-linear Rec. 2020; "print" is linear Display P3.
 
 1. **Decode** (both hosts' native codecs), with the camera profile (`cameraProfile`).
-2. **Geometry** (#36, not built): lens corrections and transforms, then the crop. A stage here
-   changes which pixels exist; everything below sees the cropped frame.
+2. **Geometry** (version 4, its stages to come): lens correction, the turns and mirror, straighten
+   and crop, in one resample ("Version 4: geometry" has the spaces). Everything below works in the
+   frame it gives.
 3. **The scene pass** (ours, `Immich/Detail.h`), on the scene before any other edit, reading
    neighbouring pixels: noise reduction, then dehaze, clarity, texture and sharpening on the noise
    reduced scene, then the Effects panel's halation. Skipped when every one is at its default.

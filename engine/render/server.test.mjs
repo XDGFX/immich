@@ -168,6 +168,8 @@ test('every error code in the contract, for the request that earns it', async ()
     assert.deepEqual(await errorOf(await post(base, { original: '/x' })), [400, 'invalid-body'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { light: { contrats: 1 } } })), [400, 'invalid-request'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { film: { stock: 'nosuchfilm' } } })), [400, 'invalid-request'])
+    // Geometry is contract-only so far: a crop is refused before it is queued, never rendered uncropped.
+    assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { crop: { left: 0.1 } } })), [400, 'invalid-request'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { processVersion: 2 } })), [400, 'unsupported-process-version'])
     assert.deepEqual(await errorOf(await post(base, { original: '/etc/passwd', request: {} })), [403, 'outside-originals'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'missing.rw2'), request: {} })), [404, 'original-not-found'])

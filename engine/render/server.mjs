@@ -206,6 +206,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     let parsed
     try {
       parsed = parseEngineRequest(request)
+      fotufilmRequest(parsed, 'linux') // what only translation refuses: geometry before its stages
     } catch (error) {
       if (!(error instanceof EngineRequestError)) throw error
       const code = error.field === 'processVersion' ? 'unsupported-process-version' : 'invalid-request'

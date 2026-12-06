@@ -1,0 +1,13 @@
+{
+  "requestVersion": 4,
+  "processVersion": 1,
+  "film": { "enabled": false },
+  "crop": { "quarterTurns": 1, "mirror": false, "angle": -3.56, "left": 0.08, "top": 0.0766, "right": 0.93, "bottom": 0.95 },
+  "lens": {
+    "enabled": true,
+    "builtIn": false,
+    "profile": { "source": "adobe", "file": "NIKON D300 (Nikon AF-S DX NIKKOR 55-200mm f4-5.6G ED VR II) - RAW.lcp", "digest": "0123456789ABCDEF0123456789ABCDEF" },
+    "distortionScale": 100, "vignettingScale": 90, "chromaticAberrationScale": 100,
+    "manualDistortion": 0, "vignetteAmount": 0, "vignetteMidpoint": 50
+  }
+}

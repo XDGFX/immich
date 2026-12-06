@@ -144,6 +144,7 @@ const VERSION_3 = {
 test('a version-1 or version-2 request carrying a version-3 field is refused, naming it', () => {
   for (const requestVersion of [1, 2])
     for (const [group, value] of Object.entries(VERSION_3)) {
+      // (version 4's fields are refused below)
       const field = group === 'light' ? 'light.texture' : group
       assert.throws(
         () => parseEngineRequest({ requestVersion, [group]: value }),
@@ -208,4 +209,63 @@ test('a parsed request of any version parses again, as immich-render parses then
     assert.deepEqual(parseEngineRequest(parsed), parsed)
     assert.deepEqual(fotufilmRequest(parsed, 'linux'), fotufilmRequest(request, 'linux'))
   }
+})
+
+test('crop and lens are version 4: an older request carrying either is refused, naming it', () => {
+  for (const requestVersion of [1, 2, 3])
+    for (const field of ['crop', 'lens'])
+      assert.throws(
+        () => parseEngineRequest({ requestVersion, [field]: {} }),
+        (error) => error instanceof EngineRequestError && error.field === field && /requestVersion 4/.test(error.message),
+      )
+})
+
+test('crop and lens at their defaults: the whole photograph, no correction', () => {
+  const { crop, lens } = parseEngineRequest({})
+  assert.deepEqual(crop, { enabled: true, quarterTurns: 0, mirror: false, angle: 0, left: 0, top: 0, right: 1, bottom: 1 })
+  assert.equal(lens.builtIn, false)
+  assert.equal(lens.profile, null)
+  assert.deepEqual([lens.distortionScale, lens.vignettingScale, lens.chromaticAberrationScale], [100, 100, 100])
+})
+
+test('a crop’s edges must enclose something; a lens profile must say which lens it is', () => {
+  for (const [request, field] of [
+    [{ crop: { left: 0.6, right: 0.6 } }, 'crop.right'],
+    [{ crop: { top: 0.7, bottom: 0.2 } }, 'crop.bottom'],
+    [{ crop: { quarterTurns: 4 } }, 'crop.quarterTurns'],
+    [{ crop: { angle: 46 } }, 'crop.angle'],
+    [{ lens: { profile: {} } }, 'lens.profile.source'],
+    [{ lens: { profile: { source: 'adobe' } } }, 'lens.profile'],
+    [{ lens: { profile: { source: 'lensfun', maker: 'Nikon' } } }, 'lens.profile'],
+    [{ lens: { profile: { source: 'adobe', file: 'a.lcp', model: 'x' } } }, 'lens.profile.model'],
+    [{ lens: { profile: { source: 'lensfun', maker: 'a', model: 'b', digest: '0'.repeat(32) } } }, 'lens.profile.digest'],
+    [{ lens: { profile: { source: 'adobe', file: '../a.lcp' } } }, 'lens.profile.file'],
+    [{ lens: { builtIn: true, profile: { source: 'adobe', file: 'a.lcp' } } }, 'lens.builtIn'],
+  ])
+    assert.throws(
+      () => parseEngineRequest(request),
+      (error) => error instanceof EngineRequestError && error.field === field,
+      JSON.stringify(request),
+    )
+  // A profile kept but switched off leaves built-in correction on, as Lightroom does.
+  assert.doesNotThrow(() => parseEngineRequest({ lens: { enabled: false, builtIn: true, profile: { source: 'adobe', file: 'a.lcp' } } }))
+})
+
+test('until geometry renders, a crop or lens that would change pixels is refused, never ignored', () => {
+  for (const [request, field] of [
+    [{ crop: { quarterTurns: 1 } }, 'crop'], [{ crop: { left: 0.1 } }, 'crop'], [{ crop: { mirror: true } }, 'crop'],
+    [{ lens: { builtIn: true } }, 'lens'], [{ lens: { profile: { source: 'lensfun', maker: 'a', model: 'b' } } }, 'lens'],
+    [{ lens: { vignetteAmount: 10 } }, 'lens'],
+  ])
+    assert.throws(
+      () => fotufilmRequest(request, 'linux'),
+      (error) => error instanceof EngineRequestError && error.field === field,
+      JSON.stringify(request),
+    )
+  // Changing no pixel renders: a crop switched off, a profile kept but off, scales with nothing to scale.
+  for (const request of [
+    { crop: { enabled: false, left: 0.2 } },
+    { lens: { enabled: false, profile: { source: 'adobe', file: 'a.lcp' }, distortionScale: 50 } },
+  ])
+    assert.deepEqual(fotufilmRequest(request, 'linux'), fotufilmRequest({}, 'linux'), JSON.stringify(request))
 })
