@@ -199,3 +199,13 @@ test('the scene pass runs only for a control that does something', () => {
   assert.equal(field({ effects: { halation: { amount: 5 } } }, 'halationRadius'), 150)
   assert.equal(fotufilmRequest({ light: { dehaze: -20 } }, 'browser').edit.immich.detail.length, DETAIL_FIELDS.length)
 })
+
+test('a parsed request of any version parses again, as immich-render parses then translates it', () => {
+  for (const requestVersion of [1, 2, 3]) {
+    const request = { requestVersion, light: { exposure: 0.5 } }
+    const parsed = parseEngineRequest(request)
+    assert.equal(parsed.requestVersion, REQUEST_VERSION)
+    assert.deepEqual(parseEngineRequest(parsed), parsed)
+    assert.deepEqual(fotufilmRequest(parsed, 'linux'), fotufilmRequest(request, 'linux'))
+  }
+})

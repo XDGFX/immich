@@ -60,7 +60,7 @@ defaults; "Version 3: the remaining develop controls" below has each field):
 
 | Field | Range | Default | Unit, meaning | Whose |
 |---|---|---|---|---|
-| `requestVersion` | 1, 2 or 3 | 3 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. | ours |
+| `requestVersion` | 1, 2 or 3 | 3 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 3. | ours |
 | `cameraProfile` | `"Adobe Standard"`, `"Adobe Color"`, or absent | absent | How a camera raw's colours are first read (see "The camera profile" below). Absent is Camera default: the raw's own colour as the engine read it before version 2, bit for bit. `null` is refused, as is any other name. | ours |
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |

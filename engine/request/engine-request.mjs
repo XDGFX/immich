@@ -80,6 +80,8 @@ export function parseEngineRequest(request) {
   const { shadowSplit, midtoneSplit, highlightSplit } = parsed.curve.parametric
   if (!(shadowSplit < midtoneSplit)) throw new EngineRequestError('curve.parametric.midtoneSplit', 'must be above shadowSplit')
   if (!(midtoneSplit < highlightSplit)) throw new EngineRequestError('curve.parametric.highlightSplit', 'must be above midtoneSplit')
+  // Filled in, an older request is this version's at its defaults, and parses again as one.
+  parsed.requestVersion = REQUEST_VERSION
   return parsed
 }
 
