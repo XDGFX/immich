@@ -1,5 +1,5 @@
-// Immich fork: not part of Fotufilm. The scene pass (Immich/Detail.h) for the Linux host: our
-// stages that read neighbouring pixels, run on the scene before Fotufilm's kernels.
+// Immich fork: not part of Fotufilm. Our stages that run on the scene before Fotufilm's kernels,
+// for the Linux host: the geometry stage (Immich/Geometry.h), then the scene pass (Immich/Detail.h).
 #ifndef FOTUFILM_IMMICH_DETAIL_H
 #define FOTUFILM_IMMICH_DETAIL_H
 
@@ -36,6 +36,25 @@ int32_t fotufilm_immich_detail_rectangle(const float *frame, const float *input,
                                          int32_t origin_y, int32_t frame_width, int32_t frame_height,
                                          float scale, const float *values, int32_t count, char *error,
                                          size_t error_size);
+
+/// The geometry stage (Immich/Geometry.h) for the Linux host: `output` (`output_width` ×
+/// `output_height` RGBA, the frame at the render's scale) from `input` (the photograph at the
+/// render's scale, `input_width` × `input_height` RGBA), with `values` and the radius `table`
+/// (4 floats a sample, `samples` of them; `samples` 0 for none) as engine/request/geometry.mjs
+/// `geometryPlan` gives them. Works in bands of rows. Returns 0, or -1 with `error` set.
+int32_t fotufilm_immich_geometry(const float *input, int32_t input_width, int32_t input_height,
+                                 float *output, int32_t output_width, int32_t output_height,
+                                 const float *values, int32_t count, const float *table, int32_t samples,
+                                 char *error, size_t error_size);
+
+/// As `fotufilm_immich_geometry`, for tests: the output rectangle at (`origin_x`, `origin_y`) of the
+/// frame, from the photograph's rectangle at (`input_x`, `input_y`).
+int32_t fotufilm_immich_geometry_rectangle(const float *input, int32_t input_x, int32_t input_y,
+                                           int32_t input_width, int32_t input_height, float *output,
+                                           int32_t origin_x, int32_t origin_y, int32_t output_width,
+                                           int32_t output_height, const float *values, int32_t count,
+                                           const float *table, int32_t samples, char *error,
+                                           size_t error_size);
 
 #ifdef __cplusplus
 }
