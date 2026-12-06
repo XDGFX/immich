@@ -29,7 +29,7 @@ None of the build output is committed, and the web app and server build and test
 | `web/` | The browser entry the web app loads (`immich-engine.js`), the scene pass's worker and its wasm adapter (`scene-pass*.js`, `wasm/detail_wasm.cpp`), a film's halation (`film-halation.js`) and the bundler. |
 | `test/` | Input-fix tests (`input-fixes/`), host tests and the render driver (`host/`), our stages' second implementation and cases (`stages/`). |
 | `fixtures/manifest.json` | The originals the tests use: share path, the library file's hash, how it is scrubbed (exiftool arguments, and tags zeroed in place) and the scrubbed file's size and SHA-256. The files are never committed. |
-| `goldens/` | The golden set per process version (`sets.mjs`) and its manifests (`pv1.json`, the host's; `pv1-render.json`, immich-render's 16-bit ones). The PNGs are never committed. |
+| `goldens/` | The golden set per process version (`sets.mjs`), its manifests (`pv1.json`, the host's; `pv1-render.json`, immich-render's 16-bit ones), and a record per golden (`records/pv1/`, "Golden renders" below). The PNGs are never committed. |
 
 ## Commands
 
@@ -52,8 +52,9 @@ engine/scripts/test-host.sh             # fixes 3 and 7 through fotufilm.h
 engine/scripts/test-camera-profile.sh   # the camera profile stage against the DNG specification (synthetic profiles); --mutations: each of 11 broken copies must fail
 engine/scripts/test-stages.sh           # our stages and the scene pass against a second implementation; --mutations: each of 31 broken copies must fail
 engine/scripts/test-geometry.sh         # the geometry stage against a second implementation, whole and in pieces; --mutations: each of 9 must fail
-node engine/scripts/goldens.mjs check   # golden renders, process version 1
-node engine/scripts/goldens.mjs approve 1   # (re)write goldens: only before process version 1 first deploys
+node engine/scripts/goldens.mjs check   # golden renders against their records, process version 1
+node engine/scripts/goldens.mjs approve 1   # (re)write goldens and records: only before process version 1 first deploys
+node engine/scripts/recreate-golden.mjs NAME   # a golden's PNG made again from its record, at its commit
 node engine/scripts/test-render.mjs     # immich-render: tone curves at stated points, 16-bit goldens
 node engine/scripts/test-render.mjs approve   # (re)write the 16-bit goldens, under the same rule
 
@@ -104,6 +105,52 @@ and their output-media deltas.
 
 The first image build compiles two Halides and downloads LLVM (1.7 GB). `IMMICH_ENGINE_LLVM_URL`
 may point `docker.sh` at a local copy of the same release; its checksum is still checked.
+
+## Golden renders
+
+Decided 6 Dec 2026. The golden PNGs stay out of git: about 80 MB, and more with every approval. The
+repository keeps a record of each golden in `goldens/records/pv<N>/NAME.json`, of tens of kB, written
+by `goldens.mjs approve` (`scripts/golden-record.mjs`).
+
+**What a record holds:**
+- **The recipe.** The original, by its fixture name and the SHA-256 in `fixtures/manifest.json`; the
+  full engine request and the long edge; and how it was rendered. That means the engine commit (with
+  `+changes` if `engine/` had uncommitted changes), the engine's source hash (`render.sh source`), the
+  platform (linux/arm64) and the renderer (`test/host/render.cpp`, an 8-bit RGB PNG).
+- **The exact hash.** SHA-256 of the decoded pixels as 16-bit RGB samples, little-endian, row by
+  row. An 8-bit render's samples are multiplied by 257, so 257 is one 8-bit level everywhere below.
+- **A fingerprint, per channel:**
+  - a 256-bin histogram;
+  - the mean;
+  - the 1st, 5th, 50th, 95th and 99th percentiles;
+  - the means of a 32 × 32 grid of tiles (tile (i, j) covers columns ⌊i·w/32⌋ to ⌊(i+1)·w/32⌋ and
+    rows likewise).
+
+**What `goldens.mjs check` does.** It renders every golden.
+- **Pixels hash as recorded:** the golden passes.
+- **Pixels don't match:** it reports how far and where they moved: the largest percentile shift per
+  channel, and the worst tiles with their column, row and shift.
+  - **PNG in the local cache** (`~/.cache/immich-engine-fixtures/goldens/pv<N>/`): it also compares
+    sample by sample, and that decides. The golden passes within one 8-bit level, as approval does,
+    and fails beyond.
+  - **No cached PNG:** the fingerprint decides, under the same tolerance. A render whose every sample
+    is within one level always passes. One that moves only a few samples past it, but no percentile
+    or tile mean, can pass too. That is the price of keeping no pixels; recreate the PNG to look
+    closer.
+
+**Approval** writes the records and `pv<N>.json`, and keeps the PNGs in the local cache.
+`goldens.mjs records N --commit C --source H` writes records from PNGs already in the cache, for
+goldens approved before records existed. The 76 of process version 1 were approved at `887393c5b`,
+source `782462715729d608`.
+
+**Recreation.** `scripts/recreate-golden.mjs NAME` makes a golden's PNG again from its record:
+1. it checks out the recorded commit in a temporary git worktree;
+2. it builds the Linux host there (`build-linux.sh`);
+3. it renders the golden with that commit's own request translator and render driver;
+4. it says whether the pixels hash as recorded, and writes the PNG to `build/goldens/recreated/`.
+
+The fixture photos were chosen by Cal to be public (AGENTS.md), so their renders and data derived
+from their pixels, like these fingerprints, may be committed. Their originals and metadata may not.
 
 ## How the web app loads the engine
 
