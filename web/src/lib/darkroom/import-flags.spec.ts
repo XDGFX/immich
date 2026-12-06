@@ -76,4 +76,55 @@ describe('flagRows', () => {
     expect(row).toMatchObject({ note: { key: 'darkroom_import_tint_cut', values: { cut: 15 } } });
     expect(row?.also).toBeUndefined();
   });
+
+  it("words each thing a Lightroom mask lost under its own code, with the mask's name", () => {
+    const paint = {
+      What: 'Mask/Paint',
+      MaskValue: '1',
+      Radius: '0.05',
+      Flow: '1',
+      CenterWeight: '0',
+      Dabs: ['d 0.2 0.3', 'd 0.3 0.3'],
+    };
+    const corrections = [
+      { CorrectionName: 'Sky', CorrectionAmount: '1.5', LocalGrain: '0.2', CorrectionMasks: [paint] },
+      {
+        CorrectionName: 'Face',
+        CorrectionAmount: '1',
+        CorrectionMasks: [paint, { What: 'Mask/RangeMask', CorrectionRangeMask: { Type: '1' } }],
+      },
+      {
+        CorrectionName: 'Subject 1',
+        CorrectionAmount: '1',
+        CorrectionMasks: [{ What: 'Mask/Image', MaskSubType: '1' }],
+      },
+    ];
+    const { flags } = importLightroom(
+      { values: { HasSettings: 'True' }, lists: {}, structs: { MaskGroupBasedCorrections: corrections } },
+      { raw: false, asShotWhite: null },
+    );
+
+    expect(flagRows(flags).map(({ kind, code, key, values }) => ({ kind, code, key, values }))).toEqual([
+      { kind: 'approximated', code: 'masks', key: 'darkroom_import_masks', values: { count: 3 } },
+      {
+        kind: 'approximated',
+        code: 'mask-amount',
+        key: 'darkroom_import_mask_amount',
+        values: { mask: 'Sky', amount: 150, limitedTo: 100 },
+      },
+      {
+        kind: 'dropped',
+        code: 'mask-settings',
+        key: 'darkroom_import_mask_settings',
+        values: { mask: 'Sky', settings: 'Grain' },
+      },
+      {
+        kind: 'dropped',
+        code: 'mask-range',
+        key: 'darkroom_import_mask_range',
+        values: { mask: 'Face', range: 'colour' },
+      },
+      { kind: 'dropped', code: 'mask-ai', key: 'darkroom_import_mask_ai', values: { mask: 'Subject 1' } },
+    ]);
+  });
 });

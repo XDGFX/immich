@@ -153,6 +153,33 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     case 'not-a-number': {
       return { key: 'darkroom_import_not_a_number', values: { setting, value: reason.value } };
     }
+    case 'masks': {
+      return { key: 'darkroom_import_masks', values: { count: reason.count } };
+    }
+    case 'mask-range': {
+      return { key: 'darkroom_import_mask_range', values: { mask: reason.mask, range: reason.range } };
+    }
+    case 'mask-ai': {
+      return { key: 'darkroom_import_mask_ai', values: { mask: reason.mask } };
+    }
+    case 'mask-shape': {
+      return { key: 'darkroom_import_mask_shape', values: { mask: reason.mask, shape: reason.shape } };
+    }
+    case 'mask-settings': {
+      return {
+        key: 'darkroom_import_mask_settings',
+        values: { mask: reason.mask, settings: reason.settings.map((name) => name.replace(/^Local/, '')).join(', ') },
+      };
+    }
+    case 'mask-amount': {
+      return {
+        key: 'darkroom_import_mask_amount',
+        values: { mask: reason.mask, amount: reason.amount, limitedTo: reason.limitedTo },
+      };
+    }
+    case 'mask-photo-size': {
+      return { key: 'darkroom_import_mask_photo_size', values: { mask: reason.mask } };
+    }
     default: {
       return { key: 'darkroom_import_unknown', values: { setting } };
     }
