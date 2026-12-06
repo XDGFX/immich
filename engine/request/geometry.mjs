@@ -141,3 +141,43 @@ export function sourceBounds(plan, rect) {
   const cx0 = Math.min(x0, last[0]), cy0 = Math.min(y0, last[1])
   return { x: cx0, y: cy0, width: Math.max(1, x1 - cx0 + 1), height: Math.max(1, y1 - cy0 + 1) }
 }
+
+/**
+ * The part of the turned photograph that has pixels after lens correction: a polygon of
+ * turned-photograph fractions (the rectangle's own corners without a lens), found along 180 rays
+ * from its centre (lens corrections are radial, so the part is star-shaped about it). For "Keep
+ * photo in frame": a crop whose corners lie inside shows no edge.
+ */
+export function validRegion({ crop, lens }, { photograph, orientation = 1, model = null, table = null }) {
+  const turns = crop.enabled ? crop.quarterTurns : 0, mirror = crop.enabled && crop.mirror
+  const { width: W, height: H } = photograph
+  const [tw, th] = turns % 2 ? [H, W] : [W, H]
+  if (!model || !table) return [[0, 0], [1, 0], [1, 1], [0, 1]]
+  const decoded = orientation >= 5 ? { width: H, height: W } : { width: W, height: H }
+  const [lx, ly] = orientedPoint(orientation, decoded.width, decoded.height, ...table.centre)
+  const samples = table.ratios.length / 3
+  const inside = (x, y) => {
+    const [px, py] = turnedToPhotograph(turns, mirror, W, H, x, y)
+    const position = Math.min(Math.hypot(px - lx, py - ly) * ((samples - 1) / table.reach), samples - 1)
+    const i = Math.min(Math.floor(position), samples - 2), t = position - i
+    const ratio = table.ratios[3 * i + 1] + t * (table.ratios[3 * (i + 1) + 1] - table.ratios[3 * i + 1])
+    const sx = lx + (px - lx) * ratio, sy = ly + (py - ly) * ratio
+    return sx >= 0 && sy >= 0 && sx <= W && sy <= H
+  }
+  const points = []
+  for (let k = 0; k < 180; k++) {
+    const a = (k / 180) * 2 * Math.PI, dx = Math.cos(a), dy = Math.sin(a)
+    // As far as the rectangle's edge along this ray, then back in until the source is inside.
+    const edge = Math.min(dx ? (dx > 0 ? tw / 2 : -tw / 2) / dx : Infinity, dy ? (dy > 0 ? th / 2 : -th / 2) / dy : Infinity)
+    let low = 0, high = edge
+    if (!inside(tw / 2 + dx * edge, th / 2 + dy * edge))
+      for (let step = 0; step < 30; step++) {
+        const mid = (low + high) / 2
+        if (inside(tw / 2 + dx * mid, th / 2 + dy * mid)) low = mid
+        else high = mid
+      }
+    else low = edge
+    points.push([(tw / 2 + dx * low) / tw, (th / 2 + dy * low) / th])
+  }
+  return points
+}

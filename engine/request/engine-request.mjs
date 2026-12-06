@@ -114,13 +114,13 @@ const AXES = ['warmth', 'tint', 'level']
 const capital = (word) => word[0].toUpperCase() + word.slice(1)
 
 /**
- * The geometry stage's plan for a parsed request (geometry.mjs geometryPlan), or null when its crop
- * and lens change nothing. `context` is the host's: `photograph` ({ width, height } at full size,
+ * What the geometry stage is planned from (geometry.mjs geometryPlan's inputs), or null when a
+ * parsed request's crop and lens change nothing; geometryFor plans it at the render's scale. `context` is the host's: `photograph` ({ width, height } at full size,
  * after the orientation), `maxEdge` (the render's long edge at most; none for full size),
  * `lensData` (lens-builtin.mjs readLensData of the original), and for a lens profile `adobe` or
  * `lensfun` (lens.mjs lensModelFor). Throws a LensUnavailableError for lens data the host lacks.
  */
-function geometryFor(parsed, context) {
+export function geometryInputs(parsed, context) {
   const { crop, lens } = parsed
   const cropping = crop.enabled && (crop.quarterTurns || crop.mirror || crop.angle || crop.left || crop.top || crop.right !== 1 || crop.bottom !== 1)
   const correcting = lens.builtIn || (lens.enabled && lens.profile) || lens.vignetteAmount || lens.manualDistortion
@@ -133,12 +133,18 @@ function geometryFor(parsed, context) {
   // Manual distortion alone bends about the photograph's centre.
   if (!model && lens.manualDistortion)
     model = { ...decoded, centre: [decoded.width / 2, decoded.height / 2], source: (_, r) => r, attenuation: () => 1, distortion: false, chromaticAberration: false, vignetting: false }
-  const table = lensTable(model, lens)
-  const full = geometryPlan({ crop, lens }, { photograph, orientation, model, table, scale: 1 })
+  return { crop, lens, photograph, orientation, model, table: lensTable(model, lens) }
+}
+
+function geometryFor(parsed, context) {
+  const inputs = geometryInputs(parsed, context)
+  if (!inputs) return null
+  const { crop, lens, ...shot } = inputs
+  const full = geometryPlan({ crop, lens }, { ...shot, scale: 1 })
   if (!full) return null
   const longest = Math.max(full.frame.width, full.frame.height)
   const scale = context.maxEdge ? Math.min(1, context.maxEdge / longest) : 1
-  const plan = scale === 1 ? full : geometryPlan({ crop, lens }, { photograph, orientation, model, table, scale })
+  const plan = scale === 1 ? full : geometryPlan({ crop, lens }, { ...shot, scale })
   return { width: plan.output.width, height: plan.output.height, inputScale: scale, values: plan.values, table: plan.table }
 }
 

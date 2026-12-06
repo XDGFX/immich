@@ -1,10 +1,11 @@
 // Immich fork: not part of Fotufilm. The scene pass (fotufilm/Sources/FotufilmHalide/Immich/Detail.h)
-// compiled ahead of time for the browser, for the target Fotufilm's SIMD kernels use, with Halide's
+// and the geometry stage (Immich/Geometry.h) compiled ahead of time for the browser, for the target Fotufilm's SIMD kernels use, with Halide's
 // runtime: one static library, `immich_detail`, linked into its own small module
 // (engine/web/wasm/detail_wasm.cpp), so changing it never touches Fotufilm's kernels or their link.
 //
 //   generate_detail OUTPUT_DIRECTORY
 #include "Immich/Detail.h"
+#include "Immich/Geometry.h"
 
 #include <filesystem>
 #include <iostream>
@@ -26,5 +27,9 @@ int main(int argc, char **argv) {
     fotufilm::immich::DetailGraph graph;
     graph.output.compile_to_static_library((output / "immich_detail").string(), graph.arguments(),
                                            "immich_detail", target);
+    // The geometry stage, without a second copy of Halide's runtime.
+    fotufilm::immich::GeometryGraph geometry;
+    geometry.output.compile_to_static_library((output / "immich_geometry").string(), geometry.arguments(),
+                                              "immich_geometry", target.with_feature(Halide::Target::NoRuntime));
     return 0;
 }

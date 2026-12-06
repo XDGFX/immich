@@ -135,6 +135,7 @@ COPY --from=halide /opt/halide /opt/halide
 ENV HALIDE_ROOT=/opt/halide
 
 FROM linux AS wasm
+COPY --from=lensfun /opt/lensfun /opt/lensfun
 ARG EMSDK_VERSION=7.0.1
 ARG EMSDK_COMMIT=a7c808831a666cc903fedb906c171a718cd97341
 RUN git clone --quiet https://github.com/emscripten-core/emsdk.git /opt/emsdk \

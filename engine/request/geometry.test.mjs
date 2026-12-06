@@ -5,7 +5,8 @@
 // Run: node --test engine/request/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cropFrame, frameToTurned, turnedToFrame } from './geometry.mjs'
+import { readFileSync } from 'node:fs'
+import { GEOMETRY_FIELDS, cropFrame, frameToTurned, turnedToFrame } from './geometry.mjs'
 
 const close = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) <= tolerance, `${a} vs ${b}`)
 
@@ -52,4 +53,29 @@ test('frame and turned photograph convert both ways; no crop is the whole photog
   }
   const whole = cropFrame({ enabled: true, left: 0, top: 0, right: 1, bottom: 1, angle: 0 }, 4000, 3000)
   assert.deepEqual([whole.pixelWidth, whole.pixelHeight, whole.cx, whole.cy], [4000, 3000, 2000, 1500])
+})
+
+test('the plan’s fields are Geometry.h’s, in its order (the browser adapter passes eighteen)', () => {
+  const header = readFileSync(new URL('../fotufilm/Sources/FotufilmHalide/Immich/Geometry.h', import.meta.url), 'utf8')
+  const body = header.slice(header.indexOf('enum GeometryField'), header.indexOf('kGeometryFieldCount'))
+  const names = [...body.matchAll(/\bk([A-Z][A-Za-z0-9]*)/g)].map(([, name]) => name[0].toLowerCase() + name.slice(1))
+  assert.deepEqual(names, GEOMETRY_FIELDS)
+  assert.equal(GEOMETRY_FIELDS.length, 18)
+})
+
+test('the part with pixels: the whole rectangle without a lens; inside it where a correction pulls the corners in', async () => {
+  const { validRegion } = await import('./geometry.mjs')
+  const { dngWarpModel, lensTable } = await import('./lens-model.mjs')
+  const { parseEngineRequest } = await import('./engine-request.mjs')
+  const { crop, lens } = parseEngineRequest({ lens: { builtIn: true } })
+  const photograph = { width: 400, height: 300 }
+  assert.deepEqual(validRegion({ crop, lens }, { photograph }), [[0, 0], [1, 0], [1, 1], [0, 1]])
+  // A warp whose source radius grows past the corrected one (1.1 at the corner) reaches outside
+  // the original near the corners: the part with pixels stops short of them.
+  const model = dngWarpModel({ width: 400, height: 300, centre: [0.5, 0.5], planes: [[1, 0.1, 0, 0]] })
+  const region = validRegion({ crop, lens }, { photograph, model, table: lensTable(model, lens) })
+  assert.equal(region.length, 180)
+  const corner = region.reduce((best, p) => (Math.hypot(p[0] - 0.5, p[1] - 0.5) > Math.hypot(best[0] - 0.5, best[1] - 0.5) ? p : best))
+  assert.ok(Math.hypot(corner[0] - 0.5, corner[1] - 0.5) < Math.hypot(0.5, 0.5) - 0.01)
+  for (const [u, v] of region) assert.ok(u >= -1e-9 && u <= 1 + 1e-9 && v >= -1e-9 && v <= 1 + 1e-9)
 })

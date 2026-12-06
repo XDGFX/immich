@@ -7,7 +7,7 @@ describe('loadEngine', () => {
     await expect(loadEngine('/engine/not-built.js')).rejects.toBeInstanceOf(EngineUnavailableError);
   });
 
-  it.each([3, 5])('refuses a bundle of API version %i, naming the version it found', async (version) => {
+  it.each([4, 6])('refuses a bundle of API version %i, naming the version it found', async (version) => {
     const error = await loadEngine(moduleUrl(`export const ENGINE_API_VERSION = ${version};`)).catch(
       (error_: unknown) => error_,
     );
@@ -16,9 +16,9 @@ describe('loadEngine', () => {
     expect((error as EngineVersionError).found).toBe(version);
   });
 
-  it('loads a bundle of API version 4, which renders request version 3 and full-size regions', async () => {
-    expect(ENGINE_API_VERSION).toBe(4);
-    const engine = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 4;'));
-    expect(engine.ENGINE_API_VERSION).toBe(4);
+  it('loads a bundle of API version 5, which renders request version 4 (crop and lens corrections)', async () => {
+    expect(ENGINE_API_VERSION).toBe(5);
+    const engine = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 5;'));
+    expect(engine.ENGINE_API_VERSION).toBe(5);
   });
 });

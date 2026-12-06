@@ -170,9 +170,9 @@ stand in for the film's, the app also sets `film.halation` to −6 (off).
 
 Two groups, `crop` and `lens`. Both are the identity at their defaults, and a request without them
 renders as before, pixel for pixel: no lens correction (as today) and the whole photograph.
-**Contract only so far**: version 4 parses and is validated; the stages that render it are #36's
-next step, and until they land a host refuses a version-4 request whose `crop` or `lens` is not at
-its defaults (`invalid-request`, field `crop` or `lens`), never rendering it as if absent.
+The geometry stage (`Immich/Geometry.h`) renders them on both hosts, planned by `geometry.mjs`; the
+host gives the plan the photograph's size and the original's lens data (`lens-builtin.mjs`), so a
+request with a crop or lens correction needs an opened original, not just a path.
 
 ```json
 {
@@ -295,16 +295,29 @@ stays on Cal's list.
   container cannot find, or `builtIn` for an original without built-in data. Never rendered without
   it instead.
 
-The **browser bundle**, API version 5 (when the stages land):
+The **browser bundle**, API version 5:
 
 | Export | What |
 |---|---|
 | `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
-| `lensfunLenses(maker)`, `lensfunMakers()` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `[{ maker, model, mount, cropFactor }]`. |
-| `builtInLens(image)` | What `GET /original`'s `lens.builtIn` says, read from the opened original. |
+| `lensfunLenses(maker)`, `lensfunMakers()` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `lensfunMakers()` is `[{ maker, lenses }]`, `lensfunLenses(maker)` `[{ maker, model, mounts, cropFactor }]` (a lens fits several mounts). |
+| `builtInLens(image)` | What `GET /original`'s `lens` says of the original itself (its lens fields and `builtIn`), read from the opened original's file. |
 | `frameSize(image, request)` | `{ width, height }` of the frame: the cropped, turned size; without `request`, the photograph. A `region` is given in this frame. |
 | `validRegion(image, request)` | The part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
-| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` rejects with it; never renders without the correction. |
+| `validRegion` and `frameSize` | `validRegion` resolves (it may load a Lensfun maker's file); `frameSize` is immediate, as lens correction never changes the frame's size. |
+| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` and `validRegion` reject with it; the engine never renders without the correction. |
+
+`render` with a `region` of a cropped frame develops only that region: the geometry stage makes the
+frame's region and a margin of 512 frame pixels around it (what the film's tiles and the scene pass
+read beyond the region), from only the part of the photograph that needs. A film whose apron and a
+scene pass whose reach together pass 512 pixels make such a render fail (`not run over this part of
+the frame`) rather than render wrongly.
+
+**Lensfun's matching** (`lens-lensfun.mjs matchLensfun`, after Lensfun's own `FindLenses`): the
+camera by EXIF make and model; a lens must fit its mount and have a calibration usable on its crop
+factor; every word of the EXIF lens model must appear in the Lensfun name, scored by the share they
+have in common; a focal range named in both must agree. With no aperture recorded, Lensfun gives no
+vignetting correction; a zoom with no focal length recorded gives no model (lens-unavailable).
 
 **The engine never falls back.** Every substitution (a missing Adobe profile replaced by the
 automatic choice, built-in replaced by a profile, a Lensfun lens for a missing Adobe one) is the
