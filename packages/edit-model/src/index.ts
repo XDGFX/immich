@@ -12,3 +12,4 @@ export * from './presence.js';
 export * from './sync.js';
 export * from './preset.js';
 export * from './preset-naming.js';
+export * from './maker.js';
