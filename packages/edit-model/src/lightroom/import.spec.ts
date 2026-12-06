@@ -286,9 +286,11 @@ describe('the rest of the import', () => {
   });
 
   it('shows approximated flags before dropped ones, and never exact ones', () => {
-    const shown = flagsToShow(importLightroom(fixture('vsco-kodak-gold-masks'), raw).flags);
+    // An edit with both: its sliders are approximated, its Auto Upright has no control yet.
+    const shown = flagsToShow(importLightroom(fixture('vsco-tri-x'), raw).flags);
     const kinds = shown.map((flag) => flag.kind);
     expect(kinds).not.toContain('exact');
+    expect(kinds).toContain('dropped');
     expect(kinds.lastIndexOf('approximated')).toBeLessThan(kinds.indexOf('dropped'));
   });
 });

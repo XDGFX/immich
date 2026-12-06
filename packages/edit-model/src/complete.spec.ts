@@ -3,13 +3,15 @@ import { completeEdit } from './complete.js';
 import { newEdit, type Edit } from './edit.js';
 import { toEngineRequest } from './engine-request.js';
 
-/** An edit as a build before the Detail and Effects panels stored it: two parts and several fields short. */
+/** An edit as a build before Lens, Detail, Effects and masks stored it: four parts and several fields short. */
 const older = () => {
   const edit = newEdit({ id: 'old', name: 'Portra 400 · 4 Dec 2026' }) as unknown as {
     parts: Record<string, Record<string, unknown> | undefined>;
   };
+  delete edit.parts.lens;
   delete edit.parts.detail;
   delete edit.parts.effects;
+  delete edit.parts.masks;
   delete edit.parts.light!.texture;
   delete edit.parts.light!.curveRgb;
   delete edit.parts.colour!.blackAndWhite;

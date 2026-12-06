@@ -174,7 +174,6 @@ describe('the version-3 groups of the engine request', () => {
   it("leaves every version-3 group at the contract's defaults for a new edit, so it renders as before", () => {
     const request = toEngineRequest(edited());
 
-    expect(request.requestVersion).toBe(3);
     expect(request.blackAndWhite.enabled).toBe(false);
     expect(request.sharpening).toEqual({ enabled: true, amount: 0, radius: 1, detail: 25, masking: 0 });
     expect(request.noiseReduction.colour).toBe(0);

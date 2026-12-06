@@ -2,9 +2,19 @@
 import { EngineRequestError, parseEngineRequest } from '../../../engine/request/engine-request.mjs';
 import { describe, expect, it } from 'vitest';
 import { VIGNETTE_STYLES } from './develop-fields.js';
-import { CAMERA_PROFILES, newEdit, PANEL_PART_NAMES, PART_NAMES, PART_SCHEMAS, type Edit, type Field } from './edit.js';
+import {
+  CAMERA_PROFILES,
+  newEdit,
+  PANEL_PART_NAMES,
+  PART_NAMES,
+  PART_SCHEMAS,
+  type Edit,
+  type Field,
+  type LensPart,
+} from './edit.js';
 import { toEngineRequest } from './engine-request.js';
 import { CURVE_MAX_POINTS, type Point } from './field.js';
+import { withLensChoice } from './lens.js';
 
 // The engine half's contract: the request every host renders. The edit model's mapping must always
 // produce a request that engine/request/schema.json accepts, at every control's extremes. The check
@@ -100,6 +110,59 @@ describe('the engine request against engine/request/schema.json', () => {
     edit.parts.colour.blackAndWhite = true;
     edit.parts.effects.ownHalation = true;
     expect(errorsOf(edit)).toEqual([]);
+  });
+
+  describe('lens corrections (request version 4)', () => {
+    const adobe = {
+      source: 'adobe',
+      name: 'Adobe (EXAMPLE 18-55mm F3.5-5.6 KIT)',
+      file: 'EXAMPLE CAM (EXAMPLE 18-55mm F3.5-5.6 KIT) - RAW.lcp',
+      digest: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      maker: 'Example',
+      model: 'EXAMPLE 18-55mm F3.5-5.6 KIT',
+    } as const;
+    const lensfun = { source: 'lensfun', maker: 'Example', model: 'Example 18-55mm f/3.5-5.6 Kit' } as const;
+    const withLens = (change: (lens: LensPart) => LensPart) => {
+      const edit = newEdit({ id: 'lens', name: 'n' });
+      edit.parts.lens = change(edit.parts.lens);
+      return edit;
+    };
+
+    it.each([
+      [
+        'the original’s built-in correction',
+        withLens((lens) => withLensChoice(lens, { builtIn: true, profile: null })),
+      ],
+      [
+        'an Adobe profile, by file and digest',
+        withLens((lens) => withLensChoice(lens, { builtIn: false, profile: adobe })),
+      ],
+      ['a Lensfun profile', withLens((lens) => withLensChoice(lens, { builtIn: false, profile: lensfun }))],
+      [
+        'a profile kept under built-in correction',
+        withLens((lens) => withLensChoice(lens, { builtIn: true, profile: adobe })),
+      ],
+      [
+        'a profile switched off, with manual distortion and vignetting',
+        withLens((lens) => ({
+          ...withLensChoice(lens, { builtIn: false, profile: adobe }),
+          enabled: false,
+          manualDistortion: -20,
+          vignetteAmount: 35,
+          vignetteMidpoint: 30,
+        })),
+      ],
+    ])('accepts %s, and sends it', (_, edit) => {
+      expect(toEngineRequest(edit)).toHaveProperty('lens');
+      expect(errorsOf(edit)).toEqual([]);
+    });
+
+    it('sends the request as version 4, which is what carries a lens', () => {
+      const request = toEngineRequest(withLens((lens) => withLensChoice(lens, { builtIn: true, profile: null })));
+
+      expect(request.requestVersion).toBe(4);
+      expect(validate({ ...request, requestVersion: 3 })).toBe(false);
+    });
   });
 
   it('needs the splits kept apart: the schema refuses the splits every control at its minimum would send', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newEdit, PANEL_PART_NAMES } from './edit.js';
-import { grainSeed, toEngineRequest } from './engine-request.js';
+import { ENGINE_REQUEST_VERSION, grainSeed, toEngineRequest } from './engine-request.js';
 
 describe('toEngineRequest', () => {
   it("maps each control onto the engine request's units (engine/request/examples/light-and-colour.json)", () => {
@@ -22,7 +22,7 @@ describe('toEngineRequest', () => {
     const { requestVersion, processVersion, film, light, colour, grade, grain, seed } = toEngineRequest(edit);
 
     expect({ requestVersion, processVersion, film, light, colour, grade, grain, seed }).toEqual({
-      requestVersion: 3,
+      requestVersion: ENGINE_REQUEST_VERSION,
       processVersion: 1,
       film: { enabled: true, stock: 'portra400', strength: 70, grain: 0.5, halation: 0 },
       light: {
