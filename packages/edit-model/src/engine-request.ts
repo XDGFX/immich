@@ -3,7 +3,8 @@
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
 
-import type { Edit } from './edit.js';
+import type { Edit, LensPart } from './edit.js';
+import { LENS_REQUEST_VERSION, lensCorrects, toRequestLens, type RequestLens } from './lens.js';
 
 export const ENGINE_REQUEST_VERSION = 2;
 
@@ -30,6 +31,8 @@ export type EngineRequest = {
   seed: number;
   /** Adobe's camera profile by name; absent is Camera default. */
   cameraProfile?: string;
+  /** Lens corrections, from request version 4; absent is none. */
+  lens?: RequestLens;
 };
 
 export type EngineRequestOptions = {
@@ -38,7 +41,15 @@ export type EngineRequestOptions = {
    * when the edit's profile is not available, so the fallback is the caller's and always visible.
    */
   cameraProfile?: string | null;
+  /**
+   * The lens part to render with, in place of the edit's: the caller's fallback when the edit's
+   * Adobe lens profile is not available (lens.ts, lensToRender).
+   */
+  lens?: LensPart;
 };
+
+/** Whether a request of this version carries `lens`: an older engine refuses a field it does not know. */
+const carriesLens = (requestVersion: number) => requestVersion >= LENS_REQUEST_VERSION;
 
 /** UTF-8 bytes of a string, without TextEncoder so the module needs no DOM or Node types. */
 const utf8 = (text: string) => {
@@ -74,20 +85,22 @@ export const grainSeed = (editId: string) => {
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
 export const toEngineRequest = (
-  { id, processVersion, parts: { cameraProfile, film, light, colour, grade, grain } }: Edit,
+  { id, processVersion, parts: { cameraProfile, film, lens, light, colour, grade, grain } }: Edit,
   options: EngineRequestOptions = {},
 ): EngineRequest => {
   const profile = options.cameraProfile === undefined ? cameraProfile.name : options.cameraProfile;
+  const lensGroup = toRequestLens(options.lens ?? lens);
   return {
     ...baseRequest(id, processVersion, { film, light, colour, grade, grain }),
     ...(profile ? { cameraProfile: profile } : {}),
+    ...(carriesLens(ENGINE_REQUEST_VERSION) && lensCorrects(lensGroup) ? { lens: lensGroup } : {}),
   };
 };
 
 const baseRequest = (
   id: string,
   processVersion: number,
-  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile'>,
+  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile' | 'lens'>,
 ): EngineRequest => ({
   requestVersion: ENGINE_REQUEST_VERSION,
   processVersion,

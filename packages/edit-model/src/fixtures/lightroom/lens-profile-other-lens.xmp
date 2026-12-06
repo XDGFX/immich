@@ -1,0 +1,30 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00        ">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:Version="16.0"
+   crs:ProcessVersion="15.4"
+   crs:WhiteBalance="As Shot"
+   crs:LensProfileEnable="1"
+   crs:LensProfileSetup="Custom"
+   crs:LensProfileName="Adobe (EXAMPLE 55-200mm F4-5.6 TELE)"
+   crs:LensProfileFilename="EXAMPLE CAM (EXAMPLE 55-200mm F4-5.6 TELE) - RAW.lcp"
+   crs:LensProfileDigest="0123456789ABCDEF0123456789ABCDEF"
+   crs:LensProfileIsEmbedded="False"
+   crs:LensProfileDistortionScale="80"
+   crs:LensProfileVignettingScale="150"
+   crs:LensProfileChromaticAberrationScale="100"
+   crs:LensManualDistortionAmount="+7"
+   crs:VignetteAmount="-12"
+   crs:VignetteMidpoint="35"
+   crs:AutoLateralCA="1"
+   crs:DefringePurpleAmount="3"
+   crs:DefringePurpleHueLo="30"
+   crs:DefringePurpleHueHi="70"
+   crs:DefringeGreenAmount="0"
+   crs:DefringeGreenHueLo="45"
+   crs:DefringeGreenHueHi="60"
+   crs:HasSettings="True"
+   crs:AlreadyApplied="False"
+   crs:RawFileName="FRAME_0301.NEF"/>
+ </rdf:RDF>
+</x:xmpmeta>

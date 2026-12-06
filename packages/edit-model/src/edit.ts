@@ -57,6 +57,29 @@ export const PART_SCHEMAS = {
     /** The film's halation, stops from the stock's own. */
     halation: number(0, -6, 6, 0.1),
   },
+  lens: {
+    /** Lightroom's Enable Profile Corrections: whether the profile corrects. Built-in correction does not follow it. */
+    enabled: enabled(),
+    /** Correct by the original's own data whenever no profile is in use (lens.ts). */
+    builtIn: enabled(false),
+    /** The lens profile, by where it comes from: `adobe`, `lensfun` or none (lens.ts, lensProfileOf). */
+    profileSource: optionalString(),
+    /** Adobe's profile: its name as Lightroom shows it, its `.lcp` file's name and that file's MD5. */
+    profileName: optionalString(),
+    profileFile: optionalString(),
+    profileDigest: optionalString(),
+    /** The profile's lens: Lensfun's own spelling for a Lensfun lens. */
+    profileMaker: optionalString(),
+    profileModel: optionalString(),
+    /** Lightroom's three scales of the profile's (or built-in data's) correction, %. */
+    distortionScale: number(100, 0, 200),
+    vignettingScale: number(100, 0, 200),
+    chromaticAberrationScale: number(100, 0, 200),
+    /** Manual corrections on top of the profile, Lightroom's. */
+    manualDistortion: number(0, -100, 100),
+    vignetteAmount: number(0, -100, 100),
+    vignetteMidpoint: number(50, 0, 100),
+  },
   light: {
     enabled: enabled(),
     /**
@@ -111,6 +134,7 @@ export type Parts = { [P in PartName]: Part<P> };
 
 export type CameraProfilePart = Part<'cameraProfile'>;
 export type FilmPart = Part<'film'>;
+export type LensPart = Part<'lens'>;
 export type LightPart = Part<'light'>;
 export type ColourPart = Part<'colour'>;
 export type GradePart = Part<'grade'>;

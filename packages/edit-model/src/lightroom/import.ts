@@ -17,8 +17,10 @@ import {
   type Edit,
   type Parts,
 } from '../edit.js';
+import type { OriginalLens } from '../lens.js';
 import type { CrsSettings } from './crs.js';
 import { crsDigest } from './digest.js';
+import { importLens } from './lens.js';
 import { AS_SHOT, relativeWhiteBalance, TINT_TO_EDIT, type Chromaticity } from './white-balance.js';
 
 export type FlagKind = 'exact' | 'approximated' | 'dropped';
@@ -87,6 +89,19 @@ export type ImportReason =
   | { code: 'legacy-unused' }
   | { code: 'legacy-dropped' }
   | { code: 'upright-off' }
+  /** A lens setting carried over as Lightroom recorded it. */
+  | { code: 'lens-as-recorded' }
+  /** A lens setting recorded but without effect: its profile is off, or its amount is 0. */
+  | { code: 'lens-unused' }
+  /** The recorded Adobe lens profile is not in the profiles folder: the automatic choice corrects instead. */
+  | {
+      code: 'lens-profile-unavailable';
+      profile: string;
+      used: 'built-in' | 'adobe' | 'lensfun' | 'none';
+      usedName: string | null;
+    }
+  /** Lateral chromatic aberration removal and defringe, which the engine does not have. */
+  | { code: 'lens-unsupported' }
   | { code: 'not-yet'; feature: MissingFeature }
   | { code: 'unknown' };
 
@@ -107,6 +122,8 @@ export type ImportContext = {
   raw: boolean;
   /** The original's as-shot white, from the engine (`asShotWhite`, `GET /original`); null when unknown. */
   asShotWhite: Chromaticity | null;
+  /** What immich-render says of the original's lens (`GET /original`); null or absent when unknown. */
+  lens?: OriginalLens | null;
 };
 
 /** Whether a sidecar's or file's `crs:` is a Lightroom edit at all. */
@@ -488,6 +505,10 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
         flag(key, 'exact', { code: 'colour' });
       }
     }
+  }
+
+  for (const item of importLens(settings, context.lens, parts)) {
+    flag(item.setting, item.kind, item.reason);
   }
 
   if (settings.values.GrainSeed !== undefined) {

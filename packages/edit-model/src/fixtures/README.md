@@ -33,3 +33,5 @@ real, because the import keys on them.
 | `renamed-copy-2.xmp`         | A `X-2.xmp` whose `crs:RawFileName` names a `X-2.NEF` that does not exist                                                       |
 | `raw-file-name-mismatch.xmp` | An `X.xmp` whose `crs:RawFileName` is `X.CR2`, beside `X-2.CR2`                                                                 |
 | `no-settings.xmp`            | A sidecar with no `crs:HasSettings`: not a Lightroom edit                                                                       |
+| `lens-profile-other-lens.xmp` | A lens profile set by hand and switched on, its three scales, manual distortion and vignetting, lateral CA and purple defringe |
+| `lens-profile-off.xmp`       | A lens profile set by hand and switched off, with a distortion scale recorded                                                   |
