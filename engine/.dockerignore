@@ -22,3 +22,5 @@
 !request/*.json
 !render/*.mjs
 !render/addon.cpp
+# The lensfun stage: Lensfun's data converted for the render image and the browser bundle.
+!tools/lensfun/convert.mjs
