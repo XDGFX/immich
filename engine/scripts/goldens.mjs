@@ -257,8 +257,12 @@ if (command === 'check') {
   console.log(`Approved ${goldens.length} goldens for process version ${version}: records in ${recordDir(version)}, PNGs in ${goldenDir(version)}.`)
 } else if (command === 'records' && /^\d+$/.test(version ?? '')) {
   const option = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : null)
-  const commit = option('--commit'), source = option('--source')
-  if (!commit || !source) fail('usage: goldens.mjs records PROCESS_VERSION --commit COMMIT --source HASH')
+  const given = option('--commit'), source = option('--source')
+  if (!given || !source) fail('usage: goldens.mjs records PROCESS_VERSION --commit COMMIT --source HASH')
+  // The commit as git knows it, in full: a record must name one that exists.
+  const resolved = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${given}^{commit}`], { cwd: engine, encoding: 'utf8' })
+  if (resolved.status !== 0) fail(`${given} is not a commit in this repository.`)
+  const commit = resolved.stdout.trim()
   const manifest = goldenManifests().find((m) => m.processVersion === Number(version))
   if (!manifest) fail(`No engine/goldens/pv${version}.json.`)
   for (const golden of manifest.goldens) {
