@@ -84,10 +84,11 @@ long open(const std::string &path) {
 
 // A flat sRGB colour as an 8-bit TIFF, JPEG-compressed (YCbCr, through the system's libtiff and
 // its libjpeg) or not.
-void writeTIFF(const std::string &path, bool jpeg) {
+void writeTIFF(const std::string &path, bool jpeg, uint16_t orientation = 1) {
     const uint32_t width = 64, height = 48;
     TIFF *tiff = TIFFOpen(path.c_str(), "w");
     expect(tiff, "could not write " + path);
+    TIFFSetField(tiff, TIFFTAG_ORIENTATION, orientation);
     TIFFSetField(tiff, TIFFTAG_IMAGEWIDTH, width);
     TIFFSetField(tiff, TIFFTAG_IMAGELENGTH, height);
     TIFFSetField(tiff, TIFFTAG_BITSPERSAMPLE, 8);
@@ -205,6 +206,40 @@ int main(int argc, char **argv) {
             std::snprintf(message, sizeof message, "channel %d: JPEG %.5f, uncompressed %.5f", c, compressed[c], plain[c]);
             expect(plain[c] > 0 && std::fabs(compressed[c] / plain[c] - 1) <= 0.015, message);
         }
+    });
+
+    // GET /original's `orientation`: what the decode applied, with the size it reports. The
+    // fixtures' own tags (read by ExifTool): the Pixel 10 DNG 6, every other 1. The synthetic files
+    // carry values none of the fixtures does, a raw's through LibRaw's flip.
+    test("orientation: what the decode applied, for raws, a JPEG, a DNG turned 6, and synthetic 8 and 5", [] {
+        auto decoded = [](const std::string &path, uint32_t &width, uint32_t &height) {
+            char *error = nullptr;
+            fotufilm_image *image = fotufilm_image_open(engine, path.c_str(), &error);
+            expect(image, path + ": " + (error ? error : "?"));
+            fotufilm_render_size(image, 0, &width, &height);
+            const int32_t orientation = fotufilm_image_orientation(image);
+            fotufilm_image_release(image);
+            return orientation;
+        };
+        for (const auto &[name, expected] : std::vector<std::pair<std::string, int>>{
+                 {"canon.cr2", 1}, {"d3200.nef", 1}, {"d3200.jpg", 1}, {"pixel10-ultrahdr.jpg", 1},
+                 {"dji.dng", 1}, {"gh5.rw2", 1}, {"pixel10.dng", 6}}) {
+            uint32_t width = 0, height = 0;
+            const int found = decoded(original(name), width, height);
+            expect(found == expected, name + ": orientation " + std::to_string(found) + ", not " + std::to_string(expected));
+        }
+        // Turned a quarter, the Pixel 10's photograph is taller than its sensor is.
+        uint32_t width = 0, height = 0;
+        decoded(original("pixel10.dng"), width, height);
+        expect(height > width, "the Pixel 10 DNG is not upright: " + std::to_string(width) + "x" + std::to_string(height));
+        synthetic::DNG dng;
+        dng.mosaic = false;
+        dng.orientation = 8;
+        dng.write(scratch + "/turned.dng");
+        expect(decoded(scratch + "/turned.dng", width, height) == 8, "a DNG turned 8 (LibRaw flip 5) reads otherwise");
+        writeTIFF(scratch + "/turned.tif", false, 5);
+        expect(decoded(scratch + "/turned.tif", width, height) == 5, "a TIFF turned 5 reads otherwise");
+        expect(width == 48 && height == 64, "a TIFF turned 5 is " + std::to_string(width) + "x" + std::to_string(height));
     });
 
     fotufilm_engine_destroy(engine);

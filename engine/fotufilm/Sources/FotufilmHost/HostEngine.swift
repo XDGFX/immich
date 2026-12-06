@@ -47,6 +47,8 @@ public final class HostImage {
     var sensorFrame: SensorFrame?
     /// Immich fork (Apache-2.0 §4(b) change notice): a RAW's as-shot white, CIE 1931 xy.
     var asShotWhite: [Float]?
+    /// Immich fork: the EXIF orientation (1 to 8) the decode applied to make the photograph.
+    var orientation: Int32 = 1
     /// What a scanned negative's file says of its camera and of how it was decoded
     /// (`HostScanDecoder.decodeScan`), nil where the decoder cannot say.
     var scanSource: NegativeScanCapture?

@@ -294,6 +294,7 @@ void importTIFF(const char *path, uint32_t options, uint32_t longEdge, const ffc
     out.content_headroom = 1;
     const bool swap = rows.orientation >= 5;
     out.width = swap ? height : width; out.height = swap ? width : height;
+    out.orientation = rows.orientation;  // Immich fork: what the rows are turned by below
     sourceWidth = swap ? rows.height : rows.width; sourceHeight = swap ? rows.width : rows.height;
     out.capture.stored_width = rows.width; out.capture.stored_height = rows.height;
     std::vector<float> input, upper(size_t(rows.width) * 4), lower(upper.size());

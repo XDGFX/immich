@@ -72,6 +72,10 @@ typedef struct ffc_image {
      * the camera's own channels (green 1), as a camera profile's ColorMatrix reads it: a DNG's
      * AnalogBalance divided out. All zero when unknown. */
     float camera_neutral[3];
+    /* Immich fork (Apache-2.0 §4(b) change notice): the EXIF orientation (1 to 8) the decode
+     * applied to make these pixels upright: a RAW's LibRaw flip as its EXIF value, another file's
+     * own orientation; 1 when it turned nothing. */
+    int32_t orientation;
 } ffc_image;
 
 /* Immich fork: applies a camera profile blob (engine/request/README.md, "The camera profile

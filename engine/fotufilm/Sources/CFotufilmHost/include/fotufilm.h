@@ -86,6 +86,11 @@ void fotufilm_image_release(fotufilm_image *image);
    x and y; returns 1 when the original records one, 0 otherwise. */
 int32_t fotufilm_image_as_shot_white(const fotufilm_image *image, float *x, float *y);
 
+/* Immich fork (Apache-2.0 4(b) change notice): the EXIF orientation, 1 to 8, the decode applied to
+   make the image upright (a RAW's LibRaw flip as its EXIF value, another file's own tag); 1 when it
+   turned nothing. */
+int32_t fotufilm_image_orientation(const fotufilm_image *image);
+
 /* Immich fork (Apache-2.0 4(b) change notice): decodes a camera RAW read through a camera profile
    blob (engine/request/README.md) in place of its camera profile correction. NULL, with an error
    starting "camera profile:", for an original that takes no profile or a blob that is refused. */

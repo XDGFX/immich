@@ -30,6 +30,8 @@ web/public/fallback/
 web/public/raw/
 # Immich fork (Apache-2.0 §4(b) change notice): our scene pass module (engine/scripts/wasm/build.sh).
 web/public/immich/
+# Immich fork: Lensfun's converted data, copied in by engine/scripts/wasm/build.sh.
+web/public/lensfun/
 web/public/profile/
 web/public/hdr/
 

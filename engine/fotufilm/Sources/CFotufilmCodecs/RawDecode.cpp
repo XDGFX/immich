@@ -396,6 +396,10 @@ static void developRaw(const std::string &path, uint32_t options, uint32_t longE
     out.width = width;
     out.height = height;
     out.is_raw = 1;
+    // Immich fork: LibRaw's flip (`turned` above: bit 1 mirrors columns, 2 rows, 4 transposes) as
+    // the EXIF orientation that makes the same turn.
+    static constexpr int32_t kFlipOrientation[8] = {1, 2, 4, 3, 5, 8, 6, 7};
+    out.orientation = kFlipOrientation[flip & 7];
     out.content_headroom = 1;
     if (uint64_t(width) * height > std::numeric_limits<size_t>::max() / (4 * sizeof(float)))
         throw Failure("The RAW output exceeds the addressable size.");

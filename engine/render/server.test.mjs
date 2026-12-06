@@ -74,7 +74,7 @@ function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
       return path.endsWith('huge.rw2') ? { width: 10000, height: 8000 } : { width: 4, height: 2, cameraModel: null }
     },
     release: (pixels) => fake.freed.push(pixels),
-    original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }),
+    original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, orientation: 6 }),
     // An opened original renders at the size its request's geometry gives (the 4th and 5th arguments).
     open: async (_engine, path, profile) => {
       if (path.endsWith('broken.rw2')) throw Object.assign(new Error('cannot decode'), { code: 'open' })
@@ -239,7 +239,7 @@ test('/original describes an original: its size, as-shot white, camera and camer
     make: null, model: null, focalLength: null, aperture: null, distance: null,
     builtIn: { kind: null, chromaticAberration: false, vignetting: false }, adobe: [], lensfun: [],
   }
-  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, lens }
+  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, orientation: 6, lens }
   const without = await serve()
   const withFolder = await serve({ profiles: profilesFolder })
   await Promise.all([without.instance.ready, withFolder.instance.ready])

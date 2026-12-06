@@ -556,7 +556,7 @@ blob that is cut short, too long or out of range, untouched.
 ## The browser bundle
 
 `web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **6**, the version that renders
-request version 5 (masks); version 6 added no export, version 5 the lens and frame exports below:
+request version 5 (masks); version 6 added `orientation`, version 5 the lens and frame exports below:
 
 | Export | What |
 |---|---|
@@ -569,6 +569,7 @@ request version 5 (masks); version 6 added no export, version 5 the lens and fra
 | `stocks()` | `[{ id, name }]`, the films this bundle carries. |
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
+| `orientation(image)` | The EXIF orientation, 1 to 8, the decode applied to make an opened original's photograph: `GET /original`'s `orientation`, from the bundle's own decoders. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
 | `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image, request)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
 | `frameSize(image, request)` | `{ width, height }` of the full-size frame: the cropped, turned size the request's `crop` gives; without `request`, the photograph after its orientation (the size `GET /original` reports). A `region` is given in this frame. Immediate: lens correction never changes the frame's size. |
@@ -658,15 +659,28 @@ Decodes an original and reports
 
 ```json
 { "width": 6034, "height": 4012, "asShotWhite": { "x": 0.3456, "y": 0.3591 } | null,
+  "orientation": 6,
   "cameraModel": "Nikon D3200" | null, "cameraProfiles": ["Adobe Standard", "Adobe Color"] }
 ```
 
 its full size after orientation and default crop (the size `POST /render` returns), its as-shot
-white, its camera as a camera profile names it (a DNG's UniqueCameraModel, otherwise LibRaw's
+white, `orientation` (below), its camera as a camera profile names it (a DNG's UniqueCameraModel, otherwise LibRaw's
 normalised make and model; `null` for anything but a camera raw), and the camera profiles the
 container can render for it: a subset of `["Adobe Standard", "Adobe Color"]` in that order, `[]`
 with no profiles folder or none for that camera. `path` is as `original` above, with the same
 errors (403, 404, 422). It queues with renders.
+
+**`orientation`** (added 6 Dec 2026): the EXIF orientation value, 1 to 8, that the engine's own
+decode applied to the decoded pixels to make the photograph whose `width` and `height` it reports.
+A camera raw (DNG included): LibRaw's flip, which is the file's orientation as LibRaw reads it,
+given as the EXIF value that makes the same turn. A JPEG, PNG or TIFF: its own orientation tag.
+HEIF and AVIF turn by their own rotation and mirror boxes; the value is then what the decoder
+reports, normally 1. 1 when the decode turned nothing, including an original whose pixels are
+stored upright or that records no orientation. The photograph is the decoded pixels turned by it
+(`geometry.mjs orientedPoint` maps a decoded point into it), so a Lightroom importer turns a
+sensor-orientation crop or mask point by this value, never by a database's or a sidecar's
+`tiff:Orientation`. The browser bundle's `orientation(image)` gives the same value for an opened
+original.
 
 ### `GET /profile?path=…&name=…`
 

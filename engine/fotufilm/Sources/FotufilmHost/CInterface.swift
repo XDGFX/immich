@@ -135,6 +135,13 @@ public func cdecl_fotufilm_image_as_shot_white(_ handle: OpaquePointer?, _ x: Un
     return 1
 }
 
+/// Immich fork (Apache-2.0 §4(b) change notice): the EXIF orientation, 1 to 8, the decode applied
+/// to make the photograph; 1 when it turned nothing, and for an image not decoded from a file.
+@_cdecl("fotufilm_image_orientation")
+public func cdecl_fotufilm_image_orientation(_ handle: OpaquePointer?) -> Int32 {
+    image(handle)?.orientation ?? 1
+}
+
 @_cdecl("fotufilm_image_release")
 public func cdecl_fotufilm_image_release(_ handle: OpaquePointer?) {
     guard let handle else { return }

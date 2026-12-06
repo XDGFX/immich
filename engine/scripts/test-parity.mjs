@@ -357,7 +357,7 @@ try {
             const raw = new Uint8Array(rendered.pixels.buffer, rendered.pixels.byteOffset, rendered.pixels.byteLength)
             for (let at = 0; at < raw.length; at += 8 << 20)
               await fetch(`/result/${key}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
-            return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image), region }
+            return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image), orientation: engine.orientation(image), region }
           },
           { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, region: c.region ?? null, corner: c.corner ?? null },
         )
@@ -375,6 +375,10 @@ try {
       const sameWhite = JSON.stringify([browserSide.white, described.asShotWhite].map((w) => w && [Math.fround(w.x), Math.fround(w.y)]))
       if (new Set(JSON.parse(sameWhite).map((w) => JSON.stringify(w))).size !== 1) {
         console.log(`FAIL ${label}: as-shot white ${JSON.stringify(browserSide.white)} in the browser, ${JSON.stringify(described.asShotWhite)} from immich-render`)
+        failed++
+      }
+      if (browserSide.orientation !== described.orientation) {
+        console.log(`FAIL ${label}: orientation ${browserSide.orientation} in the browser, ${described.orientation} from immich-render`)
         failed++
       }
       // A region case compares that part of the container's frame.

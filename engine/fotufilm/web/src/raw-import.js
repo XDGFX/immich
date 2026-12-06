@@ -101,6 +101,7 @@ export function decodeRaw(
       )
       // Immich fork (Apache-2.0 §4(b) change notice): the as-shot white, for openOriginal.
       raw.asShotWhite = data.asShotWhite ?? null
+      raw.orientation = data.orientation ?? 1
       // Immich fork: the decode's camera matrix and neutral, which a camera profile reads.
       raw.cameraColour = data.cameraColour ?? null
       finish(null, raw)
@@ -136,6 +137,7 @@ export function withCameraProfile(image, pixels) {
   )
   raw.lensMetadata = image.lensMetadata
   raw.asShotWhite = image.asShotWhite
+  raw.orientation = image.orientation
   raw.cameraColour = image.cameraColour
   return attachLinearPreview(raw)
 }

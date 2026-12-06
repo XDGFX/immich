@@ -28,7 +28,7 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 6: request version 5 (masks), with no new export. 5 added request version 4 (crop and lens
+/// 6: request version 5 (masks), and `orientation(image)`. 5 added request version 4 (crop and lens
 /// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
 /// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
 /// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
@@ -161,6 +161,10 @@ export async function validRegion(image, request) {
 /// original, or a raw that records none). immich-render's `GET /original` reports the same.
 export const asShotWhite = (image) =>
   image?.asShotWhite ? { x: image.asShotWhite[0], y: image.asShotWhite[1] } : null
+
+/// The EXIF orientation, 1 to 8, the decode applied to make an opened original's photograph, as
+/// GET /original's `orientation` (README.md, "What the hosts report and serve for geometry").
+export const orientation = (image) => (Number.isInteger(image?.orientation) && image.orientation >= 1 && image.orientation <= 8 ? image.orientation : 1)
 
 export const createSession = () => new RenderSession()
 

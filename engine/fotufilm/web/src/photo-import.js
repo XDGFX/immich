@@ -30,6 +30,9 @@ export async function importPhoto(
       throw new Error("Images above 120 megapixels are not supported.");
     const metadata = await readPhotoMetadata(file, { signal });
     standard.lensMetadata = metadata;
+    // Immich fork (Apache-2.0 §4(b) change notice): the EXIF orientation the decode applied: the
+    // browser's own decode turns by the file's tag (HEIF by its own rotation, read as 1).
+    standard.orientation = metadata?.orientation ?? 1;
     let image = standard;
     const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     if (signature[0] === 0xff && signature[1] === 0xd8) {
@@ -55,6 +58,7 @@ export async function importPhoto(
         image.hdr = { format: "JPEG gain map", headroom: decoded.headroom };
       image.src = url;
       image.lensMetadata = metadata;
+      image.orientation = decoded.orientation ?? 1;
     }
     if (signal?.aborted)
       throw new DOMException("Import cancelled.", "AbortError");
