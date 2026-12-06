@@ -211,6 +211,19 @@ const OriginalLensSchema = z
 
 const FotufilmOriginalResponseSchema = z
   .object({
+    width: z
+      .int()
+      .nullable()
+      .describe("The photograph's width as immich-render decodes it, turned by `orientation`; null when unknown"),
+    height: z.int().nullable().describe("The photograph's height, as `width`"),
+    orientation: z
+      .int()
+      .min(1)
+      .max(8)
+      .nullable()
+      .describe(
+        "The EXIF orientation immich-render's decode applied, which a sidecar's tag never changes; null when it reports none",
+      ),
     asShotWhite: z
       .object({
         x: z.number().meta({ format: 'double' }),

@@ -349,8 +349,9 @@ describe('camera profiles', () => {
     const { auth, asset } = await newOriginal(ctx, folder.path, 'FRAME_0001.NEF');
     const render = ctx.getMock(FotufilmRenderRepository);
     render.original.mockResolvedValue({
-      width: 10,
-      height: 10,
+      width: 30,
+      height: 20,
+      orientation: 6,
       asShotWhite: null,
       cameraModel: null,
       cameraProfiles: ['Adobe Standard', 'Adobe Vivid', '../../etc/passwd'],
@@ -359,7 +360,13 @@ describe('camera profiles', () => {
 
     await expect(sut.getCameraProfile(auth, asset.id, 'Adobe Vivid')).rejects.toBeInstanceOf(BadRequestException);
     expect(render.profile).not.toHaveBeenCalled();
-    await expect(sut.getOriginal(auth, asset.id)).resolves.toMatchObject({ cameraProfiles: ['Adobe Standard'] });
+    // With them, the photograph's size and the orientation immich-render's decode applied.
+    await expect(sut.getOriginal(auth, asset.id)).resolves.toMatchObject({
+      cameraProfiles: ['Adobe Standard'],
+      width: 30,
+      height: 20,
+      orientation: 6,
+    });
   });
 
   it('answers profile-unavailable when immich-render has no profile for the original', async () => {
@@ -384,6 +391,9 @@ describe('camera profiles', () => {
       .original.mockRejectedValue(new RenderError('unreachable', 'no answer from http://immich-render:3010'));
 
     await expect(sut.getOriginal(auth, asset.id)).resolves.toEqual({
+      width: null,
+      height: null,
+      orientation: null,
       asShotWhite: null,
       cameraProfiles: [],
       lens: null,

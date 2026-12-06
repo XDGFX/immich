@@ -84,6 +84,7 @@ describe('lens profiles', () => {
     ctx.getMock(FotufilmRenderRepository).original.mockResolvedValue({
       width: 10,
       height: 10,
+      orientation: 1,
       asShotWhite: null,
       cameraModel: null,
       cameraProfiles: [],

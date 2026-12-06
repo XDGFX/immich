@@ -3,14 +3,16 @@ import {
   PROCESS_VERSION,
   STOCKS,
   applyPreset,
+  automaticLens,
   editName,
   importLightroom,
   lightroomEdit,
-  needsAsShotWhite,
   newEdit,
   syncMerge,
+  withLensChoice,
   type Edit,
   type SyncLeaf,
+  type SyncPhoto,
 } from '@immich/edit-model';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -28,10 +30,9 @@ import { RenderError, type OriginalInfo } from 'src/repositories/fotufilm-render
 import type { FotufilmSync, FotufilmSyncTarget } from 'src/repositories/fotufilm-sync.repository.js';
 import type { SyncSnapshot } from 'src/schema/tables/fotufilm-sync-target.table.js';
 import { BaseService } from 'src/services/base.service.js';
-import { exifOrientation, findLightroomSources } from 'src/services/fotufilm-lightroom.js';
+import { findLightroomSources, lightroomContext } from 'src/services/fotufilm-lightroom.js';
 import { FotufilmService } from 'src/services/fotufilm.service.js';
 import type { JobOf } from 'src/types.js';
-import { mimeTypes } from 'src/utils/mime-types.js';
 
 /** How long an ended sync is still listed. */
 export const RECENT_SYNC_MS = 24 * 60 * 60 * 1000;
@@ -255,8 +256,13 @@ export class FotufilmSyncService extends BaseService {
     }
     await this.fotufilmSyncRepository.setSnapshot(sync.id, target.assetId, existing);
 
-    const base = await this.baseFor(sync.ownerId, target.assetId, existing);
-    const merged = syncMerge(sync.sourceEdit, base, sync.parts, { id: target.editId });
+    const asset = await this.assetRepository.getById(target.assetId);
+    if (!asset) {
+      throw new NotFoundException(`Asset ${target.assetId} not found`);
+    }
+    const base = await this.baseFor(sync.ownerId, asset, existing);
+    const photos = await this.photosFor(sync, asset.originalPath);
+    const merged = syncMerge(sync.sourceEdit, base, sync.parts, { id: target.editId, photos });
     const { film } = merged.parts;
     const filmName = film.enabled && film.stock ? (STOCKS[film.stock]?.name ?? film.stock) : undefined;
     await this.edits.saveSynced(target.assetId, { ...merged, name: editName({ film: filmName, date: new Date() }) });
@@ -266,14 +272,14 @@ export class FotufilmSyncService extends BaseService {
   The edit a target's own parts come from: its current edit; else its first Lightroom edit, imported as
   the rendered-copy job imports it; else its owner's default preset on a new edit; else a new edit.
   */
-  private async baseFor(ownerId: string, assetId: string, existing: SyncSnapshot): Promise<Edit> {
+  private async baseFor(
+    ownerId: string,
+    asset: { id: string; originalPath: string },
+    existing: SyncSnapshot,
+  ): Promise<Edit> {
     const current = existing.edits.find((edit) => edit.id === existing.currentId);
     if (current) {
       return current;
-    }
-    const asset = await this.assetRepository.getById(assetId, { exifInfo: true });
-    if (!asset) {
-      throw new NotFoundException(`Asset ${assetId} not found`);
     }
     const [source] = await findLightroomSources(
       { storage: this.storageRepository, metadata: this.metadataRepository, logger: this.logger },
@@ -281,34 +287,58 @@ export class FotufilmSyncService extends BaseService {
       { strict: true },
     );
     if (source) {
-      const raw = mimeTypes.isRaw(asset.originalPath);
-      let asShotWhite: OriginalInfo['asShotWhite'] = null;
-      if (needsAsShotWhite(source.settings, { raw })) {
-        ({ asShotWhite } = await this.fotufilmRenderRepository.original(asset.originalPath));
-      }
-      const orientation = exifOrientation(asset.exifInfo);
-      const imported = importLightroom(source.settings, { raw, asShotWhite, orientation });
-      return lightroomEdit(imported, { id: assetId, name: '', processVersion: PROCESS_VERSION });
+      const imported = importLightroom(
+        source.settings,
+        await lightroomContext(this.fotufilmRenderRepository, asset.originalPath),
+      );
+      return lightroomEdit(imported, { id: asset.id, name: '', processVersion: PROCESS_VERSION });
     }
 
-    const blank = newEdit({ id: assetId, name: '' });
-    const preset = (await this.fotufilmPresetRepository.getAll(ownerId)).find((item) => item.isDefault);
-    if (!preset) {
-      return blank;
+    // As the editor opens an original with no edit: the lens chosen for it, then the default preset.
+    const original = await this.originalOf(asset.originalPath);
+    const blank = newEdit({ id: asset.id, name: '' });
+    if (original) {
+      blank.parts.lens = withLensChoice(blank.parts.lens, automaticLens(original.lens));
     }
-    const cameraProfiles = preset.parts.cameraProfile?.name ? await this.cameraProfilesOf(asset.originalPath) : null;
-    return applyPreset(blank, preset.parts, { cameraProfiles });
+    const preset = (await this.fotufilmPresetRepository.getAll(ownerId)).find((item) => item.isDefault);
+    return preset
+      ? applyPreset(blank, preset.parts, {
+          cameraProfiles: original?.cameraProfiles ?? null,
+          lens: original?.lens ?? null,
+        })
+      : blank;
   }
 
-  private async cameraProfilesOf(originalPath: string): Promise<readonly string[] | null> {
+  /** What immich-render says of an original; null when it cannot say. */
+  private async originalOf(originalPath: string): Promise<OriginalInfo | null> {
     try {
-      return (await this.fotufilmRenderRepository.original(originalPath)).cameraProfiles;
+      return await this.fotufilmRenderRepository.original(originalPath);
     } catch (error) {
       if (error instanceof RenderError) {
         return null;
       }
       throw error;
     }
+  }
+
+  /**
+  The source and the target as immich-render sees them, when a ticked part is chosen or placed by
+  the photograph: the lens, the masks. Without them such a part is not synced at all, so the target
+  fails rather than take another photograph's lens choice or masks out of place.
+  */
+  private async photosFor(sync: FotufilmSync, targetPath: string) {
+    if (!sync.parts.some((leaf) => leaf === 'lens' || leaf === 'masks')) {
+      return;
+    }
+    const source = await this.assetRepository.getById(sync.sourceId);
+    if (!source) {
+      throw new NotFoundException(`The sync's source ${sync.sourceId} is gone`);
+    }
+    const photo = async (originalPath: string): Promise<SyncPhoto> => {
+      const { lens, width, height } = await this.fotufilmRenderRepository.original(originalPath);
+      return { lens, size: { width, height } };
+    };
+    return { source: await photo(source.originalPath), target: await photo(targetPath) };
   }
 
   private async undoTarget(target: FotufilmSyncTarget & { before: SyncSnapshot | null }) {

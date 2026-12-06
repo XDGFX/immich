@@ -1,4 +1,4 @@
-import { nameForSave, presetDescription, seededRandom } from '@immich/edit-model';
+import { nameForSave, onlyPresetParts, presetDescription, seededRandom } from '@immich/edit-model';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { join, sep } from 'node:path';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
@@ -41,17 +41,19 @@ export class FotufilmPresetService extends BaseService {
 
   async create(auth: AuthDto, dto: FotufilmPresetCreateDto): Promise<FotufilmPresetResponseDto> {
     const ownerId = auth.user.id;
+    // A preset is of no photograph: a crop or masks sent with it are not kept.
+    const parts = onlyPresetParts(dto.parts);
     const { name, nameTyped } = nameForSave({
       typed: dto.name,
-      parts: dto.parts,
+      parts,
       taken: await this.fotufilmPresetRepository.getNames(ownerId),
       random: seededRandom(this.cryptoRepository.randomUUID()),
     });
     const preset = await this.fotufilmPresetRepository.create(ownerId, {
       name,
       nameTyped,
-      description: presetDescription(dto.parts),
-      parts: dto.parts,
+      description: presetDescription(parts),
+      parts,
       isDefault: dto.isDefault ?? false,
     });
     return toResponse(preset);
@@ -64,7 +66,7 @@ export class FotufilmPresetService extends BaseService {
       throw new NotFoundException('Preset not found');
     }
     // New parts never rename a preset; only a typed name does.
-    const parts = dto.parts ?? existing.parts;
+    const parts = dto.parts ? onlyPresetParts(dto.parts) : existing.parts;
     const values: Partial<PresetValues> = { parts, description: presetDescription(parts) };
     if (dto.name !== undefined) {
       Object.assign(values, { name: dto.name, nameTyped: true });

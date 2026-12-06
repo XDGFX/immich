@@ -92,7 +92,14 @@ const renderOf = (edit: Edit) =>
     .toBuffer();
 
 /** What immich-render says of an original with nothing of note: no as-shot white, no lens data. */
-const PLAIN_ORIGINAL = { ...RENDER_SIZE, asShotWhite: null, cameraModel: null, cameraProfiles: [], lens: null };
+const PLAIN_ORIGINAL = {
+  ...RENDER_SIZE,
+  orientation: 1,
+  asShotWhite: null,
+  cameraModel: null,
+  cameraProfiles: [],
+  lens: null,
+};
 
 const fakeRender = (render: Setup['render']) => {
   render.original.mockResolvedValue(PLAIN_ORIGINAL);

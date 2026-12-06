@@ -1,5 +1,16 @@
-import { newEdit, readSidecar, writeSidecar, type Edit, type SyncLeaf } from '@immich/edit-model';
+import {
+  automaticLens,
+  newEdit,
+  newMask,
+  readSidecar,
+  withLensChoice,
+  writeSidecar,
+  type Edit,
+  type OriginalLens,
+  type SyncLeaf,
+} from '@immich/edit-model';
 import { Kysely } from 'kysely';
+import { existsSync } from 'node:fs';
 import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +22,11 @@ import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
 import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
 import { FotufilmPresetRepository } from 'src/repositories/fotufilm-preset.repository.js';
-import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
+import {
+  FotufilmRenderRepository,
+  RenderError,
+  type OriginalInfo,
+} from 'src/repositories/fotufilm-render.repository.js';
 import { FotufilmSyncRepository } from 'src/repositories/fotufilm-sync.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
@@ -49,6 +64,63 @@ const options = (database: Kysely<DB>) => ({
 
 const exiftools: MetadataRepository[] = [];
 
+/** What immich-render says of an original with nothing of note: the size newOriginal makes, no lens data. */
+const PLAIN_ORIGINAL: OriginalInfo = {
+  width: 16,
+  height: 12,
+  orientation: 1,
+  asShotWhite: null,
+  cameraModel: null,
+  cameraProfiles: [],
+  lens: null,
+};
+
+/** immich-render's `lens` for an invented lens, with the profiles folder as given. */
+const lensOf = (model: string, lens: Partial<OriginalLens> = {}): OriginalLens => ({
+  make: 'Example',
+  model,
+  focalLength: 35,
+  aperture: 4,
+  distance: null,
+  builtIn: { kind: null, chromaticAberration: false, vignetting: false },
+  adobe: [],
+  lensfun: [],
+  ...lens,
+});
+const lensProfile = (name: string, digest: string) => ({
+  name: `Adobe (${name})`,
+  file: `${name}.lcp`,
+  digest,
+  maker: 'Example',
+  model: name,
+});
+const WIDE = lensProfile('EXAMPLE 24mm F2.8', 'a'.repeat(32));
+const LONG = lensProfile('EXAMPLE 85mm F1.8', 'b'.repeat(32));
+/** The profiles folder holds both; `own` is the one for the lens asked about. */
+const profilesFolder = (own: typeof WIDE) => [WIDE, LONG].map((item) => ({ ...item, matches: item === own }));
+
+/** A Lightroom sidecar of a photograph turned a quarter turn clockwise in Lightroom, and cropped there. */
+const turnedInLightroom = (rawFileName: string) => `<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:tiff="http://ns.adobe.com/tiff/1.0/"
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   tiff:Orientation="6"
+   crs:Version="15.0"
+   crs:ProcessVersion="11.0"
+   crs:WhiteBalance="As Shot"
+   crs:HasCrop="True"
+   crs:CropLeft="0.1"
+   crs:CropTop="0.2"
+   crs:CropRight="0.5"
+   crs:CropBottom="0.6"
+   crs:CropAngle="0"
+   crs:HasSettings="True"
+   crs:RawFileName="${rawFileName}"/>
+ </rdf:RDF>
+</x:xmpmeta>
+`;
+
 /** A sync service with its own queue and websocket, as a fresh server process would have. */
 const setup = () => {
   const { sut, ctx } = newMediumService(FotufilmSyncService, options(defaultDatabase));
@@ -64,7 +136,7 @@ const setup = () => {
   });
   const render = ctx.getMock(FotufilmRenderRepository);
   render.render.mockResolvedValue({ image: Buffer.from('a render'), profileFallback: null });
-  render.original.mockResolvedValue({ asShotWhite: null, cameraProfiles: [], cameraModel: null } as never);
+  render.original.mockResolvedValue(PLAIN_ORIGINAL);
   const websocket = ctx.getMock(WebsocketRepository);
   websocket.clientSend.mockImplementation(() => {});
 
@@ -261,6 +333,120 @@ describe(FotufilmSyncService.name, () => {
 
     const after = await sidecarOf(target);
     expect(after.kind === 'edits' && after.edits[0].parts.grade).toEqual(grade);
+  });
+
+  it("chooses the lens again for each target's own lens, and carries only what was set by hand", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, render, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
+    const [long, corrected] = shot.targets;
+    const lenses = new Map([
+      [shot.source.originalPath, lensOf(WIDE.model, { adobe: profilesFolder(WIDE) })],
+      [long.originalPath, lensOf(LONG.model, { adobe: profilesFolder(LONG) })],
+      [
+        corrected.originalPath,
+        lensOf('EXAMPLE 12-60mm', {
+          builtIn: { kind: 'rw2-distortion', chromaticAberration: false, vignetting: false },
+          adobe: profilesFolder(WIDE),
+        }),
+      ],
+    ]);
+    render.original.mockImplementation((path) => Promise.resolve({ ...PLAIN_ORIGINAL, lens: lenses.get(path)! }));
+    // The source as the editor opened it: the profile for its own lens, and one scale moved by hand.
+    const edit = editWith('source-edit', (source) => {
+      source.parts.lens = {
+        ...withLensChoice(source.parts.lens, automaticLens(lenses.get(shot.source.originalPath)!)),
+        distortionScale: 60,
+      };
+    });
+    expect(edit.parts.lens.profileFile).toBe(WIDE.file);
+
+    await sut.start(shot.auth, { sourceId: shot.source.id, edit, assetIds: [long.id, corrected.id], parts: ['lens'] });
+    await runAll();
+
+    const lensOn = async (original: Original) => {
+      const sidecar = await sidecarOf(original);
+      return sidecar.kind === 'edits' ? sidecar.edits.at(-1)!.parts.lens : undefined;
+    };
+    await expect(lensOn(long)).resolves.toMatchObject({ profileFile: LONG.file, builtIn: false, distortionScale: 60 });
+    await expect(lensOn(corrected)).resolves.toMatchObject({ profileFile: null, builtIn: true, distortionScale: 60 });
+  });
+
+  it("puts masks at the same place in a target's own frame when Masks is ticked", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
+    const [target] = shot.targets;
+    // The target shows the right half of its photograph.
+    const own = editWith('own-edit', (edit) => (edit.parts.crop.left = 0.5));
+    await withEdits(target, [own], own.id);
+    const edit = editWith('source-edit', (source) => {
+      source.parts.masks = [
+        {
+          ...newMask({ id: 'sky', name: 'Sky' }),
+          comps: [{ id: 'c1', op: 'add', invert: false, kind: 'linear', a: { x: 0.25, y: 0.5 }, b: { x: 0.75, y: 0.5 } }],
+        },
+      ];
+    });
+
+    await sut.start(shot.auth, { sourceId: shot.source.id, edit, assetIds: [target.id], parts: ['masks'] });
+    await runAll();
+
+    const after = await sidecarOf(target);
+    const synced = after.kind === 'edits' ? after.edits.at(-1)! : undefined;
+    expect(synced?.parts.crop).toEqual(own.parts.crop);
+    expect(synced?.parts.masks[0].comps[0]).toMatchObject({ a: { x: 0.625, y: 0.5 }, b: { x: 0.875, y: 0.5 } });
+  });
+
+  it('fails a target rather than sync a lens or masks without knowing the photographs', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, render, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
+    const [target] = shot.targets;
+    render.original.mockRejectedValue(new RenderError('unreachable', 'immich-render is not answering'));
+
+    const started = await sut.start(shot.auth, {
+      sourceId: shot.source.id,
+      edit: sourceEdit(),
+      assetIds: [target.id],
+      parts: ['light', 'lens'],
+    });
+    await runAll();
+
+    expect(await targetsOf(ctx, started.id)).toMatchObject([{ state: FotufilmSyncTargetState.Failed }]);
+    expect(existsSync(target.sidecarPath)).toBe(false);
+  });
+
+  it('imports a photograph turned in Lightroom by the orientation immich-render applied, not the one Immich stores', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { ctx, render, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
+    const [target] = shot.targets;
+    // The file's own orientation is 1, and immich-render decodes by it. Lightroom's sidecar says 6,
+    // which Immich's metadata takes over the file's.
+    await writeFile(join(folder.path, 'FRAME_0001.xmp'), turnedInLightroom('FRAME_0001.JPG'));
+    await ctx.newExif({ assetId: target.id, orientation: '6' });
+    render.original.mockResolvedValue({ ...PLAIN_ORIGINAL, orientation: 1 });
+
+    await start(setupResult, shot, [target.id], ['light']);
+    await runAll();
+
+    const after = await sidecarOf(target);
+    // The turn is the edit's own, and the corners are of the photograph as Lightroom shows it:
+    // (x, y) on the sensor is at (1 − y, x) after a quarter turn clockwise.
+    expect(after.kind === 'edits' && after.edits[0].parts.crop).toEqual({
+      quarterTurns: 1,
+      mirror: false,
+      angle: 0,
+      left: 0.8,
+      top: 0.1,
+      right: 0.4,
+      bottom: 0.5,
+    });
   });
 
   it("skips another user's original and never touches its sidecar", async () => {

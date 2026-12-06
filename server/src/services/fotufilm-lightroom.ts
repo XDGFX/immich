@@ -3,11 +3,13 @@
 // when the raw was renamed `IMG_N-2.CR2`), and inside DNG, JPEG and TIFF files. The sidecar's
 // `crs:RawFileName` says which file it was written for; when that file is gone, the `-N` suffix is
 // stripped from both names to match them.
-import { crsDigest, isLightroomEdit, parseCrs, type CrsSettings } from '@immich/edit-model';
+import { crsDigest, isLightroomEdit, parseCrs, type CrsSettings, type ImportContext } from '@immich/edit-model';
 import { basename, dirname, extname, join, parse } from 'node:path';
+import type { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 import type { LoggingRepository } from 'src/repositories/logging.repository.js';
 import type { MetadataRepository } from 'src/repositories/metadata.repository.js';
 import type { StorageRepository } from 'src/repositories/storage.repository.js';
+import { mimeTypes } from 'src/utils/mime-types.js';
 
 export type LightroomSourceKind = 'sidecar' | 'embedded';
 
@@ -110,13 +112,27 @@ type SourceReaders = {
   logger: Pick<LoggingRepository, 'warn'>;
 };
 
-/** The original's folder or its own XMP could not be read: whether it has a Lightroom edit is unknown. */
-/** An original's EXIF orientation (1–8) as Immich stores it (text), or null when it has none. */
-export const exifOrientation = (exifInfo?: { orientation?: string | null } | null) => {
-  const value = Number(exifInfo?.orientation);
-  return Number.isInteger(value) && value >= 1 && value <= 8 ? value : null;
+/**
+What the importer needs to know of an original, all of it from immich-render, as the editor imports
+with (Darkroom.svelte): a server import and the editor's then make the same edit. The camera
+orientation is the one immich-render's decode applied, never Immich's stored one, which a sidecar's
+`tiff:Orientation` overrides.
+*/
+export const lightroomContext = async (
+  render: Pick<FotufilmRenderRepository, 'original'>,
+  originalPath: string,
+): Promise<ImportContext> => {
+  const { asShotWhite, lens, width, height, orientation } = await render.original(originalPath);
+  return {
+    raw: mimeTypes.isRaw(originalPath),
+    asShotWhite,
+    lens,
+    photo: { width, height },
+    cameraOrientation: orientation,
+  };
 };
 
+/** The original's folder or its own XMP could not be read: whether it has a Lightroom edit is unknown. */
 export class LightroomSourceError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);

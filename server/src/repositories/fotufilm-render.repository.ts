@@ -35,6 +35,11 @@ export type OriginalInfo = {
   cameraProfiles: string[];
   /** The original's lens, its built-in correction and the lens profiles for it; null from a container that reports none. */
   lens: OriginalLens | null;
+  /**
+  The EXIF orientation (1–8) immich-render's decode applied to make its photograph, which `width` and
+  `height` are of; null from a container that does not report it.
+  */
+  orientation: number | null;
 };
 
 /** The contract's error codes (engine/request/README.md), and the seam's own for what it cannot reach or read. */
@@ -158,6 +163,10 @@ export class FotufilmRenderRepository {
       cameraModel: typeof info.cameraModel === 'string' ? info.cameraModel : null,
       cameraProfiles: Array.isArray(info.cameraProfiles) ? info.cameraProfiles.map(String) : [],
       lens: readOriginalLens(info.lens),
+      orientation:
+        Number.isInteger(info.orientation) && info.orientation! >= 1 && info.orientation! <= 8
+          ? info.orientation!
+          : null,
     };
   }
 

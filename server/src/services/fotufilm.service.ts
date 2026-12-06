@@ -250,16 +250,21 @@ export class FotufilmService extends BaseService {
   }
 
   /**
-  What immich-render knows of the original: its as-shot white, which the Lightroom import converts
-  white balance with, and Adobe's camera profiles it can render for it. When immich-render cannot
-  be asked, there are none, and `problem` says why.
+  What immich-render knows of the original: its photograph's size and the orientation its decode
+  applied, which crop mode and the Lightroom import place things by; its as-shot white, which the
+  import converts white balance with; its lens; and Adobe's camera profiles it can render for it.
+  When immich-render cannot be asked, there are none, and `problem` says why.
   */
   async getOriginal(auth: AuthDto, id: string): Promise<FotufilmOriginalResponseDto> {
     await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
     const asset = await this.imageAsset(id);
     try {
-      const { asShotWhite, cameraProfiles, lens } = await this.fotufilmRenderRepository.original(asset.originalPath);
+      const { width, height, orientation, asShotWhite, cameraProfiles, lens } =
+        await this.fotufilmRenderRepository.original(asset.originalPath);
       return {
+        width,
+        height,
+        orientation,
         asShotWhite,
         cameraProfiles: cameraProfiles.filter((name) => (CAMERA_PROFILES as readonly string[]).includes(name)),
         lens,
@@ -270,6 +275,9 @@ export class FotufilmService extends BaseService {
         throw error;
       }
       return {
+        width: null,
+        height: null,
+        orientation: null,
         asShotWhite: null,
         cameraProfiles: [],
         lens: null,

@@ -436,6 +436,7 @@ describe(FotufilmRenderRepository.name, () => {
             asShotWhite: { x: 0.35, y: 0.36 },
             cameraModel: 'Camera Model One',
             cameraProfiles: ['Adobe Standard'],
+            orientation: 6,
           }),
         );
       });
@@ -448,17 +449,21 @@ describe(FotufilmRenderRepository.name, () => {
         cameraModel: 'Camera Model One',
         cameraProfiles: ['Adobe Standard'],
         lens: null,
+        orientation: 6,
       });
       expect(urls).toEqual(['/original?path=%2Fphotos%2Fa%20b.NEF']);
     });
 
-    it('reads no profiles from a container that does not list them yet', async () => {
+    it('reads no profiles and no orientation from a container that does not report them yet', async () => {
       await listen((_, __, response) => {
         response.writeHead(200, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null }));
       });
 
-      await expect(repository().original('/photos/a.jpg')).resolves.toMatchObject({ cameraProfiles: [] });
+      await expect(repository().original('/photos/a.jpg')).resolves.toMatchObject({
+        cameraProfiles: [],
+        orientation: null,
+      });
     });
 
     it('passes a profile through as bytes, and a missing one as profile-unavailable', async () => {
