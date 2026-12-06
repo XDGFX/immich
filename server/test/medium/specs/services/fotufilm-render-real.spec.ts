@@ -281,11 +281,18 @@ describe.runIf(renderUrl)('saving an edit renders through the real immich-render
       // Lightroom's manual distortion needs no profile: the frame keeps its size, and the picture moves.
       const distorted = await previewWith('distorted', (edit) => (edit.parts.lens.manualDistortion = 50));
       expect([distorted.info.width, distorted.info.height]).toEqual([cropped.info.width, cropped.info.height]);
+      // The same request renders the same bytes, so any change is the correction's. On this picture it
+      // is small on average (the ramp is flat along most of what distortion moves) but large where it
+      // shifts the edge between two colour patches.
       let moved = 0;
+      let most = 0;
       for (let index = 0; index < cropped.data.length; index++) {
-        moved += Math.abs(cropped.data[index] - distorted.data[index]);
+        const change = Math.abs(cropped.data[index] - distorted.data[index]);
+        moved += change;
+        most = Math.max(most, change);
       }
-      expect(moved / cropped.data.length).toBeGreaterThan(1);
+      expect(moved / cropped.data.length).toBeGreaterThan(0.1);
+      expect(most).toBeGreaterThanOrEqual(10);
 
       // Two stops up inside a circle on the grey ramp, placed in the photograph, not the frame: its
       // centre is the frame's own at a quarter of the height. The colour patches below are left alone.
