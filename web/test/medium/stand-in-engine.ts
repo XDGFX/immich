@@ -36,6 +36,8 @@ type Options = {
   lensfun?: Record<string, string[]>;
   /** How far in from every edge a lens correction leaves the photograph without pixels, as a fraction. */
   lensInset?: number;
+  /** The EXIF orientation the decode applied. */
+  orientation?: number;
 };
 
 /** The stand-in bundle's source. */
@@ -45,6 +47,7 @@ export const standInEngine = ({
   filmHalation = { amount: 0, radius: 150, colour: 0 },
   lensfun = {},
   lensInset = 0,
+  orientation = 1,
 }: Options = {}) => `
   const recorded = {
     requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], validRequests: [], delay: 0,
@@ -55,6 +58,7 @@ export const standInEngine = ({
   export const stocks = async () => [];
   export const openOriginal = async () => ({});
   export const asShotWhite = () => null;
+  export const orientation = () => ${orientation};
   export const createSession = () => ({});
   export const setCameraProfile = async (image, name, bytes) => { recorded.profiles.push([name, bytes.length]); };
   export const setLensProfile = async (image, profile, bytes) => { recorded.lensProfiles.push([profile, bytes.length]); };

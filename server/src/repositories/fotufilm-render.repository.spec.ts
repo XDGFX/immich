@@ -1,9 +1,10 @@
-import { newEdit, toEngineRequest, withLensChoice } from '@immich/edit-model';
+import { MASK_LIMITS, defaultBrush, newEdit, newMask, toEngineRequest, withLensChoice } from '@immich/edit-model';
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo } from 'node:net';
 import {
   FotufilmRenderRepository,
+  RENDER_BODY_LIMIT_BYTES,
   RENDER_ERROR_CODES,
   RenderError,
 } from 'src/repositories/fotufilm-render.repository.js';
@@ -284,6 +285,63 @@ describe(FotufilmRenderRepository.name, () => {
 
     await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).rejects.toMatchObject({
       code: 'unexpected-response',
+    });
+  });
+
+  describe('an edit at the masks limits', () => {
+    /** As many brush points as the engine takes, their coordinates at a double's full length. */
+    const atMaskLimits = () => {
+      const limited = newEdit({ id: 'edit-4', name: 'n' });
+      const perMask = MASK_LIMITS.strokes;
+      const perStroke = MASK_LIMITS.totalPoints / MASK_LIMITS.totalStrokes;
+      let seed = 1;
+      const coordinate = () => {
+        seed = (seed * 16_807) % 2_147_483_647;
+        return seed / 2_147_483_647 / 3;
+      };
+      limited.parts.masks = Array.from({ length: MASK_LIMITS.totalStrokes / perMask }, (_, index) => ({
+        ...newMask({ id: `mask-${index}`, name: `Mask ${index}` }),
+        adj: { exposure: 1 },
+        comps: [
+          {
+            id: `comp-${index}`,
+            op: 'add' as const,
+            invert: false,
+            kind: 'brush' as const,
+            strokes: Array.from({ length: perMask }, () => ({
+              ...defaultBrush(),
+              erase: false,
+              pts: Array.from({ length: perStroke }, () => ({ x: coordinate(), y: coordinate() })),
+            })),
+          },
+        ],
+      }));
+      return limited;
+    };
+
+    it('reaches immich-render whole, within what it and the API take', async () => {
+      const received: { bytes: number; points: number }[] = [];
+      await listen((_, body, response) => {
+        const { request } = JSON.parse(body) as {
+          request: { masks: { comps: { strokes: { pts: unknown[] }[] }[] }[] };
+        };
+        const strokes = request.masks.flatMap((mask) => mask.comps).flatMap((comp) => comp.strokes);
+        received.push({
+          bytes: Buffer.byteLength(body),
+          points: strokes.reduce((count, stroke) => count + stroke.pts.length, 0),
+        });
+        png(response, Buffer.from('png'));
+      });
+      const limited = atMaskLimits();
+
+      await repository().render({ originalPath: '/photos/a.NEF', edit: limited });
+
+      expect(received).toEqual([{ bytes: expect.any(Number), points: MASK_LIMITS.totalPoints }]);
+      // Megabytes, so the limits are what lets it through, and under them with room for the rest of an edit.
+      expect(received[0].bytes).toBeGreaterThan(RENDER_BODY_LIMIT_BYTES / 4);
+      expect(received[0].bytes).toBeLessThan(RENDER_BODY_LIMIT_BYTES * 0.75);
+      // The editor's save sends the edit itself to the API, which takes as much.
+      expect(Buffer.byteLength(JSON.stringify({ edit: limited }))).toBeLessThan(RENDER_BODY_LIMIT_BYTES * 0.75);
     });
   });
 

@@ -24,6 +24,12 @@ export type LensFallback = LensRefusalStep['fallback'] & { code: RenderErrorCode
 /** `lensFallback` is there only when the lens correction fell back. */
 export type RenderResult = { image: Buffer; profileFallback: ProfileFallback | null; lensFallback?: LensFallback };
 
+/**
+The largest `POST /render` body immich-render takes (engine/request/README.md): a request at the
+masks' limits is megabytes. The API takes as much, so an edit that can be rendered can be saved.
+*/
+export const RENDER_BODY_LIMIT_BYTES = 16 * 1024 * 1024;
+
 /** What immich-render reports about an original (`GET /original`). */
 export type OriginalInfo = {
   width: number;

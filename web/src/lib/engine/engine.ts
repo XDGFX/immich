@@ -29,6 +29,11 @@ export type Engine = {
   setLensProfile?(image: unknown, profile: object, blob: Uint8Array): Promise<void> | void;
   lensfunMakers?(): Promise<{ maker: string; lenses: number }[]> | { maker: string; lenses: number }[];
   lensfunLenses?(maker: string): Promise<{ maker: string; model: string }[]> | { maker: string; model: string }[];
+  /**
+   * The EXIF orientation (1–8) the decode applied to make the opened original's photograph, as
+   * `GET /original` reports it. Absent from a bundle built before the export.
+   */
+  orientation?(image: unknown): number;
   createSession(): unknown;
   /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
   render(

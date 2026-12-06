@@ -600,4 +600,57 @@ test.describe('darkroom camera profile', () => {
       },
     });
   });
+
+  test("imports a photograph turned in Lightroom by the orientation immich-render's decode applied, whatever Immich stores", async ({
+    page,
+    app,
+    api,
+    data,
+  }) => {
+    await blockEngine(page);
+    const turned: CrsSettings = {
+      values: {
+        HasSettings: 'True',
+        CameraProfile: 'Adobe Standard',
+        HasCrop: 'True',
+        CropLeft: '0.1',
+        CropTop: '0.2',
+        CropRight: '0.5',
+        CropBottom: '0.6',
+        CropAngle: '0',
+      },
+      lists: {},
+      structs: {},
+      // Lightroom shows the photograph a quarter turn clockwise, and Immich's metadata takes that from the sidecar.
+      orientation: 6,
+    };
+    photo.exifInfo = { ...photo.exifInfo, orientation: '6' };
+    // The file's own orientation, which the decode applied, is 1: the turn was made in Lightroom.
+    data.setFotufilmOriginal(photo.id, { orientation: 1 });
+    data.setFotufilmEdits(photo.id, {
+      ...data.getFotufilmEdits(photo.id),
+      lightroom: [lightroomSource(false, turned)],
+    });
+    await openEditor(page, app);
+    const room = ui(page);
+    await expect(room.versions).toHaveAttribute('data-loaded', 'lightroom:DSC_0001.xmp');
+
+    // Crop mode shows the turn once immich-render has answered; then the save holds it.
+    await page.keyboard.press('r');
+    await expect(page.getByTestId('darkroom-crop-photo')).toHaveAttribute('data-turns', '1');
+    await room.save.click();
+
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    // (x, y) on the sensor is at (1 − y, x) after a quarter turn clockwise.
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photo.id },
+      body: {
+        edit: expect.objectContaining({
+          parts: expect.objectContaining({
+            crop: { quarterTurns: 1, mirror: false, angle: 0, left: 0.8, top: 0.1, right: 0.4, bottom: 0.5 },
+          }),
+        }),
+      },
+    });
+  });
 });

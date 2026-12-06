@@ -9,6 +9,7 @@ import { IMMICH_SERVER_START, excludePaths, serverVersion } from 'src/constants.
 import { MaintenanceWorkerService } from 'src/maintenance/maintenance-worker.service.js';
 import { WebSocketAdapter } from 'src/middleware/websocket.adapter.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
+import { RENDER_BODY_LIMIT_BYTES } from 'src/repositories/fotufilm-render.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { bootstrapTelemetry } from 'src/repositories/telemetry.repository.js';
 import { ApiService } from 'src/services/api.service.js';
@@ -53,7 +54,8 @@ export async function configureExpress(
   }
 
   app.use(cookieParser());
-  app.use(json({ limit: '10mb' }));
+  // Immich fork: 10mb upstream. An edit with masks at their limits is as large as its render request.
+  app.use(json({ limit: RENDER_BODY_LIMIT_BYTES }));
   app.use(urlencoded({ limit: '10mb' }));
 
   if (configRepository.isDev()) {

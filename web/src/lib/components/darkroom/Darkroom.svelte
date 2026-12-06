@@ -246,7 +246,9 @@
       asShotWhite: original?.asShotWhite ?? null,
       lens: originalLens,
       photo: photograph,
-      cameraOrientation: original?.orientation ?? null,
+      // The orientation the engine's decode applied: immich-render's word, else the bundle's. Never
+      // the asset's own, which a Lightroom sidecar's tag overrides.
+      cameraOrientation: original?.orientation ?? source?.engine.orientation?.(source.image) ?? null,
     });
 
   /** Masking mode's state, for as long as this photo's session lasts. */
@@ -377,7 +379,8 @@
 
   /**
   immich-render's answer about the original, whenever it comes. The Lightroom edits are imported
-  again with its as-shot white; a Lightroom edit on show takes the converted white balance.
+  again with its as-shot white, its lens, its size and the orientation its decode applied; a
+  Lightroom edit on show takes the converted white balance, and its crop and masks as now placed.
   */
   const describe = async (photo: AssetResponseDto) => {
     originalPending = true;
@@ -387,6 +390,8 @@
     }
     // The lens a new edit was shown with before immich-render answered: untouched, it takes the choice made now.
     const lensBefore = loaded?.kind === 'lightroom' ? loaded.imported.parts.lens : automaticLensPart(originalLens);
+    // A Lightroom edit as it was imported before immich-render said how the photograph is turned.
+    const importedBefore = loaded?.kind === 'lightroom' ? loaded.imported.parts : undefined;
     original = described;
     originalPending = false;
     if (!response) {
@@ -397,6 +402,14 @@
     if (darkroom && shown?.kind === 'lightroom') {
       darkroom.edit.parts.light.temperature = shown.imported.parts.light.temperature;
       darkroom.edit.parts.light.tint = shown.imported.parts.light.tint;
+      // Its crop and masks are placed by the orientation and size now known, unless touched since.
+      for (const part of ['crop', 'masks'] as const) {
+        const untouched =
+          JSON.stringify($state.snapshot(darkroom.edit.parts[part])) === JSON.stringify(importedBefore?.[part]);
+        if (untouched) {
+          (darkroom.edit.parts[part] as unknown) = structuredClone(shown.imported.parts[part]);
+        }
+      }
     }
     if (
       darkroom &&
