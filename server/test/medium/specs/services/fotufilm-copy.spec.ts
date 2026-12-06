@@ -91,8 +91,16 @@ const renderOf = (edit: Edit) =>
     .png()
     .toBuffer();
 
-const fakeRender = (render: Setup['render']) =>
-  render.render.mockImplementation(async ({ edit }) => ({ image: await renderOf(edit), profileFallback: null }));
+/** What immich-render says of an original with nothing of note: no as-shot white, no lens data. */
+const PLAIN_ORIGINAL = { ...RENDER_SIZE, asShotWhite: null, cameraModel: null, cameraProfiles: [], lens: null };
+
+const fakeRender = (render: Setup['render']) => {
+  render.original.mockResolvedValue(PLAIN_ORIGINAL);
+  return render.render.mockImplementation(async ({ edit }) => ({
+    image: await renderOf(edit),
+    profileFallback: null,
+  }));
+};
 
 /** A synthetic JPEG original carrying made-up EXIF, IPTC and an XMP packet with Lightroom's crs:. */
 const newOriginal = async (ctx: Setup['ctx'], folder: string, name = 'FRAME_0001.JPG') => {
@@ -717,6 +725,48 @@ describe('the hand-started job', () => {
     });
     // Nothing was saved: the sidecars still hold only Lightroom's edit.
     await expect(readFile(join(shoot, 'FRAME_0101.xmp'), 'utf8')).resolves.toBe(lightroomSidecar('FRAME_0101.NEF'));
+  });
+
+  it("imports a Lightroom edit as the editor would: with the original's own lens correction, which immich-render reports", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { copies, ctx, render } = setup();
+    fakeRender(render);
+    render.original.mockResolvedValue({
+      ...PLAIN_ORIGINAL,
+      lens: {
+        make: 'Example',
+        model: 'EXAMPLE G 12-60/F3.5-5.6',
+        focalLength: 25,
+        aperture: 5.6,
+        distance: null,
+        builtIn: { kind: 'rw2-distortion', chromaticAberration: false, vignetting: false },
+        adobe: [],
+        lensfun: [],
+      },
+    });
+    const { user } = await ctx.newUser();
+    const originalPath = join(folder.path, 'FRAME_0101.RW2');
+    await writeFile(originalPath, 'not read: immich-render is faked');
+    await writeFile(join(folder.path, 'FRAME_0101.xmp'), lightroomSidecar('FRAME_0101.RW2'));
+    const { asset } = await ctx.newAsset({
+      ownerId: user.id,
+      originalPath,
+      originalFileName: 'FRAME_0101.RW2',
+      type: AssetType.Image,
+    });
+
+    await copies.handleWrite({ id: asset.id, reason: 'job' });
+
+    expect(render.original).toHaveBeenCalledWith(originalPath);
+    expect(render.render).toHaveBeenCalledWith({
+      originalPath,
+      edit: expect.objectContaining({
+        parts: expect.objectContaining({
+          light: expect.objectContaining({ exposure: 0.5 }),
+          lens: expect.objectContaining({ builtIn: true }),
+        }),
+      }),
+    });
   });
 
   it('leaves a Lightroom edit without a copy when no job was started and it was never saved', async () => {

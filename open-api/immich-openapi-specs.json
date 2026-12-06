@@ -24322,12 +24322,7 @@
             "type": "number"
           },
           "vignetteStyle": {
-            "enum": [
-              "highlight-priority",
-              "colour-priority",
-              "paint-overlay"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/FotufilmEffectsVignetteStyle"
           }
         },
         "required": [
@@ -24344,6 +24339,14 @@
           "vignetteStyle"
         ],
         "type": "object"
+      },
+      "FotufilmEffectsVignetteStyle": {
+        "enum": [
+          "highlight-priority",
+          "colour-priority",
+          "paint-overlay"
+        ],
+        "type": "string"
       },
       "FotufilmFilmPart": {
         "properties": {
@@ -24871,6 +24874,201 @@
         ],
         "type": "string"
       },
+      "FotufilmMask": {
+        "properties": {
+          "adj": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "Local adjustments that have moved, by key",
+            "type": "object"
+          },
+          "amount": {
+            "description": "How much of the local adjustments applies, %",
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "comps": {
+            "description": "Components in order; the first always adds",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmMaskComponent"
+            },
+            "type": "array"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "adj",
+          "amount",
+          "comps",
+          "id",
+          "name",
+          "visible"
+        ],
+        "type": "object"
+      },
+      "FotufilmMaskComponent": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/FotufilmMaskPoint",
+            "description": "A linear gradient: where it is full"
+          },
+          "angle": {
+            "description": "A radial gradient's turn, degrees clockwise",
+            "format": "double",
+            "type": "number"
+          },
+          "b": {
+            "$ref": "#/components/schemas/FotufilmMaskPoint",
+            "description": "A linear gradient: where it ends"
+          },
+          "c": {
+            "$ref": "#/components/schemas/FotufilmMaskPoint",
+            "description": "A radial gradient: its centre"
+          },
+          "feather": {
+            "description": "A radial gradient's feather",
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "invert": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FotufilmMaskKind"
+          },
+          "op": {
+            "$ref": "#/components/schemas/FotufilmMaskOp"
+          },
+          "rx": {
+            "description": "A radial gradient's radius, a fraction of the photograph's width",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "ry": {
+            "description": "A radial gradient's radius, a fraction of the photograph's height",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "strokes": {
+            "description": "A brush: its strokes in order",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmMaskStroke"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "invert",
+          "kind",
+          "op"
+        ],
+        "type": "object"
+      },
+      "FotufilmMaskKind": {
+        "enum": [
+          "brush",
+          "linear",
+          "radial"
+        ],
+        "type": "string"
+      },
+      "FotufilmMaskOp": {
+        "enum": [
+          "add",
+          "subtract",
+          "intersect"
+        ],
+        "type": "string"
+      },
+      "FotufilmMaskPoint": {
+        "properties": {
+          "x": {
+            "description": "Fraction of the turned photograph's width",
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "description": "Fraction of the turned photograph's height",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "FotufilmMaskStroke": {
+        "properties": {
+          "density": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "erase": {
+            "description": "An erasing stroke",
+            "type": "boolean"
+          },
+          "feather": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "flow": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "pts": {
+            "items": {
+              "$ref": "#/components/schemas/FotufilmMaskPoint"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "Brush size: 100 is a radius of a quarter of the photograph's longer edge",
+            "exclusiveMinimum": true,
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "density",
+          "erase",
+          "feather",
+          "flow",
+          "pts",
+          "size"
+        ],
+        "type": "object"
+      },
       "FotufilmOriginalLens": {
         "description": "The original's lens and the corrections available for it; null when immich-render reports none",
         "nullable": true,
@@ -24989,6 +25187,14 @@
           },
           "light": {
             "$ref": "#/components/schemas/FotufilmLightPart"
+          },
+          "masks": {
+            "default": [],
+            "description": "Masks, in order",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmMask"
+            },
+            "type": "array"
           }
         },
         "required": [

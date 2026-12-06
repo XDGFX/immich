@@ -120,8 +120,8 @@ describe(FotufilmService.name, () => {
       const { auth, asset } = await newOriginal(ctx, folder.path, 'P1000009.RW2');
       const saved = sessionEdit('session-1', 0.5);
       await sut.saveEdit(auth, asset.id, { edit: saved });
-      // The row as a build before the Detail and Effects panels wrote it.
-      const { detail: _detail, effects: _effects, ...olderParts } = saved.parts;
+      // The row as a build before the Lens, Detail and Effects panels and masks wrote it.
+      const { lens: _lens, detail: _detail, effects: _effects, masks: _masks, ...olderParts } = saved.parts;
       const { texture: _texture, curveRgb: _curveRgb, ...olderLight } = olderParts.light;
       const older = { ...saved, parts: { ...olderParts, light: olderLight } } as unknown as Edit;
       await ctx.database.updateTable('fotufilm_edit').set({ edit: older }).where('assetId', '=', asset.id).execute();

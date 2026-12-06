@@ -1,11 +1,4 @@
-import {
-  PROCESS_VERSION,
-  importLightroom,
-  isUnedited,
-  lightroomEdit,
-  needsAsShotWhite,
-  type Edit,
-} from '@immich/edit-model';
+import { PROCESS_VERSION, importLightroom, isUnedited, lightroomEdit, type Edit } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,7 +7,7 @@ import { OnEvent, OnJob } from 'src/decorators.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { FotufilmEditorPresenceDto, FotufilmRenderedCopiesDto } from 'src/dtos/fotufilm.dto.js';
 import { AssetType, ImmichWorker, JobName, JobStatus, Permission, QueueName } from 'src/enum.js';
-import { RenderError, type OriginalInfo } from 'src/repositories/fotufilm-render.repository.js';
+import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import type { ProfileFallbackRecord, RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
 import { BaseService } from 'src/services/base.service.js';
 import {
@@ -38,7 +31,11 @@ import { handlePromiseError } from 'src/utils/misc.js';
 
 const SETTLE_CRON_NAME = 'FotufilmRenderedCopies';
 
-type CopyAsset = { id: string; originalPath: string; exifInfo?: { rating: number | null } | null };
+type CopyAsset = {
+  id: string;
+  originalPath: string;
+  exifInfo?: { rating: number | null; orientation?: string | null } | null;
+};
 
 /**
 Immich fork: rendered copies (GLOSSARY.md). The current edit is written as `<original>.edit.jpg` beside
@@ -228,12 +225,16 @@ export class FotufilmCopyService extends BaseService {
     if (!source) {
       return;
     }
-    const raw = mimeTypes.isRaw(asset.originalPath);
-    let asShotWhite: OriginalInfo['asShotWhite'] = null;
-    if (needsAsShotWhite(source.settings, { raw })) {
-      ({ asShotWhite } = await this.fotufilmRenderRepository.original(asset.originalPath));
-    }
-    const imported = importLightroom(source.settings, { raw, asShotWhite });
+    // Imported with what the editor imports with (Darkroom.svelte), or the copy would not be the edit
+    // the editor opens: the as-shot white, the original's lens, and its shape and orientation for masks.
+    const { asShotWhite, lens, width, height } = await this.fotufilmRenderRepository.original(asset.originalPath);
+    const imported = importLightroom(source.settings, {
+      raw: mimeTypes.isRaw(asset.originalPath),
+      asShotWhite,
+      lens,
+      photo: { width, height },
+      orientation: Number(asset.exifInfo?.orientation) || 1,
+    });
     // The original's id keeps its grain the same each time the job renders it.
     const edit = lightroomEdit(imported, { id: asset.id, name: '', processVersion: PROCESS_VERSION });
     return isUnedited(edit) ? undefined : edit;

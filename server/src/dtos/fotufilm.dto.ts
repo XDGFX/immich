@@ -8,7 +8,8 @@ import { isoDatetimeToDate } from 'src/validation.js';
 
 const pascal = (key: string) => key[0].toUpperCase() + key.slice(1);
 
-const fieldSchema = (field: Field) => {
+/** A field's schema; `name` is the part and field in Pascal case, for a type the SDK names. */
+const fieldSchema = (field: Field, name: string) => {
   switch (field.kind) {
     case 'number': {
       return z.number().min(field.min).max(field.max).meta({ format: 'double' });
@@ -20,7 +21,7 @@ const fieldSchema = (field: Field) => {
       return z.string().nullable();
     }
     case 'choice': {
-      return z.enum(field.options as [string, ...string[]]);
+      return z.enum(field.options as [string, ...string[]]).meta({ id: `Fotufilm${name}` });
     }
     case 'points': {
       return z
@@ -42,7 +43,7 @@ const PartsSchema = z
             Object.fromEntries(
               Object.entries(PART_SCHEMAS[name] as Record<string, Field>).map(([key, field]) => [
                 key,
-                fieldSchema(field),
+                fieldSchema(field, pascal(name) + pascal(key)),
               ]),
             ),
           )

@@ -1853,7 +1853,7 @@ export type FotufilmEffectsPart = {
     vignetteHighlights: number;
     vignetteMidpoint: number;
     vignetteRoundness: number;
-    vignetteStyle: VignetteStyle;
+    vignetteStyle: FotufilmEffectsVignetteStyle;
 };
 export type FotufilmFilmPart = {
     enabled: boolean;
@@ -1921,6 +1921,57 @@ export type FotufilmLightPart = {
     tint: number;
     whites: number;
 };
+export type FotufilmMaskPoint = {
+    /** Fraction of the turned photograph's width */
+    x: number;
+    /** Fraction of the turned photograph's height */
+    y: number;
+};
+export type FotufilmMaskStroke = {
+    density: number;
+    /** An erasing stroke */
+    erase: boolean;
+    feather: number;
+    flow: number;
+    pts: FotufilmMaskPoint[];
+    /** Brush size: 100 is a radius of a quarter of the photograph's longer edge */
+    size: number;
+};
+export type FotufilmMaskComponent = {
+    /** A linear gradient: where it is full */
+    a?: FotufilmMaskPoint;
+    /** A radial gradient's turn, degrees clockwise */
+    angle?: number;
+    /** A linear gradient: where it ends */
+    b?: FotufilmMaskPoint;
+    /** A radial gradient: its centre */
+    c?: FotufilmMaskPoint;
+    /** A radial gradient's feather */
+    feather?: number;
+    id: string;
+    invert: boolean;
+    kind: FotufilmMaskKind;
+    op: FotufilmMaskOp;
+    /** A radial gradient's radius, a fraction of the photograph's width */
+    rx?: number;
+    /** A radial gradient's radius, a fraction of the photograph's height */
+    ry?: number;
+    /** A brush: its strokes in order */
+    strokes?: FotufilmMaskStroke[];
+};
+export type FotufilmMask = {
+    /** Local adjustments that have moved, by key */
+    adj: {
+        [key: string]: number;
+    };
+    /** How much of the local adjustments applies, % */
+    amount: number;
+    /** Components in order; the first always adds */
+    comps: FotufilmMaskComponent[];
+    id: string;
+    name: string;
+    visible: boolean;
+};
 export type FotufilmParts = {
     cameraProfile: FotufilmCameraProfilePart;
     colour: FotufilmColourPart;
@@ -1931,6 +1982,8 @@ export type FotufilmParts = {
     grain: FotufilmGrainPart;
     lens: FotufilmLensPart;
     light: FotufilmLightPart;
+    /** Masks, in order */
+    masks?: FotufilmMask[];
 };
 export type FotufilmEdit = {
     /** Sidecar format version */
@@ -8987,10 +9040,20 @@ export enum SourceType {
     Exif = "exif",
     Manual = "manual"
 }
-export enum VignetteStyle {
+export enum FotufilmEffectsVignetteStyle {
     HighlightPriority = "highlight-priority",
     ColourPriority = "colour-priority",
     PaintOverlay = "paint-overlay"
+}
+export enum FotufilmMaskKind {
+    Brush = "brush",
+    Linear = "linear",
+    Radial = "radial"
+}
+export enum FotufilmMaskOp {
+    Add = "add",
+    Subtract = "subtract",
+    Intersect = "intersect"
 }
 export enum FotufilmLightroomSourceKind {
     Sidecar = "sidecar",
