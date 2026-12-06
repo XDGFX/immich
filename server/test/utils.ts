@@ -39,6 +39,8 @@ import { DuplicateRepository } from 'src/repositories/duplicate.repository.js';
 import { EmailRepository } from 'src/repositories/email.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
 import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
+import { FotufilmPresetRepository } from 'src/repositories/fotufilm-preset.repository.js';
+import { FotufilmSyncRepository } from 'src/repositories/fotufilm-sync.repository.js';
 import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 import { IntegrityRepository } from 'src/repositories/integrity.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
@@ -302,6 +304,8 @@ export type ServiceOverrides = {
   workflow: WorkflowRepository;
   fotufilmEdit: FotufilmEditRepository;
   fotufilmRender: FotufilmRenderRepository;
+  fotufilmPreset: FotufilmPresetRepository;
+  fotufilmSync: FotufilmSyncRepository;
 };
 
 type As<T> = T extends RepositoryInterface<infer U> ? U : never;
@@ -398,6 +402,8 @@ export const getMocks = () => {
     workflow: automock(WorkflowRepository, { strict: true }),
     fotufilmEdit: automock(FotufilmEditRepository, { strict: false }),
     fotufilmRender: automock(FotufilmRenderRepository, { strict: false }),
+    fotufilmPreset: automock(FotufilmPresetRepository, { strict: false }),
+    fotufilmSync: automock(FotufilmSyncRepository, { strict: false }),
   };
 
   // every new user gets a cluster group, which is incidental to most tests
@@ -474,6 +480,8 @@ export const newTestService = <T extends BaseService>(
     overrides.workflow || (mocks.workflow as As<WorkflowRepository>),
     overrides.fotufilmEdit || (mocks.fotufilmEdit as As<FotufilmEditRepository>),
     overrides.fotufilmRender || (mocks.fotufilmRender as As<FotufilmRenderRepository>),
+    overrides.fotufilmPreset || (mocks.fotufilmPreset as As<FotufilmPresetRepository>),
+    overrides.fotufilmSync || (mocks.fotufilmSync as As<FotufilmSyncRepository>),
   );
 
   return {

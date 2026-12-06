@@ -25231,7 +25231,9 @@
           "IntegrityDeleteReportType",
           "IntegrityDeleteReports",
           "FotufilmRenderedCopyWrite",
-          "FotufilmRenderedCopyQueueAll"
+          "FotufilmRenderedCopyQueueAll",
+          "FotufilmSyncStep",
+          "FotufilmSyncUndo"
         ],
         "type": "string"
       },

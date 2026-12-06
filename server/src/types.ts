@@ -473,7 +473,11 @@ export type JobItem =
 
   // Immich fork: rendered copies
   | { name: JobName.FotufilmRenderedCopyWrite; data: IFotufilmRenderedCopyJob }
-  | { name: JobName.FotufilmRenderedCopyQueueAll; data: IFotufilmRenderedCopyQueueAllJob };
+  | { name: JobName.FotufilmRenderedCopyQueueAll; data: IFotufilmRenderedCopyQueueAllJob }
+
+  // Immich fork: sync (`id` is the sync's)
+  | { name: JobName.FotufilmSyncStep; data: IEntityJob }
+  | { name: JobName.FotufilmSyncUndo; data: IEntityJob };
 
 export type VectorExtension = (typeof VECTOR_EXTENSIONS)[number];
 

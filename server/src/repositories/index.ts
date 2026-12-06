@@ -19,6 +19,8 @@ import { DuplicateRepository } from 'src/repositories/duplicate.repository.js';
 import { EmailRepository } from 'src/repositories/email.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
 import { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repository.js';
+import { FotufilmPresetRepository } from 'src/repositories/fotufilm-preset.repository.js';
+import { FotufilmSyncRepository } from 'src/repositories/fotufilm-sync.repository.js';
 import { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 import { IntegrityRepository } from 'src/repositories/integrity.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
@@ -123,4 +125,6 @@ export const repositories = [
   // Immich fork
   FotufilmEditRepository,
   FotufilmRenderRepository,
+  FotufilmPresetRepository,
+  FotufilmSyncRepository,
 ];

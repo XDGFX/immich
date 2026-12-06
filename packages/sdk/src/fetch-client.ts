@@ -9222,7 +9222,9 @@ export enum JobName {
     IntegrityDeleteReportType = "IntegrityDeleteReportType",
     IntegrityDeleteReports = "IntegrityDeleteReports",
     FotufilmRenderedCopyWrite = "FotufilmRenderedCopyWrite",
-    FotufilmRenderedCopyQueueAll = "FotufilmRenderedCopyQueueAll"
+    FotufilmRenderedCopyQueueAll = "FotufilmRenderedCopyQueueAll",
+    FotufilmSyncStep = "FotufilmSyncStep",
+    FotufilmSyncUndo = "FotufilmSyncUndo"
 }
 export enum SearchOrderField {
     FileCreatedAt = "fileCreatedAt",
