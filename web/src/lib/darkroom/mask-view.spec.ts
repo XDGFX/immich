@@ -64,7 +64,7 @@ describe('the view of a frame on screen', () => {
   it('under a straighten, the matrix puts a point of the photograph where the pointer finds it', () => {
     // engine/request/geometry.test.mjs's first reference crop: on 6000 × 4000 its frame is
     // 4622.407460118678 × 2028.139362233075 px about (2700, 2200), turned 10°. Shown at a tenth.
-    const frame = { width: 462.240_746_011_868, height: 202.813_936_223_308 };
+    const frame = { width: 4622.407460118678 * 0.1, height: 2028.139362233075 * 0.1 };
     const view = viewFor(crop({ left: 0.1, top: 0.2, right: 0.8, bottom: 0.9, angle: 10 }), frame);
 
     expect(view.photo.width).toBeCloseTo(600, 6);

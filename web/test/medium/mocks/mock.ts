@@ -29,6 +29,14 @@ export class Mock {
       if (passed) {
         await settleExpectations(this.api, this.logger);
       }
+      // Immich fork: the page is the worker's, so what a test left in storage (the detail panel's
+      // open state, say) must not reach the next; the init script sets the locale again.
+      await page
+        ?.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+        })
+        .catch(() => {});
       await page?.goto('about:blank');
       page?.off('download', onDownload);
       this.logger.teardown();
