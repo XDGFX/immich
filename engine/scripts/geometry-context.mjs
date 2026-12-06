@@ -1,8 +1,9 @@
 // What a golden with a crop or a lens correction is translated with (engine-request.mjs
 // fotufilmRequest's context), on this Mac: its original's full size (from the Linux render driver),
 // its lens data (lens-builtin.mjs, from the file), and the Adobe lens profile (from Camera Raw's
-// folder, camera-raw.mjs) or Lensfun lens (from converted data: IMMICH_ENGINE_LENSFUN, default
-// engine/build/lensfun, made by tools/lensfun/convert.mjs) it names. Nothing derived is kept.
+// folder, camera-raw.mjs) or Lensfun lens (from converted data: IMMICH_ENGINE_LENSFUN, default the
+// browser build's copy of the render image's, engine/fotufilm/web/public/lensfun) it names. Nothing
+// derived is kept.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -60,9 +61,9 @@ export async function geometryContext(golden, sizes) {
   const profile = lens.enabled ? lens.profile : null
   if (profile?.source === 'adobe') context.adobe = await findLensProfile(profile)
   if (profile?.source === 'lensfun') {
-    const folder = process.env.IMMICH_ENGINE_LENSFUN || join(engine, 'build', 'lensfun')
+    const folder = process.env.IMMICH_ENGINE_LENSFUN || join(engine, 'fotufilm', 'web', 'public', 'lensfun')
     const model = await createLensfunStore(folder).modelFor({ cameraMake: lensData.make, cameraModel: lensData.model }, profile.maker, profile.model)
-    if (!model) throw new Error(`No Lensfun lens ${profile.maker} ${profile.model} in ${folder} (tools/lensfun/convert.mjs makes it).`)
+    if (!model) throw new Error(`No Lensfun lens ${profile.maker} ${profile.model} in ${folder} (engine/scripts/build-wasm.sh copies it there).`)
     context.lensfun = model
   }
   return context
