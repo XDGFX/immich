@@ -14,6 +14,9 @@ The repo may go public. No commit, on any branch, holds:
 - Adobe DCP and `.lcp` files, VSCO profiles, or maker logos.
 
 Fixtures from the library live outside git, and the repo holds a manifest of paths and hashes.
+The exception: Cal chose the photos in the engine fixture manifest (`engine/fixtures/manifest.json`)
+to be public, so renders of them and data derived from their pixels may be committed. Their
+originals and their metadata still may not.
 
 ## Gates
 

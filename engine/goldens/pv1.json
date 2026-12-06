@@ -621,7 +621,7 @@
           }
         }
       },
-      "sha256": "86fcbe81a90621ce2761c7f42e0c046511c8e99bb40cdc21dab804562fa76def"
+      "sha256": "6df02857fe4de23627acd61bb95f6e479870989cfc323ba3e1bba6b212b4c1ca"
     },
     {
       "name": "canon-cr2--black-and-white-mix",
@@ -891,12 +891,236 @@
       "sha256": "19072a5838380028d386355805b50fe57ec951665759790729fa350b2ddb76b3"
     },
     {
+      "name": "canon-cr2--vignette-colour-priority",
+      "file": "canon-cr2--vignette-colour-priority.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "vignette": {
+          "amount": -55,
+          "midpoint": 35,
+          "roundness": -100,
+          "feather": 40,
+          "highlights": 70,
+          "style": "colour-priority"
+        }
+      },
+      "sha256": "2277730df3bbeaa03c52741731d7714caf9e8057a35a64f13aaa8555b0d45cf7"
+    },
+    {
+      "name": "gh5-rw2--negative-texture-clarity-dehaze",
+      "file": "gh5-rw2--negative-texture-clarity-dehaze.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "light": {
+          "texture": -60,
+          "clarity": -50,
+          "dehaze": -40
+        }
+      },
+      "sha256": "25ac99629808f5cce7a1b983bee9df8917cd80bff5dc4b471552d2b9a74151fb"
+    },
+    {
+      "name": "d3200-jpg--portra400-scene-pass",
+      "file": "d3200-jpg--portra400-scene-pass.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "texture": 30,
+          "clarity": 35,
+          "dehaze": 25
+        },
+        "sharpening": {
+          "amount": 80,
+          "detail": 60
+        },
+        "noiseReduction": {
+          "luminance": 30,
+          "colour": 40
+        },
+        "effects": {
+          "halation": {
+            "amount": 10,
+            "radius": 200
+          }
+        }
+      },
+      "sha256": "2b48717c124707ac33ac113962f6602caf13e43ae53edcef94bd27a1f579f1b4"
+    },
+    {
+      "name": "pixel10-ultrahdr-jpg--hsl-hue-ends",
+      "file": "pixel10-ultrahdr-jpg--hsl-hue-ends.png",
+      "original": "pixel10-ultrahdr.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "hsl": {
+          "hue": {
+            "red": -100,
+            "orange": 100,
+            "green": -100,
+            "aqua": 100,
+            "blue": 100,
+            "purple": -100
+          }
+        }
+      },
+      "sha256": "0d768879dfdbd49d98dd4771f0c1f1dec2926da989ec7247ea140b8af816797a"
+    },
+    {
+      "name": "dji-dng--halation-small",
+      "file": "dji-dng--halation-small.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "effects": {
+          "halation": {
+            "amount": 60,
+            "radius": 5,
+            "colour": 1
+          }
+        }
+      },
+      "sha256": "564ba107d8116dbf88c51adf0d32285dbba049deefb128830edb5fd7f7f67fa7"
+    },
+    {
+      "name": "d3200-nef--detail",
+      "file": "d3200-nef--detail.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "sharpening": {
+          "amount": 80,
+          "radius": 1,
+          "detail": 30,
+          "masking": 20
+        },
+        "noiseReduction": {
+          "luminance": 40,
+          "colour": 30
+        },
+        "light": {
+          "texture": 30
+        }
+      },
+      "sha256": "73a2e85a49efe5a26b4d4a263977ed8f72b78606717d542a680290c51dc25b34"
+    },
+    {
+      "name": "gh5-rw2--portra400-presence",
+      "file": "gh5-rw2--portra400-presence.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "clarity": 40,
+          "dehaze": 30
+        },
+        "vignette": {
+          "amount": -40
+        },
+        "effects": {
+          "halation": {
+            "amount": 20
+          }
+        },
+        "sharpening": {
+          "amount": 60
+        }
+      },
+      "sha256": "bf890abdb7af6c9603fe9ca15665d0b3eb52f50d7b572e553ac476d9050d995e"
+    },
+    {
+      "name": "canon-cr2--position",
+      "file": "canon-cr2--position.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "light": {
+          "clarity": -30,
+          "dehaze": 25
+        },
+        "vignette": {
+          "amount": -50,
+          "roundness": -100,
+          "style": "colour-priority",
+          "highlights": 50
+        },
+        "grain": {
+          "amount": 40
+        },
+        "effects": {
+          "halation": {
+            "amount": 15,
+            "radius": 80
+          }
+        },
+        "seed": 7
+      },
+      "sha256": "2044431965b3631c2a42379e0b4a70f69638bbc2d2ebe2c131eacccd8d3cb56b"
+    },
+    {
+      "name": "d3200-jpg--portra400-scene-pass-corner",
+      "file": "d3200-jpg--portra400-scene-pass-corner.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "texture": -40,
+          "clarity": 35
+        },
+        "sharpening": {
+          "amount": 70,
+          "masking": 10
+        },
+        "noiseReduction": {
+          "luminance": 25,
+          "colour": 30
+        },
+        "vignette": {
+          "amount": -45
+        },
+        "grain": {
+          "amount": 25
+        },
+        "seed": 2
+      },
+      "sha256": "8c4aa42dd0fab158fa759bcea79c90b47c4faca9eeda227a87a3fa11f5dd8d43"
+    },
+    {
       "name": "d3200-nef--portra400-version-3-defaults",
       "file": "d3200-nef--portra400-version-3-defaults.png",
       "original": "d3200.nef",
       "maxEdge": 1024,
       "request": {
-        "requestVersion": 3,
+        "requestVersion": 5,
         "processVersion": 1,
         "film": {
           "stock": "portra400"
@@ -1094,10 +1318,890 @@
             "colour": 0
           }
         },
+        "crop": {
+          "enabled": true,
+          "quarterTurns": 0,
+          "mirror": false,
+          "angle": 0,
+          "left": 0,
+          "top": 0,
+          "right": 1,
+          "bottom": 1
+        },
+        "lens": {
+          "enabled": true,
+          "builtIn": false,
+          "profile": null,
+          "distortionScale": 100,
+          "vignettingScale": 100,
+          "chromaticAberrationScale": 100,
+          "manualDistortion": 0,
+          "vignetteAmount": 0,
+          "vignetteMidpoint": 50
+        },
+        "masks": [],
         "seed": 0
       },
       "sameAs": "d3200-nef--portra400",
       "sha256": "5c238cc4c7ebe53b3f57fc300e1642ea2c5568730ce8b9acb33c30e504fec265"
+    },
+    {
+      "name": "d3200-nef--crop-turned-straightened",
+      "file": "d3200-nef--crop-turned-straightened.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "enabled": false
+        },
+        "crop": {
+          "quarterTurns": 1,
+          "angle": -3.56,
+          "left": 0.08,
+          "top": 0.0766,
+          "right": 0.93,
+          "bottom": 0.95
+        }
+      },
+      "sha256": "61b75808ee49ef6a738e46efcee6acc31768eee823c923398eb5f1f5e4a7fb7a"
+    },
+    {
+      "name": "gh5-rw2--portra400-built-in-lens",
+      "file": "gh5-rw2--portra400-built-in-lens.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "stock": "portra400"
+        },
+        "lens": {
+          "builtIn": true
+        }
+      },
+      "sha256": "ce95ee2c24b13bac92b0c7d083275be0f8f14603ea5c0cdf577b9104f41ff26d"
+    },
+    {
+      "name": "dji-dng--built-in-lens-cropped",
+      "file": "dji-dng--built-in-lens-cropped.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "enabled": false
+        },
+        "lens": {
+          "builtIn": true,
+          "chromaticAberrationScale": 150
+        },
+        "crop": {
+          "angle": 2,
+          "left": 0.05,
+          "top": 0.05,
+          "right": 0.95,
+          "bottom": 0.95
+        }
+      },
+      "sha256": "c2a5e296b33b1228e1e08c68e1b52a789e11e0ba5e629a61f716316c421dbd80"
+    },
+    {
+      "name": "pixel10-dng--built-in-lens-off-centre",
+      "file": "pixel10-dng--built-in-lens-off-centre.png",
+      "original": "pixel10.dng",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "enabled": false
+        },
+        "lens": {
+          "builtIn": true
+        }
+      },
+      "sha256": "466e0e12715fde42a5efa52020fb5ae7e898fbfd9d6c0627fec1644006cf239e"
+    },
+    {
+      "name": "d3200-nef--adobe-lens-profile",
+      "file": "d3200-nef--adobe-lens-profile.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "enabled": false
+        },
+        "lens": {
+          "profile": {
+            "source": "adobe",
+            "file": "NIKON D90 (Nikon AF-S DX Zoom-NIKKOR 18-55mm f3.5-5.6G ED II) - RAW.lcp"
+          },
+          "vignettingScale": 90
+        }
+      },
+      "sha256": "3f29a2a0233ee19b191b6db910754d634bcb49d46e5102b7563476f8f5751aa8"
+    },
+    {
+      "name": "canon-cr2--lensfun-lens",
+      "file": "canon-cr2--lensfun-lens.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "enabled": false
+        },
+        "lens": {
+          "profile": {
+            "source": "lensfun",
+            "maker": "Canon",
+            "model": "Canon EF-S 18-55mm f/3.5-5.6 IS II"
+          }
+        }
+      },
+      "lensfunCommit": "43f9e001ab66c4fcdd4f400463f13b72f94b2288",
+      "sha256": "52be6f347ea009f2300d6281c1b77605ffa915bd13c8a7d6c14dac68f097e412"
+    },
+    {
+      "name": "d3200-jpg--manual-lens",
+      "file": "d3200-jpg--manual-lens.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 4,
+        "film": {
+          "enabled": false
+        },
+        "lens": {
+          "manualDistortion": 30,
+          "vignetteAmount": -40,
+          "vignetteMidpoint": 30
+        }
+      },
+      "sha256": "370a3b7ef9cab719f33cf4659cf4ff16916de4ccb132b9a827cb2df76be365ca"
+    },
+    {
+      "name": "d3200-nef--mask-brush",
+      "file": "d3200-nef--mask-brush.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 1
+            },
+            "comps": [
+              {
+                "kind": "brush",
+                "strokes": [
+                  {
+                    "size": 14,
+                    "feather": 60,
+                    "pts": [
+                      {
+                        "x": 0.15,
+                        "y": 0.3
+                      },
+                      {
+                        "x": 0.35,
+                        "y": 0.35
+                      },
+                      {
+                        "x": 0.55,
+                        "y": 0.3
+                      },
+                      {
+                        "x": 0.75,
+                        "y": 0.4
+                      }
+                    ]
+                  },
+                  {
+                    "size": 10,
+                    "feather": 30,
+                    "flow": 40,
+                    "pts": [
+                      {
+                        "x": 0.3,
+                        "y": 0.65
+                      },
+                      {
+                        "x": 0.5,
+                        "y": 0.7
+                      },
+                      {
+                        "x": 0.7,
+                        "y": 0.62
+                      }
+                    ]
+                  },
+                  {
+                    "size": 5,
+                    "feather": 20,
+                    "erase": true,
+                    "pts": [
+                      {
+                        "x": 0.45,
+                        "y": 0.2
+                      },
+                      {
+                        "x": 0.45,
+                        "y": 0.5
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "22f0931dcbaa265ad2a705a2323fbf51bcdbf9ba0ef41ca08ede920330d33057"
+    },
+    {
+      "name": "gh5-rw2--mask-linear",
+      "file": "gh5-rw2--mask-linear.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": -1,
+              "saturation": 30
+            },
+            "comps": [
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0.5,
+                  "y": 0.1
+                },
+                "b": {
+                  "x": 0.5,
+                  "y": 0.5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "b40cde72a2b79b0505acfeaa1c62af824c66a4032f01f5537030102860be79f5"
+    },
+    {
+      "name": "dji-dng--portra400-mask-radial",
+      "file": "dji-dng--portra400-mask-radial.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "stock": "portra400"
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 0.8,
+              "temp": 30
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.55,
+                  "y": 0.45
+                },
+                "rx": 0.3,
+                "ry": 0.15,
+                "angle": 35,
+                "feather": 40
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "e1744f33fcd1238b82315252c5144400599617f737d0eeb9fdb0646c300cb0a7"
+    },
+    {
+      "name": "canon-cr2--mask-subtract",
+      "file": "canon-cr2--mask-subtract.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 0.9,
+              "saturation": -60
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "rx": 0.4,
+                "ry": 0.4,
+                "feather": 30
+              },
+              {
+                "kind": "linear",
+                "op": "subtract",
+                "a": {
+                  "x": 0.45,
+                  "y": 0.5
+                },
+                "b": {
+                  "x": 0.65,
+                  "y": 0.5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "7429aa6b51182a95c76ca117c9cd6249cf38b3b845c4e79c6fea8903b1284d6a"
+    },
+    {
+      "name": "canon-cr2--mask-moire-defringe-ignored",
+      "file": "canon-cr2--mask-moire-defringe-ignored.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 0.9,
+              "saturation": -60,
+              "moire": 70,
+              "defringe": -40
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "rx": 0.4,
+                "ry": 0.4,
+                "feather": 30
+              },
+              {
+                "kind": "linear",
+                "op": "subtract",
+                "a": {
+                  "x": 0.45,
+                  "y": 0.5
+                },
+                "b": {
+                  "x": 0.65,
+                  "y": 0.5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sameAs": "canon-cr2--mask-subtract",
+      "sha256": "7429aa6b51182a95c76ca117c9cd6249cf38b3b845c4e79c6fea8903b1284d6a"
+    },
+    {
+      "name": "pixel10-dng--mask-intersect",
+      "file": "pixel10-dng--mask-intersect.png",
+      "original": "pixel10.dng",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 1.2
+            },
+            "comps": [
+              {
+                "kind": "brush",
+                "strokes": [
+                  {
+                    "size": 30,
+                    "feather": 50,
+                    "pts": [
+                      {
+                        "x": 0.2,
+                        "y": 0.25
+                      },
+                      {
+                        "x": 0.8,
+                        "y": 0.75
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "linear",
+                "op": "intersect",
+                "a": {
+                  "x": 0.4,
+                  "y": 0
+                },
+                "b": {
+                  "x": 0.6,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "bbbff0d950468b0c934f07fbbb7881fcc87fb98b2af579147f64ded5c26ed97c"
+    },
+    {
+      "name": "d3200-jpg--mask-invert-component",
+      "file": "d3200-jpg--mask-invert-component.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": -0.8
+            },
+            "comps": [
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0,
+                  "y": 0.8
+                },
+                "b": {
+                  "x": 0,
+                  "y": 0.4
+                }
+              },
+              {
+                "kind": "radial",
+                "invert": true,
+                "c": {
+                  "x": 0.5,
+                  "y": 0.45
+                },
+                "rx": 0.25,
+                "ry": 0.3,
+                "feather": 60
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "019a37aafa2127806ca371402e80c6553980263a54b38a98f85dee8bffe62cb7"
+    },
+    {
+      "name": "gh5-rw2--mask-stack-inverted",
+      "file": "gh5-rw2--mask-stack-inverted.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": -1,
+              "saturation": -50
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "invert": true,
+                "c": {
+                  "x": 0.35,
+                  "y": 0.5
+                },
+                "rx": 0.2,
+                "ry": 0.25,
+                "angle": -15,
+                "feather": 50
+              },
+              {
+                "kind": "linear",
+                "op": "intersect",
+                "invert": true,
+                "a": {
+                  "x": 0.8,
+                  "y": 0.5
+                },
+                "b": {
+                  "x": 0.6,
+                  "y": 0.5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "4c7a2c86eeda967ab6b76030446117c53f404f2fa5059a2776bd356741343468"
+    },
+    {
+      "name": "d3200-nef--mask-light",
+      "file": "d3200-nef--mask-light.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 0.5,
+              "contrast": 50,
+              "highlights": -60,
+              "shadows": 50,
+              "whites": 30,
+              "blacks": -40
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.5,
+                  "y": 0.5
+                },
+                "rx": 0.35,
+                "ry": 0.4,
+                "feather": 70
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "8eb3626b8afed0b5bc1534b4efc86f3c458a3bd9322b3f8dc8608031cbd1de2f"
+    },
+    {
+      "name": "pixel10-dng--mask-colour",
+      "file": "pixel10-dng--mask-colour.png",
+      "original": "pixel10.dng",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "temp": -50,
+              "tint": 30,
+              "hue": 40,
+              "saturation": 40,
+              "colourHue": 30,
+              "colourSat": 60
+            },
+            "comps": [
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0.2,
+                  "y": 0.5
+                },
+                "b": {
+                  "x": 0.6,
+                  "y": 0.5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "e45abec681348383f5ba6cd3480edaf3c82040509c008a9ea8eb6faa20c1a017"
+    },
+    {
+      "name": "dji-dng--mask-effects",
+      "file": "dji-dng--mask-effects.png",
+      "original": "dji.dng",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "texture": 70,
+              "clarity": 60,
+              "dehaze": 50
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.5,
+                  "y": 0.4
+                },
+                "rx": 0.45,
+                "ry": 0.3,
+                "feather": 40
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "ebcacaa0d705c0e5a35b194393d79367b3d74699318bf2f86efbbac4db88b6fc"
+    },
+    {
+      "name": "gh5-rw2--mask-detail",
+      "file": "gh5-rw2--mask-detail.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "sharpening": {
+          "amount": 30
+        },
+        "noiseReduction": {
+          "luminance": 10
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "sharpness": 90
+            },
+            "comps": [
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0.55,
+                  "y": 0.5
+                },
+                "b": {
+                  "x": 0.4,
+                  "y": 0.5
+                }
+              }
+            ]
+          },
+          {
+            "adjustments": {
+              "sharpness": -70,
+              "noise": 60
+            },
+            "comps": [
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0.45,
+                  "y": 0.5
+                },
+                "b": {
+                  "x": 0.6,
+                  "y": 0.5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "97c34d14e9cdfca698abbd4c5a8566d56944b1014821adb3f3cdff6301a0cd69"
+    },
+    {
+      "name": "d3200-jpg--masks-overlapping",
+      "file": "d3200-jpg--masks-overlapping.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "stock": "portra400"
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 0.6,
+              "saturation": 30
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.4,
+                  "y": 0.5
+                },
+                "rx": 0.25,
+                "ry": 0.3,
+                "feather": 50
+              }
+            ]
+          },
+          {
+            "adjustments": {
+              "exposure": 0.6,
+              "temp": 40
+            },
+            "comps": [
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.6,
+                  "y": 0.5
+                },
+                "rx": 0.25,
+                "ry": 0.3,
+                "feather": 50
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "5107bcce0c54128df63c701dab9679c723512d51012f89717eb4b171697f8d34"
+    },
+    {
+      "name": "d3200-nef--mask-crop-turned-straightened",
+      "file": "d3200-nef--mask-crop-turned-straightened.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "crop": {
+          "quarterTurns": 1,
+          "angle": -3.56,
+          "left": 0.08,
+          "top": 0.0766,
+          "right": 0.93,
+          "bottom": 0.95
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": 0.8,
+              "clarity": 30
+            },
+            "comps": [
+              {
+                "kind": "brush",
+                "strokes": [
+                  {
+                    "size": 12,
+                    "feather": 50,
+                    "pts": [
+                      {
+                        "x": 0.1,
+                        "y": 0.2
+                      },
+                      {
+                        "x": 0.5,
+                        "y": 0.25
+                      },
+                      {
+                        "x": 0.9,
+                        "y": 0.2
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0.5,
+                  "y": 1
+                },
+                "b": {
+                  "x": 0.5,
+                  "y": 0.7
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "d139cabcd215006f45238e65ec27a6eee55363df82f8faa23789a6a4c3fc2e44"
+    },
+    {
+      "name": "canon-cr2--mask-turn-crop-off",
+      "file": "canon-cr2--mask-turn-crop-off.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "requestVersion": 5,
+        "film": {
+          "enabled": false
+        },
+        "crop": {
+          "enabled": false,
+          "quarterTurns": 1,
+          "left": 0.2,
+          "right": 0.8
+        },
+        "masks": [
+          {
+            "adjustments": {
+              "exposure": -0.9
+            },
+            "comps": [
+              {
+                "kind": "linear",
+                "a": {
+                  "x": 0.5,
+                  "y": 0
+                },
+                "b": {
+                  "x": 0.5,
+                  "y": 0.35
+                }
+              },
+              {
+                "kind": "radial",
+                "c": {
+                  "x": 0.25,
+                  "y": 0.75
+                },
+                "rx": 0.15,
+                "ry": 0.1,
+                "angle": 20,
+                "feather": 30
+              }
+            ]
+          }
+        ]
+      },
+      "sha256": "2326fc7966f54fa407d7c13bda18a724cb4a6a1c5f65257022e4a39be272bb1d"
     },
     {
       "name": "gh5-rw2--panels-off",

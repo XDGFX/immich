@@ -150,6 +150,12 @@ export async function goldenSet(processVersion) {
     }),
     golden('pixel10-ultrahdr.jpg', 'hsl-hue-ends', { film: { enabled: false }, hsl: { hue: { red: -100, orange: 100, green: -100, aqua: 100, blue: 100, purple: -100 } } }),
     golden('dji.dng', 'halation-small', { film: { enabled: false }, effects: { halation: { amount: 60, radius: 5, colour: 1 } } }),
+    // The requests of parity's region cases (engine/scripts/test-parity.mjs), whole: their region
+    // must match the whole frame (parity's to check); their look is held here.
+    golden('d3200.nef', 'detail', { film: { enabled: false }, sharpening: { amount: 80, radius: 1, detail: 30, masking: 20 }, noiseReduction: { luminance: 40, colour: 30 }, light: { texture: 30 } }),
+    golden('gh5.rw2', 'portra400-presence', { film: { stock: 'portra400' }, light: { clarity: 40, dehaze: 30 }, vignette: { amount: -40 }, effects: { halation: { amount: 20 } }, sharpening: { amount: 60 } }),
+    golden('canon.cr2', 'position', { film: { enabled: false }, light: { clarity: -30, dehaze: 25 }, vignette: { amount: -50, roundness: -100, style: 'colour-priority', highlights: 50 }, grain: { amount: 40 }, effects: { halation: { amount: 15, radius: 80 } }, seed: 7 }),
+    golden('d3200.jpg', 'portra400-scene-pass-corner', { film: { stock: 'portra400' }, light: { texture: -40, clarity: 35 }, sharpening: { amount: 70, masking: 10 }, noiseReduction: { luminance: 25, colour: 30 }, vignette: { amount: -45 }, grain: { amount: 25 }, seed: 2 }),
     // Every version-3 control at its default: byte for byte the request without them.
     golden('d3200.nef', 'portra400-version-3-defaults', { ...structuredClone(defaults), film: { stock: 'portra400' } },
       undefined, 'd3200-nef--portra400'),

@@ -807,7 +807,9 @@ export class RenderSession {
         if (!meter || stale()) return null
         // Immich fork: the meter reads the frame after our pass, as the Linux host's does.
         const meterScene = meter === prepared ? scene(whole) : scene(await framed(meter.source))
-        const meterSource = !detail
+        // A viewport that meters nothing reads no meter: never the scene pass over its whole frame,
+        // which for a region of a cropped frame does not exist beyond the region's margin.
+        const meterSource = !detail || (viewport && !needsMeter)
           ? meterScene
           : meter === prepared && !region
             ? source

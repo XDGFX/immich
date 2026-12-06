@@ -16,8 +16,8 @@
 // Needs engine/scripts/build-wasm.sh to have run, Docker, the fixtures (engine/scripts/fixtures.mjs)
 // and the server's node_modules (sharp, for the thumbnail check and the synthetic JPEG).
 import { spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createServer, request as httpRequest } from 'node:http'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -41,8 +41,52 @@ function fail(message) {
   console.error(message)
   process.exit(1)
 }
+
+/**
+ * POST /render without fetch's five-minute wait for headers: a full-size render on a busy machine
+ * can take longer, and the container sets no limit of its own. Resolves { ok, status, text(),
+ * arrayBuffer() } as fetch's response does for what this script reads.
+ */
+function postRender(body) {
+  return new Promise((done, failed) => {
+    const sent = httpRequest(`http://127.0.0.1:${PORT}/render`, { method: 'POST', headers: { 'content-type': 'application/json' } }, (response) => {
+      const chunks = []
+      response.on('data', (chunk) => chunks.push(chunk))
+      response.on('error', failed)
+      response.on('end', () => {
+        const bytes = Buffer.concat(chunks)
+        done({
+          ok: response.statusCode >= 200 && response.statusCode < 300,
+          status: response.statusCode,
+          text: async () => bytes.toString('utf8'),
+          arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+        })
+      })
+    })
+    sent.on('error', failed)
+    sent.end(body)
+  })
+}
 if (!existsSync(join(bundle, 'immich-engine.js'))) fail('Run engine/scripts/build-wasm.sh first.')
 requireFixtures({ goldens: false })
+// Both hosts' Lensfun data and the goldens' must be one commit: the bundle's converted data, the
+// pin the container is built at (the Dockerfile's), and what the Lensfun goldens were approved with.
+{
+  const pins = {
+    bundle: (() => {
+      try {
+        return JSON.parse(readFileSync(join(bundle, 'lensfun', 'index.json'), 'utf8')).source.commit
+      } catch {
+        return null
+      }
+    })(),
+    container: readFileSync(join(engine, 'docker', 'Dockerfile'), 'utf8').match(/ARG LENSFUN_COMMIT=(\w+)/)?.[1] ?? null,
+    goldens: [...new Set(JSON.parse(readFileSync(join(engine, 'goldens', 'pv1.json'), 'utf8')).goldens.map((g) => g.lensfunCommit).filter(Boolean))].join(',') || null,
+  }
+  if (new Set(Object.values(pins)).size !== 1 || !pins.bundle)
+    fail(`The Lensfun data differs between the bundle, the container's pin and the goldens (${JSON.stringify(pins)}): ` +
+      'build the bundle again (build-wasm.sh) and approve the goldens again (goldens.mjs approve), then rerun this.')
+}
 const sharp = createRequire(join(repo, 'server', 'package.json'))('sharp')
 const out = join(engine, 'build', 'parity')
 const synthetic = join(out, 'synthetic')
@@ -181,10 +225,14 @@ if (!reuse) docker('stop', CONTAINER)
 // The camera profile cases: the container reads a profiles folder select-profiles.mjs made from
 // Camera Raw's (checked to give what the whole folder gives), so the selection is under test too.
 const profileCameras = [...new Set(cases.filter((c) => c.request.cameraProfile).map((c) => c.cameraModel))]
+// An Adobe lens profile case: the same folder carries the .lcp it names, and the browser is handed
+// the blob the container serves for it (GET /lens-profile), as the app does.
+const adobeLens = (c) => (c.request.lens?.enabled !== false && c.request.lens?.profile?.source === 'adobe' ? c.request.lens.profile : null)
+const lensProfiles = cases.map(adobeLens).filter(Boolean).map(({ file, digest }) => ({ file, digest }))
 let profiles = null
-if (profileCameras.length && !reuse) {
+if ((profileCameras.length || lensProfiles.length) && !reuse) {
   try {
-    profiles = await selectedProfiles(profileCameras)
+    profiles = await selectedProfiles(profileCameras, lensProfiles)
   } catch (error) {
     fail(error.message)
   }
@@ -304,11 +352,7 @@ try {
   let first = true
   for (const c of cases) {
     mark = performance.now()
-    const response = await fetch(`${renderUrl}/render`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ original: containerPath(c), request: c.request }),
-    })
+    const response = await postRender(JSON.stringify({ original: containerPath(c), request: c.request }))
     if (!response.ok) {
       console.log(`FAIL ${c.name}: immich-render answered ${response.status} ${await response.text()}`)
       failed++
@@ -317,6 +361,7 @@ try {
     const png = Buffer.from(await response.arrayBuffer())
     timing.server += since(mark)
     writeFileSync(join(out, `${c.name}.png`), png)
+    const failedBefore = failed
     const container = decodePNG16(png)
     const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(containerPath(c))}`).then((r) => r.json())
     // A profile case: the container names the camera as the case does and offers the profile; the
@@ -333,6 +378,18 @@ try {
       )
       blob = Buffer.from(await served.arrayBuffer()).toString('base64')
     }
+    let lensBlob = null
+    const lensProfile = adobeLens(c)
+    if (lensProfile) {
+      const query = new URLSearchParams({ path: containerPath(c), ...(lensProfile.file ? { file: lensProfile.file } : {}), ...(lensProfile.digest ? { digest: lensProfile.digest } : {}) })
+      const served = await fetch(`${renderUrl}/lens-profile?${query}`)
+      if (!served.ok) {
+        console.log(`FAIL ${c.name}: immich-render serves no lens profile (${served.status})`)
+        failed++
+        continue
+      }
+      lensBlob = Buffer.from(await served.arrayBuffer()).toString('base64')
+    }
     for (const backend of BACKENDS) {
       const key = `${c.name}--${backend}`
       // The engine starts on the CPU and moves to WebGPU once its warm-up has compiled the kernel
@@ -342,12 +399,13 @@ try {
       for (let attempt = 0; attempt < 30; attempt++) {
         results.delete(key)
         browserSide = await pages[backend].evaluate(
-          async ({ key, original, request, blob, region, corner }) => {
+          async ({ key, original, request, blob, lensBlob, region, corner }) => {
             const engine = await import('/engine/immich-engine.js')
             globalThis.session ??= engine.createSession()
             const bytes = await (await fetch(original)).blob()
             const image = await engine.openOriginal(new File([bytes], original.split('/').pop()))
             if (blob) engine.setCameraProfile(image, request.cameraProfile, Uint8Array.from(atob(blob), (ch) => ch.charCodeAt(0)))
+            if (lensBlob) engine.setLensProfile(image, request.lens.profile, Uint8Array.from(atob(lensBlob), (ch) => ch.charCodeAt(0)))
             if (corner) {
               const frame = engine.frameSize(image, request)
               region = { x: frame.width - corner.width, y: frame.height - corner.height, ...corner }
@@ -359,7 +417,7 @@ try {
               await fetch(`/result/${key}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
             return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image), orientation: engine.orientation(image), region }
           },
-          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, region: c.region ?? null, corner: c.corner ?? null },
+          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, lensBlob, region: c.region ?? null, corner: c.corner ?? null },
         )
         if (browserSide.backend === backend) break
         await new Promise((r) => setTimeout(r, 2000))
@@ -426,6 +484,9 @@ try {
           `${over} samples over ${MAX_LEVELS} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}`,
       )
     }
+    // A case that passed keeps no full-size PNG (the whole set's are gigabytes), but the first
+    // case's, which the thumbnail check reads, and every ad-hoc case's.
+    if (failed === failedBefore && !first && !adHoc) rmSync(join(out, `${c.name}.png`), { force: true })
     if (first && !adHoc) {
       first = false
       // The first render: the stock index, the films' warm-up packs and this film's own.

@@ -68,14 +68,17 @@ export async function writeBlobs(cases) {
 }
 
 /**
- * A profiles folder made by select-profiles.mjs for these cameras (Adobe's names), checked to give
- * every profile and blob the whole Camera Raw folder gives. Resolves { path, remove }.
+ * A profiles folder made by select-profiles.mjs for these cameras (Adobe's names) and lens profiles
+ * ({ file, digest }), checked to give every camera profile and blob the whole Camera Raw folder gives
+ * and to hold every lens profile asked for. Resolves { path, remove }.
  */
-export async function selectedProfiles(cameras) {
-  requireCameraRaw('The camera profile cases')
+export async function selectedProfiles(cameras, lensProfiles = []) {
+  requireCameraRaw('The camera and lens profile cases')
   const folder = privateFolder('profiles')
   try {
-    await writeSelection(CAMERA_RAW, folder.path, { adobeNames: cameras })
+    const selection = await writeSelection(CAMERA_RAW, folder.path, { adobeNames: cameras, lensProfiles })
+    if (selection.unmatchedLensProfiles.length)
+      throw new Error(`Camera Raw's folder has no lens profile ${JSON.stringify(selection.unmatchedLensProfiles)}.`)
     const whole = createProfileStore(CAMERA_RAW), selected = createProfileStore(folder.path)
     for (const camera of cameras) {
       const offered = await whole.available(camera)
