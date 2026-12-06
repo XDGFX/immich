@@ -1,13 +1,14 @@
-import { newEdit } from '@immich/edit-model';
+import { newEdit, newMask, type Edit } from '@immich/edit-model';
 import { Kysely } from 'kysely';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { StorageCore } from 'src/cores/storage.core.js';
-import { AssetFileType, AssetType } from 'src/enum.js';
+import { AssetFileType, AssetType, JobStatus } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
+import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
@@ -23,6 +24,8 @@ import { PersonRepository } from 'src/repositories/person.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 import { DB } from 'src/schema/index.js';
+import { FotufilmCopyService } from 'src/services/fotufilm-copy.service.js';
+import { renderedCopyPathFor } from 'src/services/fotufilm-files.js';
 import { FotufilmService } from 'src/services/fotufilm.service.js';
 import { MediaService } from 'src/services/media.service.js';
 import { newMediumService } from 'test/medium.factory.js';
@@ -32,8 +35,10 @@ import { getKyselyDB } from 'test/utils.js';
 // Immich fork: a save in the app producing Immich's edited files through the real immich-render
 // container, with nothing faked behind the render seam. Opt-in, since it needs the container: see
 // AGENTS.md "Opt-in checks". IMMICH_RENDER_TEST_URL is the container's address and
-// IMMICH_RENDER_TEST_ORIGINALS the host folder it mounts at /photos. The first original is synthetic;
-// the second, a camera raw from the fixtures directory, is read and never written.
+// IMMICH_RENDER_TEST_ORIGINALS the host folder it mounts at /photos. Every original is synthetic but
+// the last, a camera raw from the fixtures directory, which is read and never written. Beside a
+// plain save it renders what only the container can show to be right: a crop, a lens correction, a
+// mask, and a Lightroom edit of a turned original placed by the orientation the decode applied.
 
 const renderUrl = process.env.IMMICH_RENDER_TEST_URL;
 const originals = process.env.IMMICH_RENDER_TEST_ORIGINALS;
@@ -128,6 +133,31 @@ const iccDescription = async (path: string) => {
   return '';
 };
 
+/**
+A Lightroom sidecar of a photograph Lightroom shows a quarter turn clockwise, cropped there. The
+corners are the sensor's: (0.1, 0.2) and (0.5, 0.6), which the turn puts at (0.8, 0.1) and (0.4, 0.5).
+*/
+const turnedInLightroom = (rawFileName: string) => `<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:tiff="http://ns.adobe.com/tiff/1.0/"
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   tiff:Orientation="6"
+   crs:Version="15.0"
+   crs:ProcessVersion="11.0"
+   crs:WhiteBalance="As Shot"
+   crs:HasCrop="True"
+   crs:CropLeft="0.1"
+   crs:CropTop="0.2"
+   crs:CropRight="0.5"
+   crs:CropBottom="0.6"
+   crs:CropAngle="0"
+   crs:HasSettings="True"
+   crs:RawFileName="${rawFileName}"/>
+ </rdf:RDF>
+</x:xmpmeta>
+`;
+
 const filesOf = (ctx: ReturnType<typeof setup>['ctx'], assetId: string, isEdited: boolean) =>
   ctx.database
     .selectFrom('asset_file')
@@ -193,6 +223,171 @@ describe.runIf(renderUrl)('saving an edit renders through the real immich-render
       await rm(media, { recursive: true, force: true });
     }
   }, 600_000);
+
+  it('renders a crop, a lens correction and a mask into the edited files', async () => {
+    const media = await mkdtemp(join(tmpdir(), 'fotufilm-real-media-'));
+    const folder = join(originals!, `fotufilm-real-${Date.now()}`);
+    await mkdir(folder);
+    process.env.IMMICH_RENDER_URL = renderUrl;
+    process.env.IMMICH_RENDER_ORIGINALS_MAP = `${originals}=/photos`;
+    try {
+      StorageCore.setMediaLocation(media);
+      const { fotufilm, media: thumbnails, ctx } = setup();
+      const originalPath = join(folder, 'synthetic.jpg');
+      await sharp(await syntheticJpeg()).toFile(originalPath);
+      const { user } = await ctx.newUser();
+      const auth = factory.auth({ user });
+      const { asset } = await ctx.newAsset({
+        ownerId: user.id,
+        originalPath,
+        originalFileName: 'synthetic.jpg',
+        type: AssetType.Image,
+      });
+      await ctx.newExif({ assetId: asset.id, exifImageWidth: 1200, exifImageHeight: 800 });
+
+      /** The edited preview of the photograph's middle half, cropped, with whatever `change` adds. */
+      const previewWith = async (id: string, change: (edit: Edit) => void) => {
+        const edit = newEdit({ id, name: 'n' });
+        Object.assign(edit.parts.crop, { left: 0.25, right: 0.75 });
+        change(edit);
+        await fotufilm.saveEdit(auth, asset.id, { edit });
+        await thumbnails.handleAssetEditThumbnailGeneration({ id: asset.id });
+        const state = await ctx.get(FotufilmEditRepository).getState(asset.id);
+        expect(state).toMatchObject({ renderFailure: null, lensFallback: null });
+        const files = await filesOf(ctx, asset.id, true);
+        const preview = files.find(({ type }) => type === AssetFileType.Preview)!;
+        return sharp(preview.path).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      };
+      type Rendered = Awaited<ReturnType<typeof previewWith>>;
+      /** The mean level of a part of a render, given as fractions of it. */
+      const meanIn = ({ data, info }: Rendered, left: number, top: number, right: number, bottom: number) => {
+        let sum = 0;
+        let count = 0;
+        for (let y = Math.floor(top * info.height); y < Math.ceil(bottom * info.height); y++) {
+          for (let x = Math.floor(left * info.width); x < Math.ceil(right * info.width); x++) {
+            const at = (y * info.width + x) * info.channels;
+            sum += data[at] + data[at + 1] + data[at + 2];
+            count += 3;
+          }
+        }
+        return sum / count;
+      };
+
+      const cropped = await previewWith('cropped', () => {});
+      // Half of 1200 by all of 800: the frame is three by four, and Immich's record follows it.
+      expect(cropped.info.width / cropped.info.height).toBeCloseTo(600 / 800, 2);
+      await expect(ctx.get(AssetRepository).getById(asset.id)).resolves.toMatchObject({ width: 600, height: 800 });
+
+      // Lightroom's manual distortion needs no profile: the frame keeps its size, and the picture moves.
+      const distorted = await previewWith('distorted', (edit) => (edit.parts.lens.manualDistortion = 50));
+      expect([distorted.info.width, distorted.info.height]).toEqual([cropped.info.width, cropped.info.height]);
+      let moved = 0;
+      for (let index = 0; index < cropped.data.length; index++) {
+        moved += Math.abs(cropped.data[index] - distorted.data[index]);
+      }
+      expect(moved / cropped.data.length).toBeGreaterThan(1);
+
+      // Two stops up inside a circle on the grey ramp, placed in the photograph, not the frame: its
+      // centre is the frame's own at a quarter of the height. The colour patches below are left alone.
+      const masked = await previewWith('masked', (edit) => {
+        edit.parts.masks = [
+          {
+            ...newMask({ id: 'm1', name: 'Lift' }),
+            adj: { exposure: 2 },
+            comps: [
+              {
+                id: 'c1',
+                op: 'add',
+                invert: false,
+                kind: 'radial',
+                c: { x: 0.5, y: 0.25 },
+                rx: 0.08,
+                ry: 0.18,
+                angle: 0,
+                feather: 20,
+              },
+            ],
+          },
+        ];
+      });
+      const inside = [0.45, 0.2, 0.55, 0.3] as const;
+      const outside = [0.02, 0.6, 0.2, 0.95] as const;
+      expect(meanIn(masked, ...inside)).toBeGreaterThan(meanIn(cropped, ...inside) + 20);
+      expect(Math.abs(meanIn(masked, ...outside) - meanIn(cropped, ...outside))).toBeLessThan(2);
+    } finally {
+      delete process.env.IMMICH_RENDER_URL;
+      delete process.env.IMMICH_RENDER_ORIGINALS_MAP;
+      await rm(folder, { recursive: true, force: true });
+      await rm(media, { recursive: true, force: true });
+    }
+  }, 900_000);
+
+  it("writes a Lightroom edit's rendered copy turned as Lightroom shows it, whether the camera or Lightroom turned the photograph", async () => {
+    const folder = join(originals!, `fotufilm-real-${Date.now()}`);
+    await mkdir(folder);
+    process.env.IMMICH_RENDER_URL = renderUrl;
+    process.env.IMMICH_RENDER_ORIGINALS_MAP = `${originals}=/photos`;
+    try {
+      const copies = newMediumService(FotufilmCopyService, {
+        database: defaultDatabase,
+        real: [
+          AccessRepository,
+          AssetRepository,
+          AssetEditRepository,
+          FotufilmEditRepository,
+          FotufilmRenderRepository,
+          MetadataRepository,
+          StorageRepository,
+        ],
+        mock: [EventRepository, JobRepository, LoggingRepository],
+      });
+      copies.ctx.getMock(JobRepository).queue.mockResolvedValue();
+      copies.ctx.getMock(JobRepository).queueAll.mockResolvedValue();
+      const { user } = await copies.ctx.newUser();
+      const lookup = new FotufilmRenderRepository();
+
+      /** A JPEG whose own orientation is `orientation`, with Lightroom's sidecar beside it, and its rendered copy. */
+      const copyOf = async (name: string, orientation: number) => {
+        const originalPath = join(folder, `${name}.jpg`);
+        await sharp(await syntheticJpeg())
+          .withMetadata({ orientation })
+          .toFile(originalPath);
+        await writeFile(join(folder, `${name}.xmp`), turnedInLightroom(`${name}.jpg`));
+        const { asset } = await copies.ctx.newAsset({
+          ownerId: user.id,
+          originalPath,
+          originalFileName: `${name}.jpg`,
+          type: AssetType.Image,
+        });
+        // Immich stores Lightroom's orientation for both: the sidecar's tag overrides the file's.
+        await copies.ctx.newExif({ assetId: asset.id, orientation: '6' });
+        const described = await lookup.original(originalPath);
+        await expect(copies.sut.handleWrite({ id: asset.id, reason: 'job' })).resolves.toBe(JobStatus.Success);
+        const copy = await sharp(renderedCopyPathFor(originalPath)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        return { described, copy };
+      };
+
+      // immich-render says what its decode did with each file's own tag.
+      const lightroomTurned = await copyOf('turned-in-lightroom', 1);
+      expect(lightroomTurned.described).toMatchObject({ orientation: 1, width: 1200, height: 800 });
+      const cameraTurned = await copyOf('turned-by-camera', 6);
+      expect(cameraTurned.described).toMatchObject({ orientation: 6, width: 800, height: 1200 });
+
+      // Either way the copy is the same part of the same upright photograph: 0.4 of each edge of 800 × 1200.
+      for (const { copy } of [lightroomTurned, cameraTurned]) {
+        expect([copy.info.width, copy.info.height]).toEqual([320, 480]);
+      }
+      let difference = 0;
+      for (let index = 0; index < cameraTurned.copy.data.length; index++) {
+        difference += Math.abs(cameraTurned.copy.data[index] - lightroomTurned.copy.data[index]);
+      }
+      expect(difference / cameraTurned.copy.data.length).toBeLessThan(3);
+    } finally {
+      delete process.env.IMMICH_RENDER_URL;
+      delete process.env.IMMICH_RENDER_ORIGINALS_MAP;
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, 900_000);
 
   /**
   A camera raw from the fixtures directory (its path under IMMICH_RENDER_TEST_ORIGINALS, default

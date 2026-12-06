@@ -1,10 +1,15 @@
 // Immich fork: the darkroom drawing with the real browser engine (the bundle in static/engine, of the API version the app expects).
 // Run with `pnpm --dir web run test:engine`; it fails without the bundle. The original is synthetic,
 // made by the test (synthetic-png.ts), so it carries no licence. The API is the medium suite's mock.
+// Beside the develop controls it drives what only the bundle can show to be right: a crop and a
+// quarter turn, the 1:1 view's frame, crop mode's whole photograph, a lens correction, a mask, and
+// the orientation the decode applied, by which a Lightroom edit of a turned original is placed.
 import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
+import type { ResponseOf } from '#test/common/types.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
+import { newEdit, newMask, type Edit } from '@immich/edit-model';
 import type { Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { syntheticPng } from './synthetic-png.ts';
@@ -30,11 +35,95 @@ const frameAfter = async (page: Page, after: number) => {
     }
     frames = now;
   }
-  const pixels = await page.locator('canvas[data-view="after"]').evaluate((canvas: HTMLCanvasElement) => {
+  const drawn = await page.locator('canvas[data-view="after"]').evaluate((canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')!;
-    return [...context.getImageData(0, 0, canvas.width, canvas.height).data];
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      pixels: [...context.getImageData(0, 0, canvas.width, canvas.height).data],
+    };
   });
-  return { frames, pixels };
+  return { frames, ...drawn };
+};
+
+type Frame = Awaited<ReturnType<typeof frameAfter>>;
+
+/** The mean level of a part of a frame, given as fractions of it. */
+const meanIn = ({ width, height, pixels }: Frame, left: number, top: number, right: number, bottom: number) => {
+  let sum = 0;
+  let count = 0;
+  for (let y = Math.floor(top * height); y < Math.ceil(bottom * height); y++) {
+    for (let x = Math.floor(left * width); x < Math.ceil(right * width); x++) {
+      const at = (y * width + x) * 4;
+      sum += pixels[at] + pixels[at + 1] + pixels[at + 2];
+      count += 3;
+    }
+  }
+  return sum / count;
+};
+
+/** The mean difference between two frames of one size, in levels. */
+const meanDifference = (a: Frame, b: Frame) => {
+  let sum = 0;
+  for (let index = 0; index < a.pixels.length; index++) {
+    sum += Math.abs(a.pixels[index] - b.pixels[index]);
+  }
+  return sum / a.pixels.length;
+};
+
+type Fixtures = Pick<Parameters<Parameters<typeof test>[1]>[0], 'data' | 'api' | 'app'>;
+type LightroomSource = ResponseOf<'getFotufilmEdits'>['lightroom'][number];
+
+/** The synthetic original's size, and the photograph's when nothing turns it. */
+const SIZE = { width: 600, height: 400 };
+
+/**
+Opens the editor on a synthetic original with a saved edit, a Lightroom edit or neither, and returns
+the preview once it has settled. `original` is what immich-render would say of the file.
+*/
+const openOn = async (
+  page: Page,
+  { data, api, app }: Fixtures,
+  {
+    name,
+    png = syntheticPng(SIZE.width, SIZE.height),
+    edit,
+    lightroom,
+    original,
+  }: {
+    name: string;
+    png?: Buffer;
+    edit?: Edit;
+    lightroom?: LightroomSource;
+    original?: Partial<ResponseOf<'getFotufilmOriginal'>>;
+  },
+) => {
+  expect(existsSync(bundle), `No engine bundle at ${bundle.pathname}: copy or build static/engine`).toBe(true);
+  const asset = factory.asset({ originalFileName: name, originalPath: `/photos/synthetic/${name}`, ...SIZE });
+  data.addAssets(asset);
+  data.setFotufilmEdits(asset.id, {
+    ...data.getFotufilmEdits(asset.id),
+    ...(edit && { edits: [edit as never], currentId: edit.id }),
+    ...(lightroom && { lightroom: [lightroom] }),
+  });
+  if (original) {
+    data.setFotufilmOriginal(asset.id, original);
+  }
+  const bytes = new Uint8Array(png);
+  api.on({ downloadAsset: () => ({ body: bytes, contentType: 'image/png' }) });
+
+  await page.goto(Route.viewAsset({ id: asset.id }));
+  await app.viewer.waitForAsset(asset);
+  await page.keyboard.press('e');
+  await expect(page.getByTestId('darkroom')).toHaveAttribute('data-ready', 'true');
+  await expect(preview(page)).toHaveAttribute('data-engine', 'ready');
+  return frameAfter(page, 0);
+};
+
+const editWith = (id: string, change: (edit: Edit) => void) => {
+  const edit = newEdit({ id, name: id });
+  change(edit);
+  return edit;
 };
 
 const mean = (pixels: number[]) => {
@@ -173,5 +262,148 @@ test.describe('the darkroom with the real engine', () => {
     await slide(page, 'film', 'darkroom_control_halation', 6);
     const halated = await frameAfter(page, fullStrength.frames);
     expect(differing(fullStrength.pixels, halated.pixels)).toBeGreaterThan(0);
+  });
+
+  test('renders a crop and a quarter turn, the 1:1 view in the cropped frame, and the whole photograph for crop mode', async ({
+    page,
+    data,
+    api,
+    app,
+  }) => {
+    // The middle half of the photograph's width, at its full height.
+    const cropped = editWith('cropped', (edit) => Object.assign(edit.parts.crop, { left: 0.25, right: 0.75 }));
+    const shown = await openOn(page, { data, api, app }, { name: 'cropped.png', edit: cropped });
+    expect(shown.width / shown.height).toBeCloseTo(SIZE.width / 2 / SIZE.height, 2);
+
+    // The 1:1 view takes its frame from the bundle's frameSize for the same request, and draws.
+    const loupe = page.getByTestId('darkroom-loupe');
+    await loupe.scrollIntoViewIfNeeded();
+    await expect(loupe).toHaveAttribute('data-status', 'ready');
+    await expect(loupe).toHaveAttribute('data-frame', `${SIZE.width / 2}x${SIZE.height}`);
+    await expect(loupe).toHaveAttribute('data-drawn', /^\d+,\d+,\d+,\d+$/);
+
+    // Crop mode is given the whole photograph to draw its frame over.
+    await page.keyboard.press('r');
+    const whole = page.getByTestId('darkroom-crop-photo').locator('canvas');
+    await expect(whole).toBeVisible();
+    await expect
+      .poll(() => whole.evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height))
+      .toBeCloseTo(SIZE.width / SIZE.height, 2);
+
+    const turned = editWith('turned', (edit) => (edit.parts.crop.quarterTurns = 1));
+    const upright = await openOn(page, { data, api, app }, { name: 'turned.png', edit: turned });
+    expect(upright.width / upright.height).toBeCloseTo(SIZE.height / SIZE.width, 2);
+  });
+
+  test('renders a lens correction, and a mask only where it selects', async ({ page, data, api, app }) => {
+    const plain = await openOn(page, { data, api, app }, { name: 'plain.png' });
+
+    // Lightroom's manual distortion needs no profile: the engine's own shape.
+    const distorted = await openOn(
+      page,
+      { data, api, app },
+      { name: 'distorted.png', edit: editWith('distorted', (edit) => (edit.parts.lens.manualDistortion = 50)) },
+    );
+    expect([distorted.width, distorted.height]).toEqual([plain.width, plain.height]);
+    expect(differing(plain.pixels, distorted.pixels)).toBeGreaterThan(plain.pixels.length / 20);
+
+    // Two stops up inside a circle on the grey ramp; the colour patches below it are left alone.
+    const masked = await openOn(
+      page,
+      { data, api, app },
+      {
+        name: 'masked.png',
+        edit: editWith('masked', (edit) => {
+          edit.parts.masks = [
+            {
+              ...newMask({ id: 'm1', name: 'Lift' }),
+              adj: { exposure: 2 },
+              comps: [
+                {
+                  id: 'c1',
+                  op: 'add',
+                  invert: false,
+                  kind: 'radial',
+                  c: { x: 0.5, y: 0.25 },
+                  rx: 0.12,
+                  ry: 0.18,
+                  angle: 0,
+                  feather: 20,
+                },
+              ],
+            },
+          ];
+        }),
+      },
+    );
+    const inside = [0.47, 0.2, 0.53, 0.3] as const;
+    const outside = [0.02, 0.6, 0.14, 0.95] as const;
+    expect(meanIn(masked, ...inside)).toBeGreaterThan(meanIn(plain, ...inside) + 20);
+    expect(Math.abs(meanIn(masked, ...outside) - meanIn(plain, ...outside))).toBeLessThan(2);
+  });
+
+  test("says which orientation its decode applied, and a Lightroom edit lands the same whether the camera or Lightroom turned the photograph", async ({
+    page,
+    data,
+    api,
+    app,
+  }) => {
+    // Lightroom shows the photograph a quarter turn clockwise, cropped. Its corners are the sensor's.
+    const lightroom: LightroomSource = {
+      source: 'turned.xmp',
+      kind: 'sidecar',
+      digest: 'crs-0123456789abcdef',
+      changed: false,
+      settings: {
+        values: {
+          HasSettings: 'True',
+          HasCrop: 'True',
+          CropLeft: '0.1',
+          CropTop: '0.2',
+          CropRight: '0.5',
+          CropBottom: '0.6',
+          CropAngle: '0',
+        },
+        lists: {},
+        structs: {},
+        orientation: 6,
+      },
+    };
+    const opened = async (name: string, png: Buffer, original: Partial<ResponseOf<'getFotufilmOriginal'>>) => {
+      const frame = await openOn(page, { data, api, app }, { name, png, lightroom, original });
+      await expect(page.getByTestId('darkroom-versions')).toHaveAttribute('data-loaded', 'lightroom:turned.xmp');
+      return frame;
+    };
+
+    // Turned in Lightroom: the file's own orientation is 1, so the turn is the edit's.
+    const byLightroom = await opened('lightroom-turned.png', syntheticPng(SIZE.width, SIZE.height), {
+      orientation: 1,
+      ...SIZE,
+    });
+
+    // Turned by the camera: the same pixels with the file's own tag at 6. The bundle says what its
+    // decode did with it, as immich-render does of the same file.
+    const turnedPng = syntheticPng(SIZE.width, SIZE.height, 6);
+    const said = await page.evaluate(
+      async ({ url, bytes }) => {
+        const engine = (await import(/* @vite-ignore */ url)) as {
+          openOriginal: (file: File) => Promise<unknown>;
+          orientation: (image: unknown) => number;
+          frameSize: (image: unknown) => { width: number; height: number };
+        };
+        const image = await engine.openOriginal(new File([new Uint8Array(bytes)], 'camera-turned.png'));
+        return { orientation: engine.orientation(image), size: engine.frameSize(image) };
+      },
+      { url: '/engine/immich-engine.js', bytes: [...turnedPng] },
+    );
+    expect(said).toEqual({ orientation: 6, size: { width: SIZE.height, height: SIZE.width } });
+    const byCamera = await opened('camera-turned.png', turnedPng, { orientation: said.orientation, ...said.size });
+
+    // Either way the frame is the same part of the same upright photograph: 0.4 of each edge.
+    for (const frame of [byLightroom, byCamera]) {
+      expect(frame.width / frame.height).toBeCloseTo(SIZE.height / SIZE.width, 2);
+    }
+    expect([byCamera.width, byCamera.height]).toEqual([byLightroom.width, byLightroom.height]);
+    expect(meanDifference(byCamera, byLightroom)).toBeLessThan(3);
   });
 });
