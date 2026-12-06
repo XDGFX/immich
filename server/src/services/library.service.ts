@@ -32,6 +32,7 @@ import type { ArgOf } from 'src/repositories/event.repository.js';
 import { AssetSyncResult } from 'src/repositories/library.repository.js';
 import { AssetTable } from 'src/schema/tables/asset.table.js';
 import { BaseService } from 'src/services/base.service.js';
+import { RENDERED_COPY_EXCLUSION } from 'src/services/fotufilm-files.js';
 import type { JobOf } from 'src/types.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, createLibraryMatcher, findOrFail, handlePromiseError } from 'src/utils/misc.js';
@@ -245,6 +246,8 @@ export class LibraryService extends BaseService {
         '**/#snapshot/**',
         '**/.stversions/**',
         '**/.stfolder/**',
+        // Immich fork: rendered copies sit beside their originals.
+        RENDERED_COPY_EXCLUSION,
       ],
     });
 

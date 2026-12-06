@@ -24,3 +24,4 @@ export type { DevelopControl } from './lightroom/develop-import.js';
 export * from './lightroom/digest.js';
 export * from './lightroom/import.js';
 export * from './lightroom/white-balance.js';
+export * from './presence.js';

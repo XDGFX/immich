@@ -5,7 +5,14 @@ import { getOperation, hasOperation, matchOperation, toCall } from '#test/common
 import type { Call, Handler, Handlers, OperationId } from '#test/common/types.ts';
 
 const mutationMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const readOperations = new Set<OperationId>(['searchAssets', 'getDownloadInfo', 'downloadArchive', 'checkBulkUpload']);
+const readOperations = new Set<OperationId>([
+  'searchAssets',
+  'getDownloadInfo',
+  'downloadArchive',
+  'checkBulkUpload',
+  // Immich fork: the editor's heartbeat changes nothing a test sees; the darkroom spec asserts it once.
+  'markFotufilmEditorPresent',
+]);
 
 export type Response = {
   status: number;

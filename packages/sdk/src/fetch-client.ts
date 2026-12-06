@@ -1772,6 +1772,10 @@ export type FaceDto = {
     /** Face ID */
     id: string;
 };
+export type FotufilmEditorPresenceDto = {
+    /** The editor session, the same for every original it opens: each one it has had open stays present */
+    session: string;
+};
 export type FotufilmCameraProfilePart = {
     name: string | null;
 };
@@ -1924,6 +1928,13 @@ export type FotufilmEdit = {
     /** Process version the edit renders with */
     processVersion: number;
 };
+export type FotufilmFollowFailure = {
+    /** Each sidecar or rendered copy that stayed at the original's old place, and why */
+    problems: {
+        file: string;
+        reason: string;
+    }[];
+} | null;
 export type FotufilmCrsSettings = {
     lists: {
         [key: string]: string[];
@@ -1952,24 +1963,31 @@ export type FotufilmProfileFallback = {
     profile: string;
     /** What immich-render said */
     reason: string;
-} | null;
+};
 export type FotufilmRenderFailure = {
     /** immich-render error code, such as original-too-large */
     code: string;
     /** What immich-render said */
     message: string;
-} | null;
+};
 export type FotufilmEditsResponseDto = {
     /** ID of the current edit, null when there is none */
     currentId: string | null;
     /** Every saved edit of the original, oldest first */
     edits: FotufilmEdit[];
+    followFailure: FotufilmFollowFailure;
     /** The original's Lightroom edits, derived from its sidecars and its own XMP on every request */
     lightroom: FotufilmLightroomSource[];
     /** The current process version: an edit on an older one can be updated */
     processVersion: number;
-    profileFallback: FotufilmProfileFallback;
-    renderFailure: FotufilmRenderFailure;
+    /** The camera profile the last render could not use, so Immich's files show Camera default */
+    profileFallback: (FotufilmProfileFallback) | null;
+    /** Why immich-render last refused to render the current edit; null once a render succeeds */
+    renderFailure: (FotufilmRenderFailure) | null;
+    /** Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is */
+    renderedCopyFailure: (FotufilmRenderFailure) | null;
+    /** The camera profile the rendered copy could not be rendered with, so it shows Camera default */
+    renderedCopyProfileFallback: (FotufilmProfileFallback) | null;
     /** Why the sidecar's ff: could not be read; the cached edits are shown until the next save */
     unreadableReason: string | null;
 };
@@ -1998,6 +2016,14 @@ export type FotufilmOriginalResponseDto = {
     /** Adobe's camera profiles available for this original; none without a profiles folder */
     cameraProfiles: string[];
     problem: FotufilmRenderProblem;
+};
+export type FotufilmRenderedCopiesDto = {
+    /** A folder of originals, as Immich's paths have it; its subfolders too */
+    folder?: string;
+    /** Originals taken at or after this time */
+    takenAfter?: string;
+    /** Originals taken before this time */
+    takenBefore?: string;
 };
 export type QueueStatisticsDto = {
     /** Number of active jobs */
@@ -5871,6 +5897,19 @@ export function getFotufilmCameraProfile({ id, name }: {
     }));
 }
 /**
+ * Say an editor has an original open
+ */
+export function markFotufilmEditorPresent({ id, fotufilmEditorPresenceDto }: {
+    id: string;
+    fotufilmEditorPresenceDto: FotufilmEditorPresenceDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/fotufilm/assets/${encodeURIComponent(id)}/editor-presence`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: fotufilmEditorPresenceDto
+    })));
+}
+/**
  * Get an original's edits
  */
 export function getFotufilmEdits({ id }: {
@@ -5944,6 +5983,18 @@ export function getFotufilmOriginal({ id }: {
     }>(`/fotufilm/assets/${encodeURIComponent(id)}/original`, {
         ...opts
     }));
+}
+/**
+ * Write rendered copies
+ */
+export function writeFotufilmRenderedCopies({ fotufilmRenderedCopiesDto }: {
+    fotufilmRenderedCopiesDto: FotufilmRenderedCopiesDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/fotufilm/rendered-copies", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: fotufilmRenderedCopiesDto
+    })));
 }
 /**
  * Retrieve queue counts and status
@@ -9019,7 +9070,9 @@ export enum JobName {
     IntegrityChecksumFiles = "IntegrityChecksumFiles",
     IntegrityChecksumFilesRefresh = "IntegrityChecksumFilesRefresh",
     IntegrityDeleteReportType = "IntegrityDeleteReportType",
-    IntegrityDeleteReports = "IntegrityDeleteReports"
+    IntegrityDeleteReports = "IntegrityDeleteReports",
+    FotufilmRenderedCopyWrite = "FotufilmRenderedCopyWrite",
+    FotufilmRenderedCopyQueueAll = "FotufilmRenderedCopyQueueAll"
 }
 export enum SearchOrderField {
     FileCreatedAt = "fileCreatedAt",

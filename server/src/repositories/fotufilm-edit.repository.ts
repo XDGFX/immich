@@ -2,8 +2,14 @@ import { completeEdit, type Edit } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
+import { AssetType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
-import type { LightroomSeen, ProfileFallbackRecord, RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
+import type {
+  FollowFailure,
+  LightroomSeen,
+  ProfileFallbackRecord,
+  RenderFailure,
+} from 'src/schema/tables/fotufilm-original.table.js';
 
 export type CachedEdits = { edits: Edit[]; currentId: string | null };
 export type OriginalState = { unreadableReason: string | null; sidecarModifiedAt: Date | null };
@@ -11,6 +17,11 @@ export type OriginalStateRead = OriginalState & {
   renderFailure: RenderFailure | null;
   lightroomSeen: LightroomSeen;
   profileFallback: ProfileFallbackRecord | null;
+  lastSavedAt: Date | null;
+  copySavedAt: Date | null;
+  copyFailure: RenderFailure | null;
+  copyProfileFallback: ProfileFallbackRecord | null;
+  followFailure: FollowFailure | null;
 };
 
 /** Immich fork: the edit cache (ADR 0002). Only the fork's services write to it. */
@@ -90,7 +101,18 @@ export class FotufilmEditRepository {
   async getState(assetId: string): Promise<OriginalStateRead | undefined> {
     const row = await this.db
       .selectFrom('fotufilm_original')
-      .select(['unreadableReason', 'sidecarModifiedAt', 'renderFailure', 'lightroomSeen', 'profileFallback'])
+      .select([
+        'unreadableReason',
+        'sidecarModifiedAt',
+        'renderFailure',
+        'lightroomSeen',
+        'profileFallback',
+        'lastSavedAt',
+        'copySavedAt',
+        'copyFailure',
+        'copyProfileFallback',
+        'followFailure',
+      ])
       .where('assetId', '=', assetId)
       .executeTakeFirst();
     return (
@@ -100,6 +122,11 @@ export class FotufilmEditRepository {
         renderFailure: row.renderFailure,
         lightroomSeen: row.lightroomSeen ?? {},
         profileFallback: row.profileFallback,
+        lastSavedAt: row.lastSavedAt as Date | null,
+        copySavedAt: row.copySavedAt as Date | null,
+        copyFailure: row.copyFailure,
+        copyProfileFallback: row.copyProfileFallback,
+        followFailure: row.followFailure,
       }
     );
   }
@@ -143,6 +170,149 @@ export class FotufilmEditRepository {
         .onConflict((oc) => oc.column('assetId').doUpdateSet({ lightroomSeen }))
         .execute();
     });
+  }
+
+  /**
+  Records a save of the original's edit, by the editor or by sync. With `copyDone`, nothing is left to
+  write for it: a revert, whose copy is already deleted.
+  */
+  async markSaved(assetId: string, at: Date, { copyDone = false } = {}): Promise<void> {
+    const values = copyDone
+      ? { lastSavedAt: at, copySavedAt: at, copyFailure: null, copyAttempts: 0 }
+      : { lastSavedAt: at, copyFailure: null, copyAttempts: 0 };
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, ...values })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet(values))
+      .execute();
+  }
+
+  /**
+  Records the rendered copy written (no `failure`) or given up on, for the save it was written for. A
+  save made since keeps its copy due.
+  */
+  async markCopy(
+    assetId: string,
+    savedAt: Date | null,
+    failure: RenderFailure | null,
+    { profileFallback = null }: { profileFallback?: ProfileFallbackRecord | null } = {},
+  ): Promise<void> {
+    const values = {
+      copySavedAt: savedAt,
+      copyFailure: failure,
+      copyAttempts: 0,
+      copyProfileFallback: profileFallback,
+    };
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, ...values })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet(values))
+      .execute();
+  }
+
+  /** Records why a hand-started copy failed, leaving any save's copy still due. */
+  async setCopyFailure(assetId: string, failure: RenderFailure): Promise<void> {
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, copyFailure: failure })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ copyFailure: failure }))
+      .execute();
+  }
+
+  /** Counts one more attempt at the copy of the last save, and returns how many there have been. */
+  async countCopyAttempt(assetId: string): Promise<number> {
+    const row = await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, copyAttempts: 1 })
+      .onConflict((oc) =>
+        oc.column('assetId').doUpdateSet({ copyAttempts: sql`"fotufilm_original"."copyAttempts" + 1` }),
+      )
+      .returning('copyAttempts')
+      .executeTakeFirstOrThrow();
+    return row.copyAttempts;
+  }
+
+  /** Records the followers that could not go with a moved original, or clears it (null). */
+  async setFollowFailure(assetId: string, followFailure: FollowFailure | null): Promise<void> {
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, followFailure })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ followFailure }))
+      .execute();
+  }
+
+  /**
+  An editor session has the original open. Every other original it has had open stays present too, so
+  moving along the filmstrip does not count as closing the editor.
+  */
+  async markEditorPresent(assetId: string, session: string, at: Date): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('fotufilm_original')
+        .values({ assetId, editorSession: session, editorSeenAt: at })
+        .onConflict((oc) => oc.column('assetId').doUpdateSet({ editorSession: session, editorSeenAt: at }))
+        .execute();
+      await trx
+        .updateTable('fotufilm_original')
+        .set({ editorSeenAt: at })
+        .where('editorSession', '=', session)
+        .execute();
+    });
+  }
+
+  /**
+  Originals whose last save has no rendered copy yet and has settled: older than `savedBefore`, or older
+  than `idleBefore` with no editor seen since then.
+  */
+  async getSettled({ idleBefore, savedBefore }: { idleBefore: Date; savedBefore: Date }): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('fotufilm_original')
+      .select('assetId')
+      .where('lastSavedAt', 'is not', null)
+      .where((eb) => eb.or([eb('copySavedAt', 'is', null), eb('copySavedAt', '<', eb.ref('lastSavedAt'))]))
+      .where((eb) =>
+        eb.or([
+          eb('lastSavedAt', '<=', savedBefore),
+          eb.and([
+            eb('lastSavedAt', '<=', idleBefore),
+            eb.or([eb('editorSeenAt', 'is', null), eb('editorSeenAt', '<=', idleBefore)]),
+          ]),
+        ]),
+      )
+      .execute();
+    return rows.map((row) => row.assetId);
+  }
+
+  /** A user's images, not trashed, under a folder (at any depth) and taken in a date range, for rendered copies. */
+  async getForRenderedCopies({
+    userId,
+    folder,
+    takenAfter,
+    takenBefore,
+  }: {
+    userId: string;
+    folder?: string;
+    takenAfter?: Date;
+    takenBefore?: Date;
+  }): Promise<string[]> {
+    let query = this.db
+      .selectFrom('asset')
+      .select('id')
+      .where('ownerId', '=', userId)
+      .where('type', '=', AssetType.Image)
+      .where('deletedAt', 'is', null);
+    if (folder !== undefined) {
+      const prefix = folder.endsWith('/') ? folder : `${folder}/`;
+      query = query.where(sql<boolean>`starts_with("originalPath", ${prefix})`);
+    }
+    if (takenAfter) {
+      query = query.where('fileCreatedAt', '>=', takenAfter);
+    }
+    if (takenBefore) {
+      query = query.where('fileCreatedAt', '<', takenBefore);
+    }
+    const rows = await query.orderBy('originalPath').execute();
+    return rows.map((row) => row.id);
   }
 
   async setState(assetId: string, state: OriginalState): Promise<void> {

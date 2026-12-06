@@ -92,6 +92,15 @@ export class MockData {
   private readonly fotufilmEdits = new Map<string, ResponseOf<'getFotufilmEdits'>>();
   private readonly fotufilmOriginals = new Map<string, ResponseOf<'getFotufilmOriginal'>>();
 
+  /** Every folder that directly holds an original, as the server's folder tree is built from. */
+  uniqueOriginalPaths() {
+    return [
+      ...new Set(
+        [...this.assets.values()].map((asset) => asset.originalPath.slice(0, asset.originalPath.lastIndexOf('/'))),
+      ),
+    ];
+  }
+
   /** The originals directly in a folder, as the server's folder view returns them: no subfolders, no trash. */
   assetsInFolder(path: string) {
     const prefix = `/${path.replaceAll(/^\/+|\/+$/g, '')}/`.replace('//', '/');
@@ -112,6 +121,9 @@ export class MockData {
         unreadableReason: null,
         renderFailure: null,
         profileFallback: null,
+        renderedCopyFailure: null,
+        renderedCopyProfileFallback: null,
+        followFailure: null,
         processVersion: 1,
         lightroom: [],
       }

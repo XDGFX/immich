@@ -21,6 +21,8 @@ type JobMapItem = {
 
 const WORKER_WATCH_INTERVAL_MS = 30_000;
 
+/** Immich fork: BullMQ's priority for hand-started rendered copies (larger runs later). */
+export const RENDERED_COPY_JOB_PRIORITY = 10;
 @Injectable()
 export class JobRepository {
   private workers: Partial<Record<QueueName, Worker>> = {};
@@ -286,6 +288,13 @@ export class JobRepository {
         return {
           deduplication: { id: `${JobName.AssetEditThumbnailGeneration}/${item.data.id}`, keepLastIfActive: true },
         };
+      }
+      // Immich fork: one rendered copy waiting per original and reason, however often the settle check
+      // finds it. A hand-started job's copies wait behind everything a save queues (BullMQ runs jobs with
+      // no priority first).
+      case JobName.FotufilmRenderedCopyWrite: {
+        const deduplication = { id: `${JobName.FotufilmRenderedCopyWrite}/${item.data.reason}/${item.data.id}` };
+        return item.data.reason === 'job' ? { deduplication, priority: RENDERED_COPY_JOB_PRIORITY } : { deduplication };
       }
       default: {
         return null;
