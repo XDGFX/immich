@@ -17,7 +17,7 @@
 // and the server's node_modules (sharp, for the thumbnail check and the synthetic JPEG).
 import { spawnSync } from 'node:child_process'
 import { createServer, request as httpRequest } from 'node:http'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -361,6 +361,7 @@ try {
     const png = Buffer.from(await response.arrayBuffer())
     timing.server += since(mark)
     writeFileSync(join(out, `${c.name}.png`), png)
+    const failedBefore = failed
     const container = decodePNG16(png)
     const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(containerPath(c))}`).then((r) => r.json())
     // A profile case: the container names the camera as the case does and offers the profile; the
@@ -483,6 +484,9 @@ try {
           `${over} samples over ${MAX_LEVELS} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}`,
       )
     }
+    // A case that passed keeps no full-size PNG (the whole set's are gigabytes), but the first
+    // case's, which the thumbnail check reads, and every ad-hoc case's.
+    if (failed === failedBefore && !first && !adHoc) rmSync(join(out, `${c.name}.png`), { force: true })
     if (first && !adHoc) {
       first = false
       // The first render: the stock index, the films' warm-up packs and this film's own.
