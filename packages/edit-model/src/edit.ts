@@ -4,6 +4,7 @@
 
 import { COLOUR_DEVELOP_FIELDS, DETAIL_PART, EFFECTS_PART, LIGHT_DEVELOP_FIELDS } from './develop-fields.js';
 import { defaultValue, enabled, number, optionalString, sameValue, type Field, type ValueOf } from './field.js';
+import type { MasksPart } from './masks.js';
 
 export type { Field } from './field.js';
 
@@ -122,7 +123,8 @@ export const PANEL_PART_NAMES = PART_NAMES.filter((name): name is PanelPartName 
 export type Part<P extends PartName> = {
   -readonly [K in keyof (typeof PART_SCHEMAS)[P]]: ValueOf<(typeof PART_SCHEMAS)[P][K]>;
 };
-export type Parts = { [P in PartName]: Part<P> };
+/** Every part with a schema, and the masks: a list, with its own shape and codec (masks.ts). */
+export type Parts = { [P in PartName]: Part<P> } & { masks: MasksPart };
 
 export type CameraProfilePart = Part<'cameraProfile'>;
 export type FilmPart = Part<'film'>;
@@ -147,8 +149,10 @@ export type Edit = {
 export const defaultPart = <P extends PartName>(name: P): Part<P> =>
   Object.fromEntries(Object.entries(PART_SCHEMAS[name]).map(([key, field]) => [key, defaultValue(field)])) as Part<P>;
 
-export const defaultParts = (): Parts =>
-  Object.fromEntries(PART_NAMES.map((name) => [name, defaultPart(name)])) as Parts;
+export const defaultParts = (): Parts => ({
+  ...(Object.fromEntries(PART_NAMES.map((name) => [name, defaultPart(name)])) as { [P in PartName]: Part<P> }),
+  masks: [],
+});
 
 export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?: Parts }): Edit => ({
   id,
@@ -164,6 +168,7 @@ export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?:
  * made current again, so Immich shows the original unedited.
  */
 export const isUnedited = (edit: Pick<Edit, 'parts'>) =>
+  (edit.parts.masks ?? []).length === 0 &&
   PART_NAMES.every((name) =>
     Object.entries(PART_SCHEMAS[name] as Record<string, Field>).every(([key, field]) =>
       sameValue(field, (edit.parts[name] as Record<string, unknown>)[key], field.default),

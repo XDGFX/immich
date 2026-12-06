@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCrs, type CrsSettings } from './crs.js';
 import { crsDigest } from './digest.js';
 import { flagsToShow, importLightroom, isLightroomEdit, needsAsShotWhite, type ImportFlag } from './import.js';
+import type { MaskComp } from '../masks.js';
 import { chromaticityOf } from './white-balance.js';
 
 // crs: blocks laid out as Lightroom writes them, with invented values (fixtures/lightroom/README.md).
@@ -22,7 +23,7 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
 
     expect(parts.cameraProfile).toEqual({ name: 'Adobe Standard' });
     expect(reasonOf(flags, 'CameraProfile')).toEqual({ code: 'profile-vsco', profile: 'Kodak Gold 100 - N' });
-    expect(reasonOf(flags, 'PaintBasedCorrections')).toEqual({ code: 'not-yet', feature: 'masks' });
+    expect(reasonOf(flags, 'PaintBasedCorrections')).toEqual({ code: 'masks', count: 1 });
     expect(reasonOf(flags, 'Highlights2012')).toEqual({ code: 'slider', setting: 'Highlights2012', limitedTo: null });
     expect(parts.light).toMatchObject({
       temperature: 6504,
@@ -55,9 +56,8 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     for (const setting of ['WhiteBalance', 'Temperature', 'Tint', 'Exposure2012', 'Version', 'RawFileName']) {
       expect(kindOf(flags, setting), setting).toBe('exact');
     }
-    for (const setting of ['PaintBasedCorrections', 'CircularGradientBasedCorrections']) {
-      expect(kindOf(flags, setting), setting).toBe('dropped');
-    }
+    // Nothing in this edit is lost: its curve, HSL, calibration, clarity and masks all have controls now.
+    expect(flags.filter((flag) => flag.kind === 'dropped')).toEqual([]);
   });
 
   it('VSCO Tri-X⁺¹ also sets black and white; Lightroom ignores saturation and vibrance then', () => {
@@ -388,5 +388,241 @@ describe('a slider at a value the contract says renders exactly', () => {
     );
     expect(kindOf(flags, 'Saturation')).toBe('exact');
     expect(kindOf(flags, 'Vibrance')).toBe('approximated');
+  });
+});
+
+describe('masks', () => {
+  const PHOTO = { width: 3000, height: 2000 };
+  const groups = () => importLightroom(fixture('mask-groups'), { ...raw, photo: PHOTO });
+  const flagged = (flags: ImportFlag[], prefix: string) =>
+    flags.filter((flag) => flag.setting.startsWith(prefix)).map(({ kind, reason }) => ({ kind, reason }));
+
+  it("imports Process 2012's brush and radial filter with their settings", () => {
+    const { parts, flags } = importLightroom(fixture('vsco-kodak-gold-masks'), raw);
+
+    expect(parts.masks).toEqual([
+      {
+        id: 'lr-radial-0',
+        name: 'Radial gradient 1',
+        visible: true,
+        amount: 100,
+        adj: { exposure: 1.2 },
+        // The old Radial Filter works outside its ellipse unless Flipped.
+        comps: [
+          {
+            id: 'lr-radial-0-c0',
+            kind: 'radial',
+            op: 'add',
+            invert: true,
+            c: { x: 0.5, y: 0.5 },
+            rx: 0.4,
+            ry: 0.4,
+            angle: 0,
+            feather: 50,
+          },
+        ],
+      },
+      {
+        id: 'lr-brush-0',
+        name: 'Brush 1',
+        visible: true,
+        amount: 100,
+        adj: { exposure: -2 },
+        comps: [
+          {
+            id: 'lr-brush-0-c0',
+            kind: 'brush',
+            op: 'add',
+            invert: false,
+            strokes: [
+              {
+                // Radius 0.1 of the longer edge; CenterWeight 0 is fully feathered.
+                size: 40,
+                feather: 100,
+                flow: 100,
+                density: 100,
+                erase: false,
+                pts: [
+                  { x: 0.25, y: 0.25 },
+                  { x: 0.3, y: 0.25 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(flagged(flags, 'CircularGradientBasedCorrections')).toEqual([
+      { kind: 'approximated', reason: { code: 'masks', count: 1 } },
+    ]);
+    expect(flagged(flags, 'PaintBasedCorrections')).toEqual([
+      { kind: 'approximated', reason: { code: 'masks', count: 1 } },
+    ]);
+  });
+
+  it('drops a range component and keeps the rest of its mask, flagged', () => {
+    const { parts, flags } = groups();
+
+    expect(parts.masks[0]).toEqual({
+      id: 'lr-mask-0',
+      name: 'Sky',
+      visible: true,
+      amount: 100,
+      adj: { exposure: -0.5, contrast: 20, highlights: -40, temp: -15, dehaze: 30, noise: 25 },
+      comps: [
+        { id: 'lr-mask-0-c0', kind: 'linear', op: 'add', invert: false, a: { x: 0.5, y: 0.2 }, b: { x: 0.5, y: 0.6 } },
+      ],
+    });
+    expect(flagged(flags, 'MaskGroupBasedCorrections[0]')).toEqual([
+      { kind: 'dropped', reason: { code: 'mask-range', mask: 'Sky', range: 'luminance' } },
+    ]);
+  });
+
+  it('imports an AI mask empty, with its settings kept, flagged', () => {
+    const { parts, flags } = groups();
+
+    expect(parts.masks[1]).toEqual({
+      id: 'lr-mask-1',
+      name: 'Subject 1',
+      visible: true,
+      amount: 100,
+      adj: { exposure: 0.4, clarity: 15, colourHue: 40, colourSat: 30 },
+      comps: [],
+    });
+    expect(flagged(flags, 'MaskGroupBasedCorrections[1]')).toEqual([
+      { kind: 'dropped', reason: { code: 'mask-ai', mask: 'Subject 1' } },
+    ]);
+  });
+
+  it("imports a mask group's brush, turned radial and gradient with their operations and settings", () => {
+    const { parts, flags } = groups();
+
+    expect(parts.masks[2]).toEqual({
+      id: 'lr-mask-2',
+      name: 'Dodge',
+      visible: false,
+      amount: 100,
+      adj: { exposure: 1, shadows: 35, hue: 90, sharpness: 40 },
+      comps: [
+        {
+          id: 'lr-mask-2-c0',
+          kind: 'brush',
+          op: 'add',
+          invert: false,
+          strokes: [
+            {
+              size: 20,
+              feather: 50,
+              flow: 50,
+              density: 80,
+              erase: false,
+              pts: [
+                { x: 0.2, y: 0.3 },
+                { x: 0.25, y: 0.32 },
+                { x: 0.3, y: 0.36 },
+              ],
+            },
+            {
+              size: 10,
+              feather: 0,
+              flow: 100,
+              density: 100,
+              erase: true,
+              pts: [
+                { x: 0.24, y: 0.31 },
+                { x: 0.26, y: 0.33 },
+              ],
+            },
+          ],
+        },
+        // Lightroom's corners are the box's turned by the angle: on 3000 × 2000, half-diagonal
+        // (300, 400) px at 90° is radii of 400 and 300 px.
+        {
+          id: 'lr-mask-2-c1',
+          kind: 'radial',
+          op: 'subtract',
+          invert: false,
+          c: { x: 0.5, y: 0.5 },
+          rx: 0.133_333,
+          ry: 0.15,
+          angle: 90,
+          feather: 20,
+        },
+        // Lightroom writes Intersect as an inverted component subtracted.
+        {
+          id: 'lr-mask-2-c2',
+          kind: 'linear',
+          op: 'intersect',
+          invert: false,
+          a: { x: 0.1, y: 0.5 },
+          b: { x: 0.9, y: 0.5 },
+        },
+      ],
+    });
+    expect(flagged(flags, 'MaskGroupBasedCorrections[2]')).toEqual([
+      { kind: 'dropped', reason: { code: 'mask-settings', mask: 'Dodge', settings: ['LocalGrain'] } },
+      { kind: 'approximated', reason: { code: 'mask-amount', mask: 'Dodge', amount: 150, limitedTo: 100 } },
+    ]);
+    expect(reasonOf(flags, 'MaskGroupBasedCorrections')).toEqual({ code: 'masks', count: 3 });
+    expect(kindOf(flags, 'MaskGroupBasedCorrections')).toBe('approximated');
+  });
+
+  it("says so when a turned radial is placed without the photo's shape", () => {
+    const { parts, flags } = importLightroom(fixture('mask-groups'), raw);
+
+    expect(flagged(flags, 'MaskGroupBasedCorrections[2].photo')).toEqual([
+      { kind: 'approximated', reason: { code: 'mask-photo-size', mask: 'Dodge' } },
+    ]);
+    expect(parts.masks[2].comps[1]).toMatchObject({ kind: 'radial', angle: 90 });
+    expect(flagged(groups().flags, 'MaskGroupBasedCorrections[2].photo')).toEqual([]);
+  });
+
+  it("lists a mask's flags after its container's, and shows only what was approximated or lost", () => {
+    const { flags } = groups();
+    const settings = flags.map((flag) => flag.setting);
+
+    expect(settings.indexOf('MaskGroupBasedCorrections[0].range.luminance')).toBe(
+      settings.indexOf('MaskGroupBasedCorrections') + 1,
+    );
+    const shown = flagsToShow(flags).map((flag) => flag.reason.code);
+    expect(shown.filter((code) => code.startsWith('mask'))).toEqual([
+      'masks',
+      'mask-amount',
+      'mask-range',
+      'mask-ai',
+      'mask-settings',
+    ]);
+  });
+
+  it("turns Lightroom's positions, which are the sensor's, into the turned photograph", () => {
+    // A portrait frame: the sensor's 3000 × 2000 image turned a quarter turn clockwise (orientation 6).
+    const upright = importLightroom(fixture('mask-groups'), {
+      ...raw,
+      photo: { width: 2000, height: 3000 },
+      orientation: 6,
+    });
+    const [sky, , dodge] = upright.parts.masks;
+
+    // (x, y) on the sensor is (1 − y, x) after a quarter turn clockwise.
+    expect(sky.comps[0]).toMatchObject({ kind: 'linear', a: { x: 0.8, y: 0.5 }, b: { x: 0.4, y: 0.5 } });
+    const [brush, radial, linear] = dodge.comps as [
+      Extract<MaskComp, { kind: 'brush' }>,
+      Extract<MaskComp, { kind: 'radial' }>,
+      Extract<MaskComp, { kind: 'linear' }>,
+    ];
+    expect(brush.strokes[0].pts[0]).toEqual({ x: 0.7, y: 0.2 });
+    expect(brush.strokes[0].size).toBe(20);
+    // The radii keep their pixel lengths (400 and 300 px) and swap which edge they are a share of.
+    expect(radial).toMatchObject({ c: { x: 0.5, y: 0.5 }, rx: 0.15, ry: 0.133_333, angle: 90 });
+    expect(linear).toMatchObject({ a: { x: 0.5, y: 0.1 }, b: { x: 0.5, y: 0.9 } });
+
+    // A mirrored orientation flips left and right after its turns: orientation 2 is the mirror alone.
+    const mirrored = importLightroom(fixture('mask-groups'), { ...raw, photo: PHOTO, orientation: 2 });
+    expect(mirrored.parts.masks[2].comps[2]).toMatchObject({ a: { x: 0.9, y: 0.5 }, b: { x: 0.1, y: 0.5 } });
+    expect(mirrored.parts.masks[2].comps[1]).toMatchObject({ angle: -90 });
+  });
+
+  it('an edit without local corrections has no masks', () => {
+    expect(importLightroom(fixture('vsco-tri-x'), raw).parts.masks).toEqual([]);
   });
 });

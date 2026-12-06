@@ -3,6 +3,7 @@
 import { PART_NAMES, PART_SCHEMAS, isCurve, type Edit, type Field } from '@immich/edit-model';
 import { createZodDto } from 'nestjs-zod';
 import z from 'zod';
+import { MasksSchema } from 'src/dtos/fotufilm-masks.dto.js';
 import { isoDatetimeToDate } from 'src/validation.js';
 
 const pascal = (key: string) => key[0].toUpperCase() + key.slice(1);
@@ -49,6 +50,7 @@ const PartsSchema = z
       ]),
     ),
   )
+  .extend({ masks: MasksSchema })
   .describe('Parts of the edit, keyed by panel in engine order')
   .meta({ id: 'FotufilmParts' });
 

@@ -5,9 +5,16 @@
   import { previewProfile } from '#lib/darkroom/camera-profile.ts';
   import { type Control } from '#lib/darkroom/controls.ts';
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
-  import { Darkroom, type CompareMode, type StepKind, type StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
+  import {
+    Darkroom,
+    type CompareMode,
+    type DarkroomMode,
+    type StepKind,
+    type StepLabel,
+  } from '#lib/darkroom/darkroom.svelte.ts';
   import { DEVELOP_PANELS as PANELS, changedCount, isStoodInFor } from '#lib/darkroom/develop-controls.ts';
   import { automaticLensPart, toggleProfile, withLensToSave } from '#lib/darkroom/lens.ts';
+  import { MaskSession } from '#lib/darkroom/masks.svelte.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import {
@@ -64,6 +71,7 @@
     mdiLayersOutline,
     mdiPalette,
     mdiRestore,
+    mdiSelectionEllipse,
     mdiStar,
     mdiToggleSwitchOutline,
     mdiTune,
@@ -83,6 +91,8 @@
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import LensPanel from './LensPanel.svelte';
+  import MaskPanel from './MaskPanel.svelte';
+  import MaskStage from './MaskStage.svelte';
   import PanelSection from './PanelSection.svelte';
   import Scopes from './Scopes.svelte';
   import SegControl from './SegControl.svelte';
@@ -145,6 +155,7 @@
     profile: mdiCameraIris,
     version: mdiLayersOutline,
     cull: mdiStar,
+    mask: mdiSelectionEllipse,
   };
 
   /** Files Lightroom keeps non-raw white balance for (a relative offset, not kelvin). */
@@ -194,7 +205,35 @@
       raw: isRaw(),
       asShotWhite: original?.asShotWhite ?? null,
       lens: originalLens,
+      photo: asset.width && asset.height ? { width: asset.width, height: asset.height } : null,
+      orientation: Number(asset.exifInfo?.orientation) || 1,
     });
+
+  /** Masking mode's state, for as long as this photo's session lasts. */
+  const masking = $derived(
+    darkroom
+      ? new MaskSession(darkroom, {
+          maskName: (count) => $t('darkroom_mask_name', { values: { count } }),
+          copyName: (name) => $t('darkroom_mask_copy_name', { values: { name } }),
+        })
+      : undefined,
+  );
+  /** The shape of the photo on show, for the masks' thumbnails. */
+  const frameAspect = $derived(
+    frame ? frame.width / frame.height : asset.width && asset.height ? asset.width / asset.height : 1.5,
+  );
+
+  /** Masks are drawn on the edit alone: masking mode leaves compare. */
+  const setMode = (mode: DarkroomMode) => {
+    if (!darkroom) {
+      return;
+    }
+    darkroom.mode = mode;
+    if (mode === 'masks') {
+      darkroom.compare = 'edit';
+      darkroom.showingBefore = false;
+    }
+  };
 
   const applyResponse = (next: FotufilmEditsResponseDto) => {
     response = next;
@@ -496,6 +535,13 @@
     if (event.altKey) {
       return;
     }
+    const maskKey =
+      versionsOpen || statusOpen
+        ? undefined
+        : masking?.keyAction(event, { masking: room.mode === 'masks', enter: () => setMode('masks') });
+    if (maskKey) {
+      return maskKey;
+    }
     switch (key) {
       case 'Escape': {
         return () => {
@@ -579,6 +625,10 @@
 
 <svelte:window onkeydowncapture={onkeydown} />
 
+{#snippet maskStage()}
+  {#if darkroom && masking}<MaskStage {darkroom} {masking} />{/if}
+{/snippet}
+
 <div
   class="darkroom"
   data-testid="darkroom"
@@ -596,6 +646,17 @@
       <DarkroomVersions {entries} {loaded} onpick={pick} onrename={rename} bind:open={versionsOpen} />
     {/if}
     <span class="spacer"></span>
+    {#if darkroom}
+      <SegControl
+        label={$t('darkroom_mode')}
+        value={darkroom.mode}
+        onchange={setMode}
+        options={[
+          { value: 'develop', label: $t('darkroom_develop'), icon: mdiTune },
+          { value: 'masks', label: $t('darkroom_mode_masks'), icon: mdiSelectionEllipse },
+        ]}
+      />
+    {/if}
     {#if darkroom}
       <SegControl
         label={$t('darkroom_compare')}
@@ -683,6 +744,7 @@
             {darkroom}
             cameraProfile={preview.render}
             {originalLens}
+            overlay={darkroom.mode === 'masks' ? maskStage : undefined}
             onframe={(pixels) => (frame = pixels)}
             onsource={(opened) => (source = opened)}
             onprofile={(state) => {
@@ -710,7 +772,24 @@
       </div>
     </main>
 
-    <aside class="right" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_develop')}>
+    <aside
+      class="right"
+      class:gone={darkroom?.panelsHidden || darkroom?.mode !== 'masks'}
+      aria-label={$t('darkroom_mode_masks')}
+    >
+      <div class="pane">
+        {#if darkroom && masking && darkroom.mode === 'masks'}
+          <Scopes {frame} />
+          <MaskPanel {darkroom} {masking} aspect={frameAspect} />
+        {/if}
+      </div>
+    </aside>
+
+    <aside
+      class="right"
+      class:gone={darkroom?.panelsHidden || darkroom?.mode === 'masks'}
+      aria-label={$t('darkroom_develop')}
+    >
       <div class="pane">
         <Scopes {frame} />
         {#if darkroom}

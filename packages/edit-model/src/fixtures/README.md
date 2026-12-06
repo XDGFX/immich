@@ -7,6 +7,9 @@
   as unreadable. Scrubbed: every `xmp:`, `xmpMM:`, `tiff:`, `exif:`, `aux:`, `exifEX:`,
   `photoshop:`, `dc:`, `xmpDM:` and `crd:` property was removed (dates, serial numbers, camera and
   lens). Its `crs:` settings and its layout are as Lightroom wrote them.
+- `ff-masks-rewritten.xmp`: one of our edits with masks, hand-written in the form Lightroom gave the
+  #14 block: fields as attributes in another order, a boolean in lower case, an escaped name, and an
+  empty `ff:Adj` and `ff:Comps` as empty elements. Every value is invented.
 - `lightroom-classic-rewrite-of-ours.xmp`: the same file with the #14 `ff:` fields replaced by two
   of our edits, written in the form Lightroom gave the #14 block: inside Adobe's one
   `rdf:Description`, each `ff:Edits` entry a nested `rdf:Description` with attributes, each part a
@@ -25,6 +28,7 @@ real, because the import keys on them.
 | File                         | What it holds                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `vsco-kodak-gold-masks.xmp`  | A VSCO profile name, Process 2012 sliders, an HSL and a calibration setting, a moved curve, one brush and one radial correction |
+| `mask-groups.xmp`            | Lightroom 11's mask groups: a range under a gradient, an AI subject, a brush, a turned radial and an intersected gradient       |
 | `vsco-tri-x.xmp`             | The VSCO Tri-X profile name with ConvertToGrayscale, a black-and-white mix setting and Auto Upright                             |
 | `adobe-color-look.xmp`       | Adobe Standard under the Adobe Color look; tone sliders, texture, clarity and dehaze moved                                      |
 | `custom-white-balance.xmp`   | A custom white balance under the Adobe Color look                                                                               |

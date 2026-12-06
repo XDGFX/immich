@@ -31,7 +31,7 @@
     type OriginalLens,
   } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
 
   let {
@@ -43,6 +43,7 @@
     onprofile,
     onsource,
     onlensfailed,
+    overlay,
   }: {
     asset: AssetResponseDto;
     darkroom: Darkroom;
@@ -57,6 +58,8 @@
     onsource?: (source: PreviewSource) => void;
     /** An Adobe lens profile the engine could not be given or refused: the photo shows without it. */
     onlensfailed?: (profile: string) => void;
+    /** Drawn over the edited photo when it shows alone: masking mode's stage. */
+    overlay?: Snippet;
   } = $props();
 
   /** Profiles given to the engine for this original, so a request may name them. */
@@ -335,7 +338,7 @@
       <span class="tag right">{$t('darkroom_after')}</span>
     </div>
   {:else}
-    <div class="single">{@render view('after')}</div>
+    <div class="single">{@render view('after')}{@render overlay?.()}</div>
   {/if}
 </div>
 

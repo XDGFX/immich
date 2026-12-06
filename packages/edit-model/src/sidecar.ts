@@ -14,6 +14,7 @@ import {
   type Parts,
 } from './edit.js';
 import { defaultValue, isCurve, type Point, type PointsField } from './field.js';
+import { decodeMasks, encodeMasks, MasksUnreadable } from './masks-codec.js';
 import { migrate, MIGRATIONS, type Migration } from './migrations.js';
 import { RDF_NS, readStruct, writeFields, writeValue, type RdfStruct, type RdfValue } from './rdf.js';
 import { childElements, escapeXml, findAll, parseXml, type Span, type XmlElement } from './xml.js';
@@ -133,6 +134,14 @@ const decodePart = (name: PartName, value: RdfValue | undefined) => {
   );
 };
 
+const readMasks = (value: RdfValue | undefined) => {
+  try {
+    return decodeMasks(value);
+  } catch (error) {
+    throw error instanceof MasksUnreadable ? new Unreadable(error.message) : error;
+  }
+};
+
 const decodeEntry = (entry: RdfValue, migrations: Record<number, Migration>) => {
   if (typeof entry === 'string' || Array.isArray(entry)) {
     throw new Unreadable('An ff:Edits entry is not a struct');
@@ -162,7 +171,10 @@ const decodeEntry = (entry: RdfValue, migrations: Record<number, Migration>) => 
     formatVersion: FORMAT_VERSION,
     processVersion: toNumber(processText, 'ff:ProcessVersion'),
     importedFrom: scalar(raw.ImportedFrom, 'ff:ImportedFrom') ?? null,
-    parts: Object.fromEntries(PART_NAMES.map((name) => [name, decodePart(name, raw[pascal(name)])])) as Parts,
+    parts: {
+      ...Object.fromEntries(PART_NAMES.map((name) => [name, decodePart(name, raw[pascal(name)])])),
+      masks: readMasks(raw.Masks),
+    } as Parts,
   };
   return { edit, current: currentText === undefined ? false : toBoolean(currentText, 'ff:Current') };
 };
@@ -238,6 +250,9 @@ const encodeEntry = (edit: Edit, current: boolean): RdfStruct => {
       }
     }
     entry[name] = part;
+  }
+  if (edit.parts.masks?.length) {
+    entry.masks = encodeMasks(edit.parts.masks);
   }
   return entry;
 };
