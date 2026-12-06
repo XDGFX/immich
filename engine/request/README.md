@@ -451,15 +451,18 @@ request version 3 and full-size regions:
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
-| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
+| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
 | `frameSize(image)` | `{ width, height }` of an opened original's full-size render (after its orientation): the frame a `region` is given in, and the size `GET /original` reports. |
 | `filmHalation(stockId)` | Resolves to a film's own halation in the Effects panel's numbers, `{ amount, radius, colour }` (`effects.halation`), read from its pack: what the panel starts from when a film is set. Rejects for a film the bundle does not carry. |
 
 The scene pass (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation)
 runs in a worker of its own on the CPU (wasm SIMD) before each render that asks for it, whichever
 developer then runs; its result is kept per prepared frame while its values stay the same, so
-moving any other control does not run it again. Its cost grows with the frame: a 1600-pixel preview
-is quick, a full-size whole frame is not, which is what `region` is for. Its module
+moving any other control does not run it again. A newer render's pass of the same frame stops an
+older one still waiting or running (that render rejects with an Error whose `superseded` is true,
+for the app to drop quietly), so dragging a slider
+runs the pass for the latest value, not for every value on the way. Its cost grows with the
+frame: a 1600-pixel preview is quick, a full-size whole frame is not, which is what `region` is for. Its module
 (`immich/detail.wasm`, under a megabyte) is fetched with the first render that asks for it.
 
 A film's pack is fetched the first time a render uses it, not at page load. A camera profile is
