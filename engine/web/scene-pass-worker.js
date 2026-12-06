@@ -24,8 +24,18 @@ self.onmessage = async ({ data }) => {
       module = await factory({ locateFile: (name) => relatedAssetUrl(name, data.moduleURL) })
     }
     if (data.kind === 'plan') {
-      const reach = withFloats(data.values, (at) => module._detail_plan(at, data.values.length, data.scale, data.width, data.height))
-      self.postMessage({ reach })
+      // The masks (engine/request/masks.mjs) as doubles beside the values.
+      const masks = data.masks ?? []
+      const blob = module._malloc(Math.max(8, masks.length * 8))
+      if (!blob) throw new Error('Not enough memory for the scene pass.')
+      try {
+        module.HEAPF64.set(masks, blob / 8)
+        const reach = withFloats(data.values, (at) =>
+          module._detail_plan(at, data.values.length, data.scale, data.width, data.height, blob, masks.length))
+        self.postMessage({ reach, grids: module._detail_grids() === 1 })
+      } finally {
+        module._free(blob)
+      }
     } else if (data.kind === 'rows') {
       withFloats(data.pixels, (at) => module._detail_rows(at, data.top, data.rows))
       self.postMessage({})

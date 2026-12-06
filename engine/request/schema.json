@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "requestVersion": { "enum": [1, 2, 3, 4], "default": 4 },
+    "requestVersion": { "enum": [1, 2, 3, 4, 5], "default": 5 },
     "processVersion": { "enum": [1], "default": 1 },
     "film": {
       "type": "object",
@@ -252,6 +252,15 @@
         "vignetteMidpoint": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 }
       }
     },
+    "masks": {
+      "description": "Local adjustments (version 5): each mask's components select where its adjustments apply. README.md, \"Version 5: masks\".",
+      "type": "array",
+      "since": 5,
+      "minItems": 0,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/mask" },
+      "default": []
+    },
     "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 0 },
     "cameraProfile": {
       "description": "The camera profile by name; absent is Camera default. Version 2 only: a version-1 request carrying it is refused.",
@@ -295,6 +304,104 @@
         "items": { "type": "number", "minimum": 0, "maximum": 255 }
       },
       "default": [[0, 0], [255, 255]]
+    },
+    "mask": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "adjustments": { "$ref": "#/$defs/localAdjustments" },
+        "comps": { "type": "array", "minItems": 0, "maxItems": 32, "items": { "$ref": "#/$defs/maskComp" }, "default": [] }
+      }
+    },
+    "localAdjustments": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposure": { "type": "number", "minimum": -4, "maximum": 4, "default": 0 },
+        "contrast": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "highlights": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "shadows": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "whites": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "blacks": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "temp": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "tint": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "hue": { "type": "number", "minimum": -180, "maximum": 180, "default": 0 },
+        "saturation": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "colourHue": { "type": "number", "minimum": 0, "maximum": 360, "default": 0 },
+        "colourSat": { "type": "number", "minimum": 0, "maximum": 100, "default": 0 },
+        "texture": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "clarity": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "dehaze": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "sharpness": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "noise": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "moire": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 },
+        "defringe": { "type": "number", "minimum": -100, "maximum": 100, "default": 0 }
+      }
+    },
+    "maskComp": {
+      "type": "object",
+      "discriminator": "kind",
+      "oneOf": [{ "$ref": "#/$defs/brushComp" }, { "$ref": "#/$defs/linearComp" }, { "$ref": "#/$defs/radialComp" }]
+    },
+    "brushComp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "strokes"],
+      "properties": {
+        "kind": { "const": "brush" },
+        "op": { "enum": ["add", "subtract", "intersect"], "default": "add" },
+        "invert": { "type": "boolean", "default": false },
+        "strokes": { "type": "array", "minItems": 0, "maxItems": 1000, "items": { "$ref": "#/$defs/stroke" } }
+      }
+    },
+    "stroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pts"],
+      "properties": {
+        "size": { "type": "number", "minimum": 0, "maximum": 400, "default": 20 },
+        "feather": { "type": "number", "minimum": 0, "maximum": 100, "default": 60 },
+        "flow": { "type": "number", "minimum": 0, "maximum": 100, "default": 100 },
+        "density": { "type": "number", "minimum": 0, "maximum": 100, "default": 100 },
+        "erase": { "type": "boolean", "default": false },
+        "pts": { "type": "array", "minItems": 0, "maxItems": 10000, "items": { "$ref": "#/$defs/point" } }
+      }
+    },
+    "linearComp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "a", "b"],
+      "properties": {
+        "kind": { "const": "linear" },
+        "op": { "enum": ["add", "subtract", "intersect"], "default": "add" },
+        "invert": { "type": "boolean", "default": false },
+        "a": { "$ref": "#/$defs/point" },
+        "b": { "$ref": "#/$defs/point" }
+      }
+    },
+    "radialComp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "c", "rx", "ry"],
+      "properties": {
+        "kind": { "const": "radial" },
+        "op": { "enum": ["add", "subtract", "intersect"], "default": "add" },
+        "invert": { "type": "boolean", "default": false },
+        "c": { "$ref": "#/$defs/point" },
+        "rx": { "type": "number", "minimum": 0, "maximum": 10 },
+        "ry": { "type": "number", "minimum": 0, "maximum": 10 },
+        "angle": { "type": "number", "minimum": -360, "maximum": 360, "default": 0 },
+        "feather": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 }
+      }
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number", "minimum": -10, "maximum": 11 },
+        "y": { "type": "number", "minimum": -10, "maximum": 11 }
+      }
     }
   }
 }

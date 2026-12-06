@@ -11,6 +11,8 @@
 #include <cstring>
 #include <vector>
 
+#include "Masks.h"
+
 namespace fotufilm::immich {
 
 /// The request's values, in the order engine/request/immich-controls.mjs DETAIL_FIELDS gives them:
@@ -83,13 +85,17 @@ struct DetailPlan {
     /// side (clipped to the frame) develops its interior exactly as the whole frame would.
     int32_t reach = 0;
     bool active = false;
+    /// Which stages run: on by the global value or by any mask's local one.
+    bool on_noise = false, on_texture = false, on_clarity = false, on_dehaze = false, on_sharpen = false;
+    /// Whether the local stage runs: some mask applies light or colour.
+    bool on_local = false;
 
-    bool noise_luminance() const { return values[kNoiseLuminance] > 0; }
+    bool noise_luminance() const { return on_noise; }
     bool noise_colour() const { return values[kNoiseColour] > 0; }
-    bool texture() const { return values[kTexture] != 0; }
-    bool clarity_on() const { return values[kClarity] != 0; }
-    bool dehaze_on() const { return values[kDehaze] != 0; }
-    bool sharpen_on() const { return values[kSharpenAmount] > 0; }
+    bool texture() const { return on_texture; }
+    bool clarity_on() const { return on_clarity; }
+    bool dehaze_on() const { return on_dehaze; }
+    bool sharpen_on() const { return on_sharpen; }
     bool halation_on() const { return values[kHalationAmount] > 0; }
 };
 
@@ -99,15 +105,22 @@ constexpr float kHalationLeastSigma = 2.0f;
 /// The pass's sizes for a frame of `frame_width` × `frame_height` rendered at `scale` pixels per
 /// pixel of the original. Fine detail (noise, texture, sharpening) is sized in the original's
 /// pixels, so a preview shows it as the full-size render would look scaled down; clarity, dehaze and
-/// halation are sized by the frame.
+/// halation are sized by the frame. `masks` (none when null) switch on the stages they apply.
 inline DetailPlan plan_detail(const float *values, int count, float scale, int frame_width,
-                              int frame_height) {
+                              int frame_height, const MaskSet *masks = nullptr) {
 #pragma clang fp contract(off)
     DetailPlan plan;
     for (int i = 0; i < kDetailFieldCount && i < count; ++i) plan.values[i] = values[i];
     plan.frame_width = std::max(1, frame_width);
     plan.frame_height = std::max(1, frame_height);
     const float *v = plan.values;
+    auto local = [&](int field) { return masks && masks->uses(field); };
+    plan.on_noise = v[kNoiseLuminance] > 0 || local(kLocalNoise);
+    plan.on_texture = v[kTexture] != 0 || local(kLocalTexture);
+    plan.on_clarity = v[kClarity] != 0 || local(kLocalClarity);
+    plan.on_dehaze = v[kDehaze] != 0 || local(kLocalDehaze);
+    plan.on_sharpen = v[kSharpenAmount] > 0 || local(kLocalSharpness);
+    for (int field = kLocalExposure; field <= kLocalSwatchBlue; ++field) plan.on_local = plan.on_local || local(field);
     const float shortest = float(std::min(plan.frame_width, plan.frame_height));
     plan.luminance = detail_blur(std::max(0.5f, 1.5f * scale));
     plan.colour = detail_blur(
@@ -129,7 +142,7 @@ inline DetailPlan plan_detail(const float *values, int count, float scale, int f
     if (plan.sharpen_on()) fine = std::max(fine, plan.sharpen.radius + 1);  // its slope
     plan.reach = noise + fine;
     plan.active = plan.noise_luminance() || plan.noise_colour() || plan.texture() || plan.clarity_on()
-        || plan.dehaze_on() || plan.sharpen_on() || plan.halation_on();
+        || plan.dehaze_on() || plan.sharpen_on() || plan.halation_on() || plan.on_local;
     return plan;
 }
 

@@ -223,9 +223,10 @@ export const DETAIL_FIELDS = [
 /**
  * The scene pass's values (Immich/Detail.h), in DETAIL_FIELDS order: Lightroom's numbers over 100
  * except the sharpening radius (original pixels), the halation radius (micrometres on a 35 mm
- * frame) and its colour (0–1); or null when every one leaves the scene as it is.
+ * frame) and its colour (0–1); or null when every one leaves the scene as it is, unless `always`
+ * (the masks need the pass).
  */
-export function detailParameters(parsed, defaults) {
+export function detailParameters(parsed, defaults, always = false) {
   const on = (group) => (parsed[group].enabled ? parsed[group] : defaults[group])
   const light = on('light'), sharpening = on('sharpening'), noise = on('noiseReduction')
   const halation = on('effects').halation
@@ -249,5 +250,5 @@ export function detailParameters(parsed, defaults) {
   }
   const active = values.noiseLuminance || values.noiseColour || values.texture || values.clarity
     || values.dehaze || values.sharpenAmount || values.halationAmount
-  return active ? DETAIL_FIELDS.map((field) => values[field]) : null
+  return active || always ? DETAIL_FIELDS.map((field) => values[field]) : null
 }

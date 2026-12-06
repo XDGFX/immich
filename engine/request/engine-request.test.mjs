@@ -313,3 +313,64 @@ test('geometry needs the photograph from the host; lens data it lacks is refused
     assert.deepEqual(fotufilmRequest(request, 'linux'), fotufilmRequest({}, 'linux'), JSON.stringify(request))
   assert.equal(fotufilmRequest({}, 'linux').edit.immich.geometry, null)
 })
+
+const refusedAt = (request, field) =>
+  assert.throws(
+    () => parseEngineRequest(request),
+    (error) => error instanceof EngineRequestError && error.field === field,
+    `${JSON.stringify(request).slice(0, 120)} should be refused at ${field}`,
+  )
+
+test('masks are version 5: absent by default, refused in an older request', () => {
+  assert.deepEqual(parseEngineRequest({}).masks, [])
+  refusedAt({ requestVersion: 4, masks: [] }, 'masks')
+  // What the app's toEngineMasks sends parses as it is, every default filled in.
+  const parsed = parseEngineRequest(example('masks'))
+  assert.equal(parsed.masks.length, 2)
+  assert.equal(parsed.masks[0].adjustments.exposure, 0.6)
+  assert.equal(parsed.masks[0].adjustments.moire, 0)
+  const minimal = parseEngineRequest({ masks: [{ comps: [{ kind: 'radial', c: { x: 0.5, y: 0.5 }, rx: 0.2, ry: 0.2 }] }] })
+  assert.deepEqual(minimal.masks[0].comps[0], { kind: 'radial', op: 'add', invert: false, c: { x: 0.5, y: 0.5 }, rx: 0.2, ry: 0.2, angle: 0, feather: 50 })
+  const stroke = parseEngineRequest({ masks: [{ comps: [{ kind: 'brush', strokes: [{ pts: [{ x: 0, y: 0 }] }] }] }] }).masks[0].comps[0].strokes[0]
+  assert.deepEqual(stroke, { size: 20, feather: 60, flow: 100, density: 100, erase: false, pts: [{ x: 0, y: 0 }] })
+})
+
+test('a mask component must say its kind and carry its geometry', () => {
+  refusedAt({ masks: [{ comps: [{ kind: 'range' }] }] }, 'masks.0.comps.0.kind')
+  refusedAt({ masks: [{ comps: [{}] }] }, 'masks.0.comps.0.kind')
+  refusedAt({ masks: [{ comps: [{ kind: 'linear', a: { x: 0, y: 0 } }] }] }, 'masks.0.comps.0.b')
+  refusedAt({ masks: [{ comps: [{ kind: 'radial', c: { x: 0, y: 0 }, rx: 0.1 }] }] }, 'masks.0.comps.0.ry')
+  refusedAt({ masks: [{ comps: [{ kind: 'brush' }] }] }, 'masks.0.comps.0.strokes')
+  refusedAt({ masks: [{ comps: [{ kind: 'brush', strokes: [{}] }] }] }, 'masks.0.comps.0.strokes.0.pts')
+  refusedAt({ masks: [{ comps: [{ kind: 'linear', a: { x: 0 }, b: { x: 0, y: 0 } }] }] }, 'masks.0.comps.0.a.y')
+  // A field of another kind is not this kind's.
+  refusedAt({ masks: [{ comps: [{ kind: 'linear', a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, feather: 10 }] }] }, 'masks.0.comps.0.feather')
+  refusedAt({ masks: [{ comps: [], adjustments: { vibrance: 10 } }] }, 'masks.0.adjustments.vibrance')
+  refusedAt({ masks: [{ comps: [{ kind: 'linear', op: 'xor', a: { x: 0, y: 0 }, b: { x: 1, y: 0 } }] }] }, 'masks.0.comps.0.op')
+})
+
+test('every mask count and size is bounded', () => {
+  const pt = { x: 0.5, y: 0.5 }
+  const radial = { kind: 'radial', c: pt, rx: 0.1, ry: 0.1 }
+  const brush = (strokes) => ({ kind: 'brush', strokes })
+  refusedAt({ masks: Array.from({ length: 33 }, () => ({ comps: [] })) }, 'masks')
+  assert.doesNotThrow(() => parseEngineRequest({ masks: Array.from({ length: 32 }, () => ({ comps: [] })) }))
+  refusedAt({ masks: [{ comps: Array.from({ length: 33 }, () => radial) }] }, 'masks.0.comps')
+  refusedAt({ masks: [{ comps: [brush(Array.from({ length: 1001 }, () => ({ pts: [pt] })))] }] }, 'masks.0.comps.0.strokes')
+  refusedAt({ masks: [{ comps: [brush([{ pts: Array.from({ length: 10001 }, () => pt) }])] }] }, 'masks.0.comps.0.strokes.0.pts')
+  // In all: 21 strokes of 10000 points, or 5001 strokes, across masks and components.
+  refusedAt({ masks: [{ comps: [brush(Array.from({ length: 21 }, () => ({ pts: Array.from({ length: 10000 }, () => pt) })))] }] }, 'masks')
+  refusedAt({ masks: Array.from({ length: 6 }, () => ({ comps: [brush(Array.from({ length: 1000 }, () => ({ pts: [pt] })))] })) }, 'masks')
+  // Sizes and positions.
+  for (const [comp, field] of [
+    [brush([{ size: 401, pts: [pt] }]), 'masks.0.comps.0.strokes.0.size'],
+    [brush([{ flow: 101, pts: [pt] }]), 'masks.0.comps.0.strokes.0.flow'],
+    [brush([{ pts: [{ x: 11.5, y: 0 }] }]), 'masks.0.comps.0.strokes.0.pts.0.x'],
+    [{ ...radial, rx: 10.5 }, 'masks.0.comps.0.rx'],
+    [{ ...radial, angle: 400 }, 'masks.0.comps.0.angle'],
+    [{ ...radial, feather: -1 }, 'masks.0.comps.0.feather'],
+  ])
+    refusedAt({ masks: [{ comps: [comp] }] }, field)
+  refusedAt({ masks: [{ comps: [], adjustments: { exposure: 4.5 } }] }, 'masks.0.adjustments.exposure')
+  refusedAt({ masks: [{ comps: [], adjustments: { hue: -181 } }] }, 'masks.0.adjustments.hue')
+})

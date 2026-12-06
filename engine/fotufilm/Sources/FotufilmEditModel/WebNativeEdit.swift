@@ -43,6 +43,8 @@ public struct WebNativeEdit: Decodable {
     public struct Immich: Decodable {
         public var slots: [Double]?
         public var detail: [Double]?
+        /// The masks the scene pass applies (engine/request/masks.mjs `maskBlob`), nil for none.
+        public var masks: [Double]?
         /// The geometry stage's plan (engine/request/geometry.mjs `geometryPlan`), nil for none.
         public var geometry: Geometry?
     }

@@ -116,6 +116,53 @@ const cases =
       request: { film: { stock: 'portra400' }, light: { texture: -40, clarity: 35 }, sharpening: { amount: 70, masking: 10 }, noiseReduction: { luminance: 25, colour: 30 }, vignette: { amount: -45 }, grain: { amount: 25 }, seed: 2 },
       corner: { width: 640, height: 480 },
     },
+    // Masks of all three kinds, each operation, light, colour, effects and detail, on the whole
+    // frame of an orientation-6 DNG under a film.
+    {
+      name: 'pixel10-dng--portra400-masks-whole-frame',
+      original: 'pixel10.dng',
+      request: {
+        requestVersion: 5,
+        film: { stock: 'portra400' },
+        masks: [
+          {
+            adjustments: { exposure: 0.7, contrast: 30, temp: 25, clarity: 40, sharpness: 60 },
+            comps: [
+              { kind: 'brush', strokes: [
+                { size: 16, feather: 60, flow: 70, pts: [{ x: 0.1, y: 0.3 }, { x: 0.4, y: 0.35 }, { x: 0.7, y: 0.3 }] },
+                { size: 6, feather: 20, erase: true, pts: [{ x: 0.4, y: 0.2 }, { x: 0.4, y: 0.45 }] },
+              ] },
+              { kind: 'linear', op: 'intersect', a: { x: 0.8, y: 0.5 }, b: { x: 0.5, y: 0.5 } },
+            ],
+          },
+          {
+            adjustments: { exposure: -0.6, saturation: -40, colourHue: 210, colourSat: 40, texture: 30, noise: 40 },
+            comps: [
+              { kind: 'radial', invert: true, c: { x: 0.5, y: 0.6 }, rx: 0.35, ry: 0.25, angle: 25, feather: 60 },
+              { kind: 'linear', op: 'subtract', a: { x: 0.5, y: 1 }, b: { x: 0.5, y: 0.8 } },
+            ],
+          },
+        ],
+      },
+    },
+    // A region at the frame's corner that a brush stroke and a gradient cross, with a local clarity
+    // and sharpness whose reach runs past the region: it must match that part of the whole frame.
+    {
+      name: 'd3200-nef--masks-corner-region',
+      original: 'd3200.nef',
+      request: {
+        requestVersion: 5,
+        film: { enabled: false },
+        masks: [
+          {
+            adjustments: { exposure: 0.8, clarity: 50, sharpness: 70 },
+            comps: [{ kind: 'brush', strokes: [{ size: 10, feather: 50, flow: 80, pts: [{ x: 0.8, y: 0.95 }, { x: 0.92, y: 0.9 }, { x: 1.05, y: 0.97 }] }] }],
+          },
+          { adjustments: { exposure: -0.7, temp: -30, dehaze: 30 }, comps: [{ kind: 'linear', a: { x: 0.85, y: 0.8 }, b: { x: 0.98, y: 0.98 } }] },
+        ],
+      },
+      corner: { width: 800, height: 600 },
+    },
   ].filter((c) => !only || c.name === only)
 if (!cases.length) fail(`No parity case is called ${only}.`)
 

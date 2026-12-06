@@ -182,6 +182,165 @@ export async function goldenSet(processVersion) {
       lens: { profile: { source: 'lensfun', maker: 'Canon', model: 'Canon EF-S 18-55mm f/3.5-5.6 IS II' } },
     }),
     golden('d3200.jpg', 'manual-lens', { requestVersion: 4, film: { enabled: false }, lens: { manualDistortion: 30, vignetteAmount: -40, vignetteMidpoint: 30 } }),
+    // Request version 5: masks (written with #35, not yet rendered). Each component kind alone, each
+    // operation, each group of local adjustments, two masks overlapping, and masks under a crop;
+    // points are turned-photograph fractions. As with version 3, effects and detail are sized to
+    // the original and show at full size in the parity test.
+    golden('d3200.nef', 'mask-brush', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: 1 },
+        comps: [{
+          kind: 'brush',
+          strokes: [
+            { size: 14, feather: 60, pts: [{ x: 0.15, y: 0.3 }, { x: 0.35, y: 0.35 }, { x: 0.55, y: 0.3 }, { x: 0.75, y: 0.4 }] },
+            { size: 10, feather: 30, flow: 40, pts: [{ x: 0.3, y: 0.65 }, { x: 0.5, y: 0.7 }, { x: 0.7, y: 0.62 }] },
+            { size: 5, feather: 20, erase: true, pts: [{ x: 0.45, y: 0.2 }, { x: 0.45, y: 0.5 }] },
+          ],
+        }],
+      }],
+    }),
+    golden('gh5.rw2', 'mask-linear', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{ adjustments: { exposure: -1, saturation: 30 }, comps: [{ kind: 'linear', a: { x: 0.5, y: 0.1 }, b: { x: 0.5, y: 0.5 } }] }],
+    }),
+    golden('dji.dng', 'portra400-mask-radial', {
+      requestVersion: 5,
+      film: { stock: 'portra400' },
+      masks: [{ adjustments: { exposure: 0.8, temp: 30 }, comps: [{ kind: 'radial', c: { x: 0.55, y: 0.45 }, rx: 0.3, ry: 0.15, angle: 35, feather: 40 }] }],
+    }),
+    golden('canon.cr2', 'mask-subtract', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: 0.9, saturation: -60 },
+        comps: [
+          { kind: 'radial', c: { x: 0.5, y: 0.5 }, rx: 0.4, ry: 0.4, feather: 30 },
+          { kind: 'linear', op: 'subtract', a: { x: 0.45, y: 0.5 }, b: { x: 0.65, y: 0.5 } },
+        ],
+      }],
+    }),
+    // The same request with moire and defringe set, which no stage reads: byte for byte the above.
+    golden('canon.cr2', 'mask-moire-defringe-ignored', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: 0.9, saturation: -60, moire: 70, defringe: -40 },
+        comps: [
+          { kind: 'radial', c: { x: 0.5, y: 0.5 }, rx: 0.4, ry: 0.4, feather: 30 },
+          { kind: 'linear', op: 'subtract', a: { x: 0.45, y: 0.5 }, b: { x: 0.65, y: 0.5 } },
+        ],
+      }],
+    }, undefined, 'canon-cr2--mask-subtract'),
+    // An orientation-6 DNG, so the brush's fractions are in the photograph after its turn.
+    golden('pixel10.dng', 'mask-intersect', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: 1.2 },
+        comps: [
+          { kind: 'brush', strokes: [{ size: 30, feather: 50, pts: [{ x: 0.2, y: 0.25 }, { x: 0.8, y: 0.75 }] }] },
+          { kind: 'linear', op: 'intersect', a: { x: 0.4, y: 0 }, b: { x: 0.6, y: 0 } },
+        ],
+      }],
+    }),
+    golden('d3200.jpg', 'mask-invert-component', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: -0.8 },
+        comps: [
+          { kind: 'linear', a: { x: 0, y: 0.8 }, b: { x: 0, y: 0.4 } },
+          { kind: 'radial', invert: true, c: { x: 0.5, y: 0.45 }, rx: 0.25, ry: 0.3, feather: 60 },
+        ],
+      }],
+    }),
+    // A mask inverted as the edit model inverts one: [radial add, linear add] becomes its first
+    // component inverted and the later `add` an inverted `intersect`.
+    golden('gh5.rw2', 'mask-stack-inverted', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: -1, saturation: -50 },
+        comps: [
+          { kind: 'radial', invert: true, c: { x: 0.35, y: 0.5 }, rx: 0.2, ry: 0.25, angle: -15, feather: 50 },
+          { kind: 'linear', op: 'intersect', invert: true, a: { x: 0.8, y: 0.5 }, b: { x: 0.6, y: 0.5 } },
+        ],
+      }],
+    }),
+    // Each group of local adjustments.
+    golden('d3200.nef', 'mask-light', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { exposure: 0.5, contrast: 50, highlights: -60, shadows: 50, whites: 30, blacks: -40 },
+        comps: [{ kind: 'radial', c: { x: 0.5, y: 0.5 }, rx: 0.35, ry: 0.4, feather: 70 }],
+      }],
+    }),
+    golden('pixel10.dng', 'mask-colour', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { temp: -50, tint: 30, hue: 40, saturation: 40, colourHue: 30, colourSat: 60 },
+        comps: [{ kind: 'linear', a: { x: 0.2, y: 0.5 }, b: { x: 0.6, y: 0.5 } }],
+      }],
+    }),
+    golden('dji.dng', 'mask-effects', {
+      requestVersion: 5,
+      film: { enabled: false },
+      masks: [{
+        adjustments: { texture: 70, clarity: 60, dehaze: 50 },
+        comps: [{ kind: 'radial', c: { x: 0.5, y: 0.4 }, rx: 0.45, ry: 0.3, feather: 40 }],
+      }],
+    }),
+    // Sharpening on the left, softening and noise reduction on the right.
+    golden('gh5.rw2', 'mask-detail', {
+      requestVersion: 5,
+      film: { enabled: false },
+      sharpening: { amount: 30 },
+      noiseReduction: { luminance: 10 },
+      masks: [
+        { adjustments: { sharpness: 90 }, comps: [{ kind: 'linear', a: { x: 0.55, y: 0.5 }, b: { x: 0.4, y: 0.5 } }] },
+        { adjustments: { sharpness: -70, noise: 60 }, comps: [{ kind: 'linear', a: { x: 0.45, y: 0.5 }, b: { x: 0.6, y: 0.5 } }] },
+      ],
+    }),
+    // Two masks whose amounts add where they overlap.
+    golden('d3200.jpg', 'masks-overlapping', {
+      requestVersion: 5,
+      film: { stock: 'portra400' },
+      masks: [
+        { adjustments: { exposure: 0.6, saturation: 30 }, comps: [{ kind: 'radial', c: { x: 0.4, y: 0.5 }, rx: 0.25, ry: 0.3, feather: 50 }] },
+        { adjustments: { exposure: 0.6, temp: 40 }, comps: [{ kind: 'radial', c: { x: 0.6, y: 0.5 }, rx: 0.25, ry: 0.3, feather: 50 }] },
+      ],
+    }),
+    // Masks follow the turned photograph: under a turned, straightened crop, and with the crop
+    // switched off but its turn kept.
+    golden('d3200.nef', 'mask-crop-turned-straightened', {
+      requestVersion: 5,
+      film: { enabled: false },
+      crop: { quarterTurns: 1, angle: -3.56, left: 0.08, top: 0.0766, right: 0.93, bottom: 0.95 },
+      masks: [{
+        adjustments: { exposure: 0.8, clarity: 30 },
+        comps: [
+          { kind: 'brush', strokes: [{ size: 12, feather: 50, pts: [{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.25 }, { x: 0.9, y: 0.2 }] }] },
+          { kind: 'linear', a: { x: 0.5, y: 1 }, b: { x: 0.5, y: 0.7 } },
+        ],
+      }],
+    }),
+    golden('canon.cr2', 'mask-turn-crop-off', {
+      requestVersion: 5,
+      film: { enabled: false },
+      crop: { enabled: false, quarterTurns: 1, left: 0.2, right: 0.8 },
+      masks: [{
+        adjustments: { exposure: -0.9 },
+        comps: [
+          { kind: 'linear', a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 0.35 } },
+          { kind: 'radial', c: { x: 0.25, y: 0.75 }, rx: 0.15, ry: 0.1, angle: 20, feather: 30 },
+        ],
+      }],
+    }),
     // Every panel switched off renders as if left out.
     golden('gh5.rw2', 'panels-off', {
       film: { stock: 'trix400', strength: 150 },

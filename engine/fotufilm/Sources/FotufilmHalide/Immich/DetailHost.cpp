@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <exception>
+#include <memory>
 #include <mutex>
 
 namespace {
@@ -41,18 +42,43 @@ Compiled &compiled() {
     return instance;
 }
 
+/// The masks for one frame: their weights at any rectangle, and what each applies.
+struct Masked {
+    fotufilm::immich::MaskSet set;
+    std::unique_ptr<fotufilm::immich::MaskRaster> raster;
+    std::vector<float> values{std::vector<float>(fotufilm::immich::kLocalFieldCount, 0.0f)};
+    std::vector<float> weights{0.0f};
+
+    Masked(const double *blob, int64_t length, int32_t frame_width, int32_t frame_height)
+        : set(fotufilm::immich::read_masks(blob, length)) {
+        if (set.empty()) return;
+        raster = std::make_unique<fotufilm::immich::MaskRaster>(set, frame_width, frame_height);
+        values.clear();
+        for (const auto &mask : set.masks) values.insert(values.end(), mask.values, mask.values + fotufilm::immich::kLocalFieldCount);
+    }
+};
+
 /// Develops the frame's rectangle (`ix`, `iy`, `iw`, `ih`) from the rectangle around it
 /// (`rx`, `ry`, `rw`, `rh`): `input` points at the frame's (`rx`, `ry`) and `output` at its
 /// (`ix`, `iy`), rows `input_stride` and `output_stride` pixels apart.
-void run(Compiled &c, const DetailPlan &plan, DetailGrids &grids, const float *input, int32_t input_stride,
-         int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output, int32_t output_stride, int32_t ix,
-         int32_t iy, int32_t iw, int32_t ih) {
+void run(Compiled &c, const DetailPlan &plan, DetailGrids &grids, Masked &masked, const float *input,
+         int32_t input_stride, int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output,
+         int32_t output_stride, int32_t ix, int32_t iy, int32_t iw, int32_t ih) {
     halide_dimension_t in_shape[3] = {{0, rw, 4}, {0, rh, input_stride * 4}, {0, 4, 1}};
     Halide::Buffer<float> in(const_cast<float *>(input), 3, in_shape);
     halide_dimension_t out_shape[3] = {{ix - rx, iw, 4}, {iy - ry, ih, output_stride * 4}, {0, 4, 1}};
     Halide::Buffer<float> out(output, 3, out_shape);
+    const int32_t count = int32_t(std::max<size_t>(1, masked.set.masks.size()));
+    Halide::Buffer<float> weights, values(masked.values.data(), fotufilm::immich::kLocalFieldCount, count);
+    if (masked.raster) {
+        masked.weights.resize(size_t(rw) * rh * count);
+        masked.raster->rasterise(rx, ry, rw, rh, masked.weights.data());
+        weights = Halide::Buffer<float>(masked.weights.data(), rw, rh, count);
+    } else {
+        weights = Halide::Buffer<float>(masked.weights.data(), 1, 1, 1);
+    }
     c.graph.input.set(in);
-    fotufilm::immich::bind_detail(c.graph, plan, grids, rx, ry, c.empty);
+    fotufilm::immich::bind_detail(c.graph, plan, grids, rx, ry, c.empty, weights, values, masked.set.exposure_gain);
     c.pipeline.realize(out);
 }
 
@@ -63,24 +89,32 @@ void report(char *error, size_t size, const char *what) {
 } // namespace
 
 extern "C" int32_t fotufilm_immich_detail_reach(const float *values, int32_t count, float scale,
-                                                int32_t frame_width, int32_t frame_height) {
-    const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, frame_width, frame_height);
-    return plan.active ? plan.reach : -1;
+                                                int32_t frame_width, int32_t frame_height, const double *masks,
+                                                int64_t mask_length) {
+    try {
+        const fotufilm::immich::MaskSet set = fotufilm::immich::read_masks(masks, mask_length);
+        const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, frame_width, frame_height, &set);
+        return plan.active ? plan.reach : -1;
+    } catch (const std::exception &) {
+        return -1;
+    }
 }
 
 extern "C" int32_t fotufilm_immich_detail_frame(float *rgba, int32_t width, int32_t height, float scale,
-                                                const float *values, int32_t count, char *error,
-                                                size_t error_size) {
-    return fotufilm_immich_detail_frame_tiles(rgba, width, height, scale, values, count, kTileWidth,
-                                              kTileHeight, error, error_size);
+                                                const float *values, int32_t count, const double *masks,
+                                                int64_t mask_length, char *error, size_t error_size) {
+    return fotufilm_immich_detail_frame_tiles(rgba, width, height, scale, values, count, masks, mask_length,
+                                              kTileWidth, kTileHeight, error, error_size);
 }
 
 extern "C" int32_t fotufilm_immich_detail_frame_tiles(float *rgba, int32_t width, int32_t height,
                                                       float scale, const float *values, int32_t count,
+                                                      const double *masks, int64_t mask_length,
                                                       int32_t tile_width, int32_t tile_height, char *error,
                                                       size_t error_size) {
     try {
-        const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, width, height);
+        Masked masked(masks, mask_length, width, height);
+        const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, width, height, &masked.set);
         if (!plan.active) return 0;
         std::lock_guard<std::mutex> guard(lock());
         Compiled &c = compiled();
@@ -110,7 +144,7 @@ extern "C" int32_t fotufilm_immich_detail_frame_tiles(float *rgba, int32_t width
                 const int32_t columns = std::min(tile_width, width - left);
                 const int32_t rx = std::max(0, left - reach), rw = std::min(width, left + columns + reach) - rx;
                 // The band's first row is the frame's row `top`.
-                run(c, plan, grids, rgba + (size_t(ry) * width + rx) * 4, width, rx, ry, rw, rh,
+                run(c, plan, grids, masked, rgba + (size_t(ry) * width + rx) * 4, width, rx, ry, rw, rh,
                     held.data() + start + size_t(left) * 4, width, left, top, columns, rows);
             }
             held_rows += rows;
@@ -132,9 +166,11 @@ extern "C" int32_t fotufilm_immich_detail_rectangle(const float *frame, const fl
                                                     int32_t width, int32_t height, int32_t origin_x,
                                                     int32_t origin_y, int32_t frame_width,
                                                     int32_t frame_height, float scale, const float *values,
-                                                    int32_t count, char *error, size_t error_size) {
+                                                    int32_t count, const double *masks, int64_t mask_length,
+                                                    char *error, size_t error_size) {
     try {
-        const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, frame_width, frame_height);
+        Masked masked(masks, mask_length, frame_width, frame_height);
+        const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, frame_width, frame_height, &masked.set);
         if (!plan.active) {
             std::copy_n(input, size_t(width) * height * 4, output);
             return 0;
@@ -144,8 +180,8 @@ extern "C" int32_t fotufilm_immich_detail_rectangle(const float *frame, const fl
         DetailGrids grids(plan);
         grids.add_rows(frame, 0, frame_height);
         grids.finish();
-        run(c, plan, grids, input, width, origin_x, origin_y, width, height, output, width, origin_x, origin_y,
-            width, height);
+        run(c, plan, grids, masked, input, width, origin_x, origin_y, width, height, output, width, origin_x,
+            origin_y, width, height);
         return 0;
     } catch (const Halide::Error &failure) {
         report(error, error_size, failure.what());
@@ -159,20 +195,24 @@ extern "C" int32_t fotufilm_immich_detail_rectangle(const float *frame, const fl
 
 #else
 
-extern "C" int32_t fotufilm_immich_detail_reach(const float *, int32_t, float, int32_t, int32_t) { return -1; }
-extern "C" int32_t fotufilm_immich_detail_frame_tiles(float *, int32_t, int32_t, float, const float *,
-                                                      int32_t, int32_t, int32_t, char *error, size_t size) {
+extern "C" int32_t fotufilm_immich_detail_reach(const float *, int32_t, float, int32_t, int32_t, const double *,
+                                                int64_t) {
+    return -1;
+}
+extern "C" int32_t fotufilm_immich_detail_frame_tiles(float *, int32_t, int32_t, float, const float *, int32_t,
+                                                      const double *, int64_t, int32_t, int32_t, char *error,
+                                                      size_t size) {
     if (error && size) std::snprintf(error, size, "built without Halide");
     return -1;
 }
 extern "C" int32_t fotufilm_immich_detail_frame(float *, int32_t, int32_t, float, const float *, int32_t,
-                                                char *error, size_t size) {
+                                                const double *, int64_t, char *error, size_t size) {
     if (error && size) std::snprintf(error, size, "built without Halide");
     return -1;
 }
 extern "C" int32_t fotufilm_immich_detail_rectangle(const float *, const float *, float *, int32_t, int32_t,
                                                     int32_t, int32_t, int32_t, int32_t, float, const float *,
-                                                    int32_t, char *error, size_t size) {
+                                                    int32_t, const double *, int64_t, char *error, size_t size) {
     if (error && size) std::snprintf(error, size, "built without Halide");
     return -1;
 }

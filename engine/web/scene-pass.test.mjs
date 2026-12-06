@@ -24,14 +24,20 @@ function frame(width, height) {
   return { data, source }
 }
 
-/** A worker whose pass replaces each sample by the mean of the samples within `reach` in its rectangle. */
-function fakeWorker(reach) {
+/**
+ * A worker whose pass replaces each sample by the mean of the samples within `reach` in its
+ * rectangle; `gridsFromMasks` says its plan needs the grids whatever the values.
+ */
+function fakeWorker(reach, gridsFromMasks = false) {
   const log = { rows: [], finished: 0, frame: null, messages: [] }
   const send = async (message) => {
     log.messages.push(message.kind)
     if (message.kind === 'plan') {
       log.frame = [message.width, message.height]
-      return { reach }
+      log.masks = message.masks
+      // As the module says: grids for clarity, dehaze or halation (or, given, for a mask's).
+      const grids = gridsFromMasks || ['clarity', 'dehaze', 'halationAmount'].some((field) => message.values[DETAIL_FIELDS.indexOf(field)] !== 0)
+      return { reach, grids }
     }
     if (message.kind === 'rows') {
       log.rows.push([message.top, message.rows])
@@ -172,4 +178,18 @@ test('a newer pass of a frame stops an older one, queued or running, which rejec
   const other = frame(40, 30).source
   const both = [run(other, values({ texture: 0.1 }), { scale: 1 }), run(source, values({ texture: 0.4 }), { scale: 1 })]
   await Promise.all(both)
+})
+
+test('masks reach the worker with the plan; the grids are fed when the plan says so; new masks plan again', async () => {
+  const { source } = frame(120, 90)
+  const { log, send } = fakeWorker(1, true)
+  const run = createScenePass(send, decode)
+  const masks = [1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 19]
+  const first = await run(source, values({}), { scale: 1, masks })
+  assert.deepEqual([...log.masks], masks)
+  assert.ok(log.rows.length > 0, 'the grids get the rows though no global grid stage is on')
+  assert.equal(await run(source, values({}), { scale: 1, masks }), first)
+  const plans = log.messages.filter((kind) => kind === 'plan').length
+  await run(source, values({}), { scale: 1, masks: [...masks.slice(0, 12), 20] })
+  assert.equal(log.messages.filter((kind) => kind === 'plan').length, plans + 1)
 })

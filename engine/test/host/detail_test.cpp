@@ -34,6 +34,15 @@ std::vector<float> floats(const std::string &path) {
     return out;
 }
 
+/// A case's masks (engine/request/masks.mjs), empty where it has none.
+std::vector<double> doubles(const std::string &path) {
+    std::ifstream file(path, std::ios::binary);
+    std::vector<char> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    std::vector<double> out(bytes.size() / 8);
+    std::memcpy(out.data(), bytes.data(), out.size() * 8);
+    return out;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -79,9 +88,12 @@ int main(int argc, char **argv) {
             continue;
         }
         const int count = int(values.size());
+        const auto masks = doubles(dir + "/" + name + ".masks");
+        const double *mask_data = masks.empty() ? nullptr : masks.data();
+        const int64_t mask_length = int64_t(masks.size());
         std::vector<float> whole = input;
-        if (fotufilm_immich_detail_frame_tiles(whole.data(), width, height, scale, values.data(), count, 1 << 20,
-                                               1 << 20, error, sizeof error) != 0) {
+        if (fotufilm_immich_detail_frame_tiles(whole.data(), width, height, scale, values.data(), count, mask_data,
+                                               mask_length, 1 << 20, 1 << 20, error, sizeof error) != 0) {
             std::printf("FAIL %s: %s\n", name.c_str(), error);
             ++failed;
             continue;
@@ -95,8 +107,8 @@ int main(int argc, char **argv) {
         bool ok = tolerance == 0 ? exact : worst <= tolerance;
         // In small tiles, in place.
         std::vector<float> tiled = input;
-        if (fotufilm_immich_detail_frame_tiles(tiled.data(), width, height, scale, values.data(), count, 17, 13, error,
-                                               sizeof error) != 0)
+        if (fotufilm_immich_detail_frame_tiles(tiled.data(), width, height, scale, values.data(), count, mask_data,
+                                               mask_length, 17, 13, error, sizeof error) != 0)
             std::printf("  in tiles: %s\n", error);
         const bool tiles_agree = std::memcmp(tiled.data(), whole.data(), n * 4) == 0;
         if (!tiles_agree)
@@ -107,7 +119,7 @@ int main(int argc, char **argv) {
                     break;
                 }
         // Rectangles, each grown by the reach.
-        const int reach = fotufilm_immich_detail_reach(values.data(), count, scale, width, height);
+        const int reach = fotufilm_immich_detail_reach(values.data(), count, scale, width, height, mask_data, mask_length);
         bool rectangles_agree = true;
         const int places[][4] = {{0, 0, 20, 15}, {width / 2 - 7, height / 2 - 5, 21, 17}, {width - 19, height - 11, 19, 11},
                                  {width / 3, 1, 9, height - 2}};
@@ -120,7 +132,7 @@ int main(int argc, char **argv) {
             for (int row = 0; row < rh; ++row)
                 std::memcpy(&region[size_t(row) * rw * 4], &input[(size_t(ry + row) * width + rx) * 4], size_t(rw) * 16);
             fotufilm_immich_detail_rectangle(input.data(), region.data(), developed.data(), rw, rh, rx, ry, width, height,
-                                             scale, values.data(), count, error, sizeof error);
+                                             scale, values.data(), count, mask_data, mask_length, error, sizeof error);
             for (int row = 0; row < ih; ++row)
                 rectangles_agree = rectangles_agree
                     && std::memcmp(&developed[(size_t(iy - ry + row) * rw + (ix - rx)) * 4],
