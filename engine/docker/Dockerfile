@@ -249,6 +249,7 @@ COPY --from=render-build /opt/immich-render/lib /opt/immich-render/lib
 COPY --from=render-build /opt/immich-render/swift/aarch64-unknown-linux-gnu/release/Fotufilm_FotufilmCore.resources \
      /opt/immich-render/swift/aarch64-unknown-linux-gnu/release/Fotufilm_FotufilmCore.resources
 COPY --from=render-build /opt/immich-render/render /opt/immich-render/render
+COPY --from=lensfun /opt/lensfun /opt/immich-render/lensfun
 COPY request /opt/immich-render/request
 COPY fotufilm/web/src /opt/immich-render/fotufilm/web/src
 COPY fotufilm/web/package.json /opt/immich-render/fotufilm/web/package.json
@@ -264,6 +265,7 @@ USER render
 # kept in the heap (measured: a 24-megapixel raw with five films compiled peaks at 1.75 GB with
 # these, engine/render/README.md).
 ENV IMMICH_RENDER_PORT=3010 IMMICH_RENDER_ORIGINALS=/photos IMMICH_RENDER_PROFILES=/profiles \
+    IMMICH_RENDER_LENSFUN=/opt/immich-render/lensfun \
     IMMICH_RENDER_STATE=/var/lib/immich-render \
     MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_TRIM_THRESHOLD_=1048576
 EXPOSE 3010

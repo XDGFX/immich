@@ -75,7 +75,18 @@ function fakeAddon({ failingFilm = 'brokenfilm' } = {}) {
     },
     release: (pixels) => fake.freed.push(pixels),
     original: async () => ({ width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }),
-    render: async (_engine, path, json, profile) => {
+    // An opened original renders at the size its request's geometry gives (the 4th and 5th arguments).
+    open: async (_engine, path, profile) => {
+      if (path.endsWith('broken.rw2')) throw Object.assign(new Error('cannot decode'), { code: 'open' })
+      fake.opened = (fake.opened ?? 0) + 1
+      return { image: { path, profile }, width: 4, height: 2 }
+    },
+    close: () => (fake.closed = (fake.closed ?? 0) + 1),
+    render: async (_engine, target, json, profileOrWidth, height) => {
+      const opened = typeof target === 'object'
+      const path = opened ? target.path : target
+      const profile = opened ? target.profile : profileOrWidth
+      if (opened) fake.sizes = [...(fake.sizes ?? []), [profileOrWidth, height]]
       const request = JSON.parse(json)
       fake.profiles.push(profile ?? null)
       if (path.endsWith('broken.rw2')) throw Object.assign(new Error('cannot decode'), { code: 'open' })
@@ -168,8 +179,12 @@ test('every error code in the contract, for the request that earns it', async ()
     assert.deepEqual(await errorOf(await post(base, { original: '/x' })), [400, 'invalid-body'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { light: { contrats: 1 } } })), [400, 'invalid-request'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { film: { stock: 'nosuchfilm' } } })), [400, 'invalid-request'])
-    // Geometry is contract-only so far: a crop is refused before it is queued, never rendered uncropped.
-    assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { crop: { left: 0.1 } } })), [400, 'invalid-request'])
+    // A lens a container lacks is refused before it is queued, never rendered without the correction.
+    assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { lens: { builtIn: true } } })), [422, 'lens-unavailable'])
+    assert.deepEqual(
+      await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { lens: { profile: { source: 'adobe', file: 'none.lcp' } } } })),
+      [422, 'lens-unavailable'],
+    )
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'small.rw2'), request: { processVersion: 2 } })), [400, 'unsupported-process-version'])
     assert.deepEqual(await errorOf(await post(base, { original: '/etc/passwd', request: {} })), [403, 'outside-originals'])
     assert.deepEqual(await errorOf(await post(base, { original: join(photos, 'missing.rw2'), request: {} })), [404, 'original-not-found'])
@@ -204,9 +219,27 @@ test('a render answers a 16-bit PNG of the engine\'s pixels with its size, proce
   }
 })
 
+test('a crop opens the original once, renders it at the frame’s size, and closes it', async () => {
+  const fake = fakeAddon()
+  const { base, close, instance } = await serve({ fake })
+  await instance.ready
+  try {
+    assert.equal((await post(base, { original: join(photos, 'small.rw2'), request: { crop: { left: 0.5 } } })).status, 200)
+    // The fake's original is 4 × 2: half its width is a 2 × 2 frame.
+    assert.deepEqual(fake.sizes, [[2, 2]])
+    assert.deepEqual([fake.opened, fake.closed], [1, 1])
+  } finally {
+    close()
+  }
+})
+
 test('/original describes an original: its size, as-shot white, camera and camera profiles', async () => {
   const described = (base, name) => fetch(`${base}/original?path=${encodeURIComponent(join(photos, name))}`).then((r) => r.json())
-  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 } }
+  const lens = {
+    make: null, model: null, focalLength: null, aperture: null, distance: null,
+    builtIn: { kind: null, chromaticAberration: false, vignetting: false }, adobe: [], lensfun: [],
+  }
+  const white = { width: 4, height: 2, asShotWhite: { x: 0.3127, y: 0.329 }, lens }
   const without = await serve()
   const withFolder = await serve({ profiles: profilesFolder })
   await Promise.all([without.instance.ready, withFolder.instance.ready])

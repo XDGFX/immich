@@ -92,6 +92,14 @@ const cases =
       request: { film: { stock: 'portra400' }, light: { clarity: 40, dehaze: 30 }, vignette: { amount: -40 }, effects: { halation: { amount: 20 } }, sharpening: { amount: 60 } },
       region: { x: 0, y: 0, width: 700, height: 500 },
     },
+    // A region of a cropped, straightened frame with built-in lens correction, touching the frame's
+    // right and bottom edges: the geometry for that part alone, then everything after it.
+    {
+      name: 'gh5-rw2--crop-lens-region',
+      original: 'gh5.rw2',
+      request: { requestVersion: 4, film: { stock: 'portra400' }, lens: { builtIn: true }, crop: { angle: 4, left: 0.1, top: 0.1, right: 0.9, bottom: 0.9 }, sharpening: { amount: 50 } },
+      regionFromEnd: { width: 600, height: 400 },
+    },
   ].filter((c) => !only || c.name === only)
 if (!cases.length) fail(`No parity case is called ${only}.`)
 
@@ -247,6 +255,9 @@ try {
     timing.server += since(mark)
     writeFileSync(join(out, `${c.name}.png`), png)
     const container = decodePNG16(png)
+    // A region placed against the frame's right and bottom edges, once the frame's size is known.
+    if (c.regionFromEnd)
+      c.region = { x: container.width - c.regionFromEnd.width, y: container.height - c.regionFromEnd.height, ...c.regionFromEnd }
     const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(containerPath(c))}`).then((r) => r.json())
     // A profile case: the container names the camera as the case does and offers the profile; the
     // browser is handed the blob the container serves, as the app does.

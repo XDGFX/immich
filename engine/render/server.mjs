@@ -22,6 +22,7 @@ import {
 } from '../request/engine-request.mjs'
 import { createProfileStore } from './camera-profiles.mjs'
 import { createLensProfileStore, readLensProfileBlob } from './lens-profiles.mjs'
+import { createLensfunStore } from './lensfun-store.mjs'
 import { readLensData } from '../request/lens-builtin.mjs'
 import { imageSize, isSize } from './image-size.mjs'
 import { encodePNG16 } from './png16.mjs'
@@ -55,6 +56,7 @@ export const defaultConfig = () => ({
   port: Number(env('IMMICH_RENDER_PORT', 3010)),
   originals: env('IMMICH_RENDER_ORIGINALS', '/photos').split(':').filter(Boolean),
   profiles: env('IMMICH_RENDER_PROFILES', '/profiles'),
+  lensfun: env('IMMICH_RENDER_LENSFUN', '/opt/immich-render/lensfun'),
   state: env('IMMICH_RENDER_STATE', '/var/lib/immich-render'),
   films: env('IMMICH_RENDER_FILMS', '').split(',').map((film) => film.trim()).filter(Boolean),
   addon: env('IMMICH_RENDER_ADDON', new URL('immich_render.node', import.meta.url).pathname),
@@ -111,6 +113,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
   // The only reader of the profiles folder; with no folder it offers no profiles.
   const profiles = createProfileStore(config.profiles)
   const lensProfiles = createLensProfileStore(config.profiles)
+  const lensfun = createLensfunStore(config.lensfun ?? '/opt/immich-render/lensfun')
   let queue = Promise.resolve()
   let queued = 0
   // `queued` (the number accepted, the running one included) as each request joins the queue.
@@ -188,7 +191,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
       },
       adobe: (await lensProfiles.matching({ cameraMake: data.make, cameraModel: data.model, lensModel: data.lensModel, raw: !!cameraModel }))
         .map(({ name, file, digest, maker, model, matches }) => ({ name, file, digest, maker, model, matches })),
-      lensfun: [],
+      lensfun: await lensfun.matching({ cameraMake: data.make, cameraModel: data.model, lensMake: data.lensMake, lensModel: data.lensModel }),
     }
   }
 
@@ -260,11 +263,14 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
       if (!blob) throw new HttpError(422, 'lens-unavailable', `No Adobe lens profile ${profile.file ?? profile.digest} in the profiles folder.`)
       adobe = readLensProfileBlob(blob)
     }
-    if (profile?.source === 'lensfun')
-      throw new HttpError(422, 'lens-unavailable', 'This container carries no Lensfun data yet.')
+    let lensfunModel = null
+    if (profile?.source === 'lensfun') {
+      lensfunModel = await lensfun.modelFor({ cameraMake: lensData.make, cameraModel: lensData.model }, profile.maker, profile.model)
+      if (!lensfunModel) throw new HttpError(422, 'lens-unavailable', `No Lensfun lens ${profile.maker} ${profile.model}.`)
+    }
     if (parsed.lens.builtIn && !profile && !lensData.builtIn)
       throw new HttpError(422, 'lens-unavailable', 'This original carries no built-in lens correction.')
-    return { lensData, adobe }
+    return { lensData, adobe, lensfun: lensfunModel }
   }
 
   async function render(path, parsed, profile, lens) {

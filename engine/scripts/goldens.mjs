@@ -22,6 +22,14 @@ import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.
 import { goldenSet } from '../goldens/sets.mjs'
 import { fotufilmRequest } from '../request/engine-request.mjs'
 import { cameraRawVersion, writeBlobs } from './camera-raw.mjs'
+import { geometryContext, needsGeometry, originalSizes } from './geometry-context.mjs'
+
+/** Each golden's request as the Linux host takes it: a crop or lens with its original's context. */
+async function translated(goldens) {
+  const sizes = originalSizes([...new Set(goldens.filter((g) => needsGeometry(g.request)).map((g) => g.original))])
+  return Promise.all(goldens.map(async (golden) =>
+    JSON.stringify(fotufilmRequest(golden.request, 'linux', needsGeometry(golden.request) ? await geometryContext(golden, sizes) : {}))))
+}
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const build = join(engine, 'build', 'goldens')
@@ -102,11 +110,13 @@ if (command === 'check') {
         `/fixtures/originals/${golden.original}`,
         `/engine/build/goldens/pv${manifest.processVersion}/${golden.file}`,
         String(golden.maxEdge),
-        JSON.stringify(fotufilmRequest(golden.request, 'linux')),
+        null,
         `/fixtures/goldens/pv${manifest.processVersion}/${golden.file}`,
       ])
     }
   }
+  const requests = await translated(goldens)
+  lines.forEach((line, i) => (line[3] = requests[i]))
   const status = await render(lines, goldens)
   if (status) fail('\nA golden render changed. If the change is meant to alter the look, add a process version (ADR 0002).')
   checkSameAs(goldens, () => build + '/pv1')
@@ -117,12 +127,13 @@ if (command === 'check') {
   const out = join(build, `pv${version}`)
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
+  const requests = await translated(set)
   const status = await render(
-    set.map((golden) => [
+    set.map((golden, i) => [
       `/fixtures/originals/${golden.original}`,
       `/engine/build/goldens/pv${version}/${golden.file}`,
       String(golden.maxEdge),
-      JSON.stringify(fotufilmRequest(golden.request, 'linux')),
+      requests[i],
       '',
     ]),
     set,

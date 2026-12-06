@@ -2,6 +2,7 @@
 // the Linux side of the engine, and the golden-render harness's renderer.
 //
 //   render LIST
+//   render --size ORIGINAL...   (each original's full-size width and height, for a crop's plan)
 // LIST is a text file of lines
 // "ORIGINAL<TAB>OUT.png<TAB>MAX_EDGE<TAB>REQUEST_JSON[<TAB>GOLDEN.png[<TAB>PROFILE.blob]]".
 // Each line opens ORIGINAL (through the camera profile blob PROFILE.blob when given:
@@ -69,8 +70,8 @@ std::vector<std::string> split(const std::string &line) {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
-        std::fprintf(stderr, "usage: render LIST\n");
+    if (argc < 2 || (argc != 2 && std::strcmp(argv[1], "--size") != 0)) {
+        std::fprintf(stderr, "usage: render LIST | render --size ORIGINAL...\n");
         return 2;
     }
     char *error = nullptr;
@@ -78,6 +79,21 @@ int main(int argc, char **argv) {
     if (!engine) {
         std::fprintf(stderr, "engine: %s\n", error ? error : "?");
         return 1;
+    }
+    // Each original's full-size photograph (after its orientation): "size ORIGINAL WIDTH HEIGHT".
+    if (std::strcmp(argv[1], "--size") == 0) {
+        for (int i = 2; i < argc; ++i) {
+            fotufilm_image *image = fotufilm_image_open(engine, argv[i], &error);
+            if (!image) {
+                std::fprintf(stderr, "%s: %s\n", argv[i], error ? error : "?");
+                return 1;
+            }
+            uint32_t width = 0, height = 0;
+            fotufilm_render_size(image, 0, &width, &height);
+            std::printf("size %s %u %u\n", argv[i], width, height);
+            fotufilm_image_release(image);
+        }
+        return 0;
     }
     char *description = fotufilm_engine_describe(engine);
     std::printf("engine: %.120s…\n", description ? description : "");
@@ -131,9 +147,11 @@ int main(int argc, char **argv) {
             status = 1;
             continue;
         }
+        // Rows are the target's stride apart: a cropped frame is narrower than the photograph.
         std::vector<uint8_t> rgb(size_t(info.width) * info.height * 3);
-        for (size_t p = 0; p < size_t(info.width) * info.height; ++p)
-            std::memcpy(&rgb[p * 3], &rgba[p * 4], 3);
+        for (size_t y = 0; y < info.height; ++y)
+            for (size_t x = 0; x < info.width; ++x)
+                std::memcpy(&rgb[(y * info.width + x) * 3], &rgba[y * target.row_bytes + x * 4], 3);
         if (!writePNG(out, rgb, info.width, info.height)) {
             std::fprintf(stderr, "%s: could not write\n", out.c_str());
             status = 1;
