@@ -10,7 +10,7 @@ import {
   type Edit,
 } from '@immich/edit-model';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { dirname, extname, join, parse } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { OnEvent } from 'src/decorators.js';
@@ -66,13 +66,28 @@ const currentOf = ({ edits, currentId }: { edits: Edit[]; currentId: string | nu
 
 type ImageAsset = { id: string; originalPath: string };
 type Edits = { edits: Edit[]; currentId: string | null };
+/** What a change to an original's edits is given: the edits its sidecar holds, and whether it has a sidecar. */
+type Change = (
+  existing: Edit[],
+  currentId: string | null,
+  sidecar: { exists: boolean },
+) => Edits | null | Promise<Edits | null>;
 
 /** What undoing a sync did to one original. */
 export type UnsyncResult = 'restored' | 'edited-since' | 'not-synced';
 
 /**
+What a sync's save did: saved; nothing, the original's edits having changed since the edit was merged
+from them; or nothing, the original holding the sync's edit already.
+*/
+export type SyncSaveResult = { outcome: 'saved' | 'changed' | 'already'; createdSidecar?: string };
+
+/** A sidecar's text as a digest, to tell later whether anything has written to it since. */
+const digestOf = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/**
 Reads and writes of each original's sidecar, one at a time and in the order asked for, shared by every
-instance in the process (the sync job's too).
+instance in the process (the sync job's too). Across processes, the database's sidecar lock does it.
 */
 const writes = new Map<string, Promise<unknown>>();
 
@@ -112,16 +127,46 @@ export class FotufilmService extends BaseService {
 
   /**
   A sync save (#33's job, which checks access for the whole sync): stored exactly as an editor save,
-  so it counts as a save for the rendered copy's settle rules.
+  so it counts as a save for the rendered copy's settle rules. `edit` was merged from `expected`, the
+  original's edits as the job read them; in the one locked step the sidecar is read again, and only
+  if it still holds exactly those is `record` given them (the undo snapshot) and the edit written.
+  An editor save that came between is never built on blind nor snapshotted late: the job merges again.
   */
-  async saveSynced(id: string, edit: Edit): Promise<void> {
-    await this.store(await this.imageAsset(id), edit);
+  async saveSynced(
+    id: string,
+    edit: Edit,
+    expected: Edits,
+    record: (before: Edits) => Promise<void>,
+  ): Promise<SyncSaveResult> {
+    const asset = await this.imageAsset(id);
+    this.assertStorable(edit);
+    // Set in the change below, which the compiler does not follow.
+    let outcome = 'saved' as SyncSaveResult['outcome'];
+    let created = false as boolean;
+    const written = await this.writeEdits(asset, async (existing, currentId, sidecar) => {
+      if (existing.some((saved) => saved.id === edit.id)) {
+        outcome = 'already';
+        return null;
+      }
+      if (!isDeepStrictEqual({ edits: existing, currentId }, expected)) {
+        outcome = 'changed';
+        return null;
+      }
+      await record({ edits: existing, currentId });
+      created = !sidecar.exists;
+      return { edits: [...existing, edit], currentId: edit.id };
+    });
+    if (outcome !== 'saved') {
+      return { outcome };
+    }
+    await this.afterStore(asset, edit);
+    return { outcome, ...(created && written !== undefined ? { createdSidecar: digestOf(written) } : {}) };
   }
 
   /** An original's edits as its sidecar holds them now (the cached ones when it cannot be read), after any write in progress. */
   async readEdits(id: string): Promise<Edits> {
     const asset = await this.imageAsset(id);
-    return serialised(asset.id, async () =>
+    return this.locked(asset.id, async () =>
       this.editsNow(asset, await this.readText(sidecarPathFor(asset.originalPath))),
     );
   }
@@ -130,27 +175,33 @@ export class FotufilmService extends BaseService {
   Undoes a sync on one original: its edit `editId` is removed and the edit current before it is made
   current again, or, with none, the original is left with no edit of ours. An original whose current
   edit is no longer the sync's was edited since, and is left as it is. No other edit is ever removed.
+  A sidecar the sync's save created (`before.createdSidecar`, its digest) is removed with its edit
+  when nothing has written to it since, so the original is left as it was: with no sidecar of ours.
   */
-  async unsync(id: string, editId: string, before: Edits): Promise<UnsyncResult> {
+  async unsync(id: string, editId: string, before: Edits & { createdSidecar?: string }): Promise<UnsyncResult> {
     const asset = await this.imageAsset(id);
     let result = 'not-synced' as UnsyncResult;
-    await this.writeEdits(asset, (existing, currentId) => {
-      if (currentId !== editId) {
-        result = existing.some((edit) => edit.id === editId) ? 'edited-since' : 'not-synced';
-        return null;
-      }
-      result = 'restored';
-      const edits = existing.filter((edit) => edit.id !== editId);
-      const restored = edits.find((edit) => edit.id === before.currentId) ?? edits.at(-1);
-      return { edits, currentId: restored?.id ?? null };
-    });
+    await this.writeEdits(
+      asset,
+      (existing, currentId) => {
+        if (currentId !== editId) {
+          result = existing.some((edit) => edit.id === editId) ? 'edited-since' : 'not-synced';
+          return null;
+        }
+        result = 'restored';
+        const edits = existing.filter((edit) => edit.id !== editId);
+        const restored = edits.find((edit) => edit.id === before.currentId) ?? edits.at(-1);
+        return { edits, currentId: restored?.id ?? null };
+      },
+      { removeIfStill: before.createdSidecar },
+    );
     if (result === 'restored') {
       await this.afterWrite(asset, await this.fotufilmEditRepository.getCurrent(asset.id));
     }
     return result;
   }
 
-  private async store(asset: ImageAsset, edit: Edit): Promise<void> {
+  private assertStorable(edit: Edit) {
     if (edit.formatVersion !== FORMAT_VERSION) {
       throw new BadRequestException(`Edits are saved in format version ${FORMAT_VERSION}`);
     }
@@ -159,13 +210,21 @@ export class FotufilmService extends BaseService {
         `Process version ${edit.processVersion} is newer than this server's ${PROCESS_VERSION}`,
       );
     }
+  }
 
+  private async store(asset: ImageAsset, edit: Edit): Promise<void> {
+    this.assertStorable(edit);
     await this.writeEdits(asset, (existing) => ({
       edits: existing.some((saved) => saved.id === edit.id)
         ? existing.map((saved) => (saved.id === edit.id ? edit : saved))
         : [...existing, edit],
       currentId: edit.id,
     }));
+    await this.afterStore(asset, edit);
+  }
+
+  /** What follows a save of `edit` as the current edit. */
+  private async afterStore(asset: ImageAsset, edit: Edit): Promise<void> {
     await this.afterWrite(asset, edit);
 
     if (edit.importedFrom === null) {
@@ -393,13 +452,21 @@ export class FotufilmService extends BaseService {
   Writes an original's edits to its stem-named sidecar, never into the original or another file:
   `change` gets the edits the sidecar holds (or the cached ones when it cannot be read) and returns
   what to write: no edits (and no current one) take every `ff:` property out, and null writes nothing.
+  Resolves to the sidecar's text as written, when it was. With `removeIfStill`, a sidecar left with
+  no edit of ours whose text is still of that digest is removed instead of rewritten.
   */
   private writeEdits(
     asset: ImageAsset,
-    change: (existing: Edit[], currentId: string | null) => Edits | null,
-  ): Promise<void> {
+    change: Change,
+    options: { removeIfStill?: string } = {},
+  ): Promise<string | undefined> {
     // One write at a time per original: each reads what the last one wrote.
-    return serialised(asset.id, () => this.writeEditsNow(asset, change));
+    return this.locked(asset.id, () => this.writeEditsNow(asset, change, options));
+  }
+
+  /** One reader-and-writer of an original's sidecar at a time: in this process in the order asked, and across processes. */
+  private locked<T>(assetId: string, task: () => Promise<T>): Promise<T> {
+    return serialised(assetId, () => this.fotufilmEditRepository.withSidecarLock(assetId, task));
   }
 
   /** The sidecar's edits, or the cached ones when it cannot be read: an unreadable sidecar keeps them. */
@@ -414,15 +481,31 @@ export class FotufilmService extends BaseService {
     return this.fotufilmEditRepository.getEdits(asset.id);
   }
 
-  private async writeEditsNow(asset: ImageAsset, change: (existing: Edit[], currentId: string | null) => Edits | null) {
+  private async writeEditsNow(
+    asset: ImageAsset,
+    change: Change,
+    { removeIfStill }: { removeIfStill?: string },
+  ): Promise<string | undefined> {
     const sidecarPath = sidecarPathFor(asset.originalPath);
     const host = await this.readText(sidecarPath);
     const existing = await this.editsNow(asset, host);
-    const changed = change(existing.edits, existing.currentId);
+    const changed = await change(existing.edits, existing.currentId, { exists: host !== undefined });
     if (!changed) {
       return;
     }
     const { edits, currentId } = changed;
+
+    if (host !== undefined && currentId === null && edits.length === 0 && digestOf(host) === removeIfStill) {
+      // Ours alone, and as we wrote it: the original had no sidecar, and has none again.
+      assertWriteTarget(sidecarPath, asset.originalPath);
+      await this.storageRepository.unlink(sidecarPath);
+      await this.fotufilmEditRepository.replaceAll(asset.id, { edits, currentId });
+      await this.fotufilmEditRepository.setState(asset.id, { unreadableReason: null, sidecarModifiedAt: null });
+      // Immich forgets the file, and looks again for the sidecar it hid (a stem-named one).
+      await this.assetRepository.deleteFile({ assetId: asset.id, type: AssetFileType.Sidecar });
+      await this.jobRepository.queue({ name: JobName.SidecarCheck, data: { id: asset.id } });
+      return;
+    }
 
     let text: string | undefined;
     try {
@@ -461,6 +544,7 @@ export class FotufilmService extends BaseService {
     // Ask Immich to re-read the sidecar: it now holds this original's metadata too.
     await this.assetRepository.upsertFile({ assetId: asset.id, type: AssetFileType.Sidecar, path: sidecarPath });
     await this.jobRepository.queue({ name: JobName.SidecarCheck, data: { id: asset.id } });
+    return text;
   }
 
   /**

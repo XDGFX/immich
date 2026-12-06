@@ -13,6 +13,9 @@ import type {
 } from 'src/schema/tables/fotufilm-original.table.js';
 
 export type CachedEdits = { edits: Edit[]; currentId: string | null };
+
+/** The first key of the sidecar locks ('FF'). Immich's own advisory locks take one key, so never meet these. */
+const SIDECAR_LOCK = 0x46_46;
 export type OriginalState = { unreadableReason: string | null; sidecarModifiedAt: Date | null };
 export type OriginalStateRead = OriginalState & {
   renderFailure: RenderFailure | null;
@@ -159,6 +162,22 @@ export class FotufilmEditRepository {
       .values({ assetId, profileFallback })
       .onConflict((oc) => oc.column('assetId').doUpdateSet({ profileFallback }))
       .execute();
+  }
+
+  /**
+  Runs `task` holding this original's sidecar lock: one reader-and-writer of a sidecar at a time
+  across every process on the database (the API's editor saves, the worker's sync saves). The lock
+  is the session's, on a connection of its own, and goes with it if the process dies.
+  */
+  withSidecarLock<T>(assetId: string, task: () => Promise<T>): Promise<T> {
+    return this.db.connection().execute(async (connection) => {
+      await sql`select pg_advisory_lock(${SIDECAR_LOCK}::integer, hashtext(${assetId}))`.execute(connection);
+      try {
+        return await task();
+      } finally {
+        await sql`select pg_advisory_unlock(${SIDECAR_LOCK}::integer, hashtext(${assetId}))`.execute(connection);
+      }
+    });
   }
 
   /** Records the lens correction the last render fell back from, or clears it (null). */

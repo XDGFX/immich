@@ -181,15 +181,48 @@ export class FotufilmSyncRepository {
     return numUpdatedRows > 0n;
   }
 
-  /** Stores the target's snapshot unless it already has one: the first is the one from before the sync. */
+  /**
+  Stores the target's snapshot: what its sidecar held as the sync's save was about to write. The
+  save calls this in its locked step, and only while the target does not hold the sync's edit, so a
+  snapshot from a save that never happened (a restart) is replaced by the one that counts.
+  */
   async setSnapshot(syncId: string, assetId: string, before: SyncSnapshot): Promise<void> {
     await this.db
       .updateTable('fotufilm_sync_target')
       .set({ before })
       .where('syncId', '=', syncId)
       .where('assetId', '=', assetId)
-      .where('before', 'is', null)
       .execute();
+  }
+
+  /**
+  The targets among `assetIds` that another of the owner's syncs has yet to finish with: queued or
+  rendering in a sync that is running, or any saved target of one being undone.
+  */
+  async getBusyTargets(ownerId: string, assetIds: string[]): Promise<string[]> {
+    if (assetIds.length === 0) {
+      return [];
+    }
+    const rows = await this.db
+      .selectFrom('fotufilm_sync_target')
+      .innerJoin('fotufilm_sync', 'fotufilm_sync.id', 'fotufilm_sync_target.syncId')
+      .select('fotufilm_sync_target.assetId')
+      .where('fotufilm_sync.ownerId', '=', ownerId)
+      .where('fotufilm_sync_target.assetId', 'in', assetIds)
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('fotufilm_sync.status', '=', FotufilmSyncStatus.Running),
+            eb('fotufilm_sync_target.state', 'in', [FotufilmSyncTargetState.Queued, FotufilmSyncTargetState.Rendering]),
+          ]),
+          eb.and([
+            eb('fotufilm_sync.status', '=', FotufilmSyncStatus.Undoing),
+            eb('fotufilm_sync_target.state', 'in', [FotufilmSyncTargetState.Rendering, FotufilmSyncTargetState.Done]),
+          ]),
+        ]),
+      )
+      .execute();
+    return [...new Set(rows.map((row) => row.assetId))];
   }
 
   /** Every queued target of the sync is skipped. */

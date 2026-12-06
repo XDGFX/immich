@@ -14,7 +14,7 @@ import {
   type SyncLeaf,
   type SyncPhoto,
 } from '@immich/edit-model';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
@@ -36,6 +36,9 @@ import type { JobOf } from 'src/types.js';
 
 /** How long an ended sync is still listed. */
 export const RECENT_SYNC_MS = 24 * 60 * 60 * 1000;
+
+/** How often a target is merged again because its edits changed between the merge and the save. */
+const MERGE_ATTEMPTS = 3;
 
 /** Why undo left a target as it is. */
 export const EDITED_SINCE_SYNC = 'Edited since the sync, so undo left it as it is';
@@ -78,6 +81,13 @@ export class FotufilmSyncService extends BaseService {
       const asset = candidates.get(id);
       return asset !== undefined && asset.ownerId === auth.user.id && asset.isImage && !asset.isTrashed;
     };
+    // One sync at a time over a photo: two at once would each snapshot and undo around the other.
+    const busy = await this.fotufilmSyncRepository.getBusyTargets(auth.user.id, ids.filter(writable));
+    if (busy.length > 0) {
+      throw new ConflictException(
+        `Another sync is still working on ${busy.length} of these photos: wait for it, or stop it first`,
+      );
+    }
     const targets = ids
       .filter((id) => candidates.has(id))
       .map((assetId, position) => ({
@@ -171,7 +181,8 @@ export class FotufilmSyncService extends BaseService {
     // An undo that started while this target was being saved has passed it by.
     const now = await this.fotufilmSyncRepository.get(id);
     if (now && (now.status === FotufilmSyncStatus.Undoing || now.status === FotufilmSyncStatus.Undone)) {
-      await this.undoTarget({ ...target, before: target.before ?? (await this.snapshotOf(id, target.assetId)) });
+      // The snapshot is the save's, taken after this target was claimed.
+      await this.undoTarget({ ...target, before: await this.snapshotOf(id, target.assetId) });
       await this.announce(id);
     }
     return JobStatus.Success;
@@ -245,27 +256,45 @@ export class FotufilmSyncService extends BaseService {
   }
 
   /**
-  Saves the sync to one target: its snapshot first (once), then the merge of the source's ticked parts
-  into its own edit. A target that already holds the sync's edit (a retry) is not saved again.
+  Saves the sync to one target: the merge of the source's ticked parts into its own edit, with its
+  snapshot taken in the same locked step as the write (`saveSynced`). Edits saved to the target
+  between the merge and the write are merged over again, not built on blind. A target that already
+  holds the sync's edit (a retry) is not saved again.
   */
   private async syncTarget(sync: FotufilmSync, target: FotufilmSyncTarget) {
-    const existing = await this.edits.readEdits(target.assetId);
-    if (existing.edits.some((edit) => edit.id === target.editId)) {
-      await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id: target.assetId } });
-      return;
-    }
-    await this.fotufilmSyncRepository.setSnapshot(sync.id, target.assetId, existing);
-
     const asset = await this.assetRepository.getById(target.assetId);
     if (!asset) {
       throw new NotFoundException(`Asset ${target.assetId} not found`);
     }
-    const base = await this.baseFor(sync.ownerId, asset, existing);
     const photos = await this.photosFor(sync, asset.originalPath);
-    const merged = syncMerge(sync.sourceEdit, base, sync.parts, { id: target.editId, photos });
-    const { film } = merged.parts;
-    const filmName = film.enabled && film.stock ? (STOCKS[film.stock]?.name ?? film.stock) : undefined;
-    await this.edits.saveSynced(target.assetId, { ...merged, name: editName({ film: filmName, date: new Date() }) });
+    const render = () =>
+      this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id: target.assetId } });
+    for (let attempt = 0; attempt < MERGE_ATTEMPTS; attempt++) {
+      const existing = await this.edits.readEdits(target.assetId);
+      if (existing.edits.some((edit) => edit.id === target.editId)) {
+        return render();
+      }
+      const base = await this.baseFor(sync.ownerId, asset, existing);
+      const merged = syncMerge(sync.sourceEdit, base, sync.parts, { id: target.editId, photos });
+      const { film } = merged.parts;
+      const filmName = film.enabled && film.stock ? (STOCKS[film.stock]?.name ?? film.stock) : undefined;
+      const { outcome, createdSidecar } = await this.edits.saveSynced(
+        target.assetId,
+        { ...merged, name: editName({ film: filmName, date: new Date() }) },
+        existing,
+        (before) => this.fotufilmSyncRepository.setSnapshot(sync.id, target.assetId, before),
+      );
+      if (outcome === 'already') {
+        return render();
+      }
+      if (outcome === 'saved') {
+        if (createdSidecar) {
+          await this.fotufilmSyncRepository.setSnapshot(sync.id, target.assetId, { ...existing, createdSidecar });
+        }
+        return;
+      }
+    }
+    throw new Error('Its edits kept changing while the sync tried to save to it');
   }
 
   /**

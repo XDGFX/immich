@@ -2,6 +2,7 @@ import {
   automaticLens,
   newEdit,
   newMask,
+  parseCrs,
   readSidecar,
   withLensChoice,
   writeSidecar,
@@ -9,6 +10,7 @@ import {
   type OriginalLens,
   type SyncLeaf,
 } from '@immich/edit-model';
+import { ConflictException } from '@nestjs/common';
 import { Kysely } from 'kysely';
 import { existsSync } from 'node:fs';
 import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
@@ -16,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { FotufilmSyncResponseDto, FotufilmSyncStatus, FotufilmSyncTargetState } from 'src/dtos/fotufilm-sync.dto.js';
-import { AssetType, JobName, QueueName } from 'src/enum.js';
+import { AssetFileType, AssetType, JobName, QueueName } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { EventRepository } from 'src/repositories/event.repository.js';
@@ -209,6 +211,42 @@ const isEdited = async (ctx: Setup['ctx'], id: string) =>
   (await ctx.database.selectFrom('asset').select('isEdited').where('id', '=', id).executeTakeFirstOrThrow()).isEdited;
 
 const targetsOf = (ctx: Setup['ctx'], syncId: string) => ctx.get(FotufilmSyncRepository).getTargets(syncId);
+
+/** The sidecars Immich has on record for an original. */
+const sidecarFilesOf = async (ctx: Setup['ctx'], id: string) =>
+  (
+    await ctx.database
+      .selectFrom('asset_file')
+      .select('path')
+      .where('assetId', '=', id)
+      .where('type', '=', AssetFileType.Sidecar)
+      .execute()
+  ).map((file) => file.path);
+
+/** A made-up Lightroom sidecar in Lightroom's layout, with one moved slider. */
+const lightroomSidecar = (rawFileName: string) => `<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:Version="15.0"
+   crs:ProcessVersion="11.0"
+   crs:WhiteBalance="As Shot"
+   crs:Exposure2012="+0.50"
+   crs:HasSettings="True"
+   crs:AlreadyApplied="False"
+   crs:RawFileName="${rawFileName}"/>
+ </rdf:RDF>
+</x:xmpmeta>
+`;
+
+/** A raw original that is never decoded here (immich-render is faked), with Lightroom's sidecar beside it. */
+const newRawWithLightroom = async (ctx: Setup['ctx'], folder: string, ownerId: string, name: string) => {
+  const originalPath = join(folder, name);
+  await writeFile(originalPath, 'not read: immich-render is faked');
+  const sidecarPath = sidecarPathFor(originalPath);
+  await writeFile(sidecarPath, lightroomSidecar(name));
+  const { asset } = await ctx.newAsset({ ownerId, originalPath, originalFileName: name, type: AssetType.Image });
+  return { id: asset.id, originalPath, sidecarPath };
+};
 
 /** The source's edit: Portra-like film and +1 exposure, everything else at defaults. */
 const sourceEdit = () =>
@@ -518,7 +556,9 @@ describe(FotufilmSyncService.name, () => {
     await runAll();
 
     await expect(sidecarOf(hadEdits)).resolves.toEqual(before);
-    await expect(sidecarOf(hadNone)).resolves.toEqual({ kind: 'none' });
+    // It had no sidecar, and has none again: the one the sync made is gone, and Immich has forgotten it.
+    expect(existsSync(hadNone.sidecarPath)).toBe(false);
+    await expect(sidecarFilesOf(ctx, hadNone.id)).resolves.toEqual([]);
     expect(await ctx.get(FotufilmEditRepository).getEdits(hadNone.id)).toEqual({ edits: [], currentId: null });
     expect(await isEdited(ctx, hadNone.id)).toBe(false);
     const after = await sidecarOf(editedSince);
@@ -559,5 +599,253 @@ describe(FotufilmSyncService.name, () => {
       status: FotufilmSyncStatus.Finished,
       done: 2,
     });
+  });
+
+  it('leaves a sidecar it created where it is on undo, once something else has written to it', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
+    const [target] = shot.targets;
+    const started = await start(setupResult, shot, [target.id]);
+    await runAll();
+    // As Immich or another program would: something of its own, written into the file since.
+    const touched = `${await readFile(target.sidecarPath, 'utf8')}<!-- written since -->\n`;
+    await writeFile(target.sidecarPath, touched);
+
+    await sut.undo(shot.auth, started.id);
+    await runAll();
+
+    await expect(sidecarOf(target)).resolves.toEqual({ kind: 'none' });
+    await expect(readFile(target.sidecarPath, 'utf8')).resolves.toContain('<!-- written since -->');
+    await expect(sidecarFilesOf(ctx, target.id)).resolves.toEqual([target.sidecarPath]);
+  });
+
+  it("starts from a Lightroom edit, and undo leaves Lightroom's own sidecars as they were", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
+    const [jpeg] = shot.targets;
+    // A JPEG whose Lightroom edit is in a stem-named sidecar, and a raw whose sidecar is Lightroom's own.
+    const stem = join(folder.path, 'FRAME_0001.xmp');
+    await writeFile(stem, lightroomSidecar('FRAME_0001.JPG'));
+    const raw = await newRawWithLightroom(ctx, folder.path, shot.user.id, 'FRAME_0002.NEF');
+    const lightroom = lightroomSidecar('FRAME_0002.NEF');
+
+    const started = await start(setupResult, shot, [jpeg.id, raw.id], ['film.stock']);
+    await runAll();
+
+    // Each keeps Lightroom's exposure under the source's film: the base was the Lightroom edit.
+    for (const target of [jpeg, raw]) {
+      const synced = await sidecarOf(target);
+      expect(synced.kind === 'edits' && synced.edits[0].parts).toMatchObject({
+        light: { exposure: 0.5 },
+        film: { stock: sourceEdit().parts.film.stock },
+      });
+    }
+    await expect(readFile(stem, 'utf8')).resolves.toBe(lightroomSidecar('FRAME_0001.JPG'));
+    expect(parseCrs(await readFile(raw.sidecarPath, 'utf8'))).toEqual(parseCrs(lightroom));
+
+    await sut.undo(shot.auth, started.id);
+    await runAll();
+
+    // The JPEG's own sidecar was the sync's, and is gone, so Lightroom's is the one Immich reads again.
+    expect(existsSync(jpeg.sidecarPath)).toBe(false);
+    await expect(readFile(stem, 'utf8')).resolves.toBe(lightroomSidecar('FRAME_0001.JPG'));
+    // The raw's sidecar was Lightroom's before the sync: it stays, with nothing of ours and all of Lightroom's.
+    const restored = await readFile(raw.sidecarPath, 'utf8');
+    expect(readSidecar(restored)).toEqual({ kind: 'none' });
+    expect(parseCrs(restored)).toEqual(parseCrs(lightroom));
+  });
+
+  it('undoes what a cancelled sync had saved, and leaves the skipped targets untouched', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runNext, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
+    const [saved, skipped] = shot.targets;
+    const started = await start(setupResult, shot, [saved.id, skipped.id]);
+    await runNext();
+    await sut.cancel(shot.auth, started.id);
+    await runAll();
+    expect(existsSync(saved.sidecarPath)).toBe(true);
+
+    await sut.undo(shot.auth, started.id);
+    await runAll();
+
+    expect(existsSync(saved.sidecarPath)).toBe(false);
+    expect(existsSync(skipped.sidecarPath)).toBe(false);
+    const sync = await sut.get(shot.auth, started.id);
+    expect([sync.status, ...sync.targets.map((target) => target.state)]).toEqual(['undone', 'undone', 'skipped']);
+  });
+
+  it('undoes a target that was being saved when undo was asked for', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
+    const [midSave, queued] = shot.targets;
+    const started = await start(setupResult, shot, [midSave.id, queued.id]);
+    // Undo arrives as the first target's save queues its render: after its write, before the step ends.
+    const jobs = ctx.getMock(JobRepository).queue;
+    const enqueue = jobs.getMockImplementation()!;
+    let asked = false;
+    jobs.mockImplementation(async (item) => {
+      if (item.name === JobName.AssetEditThumbnailGeneration && !asked) {
+        asked = true;
+        await sut.undo(shot.auth, started.id);
+      }
+      return enqueue(item);
+    });
+
+    await runAll();
+
+    expect(asked).toBe(true);
+    expect(existsSync(midSave.sidecarPath)).toBe(false);
+    expect(existsSync(queued.sidecarPath)).toBe(false);
+    const sync = await sut.get(shot.auth, started.id);
+    expect([sync.status, ...sync.targets.map((target) => target.state)]).toEqual(['undone', 'undone', 'skipped']);
+  });
+
+  it('finishes an undo that a restart interrupted', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const before = setup();
+    const shot = await shoot(before.ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
+    const [first, second] = shot.targets;
+    const own = editWith('own-edit', (edit) => (edit.parts.light.exposure = -0.5));
+    await withEdits(first, [own], own.id);
+    const asItWas = await sidecarOf(first);
+    const started = await start(before, shot, [first.id, second.id]);
+    await before.runAll();
+    // Undo is asked for, and the server stops before its job runs.
+    await before.sut.undo(shot.auth, started.id);
+
+    const after = setup();
+    await after.sut.resume();
+    await after.runAll();
+
+    await expect(sidecarOf(first)).resolves.toEqual(asItWas);
+    expect(existsSync(second.sidecarPath)).toBe(false);
+    await expect(after.sut.get(shot.auth, started.id)).resolves.toMatchObject({ status: FotufilmSyncStatus.Undone });
+  });
+
+  it('snapshots a target as it is when the sync writes to it, not as it was when a restart interrupted', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const before = setup();
+    const shot = await shoot(before.ctx, folder.path, ['FRAME_0001.JPG']);
+    const [target] = shot.targets;
+    const own = editWith('own-edit', (edit) => (edit.parts.light.exposure = -0.5));
+    await withEdits(target, [own], own.id);
+    const started = await start(before, shot, [target.id]);
+    // The target is claimed and a snapshot taken, and the server stops before the save.
+    const syncs = before.ctx.get(FotufilmSyncRepository);
+    await syncs.claimNext(started.id);
+    await syncs.setSnapshot(started.id, target.id, { edits: [own], currentId: own.id });
+    // Meanwhile Cal saves an edit of his own.
+    const cal = editWith('cal-meanwhile', (edit) => (edit.parts.light.exposure = -1));
+    await editorService().saveEdit(shot.auth, target.id, { edit: cal });
+
+    const after = setup();
+    await after.sut.resume();
+    await after.runAll();
+    const [synced] = await targetsOf(after.ctx, started.id);
+    expect(synced.state).toBe(FotufilmSyncTargetState.Done);
+    // The sync merged over the edit Cal saved, which is the one current before it.
+    expect(synced.before).toMatchObject({ currentId: cal.id });
+
+    await after.sut.undo(shot.auth, started.id);
+    await after.runAll();
+
+    const restored = await sidecarOf(target);
+    expect(restored).toMatchObject({ kind: 'edits', currentId: cal.id });
+    expect(restored.kind === 'edits' && restored.edits.map((edit) => edit.id)).toEqual([own.id, cal.id]);
+  });
+
+  it("waits for another process's write of the same sidecar, and for no other original's", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const { ctx } = setup();
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
+    const [held, free] = shot.targets;
+    // Another process is part-way through its read-modify-write of the first original's sidecar.
+    const holder = Promise.withResolvers<void>();
+    const holding = Promise.withResolvers<void>();
+    const other = ctx.get(FotufilmEditRepository).withSidecarLock(held.id, async () => {
+      holding.resolve();
+      await holder.promise;
+    });
+    await holding.promise;
+    const editor = editorService();
+
+    const waiting = editor.saveEdit(shot.auth, held.id, { edit: sourceEdit() });
+    await editor.saveEdit(shot.auth, free.id, { edit: sourceEdit() });
+
+    expect(existsSync(free.sidecarPath)).toBe(true);
+    expect(existsSync(held.sidecarPath)).toBe(false);
+
+    holder.resolve();
+    await other;
+    await waiting;
+    await expect(sidecarOf(held)).resolves.toMatchObject({ kind: 'edits', currentId: sourceEdit().id });
+  });
+
+  it('refuses a sync over a photo another of the same owner is still working on', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG', 'FRAME_0003.JPG']);
+    const [first, shared, third] = shot.targets;
+    await start(setupResult, shot, [first.id, shared.id]);
+
+    await expect(start(setupResult, shot, [shared.id, third.id])).rejects.toBeInstanceOf(ConflictException);
+    // Photos the first sync does not touch are free.
+    await expect(start(setupResult, shot, [third.id])).resolves.toMatchObject({ total: 1 });
+
+    await runAll();
+    await expect(start(setupResult, shot, [shared.id])).resolves.toMatchObject({ total: 1 });
+  });
+
+  it('undoes one sync after another in either order: each puts back what was current before it', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
+    const [target] = shot.targets;
+    const earlier = await start(setupResult, shot, [target.id], ['light']);
+    await runAll();
+    const later = await start(setupResult, shot, [target.id], ['film.stock']);
+    await runAll();
+    const [{ editId: earlierEdit }] = await targetsOf(ctx, earlier.id);
+    const [{ editId: laterEdit }] = await targetsOf(ctx, later.id);
+
+    // The earlier sync's edit is no longer current: undoing it leaves the photo alone, and says why.
+    await sut.undo(shot.auth, earlier.id);
+    await runAll();
+    await expect(sidecarOf(target)).resolves.toMatchObject({ currentId: laterEdit });
+    expect((await targetsOf(ctx, earlier.id))[0].error).toBe(EDITED_SINCE_SYNC);
+
+    // Undoing the later one puts back what was current before it, which is the earlier sync's edit.
+    await sut.undo(shot.auth, later.id);
+    await runAll();
+    await expect(sidecarOf(target)).resolves.toMatchObject({ currentId: earlierEdit });
+  });
+
+  it('marks a target it cannot write as failed without touching its sidecar, and carries on', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
+    const [broken, sound] = shot.targets;
+    const notXml = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF>';
+    await writeFile(broken.sidecarPath, notXml);
+
+    const started = await start(setupResult, shot, [broken.id, sound.id]);
+    await runAll();
+
+    const [failed, done] = await targetsOf(ctx, started.id);
+    expect(failed).toMatchObject({ state: FotufilmSyncTargetState.Failed, error: expect.stringContaining('well-formed') });
+    await expect(readFile(broken.sidecarPath, 'utf8')).resolves.toBe(notXml);
+    expect(done.state).toBe(FotufilmSyncTargetState.Done);
+    await expect(sut.get(shot.auth, started.id)).resolves.toMatchObject({ status: FotufilmSyncStatus.Finished });
   });
 });

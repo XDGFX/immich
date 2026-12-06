@@ -406,6 +406,9 @@ export const getMocks = () => {
     fotufilmSync: automock(FotufilmSyncRepository, { strict: false }),
   };
 
+  // Immich fork: the sidecar lock runs what it guards
+  mocks.fotufilmEdit.withSidecarLock.mockImplementation((_, task) => task());
+
   // every new user gets a cluster group, which is incidental to most tests
   mocks.clusterGroup.create.mockResolvedValue(ClusterGroupFactory.create());
 

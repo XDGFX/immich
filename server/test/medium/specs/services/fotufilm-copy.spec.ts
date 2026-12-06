@@ -240,7 +240,7 @@ describe('the settle rules', () => {
 
     await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
     at(SETTLE_IDLE_MS - MINUTE);
-    await editor.saveSynced(asset.id, lookedAt(1));
+    await editor.saveSynced(asset.id, lookedAt(1), await editor.readEdits(asset.id), () => Promise.resolve());
 
     at(SETTLE_IDLE_MS);
     await expect(settledNow(state, asset.id)).resolves.toEqual([]);
