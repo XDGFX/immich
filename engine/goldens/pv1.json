@@ -1000,6 +1000,121 @@
       "sha256": "564ba107d8116dbf88c51adf0d32285dbba049deefb128830edb5fd7f7f67fa7"
     },
     {
+      "name": "d3200-nef--detail",
+      "file": "d3200-nef--detail.png",
+      "original": "d3200.nef",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "sharpening": {
+          "amount": 80,
+          "radius": 1,
+          "detail": 30,
+          "masking": 20
+        },
+        "noiseReduction": {
+          "luminance": 40,
+          "colour": 30
+        },
+        "light": {
+          "texture": 30
+        }
+      },
+      "sha256": "73a2e85a49efe5a26b4d4a263977ed8f72b78606717d542a680290c51dc25b34"
+    },
+    {
+      "name": "gh5-rw2--portra400-presence",
+      "file": "gh5-rw2--portra400-presence.png",
+      "original": "gh5.rw2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "clarity": 40,
+          "dehaze": 30
+        },
+        "vignette": {
+          "amount": -40
+        },
+        "effects": {
+          "halation": {
+            "amount": 20
+          }
+        },
+        "sharpening": {
+          "amount": 60
+        }
+      },
+      "sha256": "bf890abdb7af6c9603fe9ca15665d0b3eb52f50d7b572e553ac476d9050d995e"
+    },
+    {
+      "name": "canon-cr2--position",
+      "file": "canon-cr2--position.png",
+      "original": "canon.cr2",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "enabled": false
+        },
+        "light": {
+          "clarity": -30,
+          "dehaze": 25
+        },
+        "vignette": {
+          "amount": -50,
+          "roundness": -100,
+          "style": "colour-priority",
+          "highlights": 50
+        },
+        "grain": {
+          "amount": 40
+        },
+        "effects": {
+          "halation": {
+            "amount": 15,
+            "radius": 80
+          }
+        },
+        "seed": 7
+      },
+      "sha256": "2044431965b3631c2a42379e0b4a70f69638bbc2d2ebe2c131eacccd8d3cb56b"
+    },
+    {
+      "name": "d3200-jpg--portra400-scene-pass-corner",
+      "file": "d3200-jpg--portra400-scene-pass-corner.png",
+      "original": "d3200.jpg",
+      "maxEdge": 1024,
+      "request": {
+        "film": {
+          "stock": "portra400"
+        },
+        "light": {
+          "texture": -40,
+          "clarity": 35
+        },
+        "sharpening": {
+          "amount": 70,
+          "masking": 10
+        },
+        "noiseReduction": {
+          "luminance": 25,
+          "colour": 30
+        },
+        "vignette": {
+          "amount": -45
+        },
+        "grain": {
+          "amount": 25
+        },
+        "seed": 2
+      },
+      "sha256": "8c4aa42dd0fab158fa759bcea79c90b47c4faca9eeda227a87a3fa11f5dd8d43"
+    },
+    {
       "name": "d3200-nef--portra400-version-3-defaults",
       "file": "d3200-nef--portra400-version-3-defaults.png",
       "original": "d3200.nef",
