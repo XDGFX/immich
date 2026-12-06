@@ -22,7 +22,7 @@ import { goldenDir, goldenManifests, requireFixtures, sha256 } from './fixtures.
 import { goldenSet } from '../goldens/sets.mjs'
 import { fotufilmRequest } from '../request/engine-request.mjs'
 import { cameraRawVersion, writeBlobs } from './camera-raw.mjs'
-import { geometryContext, needsGeometry, originalSizes } from './geometry-context.mjs'
+import { geometryContext, lensfunCommit, needsGeometry, originalSizes, usesLensfun } from './geometry-context.mjs'
 
 /** Each golden's request as the Linux host takes it: a crop or lens with its original's context. */
 async function translated(goldens) {
@@ -115,6 +115,16 @@ if (command === 'check') {
       ])
     }
   }
+  // The Lensfun data must be what the goldens (and the parity run that passed with them) used: a
+  // new pin means approving again and rerunning parity, never a silent pass.
+  const commit = lensfunCommit()
+  for (const golden of goldens.filter((g) => usesLensfun(g.request)))
+    if (golden.lensfunCommit !== commit)
+      fail(
+        `${golden.name} was approved with Lensfun ${golden.lensfunCommit ?? 'unrecorded'}; this tree's data is ` +
+          `${commit ?? 'missing (run engine/scripts/build-wasm.sh)'}. Approve again (goldens.mjs approve) and rerun ` +
+          'test-parity.mjs, only before its process version first deploys.',
+      )
   const requests = await translated(goldens)
   lines.forEach((line, i) => (line[3] = requests[i]))
   const status = await render(lines, goldens)
@@ -147,6 +157,8 @@ if (command === 'check') {
     const { profileSources, ...kept } = golden
     // A profile golden records the Adobe files it was made from (path and hash, never their data).
     const sources = profileSources ? { cameraRaw: cameraRawVersion(), profileFiles: profileSources } : {}
+    // A Lensfun golden records the Lensfun commit its lens came from; check refuses another.
+    if (usesLensfun(golden.request)) sources.lensfunCommit = lensfunCommit()
     return { ...kept, ...sources, sha256: sha256(join(out, golden.file)) }
   })
   const manifest = {

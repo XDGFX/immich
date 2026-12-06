@@ -73,7 +73,9 @@ node engine/scripts/test-parity.mjs         # browser build (WebGPU and SIMD) ag
 ```
 
 Run the parity test whenever kernels, decoders, the request translator, the camera profile stage or
-the Lensfun pin change. The golden set's camera profile cases (Adobe Standard and Adobe Color on
+the Lensfun pin change. A Lensfun golden records the commit its data came from (`lensfunCommit` in
+`goldens/pv1.json`): `goldens.mjs check` refuses data of another commit, and `test-parity.mjs`
+refuses to start unless the bundle's data, the Dockerfile's `LENSFUN_COMMIT` and the goldens' agree. The golden set's camera profile cases (Adobe Standard and Adobe Color on
 the D3200, GH5 and 1100D raws) need Adobe's Camera Raw folder (this Mac's, or
 `IMMICH_CAMERA_RAW`): `goldens.mjs` and `test-parity.mjs` fail, naming it, when it is missing.
 What they derive from it (blobs, a selection) goes to a temporary folder outside the repository

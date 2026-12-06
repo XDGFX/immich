@@ -43,6 +43,24 @@ function fail(message) {
 }
 if (!existsSync(join(bundle, 'immich-engine.js'))) fail('Run engine/scripts/build-wasm.sh first.')
 requireFixtures({ goldens: false })
+// Both hosts' Lensfun data and the goldens' must be one commit: the bundle's converted data, the
+// pin the container is built at (the Dockerfile's), and what the Lensfun goldens were approved with.
+{
+  const pins = {
+    bundle: (() => {
+      try {
+        return JSON.parse(readFileSync(join(bundle, 'lensfun', 'index.json'), 'utf8')).source.commit
+      } catch {
+        return null
+      }
+    })(),
+    container: readFileSync(join(engine, 'docker', 'Dockerfile'), 'utf8').match(/ARG LENSFUN_COMMIT=(\w+)/)?.[1] ?? null,
+    goldens: [...new Set(JSON.parse(readFileSync(join(engine, 'goldens', 'pv1.json'), 'utf8')).goldens.map((g) => g.lensfunCommit).filter(Boolean))].join(',') || null,
+  }
+  if (new Set(Object.values(pins)).size !== 1 || !pins.bundle)
+    fail(`The Lensfun data differs between the bundle, the container's pin and the goldens (${JSON.stringify(pins)}): ` +
+      'build the bundle again (build-wasm.sh) and approve the goldens again (goldens.mjs approve), then rerun this.')
+}
 const sharp = createRequire(join(repo, 'server', 'package.json'))('sharp')
 const out = join(engine, 'build', 'parity')
 const synthetic = join(out, 'synthetic')

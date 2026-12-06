@@ -17,6 +17,22 @@ import { CAMERA_RAW, requireCameraRaw } from './camera-raw.mjs'
 import { fixturesDir } from './fixtures.mjs'
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const lensfunFolder = () => process.env.IMMICH_ENGINE_LENSFUN || join(engine, 'fotufilm', 'web', 'public', 'lensfun')
+
+/** Whether a request renders through a Lensfun lens. */
+export const usesLensfun = (request) => {
+  const { lens } = parseEngineRequest(request)
+  return lens.enabled && lens.profile?.source === 'lensfun'
+}
+
+/** The Lensfun commit the converted data here was made from (its index.json), or null without it. */
+export function lensfunCommit(folder = lensfunFolder()) {
+  try {
+    return JSON.parse(readFileSync(join(folder, 'index.json'), 'utf8')).source?.commit ?? null
+  } catch {
+    return null
+  }
+}
 
 /** Whether a request's crop or lens asks the geometry stage for anything. */
 export function needsGeometry(request) {
@@ -61,7 +77,7 @@ export async function geometryContext(golden, sizes) {
   const profile = lens.enabled ? lens.profile : null
   if (profile?.source === 'adobe') context.adobe = await findLensProfile(profile)
   if (profile?.source === 'lensfun') {
-    const folder = process.env.IMMICH_ENGINE_LENSFUN || join(engine, 'fotufilm', 'web', 'public', 'lensfun')
+    const folder = lensfunFolder()
     const model = await createLensfunStore(folder).modelFor({ cameraMake: lensData.make, cameraModel: lensData.model }, profile.maker, profile.model)
     if (!model) throw new Error(`No Lensfun lens ${profile.maker} ${profile.model} in ${folder} (engine/scripts/build-wasm.sh copies it there).`)
     context.lensfun = model
