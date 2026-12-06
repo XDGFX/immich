@@ -433,6 +433,13 @@ Order in the local stage: white balance, exposure, highlights and shadows, contr
 blacks, saturation, hue, the colour swatch. A mask's effects and detail act where the scene pass's
 stages are; halation (step 3's last) reads the scene before the local stage.
 
+**Cost** (Linux, 12 threads):
+- A gradient mask adds a few milliseconds to a 1600-pixel preview.
+- A brush costs by its strokes × the area each covers. One stroke of 500 points adds about 25 ms to
+  a preview; 50 strokes add about 400 ms (8.7 s on 24 MP).
+- The browser rasterises on one thread.
+- A mask's weights are rasterised again whenever the pass runs, a slider of the mask included.
+
 ### Lightroom's sliders
 
 How each control relates to the Lightroom (Process Version 2012) slider of the same name, for the

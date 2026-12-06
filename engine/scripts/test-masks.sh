@@ -18,10 +18,10 @@ exec "$ENGINE/scripts/docker.sh" linux bash -euo pipefail -c '
   rm -rf "$OUT" && mkdir -p "$OUT"
   build() {  # build SOURCE_TREE TEST BINARY
     if [[ "$2" == masks_test ]]; then
-      clang++ -std=c++17 -O2 -ffp-contract=off -I"$1" /engine/test/host/masks_test.cpp -o "$3"
+      clang++ -std=c++17 -O2 -ffp-contract=off -pthread -I"$1" /engine/test/host/masks_test.cpp -o "$3"
     else
       clang++ -std=c++17 -O1 -ffp-contract=off -DFOTUFILM_HALIDE_ENABLED -I"$1" -I"$1/include" -I/opt/halide/include \
-        /engine/test/host/detail_test.cpp "$1/Immich/DetailHost.cpp" -L/opt/halide/lib -lHalide -Wl,-rpath,/opt/halide/lib -o "$3"
+        /engine/test/host/detail_test.cpp "$1/Immich/DetailHost.cpp" -L/opt/halide/lib -lHalide -pthread -Wl,-rpath,/opt/halide/lib -o "$3"
     fi
   }
   SOURCE=/engine/fotufilm/Sources/FotufilmHalide
@@ -61,7 +61,7 @@ flow ignored|Immich/Masks.h|masks_test|s#const double rate = flow / 100 \* cover
 density does not cap|Immich/Masks.h|masks_test|s#const double d = density / 100;#const double d = 1;#
 the eraser goes to nothing, not 1 - density|Immich/Masks.h|masks_test|s#const double floor = 1 - d;#const double floor = 0;#
 the feathered share halved|Immich/Masks.h|masks_test|s#core = radius \* (1 - stroke.feather / 100);#core = radius * (1 - stroke.feather / 200);#
-a box skipped while still within reach|Immich/Masks.h|masks_test|s#> std::min(best, radius)) continue;#> std::min(best, radius) / 2) continue;#
+a box skipped while still within reach|Immich/Masks.h|masks_test|s#candidate->first > std::min(best, radius)) break;#candidate->first > std::min(best, radius) / 2) break;#
 a cell misses the boxes within the radius of it|Immich/Masks.h|masks_test|s#(box.x0 - radius - x0)#(box.x0 - x0)#
 a stroke reaches fewer pixels than it covers|Immich/Masks.h|masks_test|s#left = clampi(std::floor(fx0) - 1 - x, 0, w);#left = clampi(std::floor(fx0) + 3 - x, 0, w);#
 pixel corners, not centres|Immich/Masks.h|masks_test|s#(x + 0.5) / frame_width_#x / frame_width_#

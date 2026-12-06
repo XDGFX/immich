@@ -11,7 +11,11 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
+#include <thread>
+#endif
 
 namespace fotufilm::immich {
 
@@ -274,12 +278,29 @@ private:
         const double far = std::numeric_limits<double>::infinity();
         if (x < x0 || y < y0 || x > x1 || y > y1) return far;
         const size_t cell = size_t(int64_t((y - y0) / cell_) * columns_ + int64_t((x - x0) / cell_));
-        double best = far;
+        // The boxes within the radius, nearest first: once one is further than the best distance
+        // so far, so are the rest.
+        constexpr size_t kNear = 64;
+        std::pair<double, uint32_t> near[kNear];
+        std::vector<std::pair<double, uint32_t>> more;
+        size_t count = 0;
         for (uint32_t i = starts_[cell]; i < starts_[cell + 1]; ++i) {
             const Box &box = boxes_[members_[i]];
             const double bx = std::max(0.0, std::max(box.x0 - x, x - box.x1));
             const double by = std::max(0.0, std::max(box.y0 - y, y - box.y1));
-            if (std::sqrt(bx * bx + by * by) > std::min(best, radius)) continue;
+            const double bound = std::sqrt(bx * bx + by * by);
+            if (bound > radius) continue;
+            if (count < kNear) near[count++] = {bound, members_[i]};
+            else more.push_back({bound, members_[i]});
+        }
+        if (!more.empty()) more.insert(more.begin(), near, near + count);
+        std::pair<double, uint32_t> *first = more.empty() ? near : more.data();
+        std::pair<double, uint32_t> *last = first + (more.empty() ? count : more.size());
+        std::sort(first, last);
+        double best = far;
+        for (const auto *candidate = first; candidate != last; ++candidate) {
+            if (candidate->first > std::min(best, radius)) break;
+            const Box &box = boxes_[candidate->second];
             for (size_t s = box.first; s < box.last; ++s) {
                 const double ax = path_[2 * s], ay = path_[2 * s + 1];
                 const double dx = path_[2 * s + 2] - ax, dy = path_[2 * s + 3] - ay;
@@ -363,26 +384,51 @@ private:
     /// A component's own weight (masks.ts shapeWeight) at each pixel of the rectangle.
     void shape(const MaskComponent &comp, const std::vector<mask_detail::StrokePath> &strokes, int32_t x,
                int32_t y, int32_t w, int32_t h, std::vector<double> &out) const {
+        if (comp.kind == kMaskBrush) {
+            std::fill(out.begin(), out.end(), 0.0);
+            // Each band of rows takes every stroke in order: a pixel's strokes stay in order.
+            in_bands(h, [&](int32_t from, int32_t to) {
+                for (const mask_detail::StrokePath &stroke : strokes) {
+                    if (stroke.empty) continue;
+                    int32_t left, top, right, bottom;
+                    if (!covered(stroke, x, y, w, h, left, top, right, bottom)) continue;
+                    for (int32_t j = std::max(top, from); j < std::min(bottom, to); ++j)
+                        for (int32_t i = left; i < right; ++i) {
+                            double px, py;
+                            turned_point(x + i, y + j, px, py);
+                            double &value = out[size_t(j) * w + i];
+                            value = stroke.apply(value, stroke.coverage(px, py));
+                        }
+                }
+            });
+            return;
+        }
+        in_bands(h, [&](int32_t from, int32_t to) { gradient(comp, x, y, w, from, to, out); });
+    }
+
+    /// Runs `work(from, to)` over bands of rows [0, rows), on threads where the host has them.
+    template <typename Work>
+    static void in_bands(int32_t rows, Work &&work) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        work(0, rows);
+#else
+        const int32_t threads = std::max(1, std::min<int32_t>(int32_t(std::thread::hardware_concurrency()), rows / 16));
+        if (threads == 1) return work(0, rows);
+        std::vector<std::thread> running;
+        for (int32_t t = 1; t < threads; ++t)
+            running.emplace_back([&, t] { work(int32_t(int64_t(rows) * t / threads), int32_t(int64_t(rows) * (t + 1) / threads)); });
+        work(0, int32_t(int64_t(rows) / threads));
+        for (std::thread &thread : running) thread.join();
+#endif
+    }
+
+    /// A linear or radial gradient's weight at rows [from, to) of the rectangle.
+    void gradient(const MaskComponent &comp, int32_t x, int32_t y, int32_t w, int32_t from, int32_t to,
+                  std::vector<double> &out) const {
 #pragma clang fp contract(off)
         using mask_detail::smoothstep;
         const double *g = comp.shape;
-        if (comp.kind == kMaskBrush) {
-            std::fill(out.begin(), out.end(), 0.0);
-            for (const mask_detail::StrokePath &stroke : strokes) {
-                if (stroke.empty) continue;
-                int32_t left, top, right, bottom;
-                if (!covered(stroke, x, y, w, h, left, top, right, bottom)) continue;
-                for (int32_t j = top; j < bottom; ++j)
-                    for (int32_t i = left; i < right; ++i) {
-                        double px, py;
-                        turned_point(x + i, y + j, px, py);
-                        double &value = out[size_t(j) * w + i];
-                        value = stroke.apply(value, stroke.coverage(px, py));
-                    }
-            }
-            return;
-        }
-        for (int32_t j = 0; j < h; ++j)
+        for (int32_t j = from; j < to; ++j)
             for (int32_t i = 0; i < w; ++i) {
                 double px, py;
                 turned_point(x + i, y + j, px, py);
