@@ -11,3 +11,4 @@ export * from './lightroom/white-balance.js';
 export * from './presence.js';
 export * from './sync.js';
 export * from './preset.js';
+export * from './preset-naming.js';
