@@ -6,17 +6,17 @@ import {
   defaultPart,
   findAdobeLens,
   isUnedited,
-  lensfunUsable,
   lensProfileOf,
   lensToRender,
+  lensfunUsable,
   toRequestLens,
   withLensChoice,
   withLensProfile,
   type AdobeLensProfile,
   type Edit,
-  type LensfunLensProfile,
   type LensPart,
   type LensProfile,
+  type LensfunLensProfile,
   type OriginalLens,
 } from '@immich/edit-model';
 
@@ -36,13 +36,14 @@ const same = (a: string | null, b: string | null) => a !== null && b !== null &&
 const sameLens = (a: { maker: string | null; model: string | null }, b: { maker: string; model: string }) =>
   same(a.maker, b.maker) && same(a.model, b.model);
 
-const adobeProfile = ({
+const adobeProfile = ({ name, file, digest, maker, model }: OriginalLens['adobe'][number]): AdobeLensProfile => ({
+  source: 'adobe',
   name,
   file,
   digest,
   maker,
   model,
-}: OriginalLens['adobe'][number]): AdobeLensProfile => ({ source: 'adobe', name, file, digest, maker, model });
+});
 
 const adobeId = (profile: Pick<AdobeLensProfile, 'file' | 'digest'>) =>
   `adobe:${(profile.digest ?? profile.file ?? '').toLowerCase()}`;
@@ -67,7 +68,8 @@ lens for the original's own lens, else none.
 export const shownLens = (part: LensPart, original: OriginalLens | null): { maker: string; model: string } | null => {
   const profile = lensProfileOf(part);
   const found = profile?.source === 'adobe' && original ? findAdobeLens(original, profile) : undefined;
-  const lens = found ?? profile ?? original?.adobe.find((item) => item.matches) ?? original?.lensfun.find((item) => item.matches);
+  const lens =
+    found ?? profile ?? original?.adobe.find((item) => item.matches) ?? original?.lensfun.find((item) => item.matches);
   return lens && lens.maker && lens.model ? { maker: lens.maker, model: lens.model } : null;
 };
 
@@ -115,9 +117,7 @@ export const lensModels = (original: OriginalLens | null, maker: string, catalog
   for (const lens of loaded) {
     add(lens, 'lensfun', false);
   }
-  return [...models.values()].sort(
-    (a, b) => Number(b.detected) - Number(a.detected) || a.model.localeCompare(b.model),
-  );
+  return [...models.values()].sort((a, b) => Number(b.detected) - Number(a.detected) || a.model.localeCompare(b.model));
 };
 
 /**
@@ -253,7 +253,10 @@ The edit to save. A new edit that is nothing but the automatic lens choice is Ca
 is saved as one, so a revert still shows the original as Immich has it. An Adobe profile the
 profiles folder lacks is saved as the choice that was rendered in its place.
 */
-export const withLensToSave = (edit: Edit, { fresh, original }: { fresh: boolean; original: OriginalLens | null }): Edit => {
+export const withLensToSave = (
+  edit: Edit,
+  { fresh, original }: { fresh: boolean; original: OriginalLens | null },
+): Edit => {
   const plain = { ...edit, parts: { ...edit.parts, lens: defaultPart('lens') } };
   if (fresh && isUnedited(plain) && sameJson(edit.parts.lens, automaticLensPart(original))) {
     return plain;

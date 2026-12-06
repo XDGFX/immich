@@ -76,12 +76,9 @@ describe('profileChoices', () => {
     const part = withLensProfile(defaultPart('lens'), adobe(TELE));
     const choices = profileChoices(part, original(), shownLens(part, original()));
 
-    expect(choices.map((choice) => ('profile' in choice && 'name' in choice.profile ? choice.profile.name : choice.kind))).toEqual([
-      'none',
-      ZOOM.name,
-      TELE.name,
-      'lensfun',
-    ]);
+    expect(
+      choices.map((choice) => ('profile' in choice && 'name' in choice.profile ? choice.profile.name : choice.kind)),
+    ).toEqual(['none', ZOOM.name, TELE.name, 'lensfun']);
     expect(choices.find((choice) => choice.id === chosenProfileId(part, original()))).toMatchObject({
       kind: 'adobe',
       available: true,
@@ -131,7 +128,9 @@ describe('what the engine cannot correct', () => {
 
     expect(lensScalesInUse(lensfun, original({ aperture: null }))).toEqual({ ...all, vignettingScale: false });
     expect(lensScalesInUse(lensfun, original())).toEqual(all);
-    expect(lensScalesInUse(withLensProfile(defaultPart('lens'), adobe(TELE)), original({ aperture: null }))).toEqual(all);
+    expect(lensScalesInUse(withLensProfile(defaultPart('lens'), adobe(TELE)), original({ aperture: null }))).toEqual(
+      all,
+    );
     expect(lensScalesInUse({ ...lensfun, enabled: false }, original())).toEqual({
       distortionScale: false,
       vignettingScale: false,
@@ -141,7 +140,7 @@ describe('what the engine cannot correct', () => {
 });
 
 describe('the Make and Model menus', () => {
-  it('show the chosen profile\'s lens, and before any is chosen the lens detected', () => {
+  it("show the chosen profile's lens, and before any is chosen the lens detected", () => {
     expect(shownLens(defaultPart('lens'), original())).toEqual({ maker: ZOOM.maker, model: ZOOM.model });
     expect(shownLens(withLensProfile(defaultPart('lens'), adobe(TELE)), original())).toEqual({
       maker: TELE.maker,
@@ -192,7 +191,11 @@ describe('picking a profile', () => {
 
   it('picking Built-in drops the profile', () => {
     const lens = original({ builtIn: RW2 });
-    const part = pickProfile(withLensProfile(automaticLensPart(lens), adobe(TELE)), { id: 'built-in', kind: 'built-in' }, lens);
+    const part = pickProfile(
+      withLensProfile(automaticLensPart(lens), adobe(TELE)),
+      { id: 'built-in', kind: 'built-in' },
+      lens,
+    );
 
     expect(lensProfileOf(part)).toBeNull();
     expect(part.builtIn).toBe(true);

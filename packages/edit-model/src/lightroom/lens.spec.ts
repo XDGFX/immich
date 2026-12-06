@@ -92,7 +92,11 @@ describe("importing Lightroom's lens corrections", () => {
     const gh5 = original({ builtIn: RW2, adobe: [{ ...PRIME, matches: false }] });
     const { parts, flags } = importLightroom(fixture('lens-profile-off'), context(gh5));
 
-    expect(lensProfileOf(parts.lens)).toMatchObject({ source: 'adobe', file: PRIME.file, digest: PRIME.digest.toUpperCase() });
+    expect(lensProfileOf(parts.lens)).toMatchObject({
+      source: 'adobe',
+      file: PRIME.file,
+      digest: PRIME.digest.toUpperCase(),
+    });
     expect(parts.lens).toMatchObject({ enabled: false, builtIn: true });
     expect(toRequestLens(parts.lens)).toMatchObject({ enabled: false, builtIn: true, profile: null });
     expect(shownLensFlags(flags)).toEqual([]);
@@ -102,7 +106,10 @@ describe("importing Lightroom's lens corrections", () => {
     const { parts, flags } = importLightroom(fixture('lens-profile-off'), context(original({ builtIn: RW2 })));
 
     expect(parts.lens.distortionScale).toBe(100);
-    expect(flagOf(flags, 'LensProfileDistortionScale')).toMatchObject({ kind: 'exact', reason: { code: 'lens-unused' } });
+    expect(flagOf(flags, 'LensProfileDistortionScale')).toMatchObject({
+      kind: 'exact',
+      reason: { code: 'lens-unused' },
+    });
   });
 
   it('with no profiles folder, takes the automatic choice for a recorded profile and flags it approximated', () => {
@@ -120,7 +127,11 @@ describe("importing Lightroom's lens corrections", () => {
         usedName: `${LENSFUN_ZOOM.maker} ${LENSFUN_ZOOM.model}`,
       },
     });
-    expect(shownLensFlags(flags)).toEqual(['LensProfileName', 'LensProfileDistortionScale', 'LensProfileVignettingScale']);
+    expect(shownLensFlags(flags)).toEqual([
+      'LensProfileName',
+      'LensProfileDistortionScale',
+      'LensProfileVignettingScale',
+    ]);
   });
 
   it('falls back to built-in correction on an original that has it', () => {

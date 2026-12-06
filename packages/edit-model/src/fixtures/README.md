@@ -25,19 +25,19 @@ attributes of one `rdf:Description`, the Look as a nested struct, curves and cor
 invented, and each file holds only the settings its tests assert on. Profile and look names are
 real, because the import keys on them.
 
-| File                         | What it holds                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `vsco-kodak-gold-masks.xmp`  | A VSCO profile name, Process 2012 sliders, an HSL and a calibration setting, a moved curve, one brush and one radial correction |
-| `mask-groups.xmp`            | Lightroom 11's mask groups: a range under a gradient, an AI subject, a brush, a turned radial and an intersected gradient       |
-| `vsco-tri-x.xmp`             | The VSCO Tri-X profile name with ConvertToGrayscale, a black-and-white mix setting and Auto Upright                             |
-| `adobe-color-look.xmp`       | Adobe Standard under the Adobe Color look; tone sliders, texture, clarity and dehaze moved                                      |
-| `custom-white-balance.xmp`   | A custom white balance under the Adobe Color look                                                                               |
-| `acr-4-4.xmp`                | The old ACR 4.4 profile name                                                                                                    |
-| `adobe-adaptive.xmp`         | The "Adobe Adaptive (beta)" look                                                                                                |
-| `renamed-copy-2.xmp`         | A `X-2.xmp` whose `crs:RawFileName` names a `X-2.NEF` that does not exist                                                       |
-| `raw-file-name-mismatch.xmp` | An `X.xmp` whose `crs:RawFileName` is `X.CR2`, beside `X-2.CR2`                                                                 |
-| `no-settings.xmp`            | A sidecar with no `crs:HasSettings`: not a Lightroom edit                                                                       |
-| `curves-hsl-calibration.xmp` | Point curves (falling, straight and unreadable), the parametric curve and its splits, HSL, a mix, split toning and calibration  |
-| `detail-vignette-grade.xmp`  | Sharpening, noise reduction, texture, clarity and dehaze, the post-crop vignette, split toning and Color Grading beyond it      |
-| `lens-profile-other-lens.xmp` | A lens profile set by hand and switched on, its three scales, manual distortion and vignetting, lateral CA and purple defringe |
-| `lens-profile-off.xmp`       | A lens profile set by hand and switched off, with a distortion scale recorded                                                   |
+| File                          | What it holds                                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `vsco-kodak-gold-masks.xmp`   | A VSCO profile name, Process 2012 sliders, an HSL and a calibration setting, a moved curve, one brush and one radial correction |
+| `mask-groups.xmp`             | Lightroom 11's mask groups: a range under a gradient, an AI subject, a brush, a turned radial and an intersected gradient       |
+| `vsco-tri-x.xmp`              | The VSCO Tri-X profile name with ConvertToGrayscale, a black-and-white mix setting and Auto Upright                             |
+| `adobe-color-look.xmp`        | Adobe Standard under the Adobe Color look; tone sliders, texture, clarity and dehaze moved                                      |
+| `custom-white-balance.xmp`    | A custom white balance under the Adobe Color look                                                                               |
+| `acr-4-4.xmp`                 | The old ACR 4.4 profile name                                                                                                    |
+| `adobe-adaptive.xmp`          | The "Adobe Adaptive (beta)" look                                                                                                |
+| `renamed-copy-2.xmp`          | A `X-2.xmp` whose `crs:RawFileName` names a `X-2.NEF` that does not exist                                                       |
+| `raw-file-name-mismatch.xmp`  | An `X.xmp` whose `crs:RawFileName` is `X.CR2`, beside `X-2.CR2`                                                                 |
+| `no-settings.xmp`             | A sidecar with no `crs:HasSettings`: not a Lightroom edit                                                                       |
+| `curves-hsl-calibration.xmp`  | Point curves (falling, straight and unreadable), the parametric curve and its splits, HSL, a mix, split toning and calibration  |
+| `detail-vignette-grade.xmp`   | Sharpening, noise reduction, texture, clarity and dehaze, the post-crop vignette, split toning and Color Grading beyond it      |
+| `lens-profile-other-lens.xmp` | A lens profile set by hand and switched on, its three scales, manual distortion and vignetting, lateral CA and purple defringe  |
+| `lens-profile-off.xmp`        | A lens profile set by hand and switched off, with a distortion scale recorded                                                   |

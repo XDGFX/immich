@@ -187,7 +187,10 @@ export const automaticLens = (original: OriginalLens | null): LensChoice => {
     return { builtIn: false, profile: adobeProfile(adobe) };
   }
   const lensfun = original.lensfun.find((lens) => lens.matches && lensfunUsable(original, lens));
-  return { builtIn: false, profile: lensfun ? { source: 'lensfun', maker: lensfun.maker, model: lensfun.model } : null };
+  return {
+    builtIn: false,
+    profile: lensfun ? { source: 'lensfun', maker: lensfun.maker, model: lensfun.model } : null,
+  };
 };
 
 /**

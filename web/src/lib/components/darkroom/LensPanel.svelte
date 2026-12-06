@@ -16,8 +16,8 @@
     profileChoices,
     profileForModel,
     shownLens,
-    type LensfunCatalogue,
     type LensModel,
+    type LensfunCatalogue,
     type ProfileChoice,
   } from '#lib/darkroom/lens.ts';
   import { lensfunLenses, lensfunMakers } from '#lib/engine/lens.ts';

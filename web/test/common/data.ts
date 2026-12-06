@@ -138,7 +138,8 @@ export class MockData {
   /** `lens` may be left out: immich-render then reports none, as an older container does. */
   setFotufilmOriginal(
     assetId: string,
-    original: Omit<ResponseOf<'getFotufilmOriginal'>, 'lens'> & Partial<Pick<ResponseOf<'getFotufilmOriginal'>, 'lens'>>,
+    original: Omit<ResponseOf<'getFotufilmOriginal'>, 'lens'> &
+      Partial<Pick<ResponseOf<'getFotufilmOriginal'>, 'lens'>>,
   ) {
     this.fotufilmOriginals.set(assetId, { lens: null, ...original });
     return this;

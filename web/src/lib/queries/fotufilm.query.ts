@@ -52,7 +52,7 @@ export const getFotufilmLensProfileQuery = (assetId: string, profile: { file: st
     staleTime: Infinity,
   });
 
-const storeEdits =(edits: FotufilmEditsResponseDto, [{ id }]: [{ id: string }, ...unknown[]]) =>
+const storeEdits = (edits: FotufilmEditsResponseDto, [{ id }]: [{ id: string }, ...unknown[]]) =>
   queryClient.setQueryData(getFotufilmEditsQuery(id).queryKey, edits);
 
 /** The editor reports a refused save itself, next to the Save button, so no toast. */

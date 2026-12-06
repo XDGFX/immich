@@ -238,12 +238,7 @@ const EFFECTS: Panel = {
       label: 'darkroom_group_vignette',
       editor: 'vignette-style',
       controls: [
-        control(
-          'effects',
-          'vignetteAmount',
-          'darkroom_control_post_crop_vignette_amount',
-          grey('#0b0b0b', '#ececec'),
-        ),
+        control('effects', 'vignetteAmount', 'darkroom_control_post_crop_vignette_amount', grey('#0b0b0b', '#ececec')),
         control('effects', 'vignetteMidpoint', 'darkroom_control_midpoint', grey(), plain),
         control('effects', 'vignetteRoundness', 'darkroom_control_roundness', grey()),
         control('effects', 'vignetteFeather', 'darkroom_control_feather', grey(), plain),
