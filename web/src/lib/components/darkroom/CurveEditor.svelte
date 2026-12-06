@@ -114,21 +114,22 @@
   const nudge = (index: number, event: KeyboardEvent) => {
     const step = event.shiftKey ? 10 : 1;
     const [x, y] = points[index];
-    const next: Record<string, [number, number]> = {
+    const moves: Record<string, [number, number]> = {
       ArrowLeft: [x - step, y],
       ArrowRight: [x + step, y],
       ArrowUp: [x, y + step],
       ArrowDown: [x, y - step],
     };
+    const next = moves[event.key] as [number, number] | undefined;
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       event.stopPropagation();
       remove(index);
-    } else if (next[event.key]) {
+    } else if (next) {
       event.preventDefault();
       // The arrows belong to the point while it has focus, not to the filmstrip.
       event.stopPropagation();
-      onset(channel, movePoint(points, index, ...next[event.key]));
+      onset(channel, movePoint(points, index, ...next));
       oncommit(channel);
     }
   };

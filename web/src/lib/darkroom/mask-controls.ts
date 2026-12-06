@@ -61,9 +61,9 @@ export const GROUP_LABELS: Record<LocalGroup, Translations> = {
 };
 
 /**
- * The local slider groups, in the edit model's order. A local adjustment the engine does not render
- * yet (moiré, defringe) has no slider: an imported mask keeps its value, and the import says so.
- */
+The local slider groups, in the edit model's order. A local adjustment the engine does not render
+yet (moiré, defringe) has no slider: an imported mask keeps its value, and the import says so.
+*/
 export const LOCAL_CONTROLS: { group: LocalGroup; label: Translations; controls: Control[] }[] = (
   Object.entries(LOCAL_GROUPS) as [
     LocalGroup,

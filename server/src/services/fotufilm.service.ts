@@ -160,7 +160,7 @@ export class FotufilmService extends BaseService {
       return { outcome };
     }
     await this.afterStore(asset, edit);
-    return { outcome, ...(created && written !== undefined ? { createdSidecar: digestOf(written) } : {}) };
+    return { outcome, ...(created && written !== undefined && { createdSidecar: digestOf(written) }) };
   }
 
   /** An original's edits as its sidecar holds them now (the cached ones when it cannot be read), after any write in progress. */

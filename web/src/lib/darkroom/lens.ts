@@ -99,7 +99,7 @@ export const lensModels = (original: OriginalLens | null, maker: string, catalog
     if (!same(lens.maker, maker) || !lens.model) {
       return;
     }
-    const key = `${lens.model.toLowerCase()}`;
+    const key = lens.model.toLowerCase();
     const entry = models.get(key) ?? { maker: lens.maker, model: lens.model, sources: [], detected: false };
     if (!entry.sources.includes(source)) {
       entry.sources.push(source);
@@ -145,7 +145,7 @@ export const profileChoices = (
   for (const profile of adobe) {
     choices.push({ id: adobeId(profile), kind: 'adobe', profile: adobeProfile(profile), available: true });
   }
-  if (kept?.source === 'adobe' && !choices.some((choice) => choice.id === chosenProfileId(part, original))) {
+  if (kept?.source === 'adobe' && choices.every((choice) => choice.id !== chosenProfileId(part, original))) {
     const found = original ? findAdobeLens(original, kept) : undefined;
     choices.push({
       id: chosenProfileId(part, original),
@@ -163,7 +163,7 @@ export const profileChoices = (
     ...(kept?.source === 'lensfun' ? [kept] : []),
   ];
   for (const lens of lensfun) {
-    if (!choices.some((choice) => choice.id === lensfunId(lens))) {
+    if (choices.every((choice) => choice.id !== lensfunId(lens))) {
       choices.push({
         id: lensfunId(lens),
         kind: 'lensfun',

@@ -1,7 +1,7 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
-import { blockEngine, lastRender, recorded, useStandInEngine } from '#test/medium/stand-in-engine.ts';
+import { blockEngine, recorded, sent, useStandInEngine } from '#test/medium/stand-in-engine.ts';
 import { crsDigest, newEdit, type CrsSettings, type OriginalLens } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Page } from '@playwright/test';
@@ -182,7 +182,7 @@ test.describe('darkroom lens panel', () => {
     });
     await openEditor(page, app, { engine: true });
     const room = ui(page);
-    const rendered = async () => (await lastRender(page, 'frame'))?.request.lens;
+    const rendered = () => sent(page, 'frame', (request) => request.lens);
 
     await expect(room.builtIn).toBeVisible();
     await expect.poll(rendered).toMatchObject({ builtIn: true, profile: null });
@@ -196,9 +196,8 @@ test.describe('darkroom lens panel', () => {
       profile: { source: 'adobe', file: TELE.file, digest: TELE.digest },
     });
     // The profile's numbers came through the server and were given to the engine before a request named it.
-    expect((await recorded(page)).lensProfiles).toEqual([
-      [{ source: 'adobe', file: TELE.file, digest: TELE.digest }, blob.length],
-    ]);
+    const { lensProfiles } = await recorded(page);
+    expect(lensProfiles).toEqual([[{ source: 'adobe', file: TELE.file, digest: TELE.digest }, blob.length]]);
 
     await room.switch.click();
 

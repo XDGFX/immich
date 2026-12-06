@@ -19,8 +19,8 @@ export const giveLensProfile = async (
     image,
     {
       source: 'adobe',
-      ...(profile.file === null ? {} : { file: profile.file }),
-      ...(profile.digest === null ? {} : { digest: profile.digest }),
+      ...(profile.file !== null && { file: profile.file }),
+      ...(profile.digest !== null && { digest: profile.digest }),
     },
     new Uint8Array(blob),
   );

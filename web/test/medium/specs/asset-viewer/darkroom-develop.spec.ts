@@ -6,7 +6,9 @@ import {
   blockEngine,
   lastRender,
   recorded,
+  regionCount,
   regionRenders,
+  sent,
   useStandInEngine as serveStandInEngine,
   type Region,
 } from '#test/medium/stand-in-engine.ts';
@@ -68,7 +70,15 @@ const slide = async (slider: Locator, value: number) => {
 };
 
 /** The curve's points as the editor holds them for the channel on show. */
-const pointsOf = async (page: Page) => JSON.parse((await ui(page).curve.getAttribute('data-points'))!) as number[][];
+const pointsOf = async (page: Page) => {
+  const points = await ui(page).curve.getAttribute('data-points');
+  return JSON.parse(points!) as number[][];
+};
+/** The curve's second point: the one the specs drag and nudge. */
+const secondPoint = async (page: Page) => {
+  const points = await pointsOf(page);
+  return points[1];
+};
 
 /**
 The whole pixel on the screen nearest a place on the curve's 0–255 square (y pointing up), and the
@@ -150,7 +160,7 @@ test.describe('darkroom develop controls', () => {
       await page.mouse.move(from.screen.x, from.screen.y);
       await page.mouse.down();
       await expect(room.points).toHaveCount(3);
-      expect((await pointsOf(page))[1]).toEqual(from.point);
+      expect(await secondPoint(page)).toEqual(from.point);
       await page.mouse.move(to.screen.x, to.screen.y, { steps: 4 });
       await page.mouse.up();
 
@@ -188,7 +198,7 @@ test.describe('darkroom develop controls', () => {
       await page.mouse.move(past.screen.x, past.screen.y, { steps: 4 });
       await page.mouse.up();
       // Dragged past the point at 200, it stops one short of it.
-      expect((await pointsOf(page))[1]).toEqual([199, past.point[1]]);
+      expect(await secondPoint(page)).toEqual([199, past.point[1]]);
 
       await room.points.nth(1).dblclick();
       await expect(room.points).toHaveCount(3);
@@ -215,14 +225,14 @@ test.describe('darkroom develop controls', () => {
       await room.addPoint.focus();
       await page.keyboard.press('Enter');
       await expect(room.points).toHaveCount(3);
-      expect((await pointsOf(page))[1]).toEqual([128, 128]);
+      expect(await secondPoint(page)).toEqual([128, 128]);
 
       await room.points.nth(1).focus();
       await page.keyboard.press('ArrowUp');
       await page.keyboard.press('ArrowUp');
       await page.keyboard.press('Shift+ArrowRight');
       await page.keyboard.press('ArrowLeft');
-      expect((await pointsOf(page))[1]).toEqual([137, 130]);
+      expect(await secondPoint(page)).toEqual([137, 130]);
       // The arrows moved the point, not the shoot: the same photo is still open.
       await expect(room.file).toHaveText(photos[1].originalFileName);
 
@@ -283,7 +293,7 @@ test.describe('darkroom develop controls', () => {
       await expect(room.slider('colour', 'darkroom_band_red')).toHaveValue('20');
 
       await expect
-        .poll(async () => (await lastRender(page, 'frame'))?.request.hsl)
+        .poll(() => sent(page, 'frame', (request) => request.hsl))
         .toMatchObject({ enabled: true, hue: { red: 20 }, saturation: { orange: -30 }, luminance: { blue: 15 } });
       await saveAndExpect(page, api, {
         colour: { ...defaults.colour, hueRed: 20, saturationOrange: -30, luminanceBlue: 15 },
@@ -308,14 +318,14 @@ test.describe('darkroom develop controls', () => {
       await slide(room.slider('colour', 'darkroom_band_green'), 40);
 
       await expect
-        .poll(async () => (await lastRender(page, 'frame'))?.request.blackAndWhite)
+        .poll(() => sent(page, 'frame', (request) => request.blackAndWhite))
         .toMatchObject({ enabled: true, green: 40 });
       await saveAndExpect(page, api, {
         colour: { ...defaults.colour, hueRed: 20, blackAndWhite: true, mixGreen: 40 },
       });
 
       await room.panel('colour').getByRole('switch').click();
-      await expect.poll(async () => (await lastRender(page, 'frame'))?.request.blackAndWhite.enabled).toBe(false);
+      await expect.poll(() => sent(page, 'frame', (request) => request.blackAndWhite.enabled)).toBe(false);
 
       await room.panel('colour').getByRole('switch').click();
       await room.radio('colour', 'darkroom_treatment_colour').click();
@@ -332,7 +342,7 @@ test.describe('darkroom develop controls', () => {
     /** The region a view of the 1:1 view's size shows at the frame's centre. */
     const centred = async (page: Page): Promise<Region> => {
       const box = (await ui(page).loupeView.boundingBox())!;
-      const ratio = await page.evaluate(() => globalThis.devicePixelRatio);
+      const ratio = await page.evaluate(() => devicePixelRatio);
       const width = Math.round(box.width * ratio);
       const height = Math.round(box.height * ratio);
       return {
@@ -359,9 +369,10 @@ test.describe('darkroom develop controls', () => {
       const first = await lastRender(page, 'region');
       expect(first?.region).toEqual(region);
       // The 1:1 view and the preview render one request.
-      expect(first?.request).toEqual((await lastRender(page, 'frame'))?.request);
+      expect(first?.request).toEqual(await sent(page, 'frame', (whole) => whole));
       // The frame the region lies in is that request's: what a crop leaves, once there are crops.
-      expect((await recorded(page)).frameRequests.at(-1)).toEqual(first?.request);
+      const { frameRequests } = await recorded(page);
+      expect(frameRequests.at(-1)).toEqual(first?.request);
 
       await slide(room.slider('detail', 'darkroom_control_amount'), 80);
       await slide(room.slider('detail', 'darkroom_control_luminance'), 35);
@@ -383,11 +394,11 @@ test.describe('darkroom develop controls', () => {
       await room.loupeView.scrollIntoViewIfNeeded();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
       const start = await centred(page);
-      const ratio = await page.evaluate(() => globalThis.devicePixelRatio);
+      const ratio = await page.evaluate(() => devicePixelRatio);
       const box = (await room.loupeView.boundingBox())!;
       const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       const moves = 12;
-      const before = (await regionRenders(page)).length;
+      const before = await regionCount(page);
 
       await page.mouse.move(middle.x, middle.y);
       await page.mouse.down();
@@ -427,8 +438,8 @@ test.describe('darkroom develop controls', () => {
       expect(counts.during).toBe(counts.before);
 
       // Left to rest, the drag is rendered once, as it stands.
-      await expect.poll(async () => (await regionRenders(page)).length).toBe(counts.before + 1);
-      expect((await lastRender(page, 'region'))?.request.sharpening.amount).toBe(60);
+      await expect.poll(() => regionCount(page)).toBe(counts.before + 1);
+      expect(await sent(page, 'region', (request) => request.sharpening.amount)).toBe(60);
     });
 
     test('does not draw a render that a newer one has overtaken', async ({ page, app }) => {
@@ -479,7 +490,7 @@ test.describe('darkroom develop controls', () => {
       await expect(room.halation).toHaveAttribute('data-source', 'own');
       await expect
         .poll(async () => {
-          const request = (await lastRender(page, 'frame'))?.request;
+          const request = await sent(page, 'frame', (whole) => whole);
           return [request?.film.stock, request?.effects, request?.vignette.amount, request?.vignette.style];
         })
         .toEqual([null, { enabled: true, halation: { amount: 12, radius: 150, colour: 0 } }, -30, 'paint-overlay']);
@@ -503,7 +514,7 @@ test.describe('darkroom develop controls', () => {
       const room = ui(page);
       const filmHalation = room.slider('film', 'darkroom_control_halation');
       const halationOf = async () => {
-        const request = (await lastRender(page, 'frame'))?.request;
+        const request = await sent(page, 'frame', (whole) => whole);
         return [request?.film.halation, request?.effects.halation];
       };
 

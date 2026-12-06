@@ -44,8 +44,8 @@
 
   let menuOpen = $state(false);
 
-  /** The folder an original sits in, as Immich's folder view takes it. */
-  const folderOf = (photo: AssetResponseDto) => photo.originalPath.slice(0, photo.originalPath.lastIndexOf('/'));
+  /** The folder the open original sits in, as Immich's folder view takes it. */
+  const folderOf = () => asset.originalPath.slice(0, asset.originalPath.lastIndexOf('/'));
 
   const load = async (folder: string) => {
     const assets = await queryClient.fetchQuery({ ...getAssetsByOriginalPathQuery(folder), staleTime: 0 });
@@ -56,7 +56,7 @@
 
   let loadedFolder: string | undefined;
   $effect(() => {
-    const folder = folderOf(asset);
+    const folder = folderOf();
     if (folder === loadedFolder) {
       return;
     }
@@ -65,7 +65,7 @@
   });
 
   /** Fetches the shoot again: after a sync, its frames' thumbnails and edited marks have changed. */
-  export const reload = () => load(folderOf(asset));
+  export const reload = () => load(folderOf());
 
   const order = $derived(frames.map((frame) => frame.id));
 

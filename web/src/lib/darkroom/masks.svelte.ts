@@ -80,17 +80,17 @@ export class MaskSession {
   alt = $state(false);
   shift = $state(false);
   /**
-   * Whether the selected mask's overlay is up: up when a tool is picked on a mask not yet developed,
-   * down when the tool is put down or a slider moves. O flips this same state.
-   */
+  Whether the selected mask's overlay is up: up when a tool is picked on a mask not yet developed,
+  down when the tool is put down or a slider moves. O flips this same state.
+  */
   overlayOn = $state(false);
   overlayColour = $state(0);
   /** A pin or thumbnail under the pointer shows that mask's overlay, whatever `overlayOn` says. */
   hoverMask = $state<string | null>(null);
   /**
-   * What the last gesture ran out of room for (the engine refuses a request past its mask limits,
-   * so nothing is added there); null again once something is added or removed.
-   */
+  What the last gesture ran out of room for (the engine refuses a request past its mask limits,
+  so nothing is added there); null again once something is added or removed.
+  */
   limitHit = $state<MaskLimit | null>(null);
 
   #draft = $state<Mask[] | null>(null);
@@ -239,9 +239,9 @@ export class MaskSession {
   }
 
   /**
-   * Adds a component to the selected mask, or to a new one. The first component always adds. False,
-   * with nothing added, when the mask has all the components it can (or the edit all its masks).
-   */
+  Adds a component to the selected mask, or to a new one. The first component always adds. False,
+  with nothing added, when the mask has all the components it can (or the edit all its masks).
+  */
   #place(comp: NewComp, op: MaskOp) {
     if (!this.#room(limitOnComp(this.masks, this.mask ?? undefined, this.#limits))) {
       return false;
@@ -255,11 +255,11 @@ export class MaskSession {
   }
 
   /**
-   * Starts a stroke at a point of the turned photograph. The brush paints into the selected brush
-   * component, or adds one; the eraser erases from the selected brush component, or subtracts a new
-   * brush from a mask that has none selected. With nothing to erase from, or no room for another
-   * stroke, it does nothing.
-   */
+  Starts a stroke at a point of the turned photograph. The brush paints into the selected brush
+  component, or adds one; the eraser erases from the selected brush component, or subtracts a new
+  brush from a mask that has none selected. With nothing to erase from, or no room for another
+  stroke, it does nothing.
+  */
   startStroke(point: Pt) {
     const erasing = this.erasing;
     const settings = { ...this.settings };
@@ -314,9 +314,9 @@ export class MaskSession {
   }
 
   /**
-   * Starts a gradient with the tool in hand, doing what the modifiers held say. False when nothing
-   * was started: there is then no gesture to carry on.
-   */
+  Starts a gradient with the tool in hand, doing what the modifiers held say. False when nothing
+  was started: there is then no gesture to carry on.
+  */
   startGradient(point: Pt) {
     const at = roundPt(point);
     if (this.tool === 'linear') {
@@ -522,9 +522,9 @@ export class MaskSession {
   }
 
   /**
-   * What a key does in masking mode, or on the way into it: K and M pick the brush and the linear
-   * gradient from Develop too. Undefined when the key is not a mask key here.
-   */
+  What a key does in masking mode, or on the way into it: K and M pick the brush and the linear
+  gradient from Develop too. Undefined when the key is not a mask key here.
+  */
   keyAction(
     event: Pick<KeyboardEvent, 'key' | 'shiftKey'>,
     { masking, enter }: { masking: boolean; enter: () => void },

@@ -99,7 +99,7 @@ export class CropSession {
     return frameRule({
       keepInFrame: this.keepInFrame,
       aspect: this.aspect,
-      ...(polygon ? { hasPixels: withinPolygon(polygon) } : {}),
+      ...(polygon && { hasPixels: withinPolygon(polygon) }),
     });
   }
 

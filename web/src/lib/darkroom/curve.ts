@@ -7,18 +7,19 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const whole = (value: number) => clamp(Math.round(value), 0, CURVE_MAX);
 
 /**
- * The curve through the points as the engine draws it (engine/request/README.md, `curve.point`): a
- * natural cubic spline, held flat left of the first point and right of the last, kept in range.
- */
+The curve through the points as the engine draws it (engine/request/README.md, `curve.point`): a
+natural cubic spline, held flat left of the first point and right of the last, kept in range.
+*/
 export const splineThrough = (points: Point[]) => {
   const count = points.length;
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   // Second derivatives at the points; a natural spline has none at either end.
-  const second = Array.from<number>({ length: count }).fill(0);
+  const zeros = () => Array.from({ length: count }, () => 0);
+  const second = zeros();
   if (count > 2) {
-    const upper = Array.from<number>({ length: count }).fill(0);
-    const right = Array.from<number>({ length: count }).fill(0);
+    const upper = zeros();
+    const right = zeros();
     for (let index = 1; index < count - 1; index++) {
       const before = xs[index] - xs[index - 1];
       const after = xs[index + 1] - xs[index];
@@ -72,9 +73,9 @@ export const movePoint = (points: Point[], index: number, x: number, y: number):
 };
 
 /**
- * A point added at (x, y): the new curve and where the point sits in it. Null when the curve is
- * full or a point already stands at that x.
- */
+A point added at (x, y): the new curve and where the point sits in it. Null when the curve is
+full or a point already stands at that x.
+*/
 export const addPoint = (points: Point[], x: number, y: number): { points: Point[]; index: number } | null => {
   const at = whole(x);
   if (points.length >= CURVE_MAX_POINTS || points.some(([taken]) => taken === at)) {

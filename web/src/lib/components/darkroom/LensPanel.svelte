@@ -80,7 +80,7 @@
   $effect(() => {
     // The bundle finds a maker only by Lensfun's own spelling of it.
     const wanted = catalogueMakers.find((name) => name.toLowerCase() === maker?.toLowerCase());
-    if (!wanted || catalogue[wanted]) {
+    if (!wanted || Object.hasOwn(catalogue, wanted)) {
       return;
     }
     void getEngine()
@@ -136,7 +136,7 @@
   };
 
   const pickMaker = (next: string) => {
-    browsing = next !== '' && next.toLowerCase() !== chosen?.maker.toLowerCase() ? next : null;
+    browsing = next === '' || next.toLowerCase() === chosen?.maker.toLowerCase() ? null : next;
     open = browsing !== null;
   };
 </script>
@@ -205,7 +205,8 @@
       value={chosenId}
       disabled={!lens.enabled}
       onchange={(event) => {
-        const choice = choices.find((item) => item.id === event.currentTarget.value);
+        const { value } = event.currentTarget;
+        const choice = choices.find((item) => item.id === value);
         if (choice) {
           pick(choice);
         }

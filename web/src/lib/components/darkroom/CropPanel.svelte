@@ -23,6 +23,11 @@
     original: 'darkroom_crop_ratio_original',
     free: 'darkroom_crop_ratio_free',
   };
+  /** A ratio's name: its numbers, or a word for the two that have none. */
+  const nameOf = (key: RatioKey) => {
+    const name = NAMES[key];
+    return name ? $t(name) : key;
+  };
   const { angle } = PART_SCHEMAS.crop;
   const STRAIGHTEN: Control = {
     // CuratedSlider reads only the range, label, ramp and format; crop is not a develop panel.
@@ -59,7 +64,7 @@
           aria-checked={session.ratio === ratio.key}
           class:on={session.ratio === ratio.key}
           data-ratio={ratio.key}
-          onclick={() => session.chooseRatio(ratio.key)}>{NAMES[ratio.key] ? $t(NAMES[ratio.key]!) : ratio.key}</button
+          onclick={() => session.chooseRatio(ratio.key)}>{nameOf(ratio.key)}</button
         >
       {/each}
     </div>

@@ -82,15 +82,17 @@ export class FotufilmSyncService extends BaseService {
     }
 
     const ids = [...new Set(dto.assetIds)].filter((id) => id !== dto.sourceId);
-    const candidates = new Map(
-      (await this.fotufilmSyncRepository.getCandidates(ids)).map((asset) => [asset.id, asset]),
-    );
+    const found = await this.fotufilmSyncRepository.getCandidates(ids);
+    const candidates = new Map(found.map((asset) => [asset.id, asset]));
     const writable = (id: string) => {
       const asset = candidates.get(id);
       return asset !== undefined && asset.ownerId === auth.user.id && asset.isImage && !asset.isTrashed;
     };
     // One sync at a time over a photo: two at once would each snapshot and undo around the other.
-    const busy = await this.fotufilmSyncRepository.getBusyTargets(auth.user.id, ids.filter(writable));
+    const busy = await this.fotufilmSyncRepository.getBusyTargets(
+      auth.user.id,
+      ids.filter((id) => writable(id)),
+    );
     if (busy.length > 0) {
       throw new ConflictException(
         `Another sync is still working on ${busy.length} of these photos: wait for it, or stop it first`,
@@ -127,9 +129,8 @@ export class FotufilmSyncService extends BaseService {
   */
   async preview(auth: AuthDto, dto: FotufilmSyncPreviewDto): Promise<FotufilmSyncPreviewResponseDto> {
     const ids = [...new Set(dto.assetIds)];
-    const writable = (await this.fotufilmSyncRepository.getCandidates(ids)).filter(
-      (asset) => asset.ownerId === auth.user.id && asset.isImage && !asset.isTrashed,
-    );
+    const candidates = await this.fotufilmSyncRepository.getCandidates(ids);
+    const writable = candidates.filter((asset) => asset.ownerId === auth.user.id && asset.isImage && !asset.isTrashed);
     let lightroomOnly = 0;
     for (const { id } of writable) {
       const existing = await this.edits.readEdits(id);
@@ -371,7 +372,8 @@ export class FotufilmSyncService extends BaseService {
     if (original) {
       blank.parts.lens = withLensChoice(blank.parts.lens, automaticLens(original.lens));
     }
-    const preset = (await this.fotufilmPresetRepository.getAll(ownerId)).find((item) => item.isDefault);
+    const presets = await this.fotufilmPresetRepository.getAll(ownerId);
+    const preset = presets.find((item) => item.isDefault);
     return preset
       ? applyPreset(blank, preset.parts, {
           cameraProfiles: original?.cameraProfiles ?? null,
@@ -398,7 +400,7 @@ export class FotufilmSyncService extends BaseService {
   fails rather than take another photograph's lens choice or masks out of place.
   */
   private async photosFor(sync: FotufilmSync, targetPath: string) {
-    if (!sync.parts.some((leaf) => leaf === 'lens' || leaf === 'masks')) {
+    if (sync.parts.every((leaf) => leaf !== 'lens' && leaf !== 'masks')) {
       return;
     }
     const source = await this.assetRepository.getById(sync.sourceId);

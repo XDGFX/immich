@@ -37,7 +37,22 @@ const PATCHES = [
   [56, 61, 150],
 ];
 
-export const syntheticPng = (width = 600, height = 400) => {
+/** An `eXIf` chunk holding one tag, the EXIF orientation (1–8), as a big-endian TIFF. */
+const orientationChunk = (orientation: number) => {
+  const tiff = Buffer.alloc(26);
+  tiff.write('MM', 0, 'ascii');
+  tiff.writeUInt16BE(42, 2);
+  tiff.writeUInt32BE(8, 4);
+  tiff.writeUInt16BE(1, 8);
+  tiff.writeUInt16BE(0x01_12, 10);
+  tiff.writeUInt16BE(3, 12);
+  tiff.writeUInt32BE(1, 14);
+  tiff.writeUInt16BE(orientation, 18);
+  return chunk('eXIf', tiff);
+};
+
+/** `orientation`, when given, is written as the file's own EXIF orientation: the pixels stay as they are. */
+export const syntheticPng = (width = 600, height = 400, orientation?: number) => {
   const rows: Buffer[] = [];
   for (let y = 0; y < height; y++) {
     const row = Buffer.alloc(1 + width * 3);
@@ -57,6 +72,7 @@ export const syntheticPng = (width = 600, height = 400) => {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
+    ...(orientation === undefined ? [] : [orientationChunk(orientation)]),
     chunk('IDAT', deflateSync(Buffer.concat(rows))),
     chunk('IEND', Buffer.alloc(0)),
   ]);

@@ -41,7 +41,8 @@ export const presetStep = (name: string, { isDefault = false } = {}): StepLabel 
 
 /** The preset the edit was last made from, which names it when saved; a version picked since starts afresh. */
 export const appliedPresetName = (steps: Step[]): string | undefined => {
-  for (const step of steps.toReversed()) {
+  // Not toReversed(): Immich's oldest supported browsers lack it.
+  for (const step of [...steps].reverse()) {
     if (step.kind === 'version') {
       return undefined;
     }

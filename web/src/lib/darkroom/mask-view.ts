@@ -39,10 +39,10 @@ export const cropOf = (edit: { parts: object }): CropGeometry => {
 };
 
 /**
- * The frame as it is drawn, `width` × `height` screen pixels, and the turned photograph at that
- * scale. `matrix` takes a point of the turned photograph, in those pixels, to the frame's: an SVG
- * or canvas transform, so shapes are drawn where the model puts them and land where the crop does.
- */
+The frame as it is drawn, `width` × `height` screen pixels, and the turned photograph at that
+scale. `matrix` takes a point of the turned photograph, in those pixels, to the frame's: an SVG
+or canvas transform, so shapes are drawn where the model puts them and land where the crop does.
+*/
 export type MaskView = {
   crop: CropGeometry;
   photo: PhotoSize;

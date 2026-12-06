@@ -43,8 +43,10 @@ type Recorded = { image: string; request: EngineRequest }[];
 const recorded = (page: Page) =>
   page.evaluate(() => (globalThis as unknown as { __engine?: { requests: Recorded } }).__engine?.requests ?? []);
 /** The film of the last frame the main preview asked for. */
-const previewFilm = async (page: Page, original: string) =>
-  (await recorded(page)).findLast((entry) => entry.image === original)?.request.film;
+const previewFilm = async (page: Page, original: string) => {
+  const requests = await recorded(page);
+  return requests.findLast((entry) => entry.image === original)?.request.film;
+};
 
 const useFakeEngine = (page: Page) =>
   page.route(ENGINE_ENTRY, (route) => route.fulfill({ contentType: 'text/javascript', body: fakeEngine }));
@@ -71,8 +73,14 @@ const ui = (page: Page) => {
   };
 };
 
-const shownStocks = (page: Page) =>
-  ui(page).tiles.evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLElement).dataset.stock));
+/** Ids in one order, whatever order they were found in. */
+const sorted = (ids: (string | undefined)[]) => ids.map(String).toSorted((a, b) => a.localeCompare(b));
+
+/** The stocks the browser shows, sorted. */
+const shownStocks = async (page: Page) => {
+  const stocks = await ui(page).tiles.evaluateAll((tiles) => tiles.map((tile) => (tile as HTMLElement).dataset.stock));
+  return sorted(stocks);
+};
 
 const makers = [...new Set(Object.values(STOCKS).map((stock) => stock.maker))];
 const defaults = newEdit({ id: 'x', name: '' }).parts;
@@ -145,13 +153,13 @@ test.describe('darkroom film browser', () => {
     await room.kind('darkroom_film_browser_slide').click();
     const slides = Object.values(STOCKS).filter((stock) => stock.kind === 'slide');
     await expect(room.tiles).toHaveCount(slides.length);
-    expect((await shownStocks(page)).toSorted()).toEqual(slides.map((stock) => stock.id).toSorted());
+    expect(await shownStocks(page)).toEqual(sorted(slides.map((stock) => stock.id)));
 
     await room.search.fill('kodachrome');
     const kodachromes = slides.filter((stock) => stock.name.toLowerCase().includes('kodachrome'));
     expect(kodachromes.length).toBeGreaterThan(1);
     await expect(room.tiles).toHaveCount(kodachromes.length);
-    expect((await shownStocks(page)).toSorted()).toEqual(kodachromes.map((stock) => stock.id).toSorted());
+    expect(await shownStocks(page)).toEqual(sorted(kodachromes.map((stock) => stock.id)));
 
     await room.kind('darkroom_film_browser_black_and_white').click();
     await expect(room.tiles).toHaveCount(0);
@@ -176,9 +184,8 @@ test.describe('darkroom film browser', () => {
       .toMatchObject({ stock: 'velvia50', enabled: true });
     // Its thumbnail is this photo, small, through the stock.
     await expect(room.stock('velvia50').locator('[data-thumb]')).toHaveAttribute('data-thumb', 'ready');
-    expect(
-      (await recorded(page)).some((entry) => entry.image === 'preview' && entry.request.film.stock === 'velvia50'),
-    ).toBe(true);
+    const requests = await recorded(page);
+    expect(requests.some((entry) => entry.image === 'preview' && entry.request.film.stock === 'velvia50')).toBe(true);
 
     await room.browser.getByRole('heading', { level: 3 }).hover();
     await expect.poll(() => previewFilm(page, photo.originalFileName)).toMatchObject({ stock: null });

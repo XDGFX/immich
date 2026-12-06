@@ -36,7 +36,7 @@ const toResponse = (preset: FotufilmPreset): FotufilmPresetResponseDto => ({
 export class FotufilmPresetService extends BaseService {
   async getAll(auth: AuthDto): Promise<FotufilmPresetResponseDto[]> {
     const presets = await this.fotufilmPresetRepository.getAll(auth.user.id);
-    return presets.map(toResponse);
+    return presets.map((preset) => toResponse(preset));
   }
 
   async create(auth: AuthDto, dto: FotufilmPresetCreateDto): Promise<FotufilmPresetResponseDto> {
@@ -93,7 +93,8 @@ export class FotufilmPresetService extends BaseService {
       const realFolder = await this.storageRepository.realpath(folder).catch(() => null);
       for (const { extension, contentType } of realFolder ? LOGO_TYPES : []) {
         const path = await this.storageRepository.realpath(join(folder, slug + extension)).catch(() => null);
-        if (path?.startsWith(realFolder + sep) && (await this.storageRepository.stat(path)).isFile()) {
+        const stats = path?.startsWith(realFolder + sep) ? await this.storageRepository.stat(path) : undefined;
+        if (path && stats?.isFile()) {
           return { data: await this.storageRepository.readFile(path), contentType };
         }
       }

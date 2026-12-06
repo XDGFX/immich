@@ -30,7 +30,6 @@ import {
 } from 'src/services/fotufilm-files.js';
 import { LightroomSourceError, findLightroomSources, lightroomContext } from 'src/services/fotufilm-lightroom.js';
 import type { JobOf } from 'src/types.js';
-import { mimeTypes } from 'src/utils/mime-types.js';
 import { handlePromiseError } from 'src/utils/misc.js';
 
 const SETTLE_CRON_NAME = 'FotufilmRenderedCopies';

@@ -1,7 +1,7 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
-import { lastRender, recorded, useStandInEngine } from '#test/medium/stand-in-engine.ts';
+import { recorded, sent, useStandInEngine } from '#test/medium/stand-in-engine.ts';
 import { newEdit, type Edit } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Page } from '@playwright/test';
@@ -33,13 +33,16 @@ const edge = async (
   name: 'left' | 'top' | 'right' | 'bottom' | 'angle' | 'ratio',
 ) => Number(await frame.getAttribute(`data-${name}`));
 
-/** Sets a range input as a drag would end: input, then change. */
-const slide = async (page: Page, slider: ReturnType<typeof crop>['straighten'], value: number) => {
+/** The angle the straighten specs turn the frame by, in degrees. */
+const STRAIGHTENED = -10;
+
+/** Sets the straighten slider as a drag would end: input, then change. */
+const straighten = async (slider: ReturnType<typeof crop>['straighten']) => {
   await slider.evaluate((input: HTMLInputElement, next) => {
     input.value = String(next);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, value);
+  }, STRAIGHTENED);
 };
 
 test.describe('darkroom crop mode', () => {
@@ -125,8 +128,8 @@ test.describe('darkroom crop mode', () => {
 
     // Turned anticlockwise, the stored corners (top left, bottom right) are the frame's left and
     // right extremes: kept in frame they come in from the photograph's sides.
-    await slide(page, room.straighten, -10);
-    await expect(room.frame).toHaveAttribute('data-angle', '-10');
+    await straighten(room.straighten);
+    await expect(room.frame).toHaveAttribute('data-angle', String(STRAIGHTENED));
     expect(await edge(room.frame, 'left')).toBeGreaterThan(0);
     expect(await edge(room.frame, 'top')).toBeGreaterThan(0);
     expect(await edge(room.frame, 'right')).toBeLessThan(1);
@@ -137,8 +140,8 @@ test.describe('darkroom crop mode', () => {
     await expect(room.frame).toHaveAttribute('data-angle', '0');
     await room.keep.click();
     await expect(room.keep).toHaveAttribute('aria-checked', 'false');
-    await slide(page, room.straighten, -10);
-    await expect(room.frame).toHaveAttribute('data-angle', '-10');
+    await straighten(room.straighten);
+    await expect(room.frame).toHaveAttribute('data-angle', String(STRAIGHTENED));
     await expect(room.frame).toHaveAttribute('data-left', '0');
     await expect(room.frame).toHaveAttribute('data-right', '1');
 
@@ -229,7 +232,15 @@ test.describe('darkroom crop mode', () => {
       change(edit);
       return { edits: [edit], currentId: 'a' };
     };
-    const sentCrop = async (page: Page) => (await lastRender(page, 'frame'))?.request.crop ?? null;
+    /** The last request the bundle was asked the lens-corrected area of. */
+    const lastValidRequest = async (page: Page) => {
+      const { validRequests } = await recorded(page);
+      return validRequests.at(-1);
+    };
+    const sentCrop = async (page: Page) => {
+      const crop = await sent(page, 'frame', (request) => request.crop);
+      return crop ?? null;
+    };
 
     test('the preview renders the crop, and crop mode the whole photograph for its frame', async ({
       page,
@@ -272,10 +283,8 @@ test.describe('darkroom crop mode', () => {
       await openCrop(page, app);
       const room = crop(page);
       // The bundle is asked for this lens, on the photograph before any crop.
-      await expect
-        .poll(async () => (await recorded(page)).validRequests.at(-1))
-        .toMatchObject({ lens: { manualDistortion: 30 } });
-      expect((await recorded(page)).validRequests.at(-1)).not.toHaveProperty('crop');
+      await expect.poll(() => lastValidRequest(page)).toMatchObject({ lens: { manualDistortion: 30 } });
+      expect(await lastValidRequest(page)).not.toHaveProperty('crop');
       await expect(room.frame).toHaveAttribute('data-left', '0');
 
       await room.keep.click();

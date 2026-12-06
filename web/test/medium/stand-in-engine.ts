@@ -120,8 +120,23 @@ export const recorded = (page: Page): Promise<Recorded> =>
   );
 
 /** The last render of the whole frame (the preview), or of a region (the 1:1 view). */
-export const lastRender = async (page: Page, kind: 'frame' | 'region') =>
-  (await recorded(page)).renders.findLast((render) => (render.region !== null) === (kind === 'region'));
+export const lastRender = async (page: Page, kind: 'frame' | 'region') => {
+  const { renders } = await recorded(page);
+  return renders.findLast((render) => (render.region !== null) === (kind === 'region'));
+};
 
-export const regionRenders = async (page: Page) =>
-  (await recorded(page)).renders.filter((render) => render.region !== null);
+/** What `pick` reads of the last request rendered as a whole frame or as a region; undefined before any. */
+export const sent = async <T>(page: Page, kind: 'frame' | 'region', pick: (request: EngineRequest) => T) => {
+  const render = await lastRender(page, kind);
+  return render ? pick(render.request) : undefined;
+};
+
+export const regionRenders = async (page: Page) => {
+  const { renders } = await recorded(page);
+  return renders.filter((render) => render.region !== null);
+};
+
+export const regionCount = async (page: Page) => {
+  const renders = await regionRenders(page);
+  return renders.length;
+};

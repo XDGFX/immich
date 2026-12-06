@@ -14,16 +14,16 @@ const engine = () => {
     opened,
     finishNext: () => pending.shift()?.(),
     engine: {
-      openOriginal: async (file: File) => {
+      openOriginal: (file: File) => {
         opened.push(file.name);
-        return { file: file.name };
+        return Promise.resolve({ file: file.name });
       },
       createSession: () => ({}),
       render: (_session: unknown, image: unknown, request: EngineRequest, options?: { maxEdge?: number }) => {
         calls.push({ image, request, maxEdge: options?.maxEdge });
-        return new Promise<EngineRender>((resolve) =>
-          pending.push(() => resolve({ stock: request.film.stock } as unknown as EngineRender)),
-        );
+        return new Promise<EngineRender>((resolve) => {
+          pending.push(() => resolve({ stock: request.film.stock } as unknown as EngineRender));
+        });
       },
     },
   };
@@ -37,7 +37,7 @@ const setup = (options: { limit?: number; failEngine?: boolean } = {}) => {
       engineLoads += 1;
       return options.failEngine ? Promise.reject(new Error('no engine')) : Promise.resolve(fake.engine);
     },
-    file: async (assetId) => new File([], assetId),
+    file: (assetId) => Promise.resolve(new File([], assetId)),
     toUrl: (render) => `url:${(render as unknown as { stock: string }).stock}`,
     limit: options.limit,
   });

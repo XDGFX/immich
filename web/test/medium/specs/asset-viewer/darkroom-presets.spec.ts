@@ -46,11 +46,14 @@ const fakeEngine = `
 const ENGINE_ENTRY = /\/engine\/immich-engine\.js(\?.*)?$/;
 
 type Recorded = { image: string; request: EngineRequest }[];
-/** The last request the main preview asked for. */
-const previewRequest = async (page: Page, original: string) =>
-  (
-    await page.evaluate(() => (globalThis as unknown as { __engine?: { requests: Recorded } }).__engine?.requests ?? [])
-  ).findLast((entry) => entry.image === original)?.request;
+/** What `pick` reads of the last request the main preview asked for; undefined before any. */
+const previewed = async <T>(page: Page, original: string, pick: (request: EngineRequest) => T) => {
+  const requests = await page.evaluate(
+    () => (globalThis as unknown as { __engine?: { requests: Recorded } }).__engine?.requests ?? [],
+  );
+  const last = requests.findLast((entry) => entry.image === original);
+  return last ? pick(last.request) : undefined;
+};
 
 const useFakeEngine = (page: Page) =>
   page.route(ENGINE_ENTRY, (route) => route.fulfill({ contentType: 'text/javascript', body: fakeEngine }));
@@ -85,8 +88,9 @@ const preset = (key: string, name: string, parts: PresetParts, isDefault = false
   updatedAt: '2026-12-01T00:00:00.000Z',
 });
 
-const saved = (id: string, name: string): Edit => {
-  const edit = newEdit({ id, name });
+/** The photo's saved, current edit. */
+const saved = (): Edit => {
+  const edit = newEdit({ id: 'a', name: '4 Dec 2026' });
   edit.parts.film.stock = 'velvia50';
   return edit;
 };
@@ -137,7 +141,7 @@ test.describe('darkroom presets', () => {
   });
 
   test.describe('on a photo with a saved edit', () => {
-    const edit = saved('a', '4 Dec 2026');
+    const edit = saved();
     const partial = preset('partial', 'Brighter', { light: wholeParts(null, 1).light });
     const mono = preset('mono', 'Grey morning', wholeParts('hp5plus400', -0.5), true);
     const negative = preset('negative', 'Warm noon', wholeParts('portra400', 0.7));
@@ -169,16 +173,15 @@ test.describe('darkroom presets', () => {
       await useFakeEngine(page);
       await openEditor(page, app);
       const room = ui(page);
-      await expect.poll(async () => (await previewRequest(page, photo.originalFileName))?.film.stock).toBe('velvia50');
+      const stock = () => previewed(page, photo.originalFileName, (request) => request.film.stock);
+      await expect.poll(stock).toBe('velvia50');
 
       await room.apply('negative').hover();
-      await expect
-        .poll(async () => (await previewRequest(page, photo.originalFileName))?.film)
-        .toMatchObject({ stock: 'portra400' });
-      expect((await previewRequest(page, photo.originalFileName))?.light.exposure).toBe(0.7);
+      await expect.poll(stock).toBe('portra400');
+      expect(await previewed(page, photo.originalFileName, (request) => request.light.exposure)).toBe(0.7);
 
       await room.panel.locator('section h3').first().hover();
-      await expect.poll(async () => (await previewRequest(page, photo.originalFileName))?.film.stock).toBe('velvia50');
+      await expect.poll(stock).toBe('velvia50');
       await expect(room.history).toHaveCount(1);
     });
 
@@ -223,7 +226,8 @@ test.describe('darkroom presets', () => {
       await dialog.getByRole('radio', { name: 'darkroom_preset_save_parts' }).check();
       // A preset holds no crop, so the checklist offers none.
       await expect(dialog.locator('[data-part="crop"]')).toHaveCount(0);
-      for (const part of PRESET_PART_NAMES.filter((name) => name !== 'film' && name !== 'light')) {
+      const unticked = PRESET_PART_NAMES.filter((name) => name !== 'film' && name !== 'light');
+      for (const part of unticked) {
         await dialog.locator(`[data-part="${part}"] input`).uncheck();
       }
       await dialog.getByRole('button', { name: 'darkroom_preset_save_confirm' }).click();
@@ -300,7 +304,7 @@ test.describe('darkroom presets', () => {
       data.addAssets([lightroomPhoto]);
       data.setFotufilmEdits(photo.id, {
         ...data.getFotufilmEdits(photo.id),
-        edits: [saved('a', '4 Dec 2026')],
+        edits: [saved()],
         currentId: 'a',
       });
       data.setFotufilmEdits(lightroomPhoto.id, {

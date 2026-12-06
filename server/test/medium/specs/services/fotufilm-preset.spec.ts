@@ -57,6 +57,12 @@ beforeAll(async () => {
   defaultDatabase = await getKyselyDB();
 });
 
+/** A generated PNG, standing in for a maker's logo. */
+const png = () =>
+  sharp({ create: { width: 4, height: 2, channels: 3, background: { r: 200, g: 30, b: 30 } } })
+    .png()
+    .toBuffer();
+
 describe('fotufilm_preset schema', () => {
   it('matches the table in code after the migrations', async () => {
     const source = schemaFromCode({
@@ -163,8 +169,10 @@ describe(FotufilmPresetService.name, () => {
       const a = await sut.create(auth, { parts: wholeEdit(0), isDefault: true });
       const b = await sut.create(auth, { parts: wholeEdit(1), isDefault: true });
 
-      const defaults = async (who: typeof auth) =>
-        (await sut.getAll(who)).filter((preset) => preset.isDefault).map((preset) => preset.id);
+      const defaults = async (who: typeof auth) => {
+        const presets = await sut.getAll(who);
+        return presets.filter((preset) => preset.isDefault).map((preset) => preset.id);
+      };
       expect(await defaults(auth)).toEqual([b.id]);
       expect(await defaults(other)).toEqual([theirs.id]);
 
@@ -213,11 +221,6 @@ describe(FotufilmPresetService.name, () => {
   describe('getMakerLogo', () => {
     let root: string;
     let logos: string;
-
-    const png = () =>
-      sharp({ create: { width: 4, height: 2, channels: 3, background: { r: 200, g: 30, b: 30 } } })
-        .png()
-        .toBuffer();
 
     beforeEach(async () => {
       root = await mkdtemp(join(tmpdir(), 'fotufilm-logos-'));

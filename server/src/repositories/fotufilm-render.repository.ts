@@ -170,7 +170,7 @@ export class FotufilmRenderRepository {
       cameraProfiles: Array.isArray(info.cameraProfiles) ? info.cameraProfiles.map(String) : [],
       lens: readOriginalLens(info.lens),
       orientation:
-        Number.isInteger(info.orientation) && info.orientation! >= 1 && info.orientation! <= 8
+        Number.isSafeInteger(info.orientation) && info.orientation! >= 1 && info.orientation! <= 8
           ? info.orientation!
           : null,
     };
@@ -232,7 +232,7 @@ export class FotufilmRenderRepository {
     for (;;) {
       try {
         const image = await this.renderNow(originalPath, edit, options);
-        return { image, profileFallback, ...(lensFallback ? { lensFallback } : {}) };
+        return { image, profileFallback, ...(lensFallback && { lensFallback }) };
       } catch (error) {
         if (!(error instanceof RenderError)) {
           throw error;

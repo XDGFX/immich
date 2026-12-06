@@ -30,9 +30,9 @@ export type Engine = {
   lensfunMakers?(): Promise<{ maker: string; lenses: number }[]> | { maker: string; lenses: number }[];
   lensfunLenses?(maker: string): Promise<{ maker: string; model: string }[]> | { maker: string; model: string }[];
   /**
-   * The EXIF orientation (1–8) the decode applied to make the opened original's photograph, as
-   * `GET /original` reports it. Absent from a bundle built before the export.
-   */
+  The EXIF orientation (1–8) the decode applied to make the opened original's photograph, as
+  `GET /original` reports it. Absent from a bundle built before the export.
+  */
   orientation?(image: unknown): number;
   createSession(): unknown;
   /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
@@ -43,14 +43,14 @@ export type Engine = {
     options?: { maxEdge?: number; onProgress?: (text: string) => void; region?: EngineRegion },
   ): Promise<EngineRender>;
   /**
-   * The size of the frame a request renders at full size, cropped and turned, which a region is
-   * given in; without a request, the photograph's.
-   */
+  The size of the frame a request renders at full size, cropped and turned, which a region is
+  given in; without a request, the photograph's.
+  */
   frameSize(image: unknown, request?: object): { width: number; height: number };
   /**
-   * The part of the turned photograph that has pixels after the request's lens correction, a polygon
-   * of `[x, y]` in turned-photograph fractions: what a crop must stay inside.
-   */
+  The part of the turned photograph that has pixels after the request's lens correction, a polygon
+  of `[x, y]` in turned-photograph fractions: what a crop must stay inside.
+  */
   validRegion(image: unknown, request: object): Promise<[x: number, y: number][]>;
   /** A film's own halation in the Effects panel's numbers; rejects for a film the bundle lacks. */
   filmHalation(stockId: string): Promise<{ amount: number; radius: number; colour: number }>;

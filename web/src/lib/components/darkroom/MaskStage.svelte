@@ -134,20 +134,30 @@
         return;
       }
       if (comp.kind === 'linear') {
-        if (active.kind === 'linear-a') {
-          comp.a = frac(point);
-        } else if (active.kind === 'linear-b') {
-          comp.b = frac(point);
-        } else if (active.kind === 'linear-rotate') {
-          // Turns both ends about the middle, so the middle line points at the pointer.
-          const a = px(active.start.a);
-          const b = px(active.start.b);
-          const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-          const half = Math.hypot(a.x - middle.x, a.y - middle.y);
-          const turn = Math.atan2(point.y - middle.y, point.x - middle.x) + Math.PI / 2;
-          const offset = { x: Math.cos(turn) * half, y: Math.sin(turn) * half };
-          comp.a = frac({ x: middle.x - offset.x, y: middle.y - offset.y });
-          comp.b = frac({ x: middle.x + offset.x, y: middle.y + offset.y });
+        switch (active.kind) {
+          case 'linear-a': {
+            comp.a = frac(point);
+            break;
+          }
+          case 'linear-b': {
+            comp.b = frac(point);
+            break;
+          }
+          case 'linear-rotate': {
+            // Turns both ends about the middle, so the middle line points at the pointer.
+            const a = px(active.start.a);
+            const b = px(active.start.b);
+            const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            const half = Math.hypot(a.x - middle.x, a.y - middle.y);
+            const turn = Math.atan2(point.y - middle.y, point.x - middle.x) + Math.PI / 2;
+            const offset = { x: Math.cos(turn) * half, y: Math.sin(turn) * half };
+            comp.a = frac({ x: middle.x - offset.x, y: middle.y - offset.y });
+            comp.b = frac({ x: middle.x + offset.x, y: middle.y + offset.y });
+            break;
+          }
+          default: {
+            break;
+          }
         }
         return;
       }
@@ -156,15 +166,27 @@
         const turn = radians(comp.angle);
         const along = (axis: number) =>
           Math.abs((point.x - centre.x) * Math.cos(axis) + (point.y - centre.y) * Math.sin(axis));
-        if (active.kind === 'radial-x') {
-          comp.rx = round(along(turn) / view.photo.width);
-        } else if (active.kind === 'radial-y') {
-          comp.ry = round(along(turn + Math.PI / 2) / view.photo.height);
-        } else if (active.kind === 'radial-rotate') {
-          comp.angle = degrees(Math.atan2(point.y - centre.y, point.x - centre.x) + Math.PI / 2);
-        } else if (active.kind === 'radial-feather') {
-          const share = along(turn) / Math.max(1e-6, comp.rx * view.photo.width);
-          comp.feather = Math.round(Math.min(RADIAL_FEATHER.max, Math.max(RADIAL_FEATHER.min, 100 * (1 - share))));
+        switch (active.kind) {
+          case 'radial-x': {
+            comp.rx = round(along(turn) / view.photo.width);
+            break;
+          }
+          case 'radial-y': {
+            comp.ry = round(along(turn + Math.PI / 2) / view.photo.height);
+            break;
+          }
+          case 'radial-rotate': {
+            comp.angle = degrees(Math.atan2(point.y - centre.y, point.x - centre.x) + Math.PI / 2);
+            break;
+          }
+          case 'radial-feather': {
+            const share = along(turn) / Math.max(1e-6, comp.rx * view.photo.width);
+            comp.feather = Math.round(Math.min(RADIAL_FEATHER.max, Math.max(RADIAL_FEATHER.min, 100 * (1 - share))));
+            break;
+          }
+          default: {
+            break;
+          }
         }
       }
     });
@@ -247,17 +269,19 @@
 
   const FAR = 1e5;
   /** A long line through a point, square to a→b, in the turned photograph's pixels. */
-  const across = (point: Pt, comp: Linear) => {
+  const acrossLine = (comp: Linear) => {
     const a = px(comp.a);
     const b = px(comp.b);
     const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
-    const through = px(point);
-    return {
-      x1: through.x - normal.x * FAR,
-      y1: through.y - normal.y * FAR,
-      x2: through.x + normal.x * FAR,
-      y2: through.y + normal.y * FAR,
+    return (point: Pt) => {
+      const through = px(point);
+      return {
+        x1: through.x - normal.x * FAR,
+        y1: through.y - normal.y * FAR,
+        x2: through.x + normal.x * FAR,
+        y2: through.y + normal.y * FAR,
+      };
     };
   };
 
@@ -291,11 +315,12 @@
       return null;
     }
     const middle = { x: (selected.a.x + selected.b.x) / 2, y: (selected.a.y + selected.b.y) / 2 };
+    const across = acrossLine(selected);
     return {
       id: selected.id,
-      full: across(selected.a, selected),
-      half: across(middle, selected),
-      none: across(selected.b, selected),
+      full: across(selected.a),
+      half: across(middle),
+      none: across(selected.b),
       pin: px(middle),
     };
   });

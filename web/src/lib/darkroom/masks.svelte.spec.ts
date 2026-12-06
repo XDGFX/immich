@@ -40,11 +40,11 @@ const stroke = (
 };
 
 /** A gradient dragged out with the tool in hand. */
-const gradient = (masking: MaskSession, to = { x: 0.5, y: 0.8 }) => {
+const gradient = (masking: MaskSession) => {
   masking.startGradient({ x: 0.5, y: 0.2 });
   masking.shape((comp) => {
     if (comp.kind === 'linear') {
-      comp.b = to;
+      comp.b = { x: 0.5, y: 0.8 };
     } else if (comp.kind === 'radial') {
       comp.rx = 0.2;
       comp.ry = 0.1;

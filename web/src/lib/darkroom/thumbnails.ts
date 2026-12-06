@@ -72,10 +72,11 @@ export class Thumbnails {
 
   #open(engine: ThumbnailEngine, assetId: string) {
     if (this.#source?.assetId !== assetId) {
-      const opened = (async () => ({
+      const open = async () => ({
         image: await engine.openOriginal(await this.options.file(assetId)),
         session: engine.createSession(),
-      }))();
+      });
+      const opened = open();
       const source = { assetId, opened };
       opened.catch(() => {
         if (this.#source === source) {

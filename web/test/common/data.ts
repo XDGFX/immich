@@ -238,7 +238,7 @@ export class MockData {
     const updated = {
       ...preset,
       ...body,
-      nameTyped: body.name === undefined ? preset.nameTyped : true,
+      nameTyped: body.name !== undefined || preset.nameTyped,
       updatedAt: new Date().toISOString(),
     };
     this.fotufilmPresets = this.fotufilmPresets.map((item) =>

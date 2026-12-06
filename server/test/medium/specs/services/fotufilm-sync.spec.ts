@@ -162,6 +162,10 @@ const setup = () => {
         await renderCurrentEdit({ edits: ctx.get(FotufilmEditRepository), render }, asset!);
         break;
       }
+      default: {
+        // Any other job (Immich re-reading a sidecar) only has to complete.
+        break;
+      }
     }
     await sut.onJobComplete(QueueName.Editor, job);
     return true;
@@ -207,21 +211,33 @@ const withEdits = async (original: Original, edits: Edit[], currentId: string) =
 
 const sidecarOf = async (original: Original) => readSidecar(await readFile(original.sidecarPath, 'utf8'));
 
-const isEdited = async (ctx: Setup['ctx'], id: string) =>
-  (await ctx.database.selectFrom('asset').select('isEdited').where('id', '=', id).executeTakeFirstOrThrow()).isEdited;
+/** The lens part of the last edit an original's sidecar holds. */
+const lensOn = async (original: Original) => {
+  const sidecar = await sidecarOf(original);
+  return sidecar.kind === 'edits' ? sidecar.edits.at(-1)!.parts.lens : undefined;
+};
+
+const isEdited = async (ctx: Setup['ctx'], id: string) => {
+  const asset = await ctx.database
+    .selectFrom('asset')
+    .select('isEdited')
+    .where('id', '=', id)
+    .executeTakeFirstOrThrow();
+  return asset.isEdited;
+};
 
 const targetsOf = (ctx: Setup['ctx'], syncId: string) => ctx.get(FotufilmSyncRepository).getTargets(syncId);
 
 /** The sidecars Immich has on record for an original. */
-const sidecarFilesOf = async (ctx: Setup['ctx'], id: string) =>
-  (
-    await ctx.database
-      .selectFrom('asset_file')
-      .select('path')
-      .where('assetId', '=', id)
-      .where('type', '=', AssetFileType.Sidecar)
-      .execute()
-  ).map((file) => file.path);
+const sidecarFilesOf = async (ctx: Setup['ctx'], id: string) => {
+  const files = await ctx.database
+    .selectFrom('asset_file')
+    .select('path')
+    .where('assetId', '=', id)
+    .where('type', '=', AssetFileType.Sidecar)
+    .execute();
+  return files.map((file) => file.path);
+};
 
 /** A made-up Lightroom sidecar in Lightroom's layout, with one moved slider. */
 const lightroomSidecar = (rawFileName: string) => `<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0">
@@ -260,10 +276,8 @@ const sourceEdit = () =>
 const shoot = async (ctx: Setup['ctx'], folder: string, names: string[]) => {
   const { user } = await ctx.newUser();
   const source = await newOriginal(ctx, folder, user.id, 'FRAME_0000.JPG');
-  const targets = [];
-  for (const name of names) {
-    targets.push(await newOriginal(ctx, folder, user.id, name));
-  }
+  // One at a time, in order: each is an insert on the one test database.
+  const targets = await Array.fromAsync(names, (name) => newOriginal(ctx, folder, user.id, name));
   return { auth: factory.auth({ user }), user, source, targets };
 };
 
@@ -300,7 +314,7 @@ describe(FotufilmSyncService.name, () => {
     const sent = websocket.clientSend.mock.calls;
     expect(sent.every(([event, room]) => event === 'on_fotufilm_sync' && room === shot.user.id)).toBe(true);
     const progress = sent
-      .map(([, , dto]) => dto as FotufilmSyncResponseDto)
+      .map((call) => call[2] as FotufilmSyncResponseDto)
       .map((dto) => [dto.status, dto.done, ...dto.targets.map((target) => target.state)]);
     expect(progress).toEqual([
       ['running', 0, 'queued', 'queued'],
@@ -375,8 +389,7 @@ describe(FotufilmSyncService.name, () => {
 
   it("chooses the lens again for each target's own lens, and carries only what was set by hand", async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
-    const setupResult = setup();
-    const { sut, ctx, render, runAll } = setupResult;
+    const { sut, ctx, render, runAll } = setup();
     const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG']);
     const [long, corrected] = shot.targets;
     const lenses = new Map([
@@ -403,18 +416,13 @@ describe(FotufilmSyncService.name, () => {
     await sut.start(shot.auth, { sourceId: shot.source.id, edit, assetIds: [long.id, corrected.id], parts: ['lens'] });
     await runAll();
 
-    const lensOn = async (original: Original) => {
-      const sidecar = await sidecarOf(original);
-      return sidecar.kind === 'edits' ? sidecar.edits.at(-1)!.parts.lens : undefined;
-    };
     await expect(lensOn(long)).resolves.toMatchObject({ profileFile: LONG.file, builtIn: false, distortionScale: 60 });
     await expect(lensOn(corrected)).resolves.toMatchObject({ profileFile: null, builtIn: true, distortionScale: 60 });
   });
 
   it("puts masks at the same place in a target's own frame when Masks is ticked", async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
-    const setupResult = setup();
-    const { sut, ctx, runAll } = setupResult;
+    const { sut, ctx, runAll } = setup();
     const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
     const [target] = shot.targets;
     // The target shows the right half of its photograph.
@@ -442,8 +450,7 @@ describe(FotufilmSyncService.name, () => {
 
   it('fails a target rather than sync a lens or masks without knowing the photographs', async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
-    const setupResult = setup();
-    const { sut, ctx, render, runAll } = setupResult;
+    const { sut, ctx, render, runAll } = setup();
     const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG']);
     const [target] = shot.targets;
     render.original.mockRejectedValue(new RenderError('unreachable', 'immich-render is not answering'));
@@ -551,7 +558,8 @@ describe(FotufilmSyncService.name, () => {
     await runAll();
     const cal = editWith('cal-after-sync', (edit) => (edit.parts.light.exposure = -1));
     await editorService().saveEdit(shot.auth, editedSince.id, { edit: cal });
-    const [, , editedSinceTarget] = await targetsOf(ctx, started.id);
+    const syncedTargets = await targetsOf(ctx, started.id);
+    const editedSinceTarget = syncedTargets[2];
 
     const undoing = await sut.undo(shot.auth, started.id);
     expect(undoing.status).toBe(FotufilmSyncStatus.Undoing);
@@ -584,7 +592,8 @@ describe(FotufilmSyncService.name, () => {
     const started = await start(before, shot, [first.id, second.id]);
     await before.runNext(); // the first target is saved; then the server stops with its render still queued
     const [savedTarget] = await targetsOf(before.ctx, started.id);
-    const savedAt = (await before.ctx.get(FotufilmEditRepository).getState(first.id))?.lastSavedAt;
+    const stateBefore = await before.ctx.get(FotufilmEditRepository).getState(first.id);
+    const savedAt = stateBefore?.lastSavedAt;
     const sidecar = await readFile(first.sidecarPath);
 
     const after = setup();
@@ -595,7 +604,9 @@ describe(FotufilmSyncService.name, () => {
     expect(firstTarget).toEqual({ ...savedTarget, state: FotufilmSyncTargetState.Done });
     expect(firstTarget.before).toEqual({ edits: [own], currentId: own.id });
     await expect(readFile(first.sidecarPath)).resolves.toEqual(sidecar);
-    expect((await after.ctx.get(FotufilmEditRepository).getState(first.id))?.lastSavedAt).toEqual(savedAt);
+    await expect(after.ctx.get(FotufilmEditRepository).getState(first.id)).resolves.toMatchObject({
+      lastSavedAt: savedAt,
+    });
     expect(secondTarget.state).toBe(FotufilmSyncTargetState.Done);
     await expect(after.sut.get(shot.auth, started.id)).resolves.toMatchObject({
       status: FotufilmSyncStatus.Finished,
@@ -824,7 +835,7 @@ describe(FotufilmSyncService.name, () => {
     await sut.undo(shot.auth, earlier.id);
     await runAll();
     await expect(sidecarOf(target)).resolves.toMatchObject({ currentId: laterEdit });
-    expect((await targetsOf(ctx, earlier.id))[0].error).toBe(EDITED_SINCE_SYNC);
+    await expect(targetsOf(ctx, earlier.id)).resolves.toMatchObject([{ error: EDITED_SINCE_SYNC }]);
 
     // Undoing the later one puts back what was current before it, which is the earlier sync's edit.
     await sut.undo(shot.auth, later.id);

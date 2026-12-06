@@ -216,7 +216,7 @@
     return toEngineRequest(
       { ...edit, processVersion },
       // Crop mode turns and frames the whole photograph on screen itself.
-      { cameraProfile: profile, lens: lensFor(edit), ...(darkroom.mode === 'crop' ? { crop: false } : {}) },
+      { cameraProfile: profile, lens: lensFor(edit), ...(darkroom.mode === 'crop' && { crop: false }) },
     );
   };
 

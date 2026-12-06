@@ -14,7 +14,6 @@ import {
   type ImportContext,
   type ImportFlag,
   type LightroomImport,
-  type OriginalLens,
 } from '@immich/edit-model';
 
 export type LightroomSourceView = {

@@ -44,7 +44,7 @@
         {
           fotufilmPresetCreateDto: {
             parts: presetPartsFrom(edit, names, { lens }) as never,
-            ...(typed ? { name: typed } : {}),
+            ...(typed && { name: typed }),
           },
         },
       ],

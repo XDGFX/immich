@@ -31,6 +31,7 @@ export type StepLabel = {
 };
 
 export type Step =
+  | ActionStep
   | {
       kind: Exclude<StepKind, ActionKind>;
       label: StepLabel;
@@ -38,8 +39,7 @@ export type Step =
       after: Edit;
       /** For a version picked: which was loaded before and after. */
       loaded?: { before: Loaded; after: Loaded };
-    }
-  | ActionStep;
+    };
 
 export type ActionStep = {
   kind: ActionKind;
@@ -181,8 +181,8 @@ export class Darkroom {
   /** Removes a sync's entry once its Undo toast has reversed it outside the history. */
   forgetSync(key: string) {
     const kept = (step: Step) => !(isAction(step) && step.kind === 'sync' && step.key === key);
-    this.steps = this.steps.filter(kept);
-    this.undone = this.undone.filter(kept);
+    this.steps = this.steps.filter((step) => kept(step));
+    this.undone = this.undone.filter((step) => kept(step));
   }
 
   #push(step: Step) {

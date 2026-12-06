@@ -28,9 +28,7 @@ describe(`${FotufilmPresetController.name}: maker logos`, () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('image/svg+xml');
-    const policy = String(response.headers['content-security-policy'])
-      .split(';')
-      .map((directive) => directive.trim());
+    const policy = response.headers['content-security-policy'].split(';').map((directive) => directive.trim());
     // `sandbox` with no allowance: no scripts, and an origin of its own.
     expect(policy).toContain('sandbox');
     expect(policy).toContain("default-src 'none'");

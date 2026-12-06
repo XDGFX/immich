@@ -123,6 +123,36 @@ const container = (
   return { seen, ready };
 };
 
+/** An edit with as many brush points as the engine takes, their coordinates at a double's full length. */
+const atMaskLimits = () => {
+  const limited = newEdit({ id: 'edit-4', name: 'n' });
+  const perMask = MASK_LIMITS.strokes;
+  const perStroke = MASK_LIMITS.totalPoints / MASK_LIMITS.totalStrokes;
+  let seed = 1;
+  const coordinate = () => {
+    seed = (seed * 16_807) % 2_147_483_647;
+    return seed / 2_147_483_647 / 3;
+  };
+  limited.parts.masks = Array.from({ length: MASK_LIMITS.totalStrokes / perMask }, (_, index) => ({
+    ...newMask({ id: `mask-${index}`, name: `Mask ${index}` }),
+    adj: { exposure: 1 },
+    comps: [
+      {
+        id: `comp-${index}`,
+        op: 'add' as const,
+        invert: false,
+        kind: 'brush' as const,
+        strokes: Array.from({ length: perMask }, () => ({
+          ...defaultBrush(),
+          erase: false,
+          pts: Array.from({ length: perStroke }, () => ({ x: coordinate(), y: coordinate() })),
+        })),
+      },
+    ],
+  }));
+  return limited;
+};
+
 describe(FotufilmRenderRepository.name, () => {
   it("sends the original's path as immich-render mounts it and the edit model's engine request", async () => {
     const received: unknown[] = [];
@@ -289,36 +319,6 @@ describe(FotufilmRenderRepository.name, () => {
   });
 
   describe('an edit at the masks limits', () => {
-    /** As many brush points as the engine takes, their coordinates at a double's full length. */
-    const atMaskLimits = () => {
-      const limited = newEdit({ id: 'edit-4', name: 'n' });
-      const perMask = MASK_LIMITS.strokes;
-      const perStroke = MASK_LIMITS.totalPoints / MASK_LIMITS.totalStrokes;
-      let seed = 1;
-      const coordinate = () => {
-        seed = (seed * 16_807) % 2_147_483_647;
-        return seed / 2_147_483_647 / 3;
-      };
-      limited.parts.masks = Array.from({ length: MASK_LIMITS.totalStrokes / perMask }, (_, index) => ({
-        ...newMask({ id: `mask-${index}`, name: `Mask ${index}` }),
-        adj: { exposure: 1 },
-        comps: [
-          {
-            id: `comp-${index}`,
-            op: 'add' as const,
-            invert: false,
-            kind: 'brush' as const,
-            strokes: Array.from({ length: perMask }, () => ({
-              ...defaultBrush(),
-              erase: false,
-              pts: Array.from({ length: perStroke }, () => ({ x: coordinate(), y: coordinate() })),
-            })),
-          },
-        ],
-      }));
-      return limited;
-    };
-
     it('reaches immich-render whole, within what it and the API take', async () => {
       const received: { bytes: number; points: number }[] = [];
       await listen((_, body, response) => {

@@ -1,7 +1,7 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
-import { lastRender, useStandInEngine } from '#test/medium/stand-in-engine.ts';
+import { sent, useStandInEngine } from '#test/medium/stand-in-engine.ts';
 import { ENGINE_REQUEST_VERSION, MASK_LIMITS, newEdit, newMask, type Mask, type MaskComp } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Locator, Page, TestType } from '@playwright/test';
@@ -73,9 +73,9 @@ const slide = async (slider: Locator, value: number) => {
 };
 
 /**
- * Saves, and gives the masks the save carried. The SDK's edit type does not know the masks part
- * until it is regenerated; the mock API keeps the edit as it was sent.
- */
+Saves, and gives the masks the save carried. The SDK's edit type does not know the masks part
+until it is regenerated; the mock API keeps the edit as it was sent.
+*/
 const savedMasks = async (page: Page, api: Api) => {
   const before = api.saveFotufilmEdit.calls.length;
   await masking(page).save.click();
@@ -434,7 +434,8 @@ test.describe('darkroom masking mode', () => {
     await page.mouse.up();
     // One step each: the linear gradient with its mask, the new mask, the radial gradient, the resize.
     await expect(room.history.locator('[data-kind="mask"]')).toHaveCount(4);
-    const resized = (await savedMasks(page, api))[1].comps[0] as Radial;
+    const afterResize = await savedMasks(page, api);
+    const resized = afterResize[1].comps[0] as Radial;
     expect(resized.rx).toBeCloseTo(drawn.rx + 0.1, 2);
     expect(resized.ry).toBe(drawn.ry);
     expect(resized.c).toEqual(drawn.c);
@@ -489,7 +490,8 @@ test.describe('darkroom masking mode', () => {
     await room.masks.nth(1).getByRole('button', { name: 'darkroom_mask_menu', exact: true }).click();
     await room.menu('darkroom_mask_delete').click();
     await expect(room.masks).toHaveCount(1);
-    expect((await savedMasks(page, api)).map((mask) => mask.id)).toEqual([sky.id]);
+    const kept = await savedMasks(page, api);
+    expect(kept.map((mask) => mask.id)).toEqual([sky.id]);
   });
 
   test('Esc puts the tool down, then leaves masking mode, then closes; undo takes back a stroke', async ({
@@ -546,9 +548,9 @@ test.describe('darkroom masking mode', () => {
     await openEditor(page, app);
 
     await expect
-      .poll(async () => (await lastRender(page, 'frame'))?.request.masks)
+      .poll(() => sent(page, 'frame', (request) => request.masks))
       .toEqual([{ adjustments: { exposure: 0.5 }, comps: [gradient] }]);
-    expect((await lastRender(page, 'frame'))?.request.requestVersion).toBe(ENGINE_REQUEST_VERSION);
+    expect(await sent(page, 'frame', (request) => request.requestVersion)).toBe(ENGINE_REQUEST_VERSION);
   });
 
   test('an edit that holds all the masks the engine takes makes no more, and says so', async ({ page, app, data }) => {

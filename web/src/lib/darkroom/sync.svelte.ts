@@ -90,6 +90,9 @@ export class SyncJob {
   current = $state.raw<FotufilmSyncResponseDto | null>(null);
   #dismissed = $state(false);
   readonly status = $derived<ClientSyncStatus>(this.#dismissed ? 'idle' : clientStatus(this.current));
+  // The maps and sets below are not state: the first is made anew each time and never changed, the
+  // rest are this job's own bookkeeping, which nothing on screen reads.
+  /* eslint-disable svelte/prefer-svelte-reactivity */
   /** Each target's state while a sync is shown. */
   readonly progress = $derived<ReadonlyMap<string, FotufilmSyncTargetState>>(
     this.status === 'idle' || this.status === 'undone'
@@ -103,6 +106,7 @@ export class SyncJob {
   readonly #quiet = new Set<string>();
   readonly #ended = new Set<string>();
   readonly #settled = new Set<string>();
+  /* eslint-enable svelte/prefer-svelte-reactivity */
 
   constructor(private readonly events: SyncEvents) {}
 

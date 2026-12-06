@@ -55,9 +55,9 @@ const MISSING: Record<MissingFeature, Translations> = {
 };
 
 /**
- * How each later develop control differs from Lightroom's, from the engine contract's list
- * (engine/request/README.md, "Lightroom's sliders"). One line per control, however many settings.
- */
+How each later develop control differs from Lightroom's, from the engine contract's list
+(engine/request/README.md, "Lightroom's sliders"). One line per control, however many settings.
+*/
 const DEVELOP: Record<DevelopControl, Translations> = {
   texture: 'darkroom_import_develop_texture',
   clarity: 'darkroom_import_develop_clarity',

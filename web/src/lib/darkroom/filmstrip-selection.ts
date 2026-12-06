@@ -27,9 +27,9 @@ export const RATED_AT_LEAST = 3;
 export const selectOnly = (id: string): FilmstripSelection => ({ ids: new Set([id]), anchor: id });
 
 /**
- * A click on a frame. A plain click selects only that frame, ⌘ toggles it, and ⇧ adds every frame
- * between the anchor and it. `order` is the filmstrip's ids, left to right.
- */
+A click on a frame. A plain click selects only that frame, ⌘ toggles it, and ⇧ adds every frame
+between the anchor and it. `order` is the filmstrip's ids, left to right.
+*/
 export const clickFrame = (
   selection: FilmstripSelection,
   id: string,
@@ -81,9 +81,9 @@ const matches = (frame: SelectableFrame, pick: SelectPick) => {
 };
 
 /**
- * The select menu (and ⌘A for all): the frames that match, with the open photo kept selected so it
- * stays the source. The anchor is left where it was.
- */
+The select menu (and ⌘A for all): the frames that match, with the open photo kept selected so it
+stays the source. The anchor is left where it was.
+*/
 export const pickFrames = (
   selection: FilmstripSelection,
   frames: readonly SelectableFrame[],

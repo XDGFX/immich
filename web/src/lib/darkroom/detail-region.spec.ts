@@ -25,7 +25,7 @@ describe('regionAt', () => {
   it('is in whole pixels for a view that is not', () => {
     const region = regionAt(frame, { width: 444.5, height: 285.25 }, { x: 0.3333, y: 0.6667 });
 
-    expect(Object.values(region).every((value) => Number.isInteger(value))).toBe(true);
+    expect(Object.values(region).every((value) => Number.isSafeInteger(value))).toBe(true);
     expect(region).toMatchObject({ width: 445, height: 285 });
   });
 });

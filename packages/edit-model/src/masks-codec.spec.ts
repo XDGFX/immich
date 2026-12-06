@@ -94,9 +94,11 @@ describe('masks in ff:', () => {
   it('writes only the sliders that have moved, and a stroke as one value', () => {
     const edit = masked([{ ...sky(), adj: { exposure: -0.5, dehaze: 0 } }]);
     const xml = written(edit);
+    // The masks alone: the Light panel has a Dehaze of its own, written with the rest of the edit.
+    const masks = xml.slice(xml.indexOf('<ff:Masks'), xml.indexOf('</ff:Masks>'));
 
-    expect(xml).toContain('<ff:Exposure>-0.5</ff:Exposure>');
-    expect(xml).not.toContain('ff:Dehaze');
+    expect(masks).toContain('<ff:Exposure>-0.5</ff:Exposure>');
+    expect(masks).not.toContain('ff:Dehaze');
     expect(xml).toContain('<ff:Pts>0.2,0.3 0.25,0.32 0.3,0.36</ff:Pts>');
     expect(readSidecar(xml)).toMatchObject({ edits: [{ parts: { masks: [{ adj: { exposure: -0.5 } }] } }] });
   });

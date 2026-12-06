@@ -88,7 +88,8 @@ test.describe('darkroom sync', () => {
     await page.goto(Route.viewAsset({ id: source.id }));
     // The last sync's parts are remembered in this browser; each test starts without them.
     await page.evaluate(() => {
-      for (const key of Object.keys(localStorage).filter((key) => key.startsWith('darkroom-sync-parts:'))) {
+      const remembered = Object.keys(localStorage).filter((key) => key.startsWith('darkroom-sync-parts:'));
+      for (const key of remembered) {
         localStorage.removeItem(key);
       }
     });
@@ -100,8 +101,13 @@ test.describe('darkroom sync', () => {
     return room;
   };
 
-  const ids = (...assets: AssetResponseDto[]) => assets.map((asset) => asset.id).sort();
-  const selectedIds = async (room: ReturnType<typeof darkroom>) => (await room.selected()).sort();
+  /** Ids in one order, whatever order they were found in. */
+  const sorted = (found: string[]) => found.toSorted((a, b) => a.localeCompare(b));
+  const ids = (...assets: AssetResponseDto[]) => sorted(assets.map((asset) => asset.id));
+  const selectedIds = async (room: ReturnType<typeof darkroom>) => {
+    const selected = await room.selected();
+    return sorted(selected);
+  };
 
   /** Starts a sync to the given frames with the dialog's parts, and returns it as the server has it. */
   const startSync = async (
@@ -364,11 +370,13 @@ test.describe('darkroom sync', () => {
     await room.confirm.click();
     await expect.poll(() => api.startFotufilmSync.calls.length).toBe(1);
     const sync = data.getFotufilmSyncs()[0];
-    const ticked = defaultSyncLeaves()
-      .filter((leaf) => leaf !== 'light')
-      .concat('crop');
+    const ticked = new Set(
+      defaultSyncLeaves()
+        .filter((leaf) => leaf !== 'light')
+        .concat('crop'),
+    );
     expect(api.startFotufilmSync).toHaveBeenCalledWith({
-      body: expect.objectContaining({ parts: SYNC_LEAVES.filter((leaf) => ticked.includes(leaf)) }),
+      body: expect.objectContaining({ parts: SYNC_LEAVES.filter((leaf) => ticked.has(leaf)) }),
     });
 
     await room.cancel.click();
@@ -381,7 +389,7 @@ test.describe('darkroom sync', () => {
     await page.keyboard.press('ControlOrMeta+Shift+s');
     await expect(room.dialog).toBeVisible();
     for (const leaf of SYNC_LEAVES) {
-      await (ticked.includes(leaf) ? expect(room.part(leaf)).toBeChecked() : expect(room.part(leaf)).not.toBeChecked());
+      await (ticked.has(leaf) ? expect(room.part(leaf)).toBeChecked() : expect(room.part(leaf)).not.toBeChecked());
     }
     await page.keyboard.press('Escape');
     await expect(room.dialog).toBeHidden();

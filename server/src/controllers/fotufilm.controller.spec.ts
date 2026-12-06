@@ -7,6 +7,18 @@ import { FotufilmService } from 'src/services/fotufilm.service.js';
 import { factory } from 'test/small.factory.js';
 import { ControllerContext, controllerSetup, mockBaseService } from 'test/utils.js';
 
+/** An edit with a point curve and a vignette style, as the develop panels make one. */
+const developed = () => {
+  const edit = newEdit({ id: 'session-1', name: 'Curves' });
+  edit.parts.light.curveRgb = [
+    [0, 20],
+    [128, 140],
+    [255, 236],
+  ];
+  edit.parts.effects.vignetteStyle = 'paint-overlay';
+  return edit;
+};
+
 // Immich fork: Adobe's camera profiles reach only an authenticated user, and are never cached.
 describe(FotufilmController.name, () => {
   let ctx: ControllerContext;
@@ -55,22 +67,12 @@ describe(FotufilmController.name, () => {
     });
   });
 
-  describe('PUT /fotufilm/assets/:id/edits', () => {
-    const save = (edit: Edit) => {
-      ctx.authenticate.mockResolvedValue(factory.auth());
-      return request(ctx.getHttpServer()).put(`/fotufilm/assets/${id}/edits`).send({ edit });
-    };
-    const developed = () => {
-      const edit = newEdit({ id: 'session-1', name: 'Curves' });
-      edit.parts.light.curveRgb = [
-        [0, 20],
-        [128, 140],
-        [255, 236],
-      ];
-      edit.parts.effects.vignetteStyle = 'paint-overlay';
-      return edit;
-    };
+  const save = (edit: Edit) => {
+    ctx.authenticate.mockResolvedValue(factory.auth());
+    return request(ctx.getHttpServer()).put(`/fotufilm/assets/${id}/edits`).send({ edit });
+  };
 
+  describe('PUT /fotufilm/assets/:id/edits', () => {
     it('takes an edit with a point curve, a falling one included, and a vignette style', async () => {
       const edit = developed();
 
