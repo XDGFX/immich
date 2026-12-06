@@ -642,7 +642,7 @@ Errors: a JSON body `{ "error": CODE, "message": TEXT }`.
 | 400 | `unsupported-process-version` | The container does not render that process version. |
 | 403 | `outside-originals` | `original` is not under an originals root. |
 | 404 | `original-not-found` | No readable file at `original`. |
-| 413 | `body-too-large` | The body is over 64 KiB. |
+| 413 | `body-too-large` | The body is over 16 MiB (raised from 64 KiB on 6 Dec 2026 for version 5: the largest request the masks' limits allow, every point at full precision, is under it). |
 | 422 | `original-too-large` | The original is over 30 megapixels (`IMMICH_RENDER_MAX_MEGAPIXELS`): more than the container's 2 GB holds while rendering, with up to five films compiled (`engine/render/README.md` has the measurement). Checked from the file's header before decoding: a raw's by LibRaw, a JPEG's, PNG's, TIFF's, HEIF's or AVIF's, or OpenEXR's by the server. |
 | 422 | `undecodable-original` | The engine cannot decode the file, or the server cannot read its size from its header (so cannot check it against the limit). |
 | 422 | `profile-unavailable` | The request names a `cameraProfile` the container cannot render for this original: no profiles folder, no profile of that name for its camera, not a camera raw, or a profile file it cannot read. Not retryable; never rendered as Camera default. |
