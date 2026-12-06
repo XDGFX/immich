@@ -12,7 +12,9 @@ import { lensTable } from './lens-model.mjs'
 
 export { LensUnavailableError }
 
-export const REQUEST_VERSION = 4
+export const REQUEST_VERSION = 5
+/** The most brush points, and strokes, one request may carry across all its masks. */
+export const MASK_LIMITS = { points: 200000, strokes: 5000 }
 export const PROCESS_VERSIONS = schema.properties.processVersion.enum
 /** The camera profiles a request can name; absent is Camera default (README.md). */
 export const CAMERA_PROFILES = schema.properties.cameraProfile.enum
@@ -39,11 +41,22 @@ function check(node, value, path, version) {
   // A group that may be null (lens.profile): null, and its default, stand as they are.
   if (node.properties && [node.type].flat().includes('null') && (value === null || (value === undefined && node.default === null)))
     return null
+  // One of several object shapes, told apart by one field (a mask component's `kind`).
+  if (node.oneOf) {
+    if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
+    const branches = node.oneOf.map(resolve)
+    const kinds = branches.map((branch) => branch.properties[node.discriminator].const)
+    const branch = branches[kinds.indexOf(value[node.discriminator])]
+    if (!branch) throw new EngineRequestError(`${field}.${node.discriminator}`, `must be one of ${kinds.join(', ')}`)
+    return check(branch, value, path, version)
+  }
   if (node.type === 'object' || node.properties) {
     if (value === undefined) value = {}
     if (typeOf(value) !== 'object') throw new EngineRequestError(field, 'must be an object')
     for (const key of Object.keys(value))
       if (!Object.hasOwn(node.properties, key)) throw new EngineRequestError(path ? `${path}.${key}` : key, 'is not a field')
+    for (const key of node.required ?? [])
+      if (value[key] === undefined) throw new EngineRequestError(path ? `${path}.${key}` : key, 'is required')
     return Object.fromEntries(
       Object.entries(node.properties).map(([key, child]) => [
         key,
@@ -104,6 +117,15 @@ export function parseEngineRequest(request) {
     if (lens.builtIn && lens.enabled)
       throw new EngineRequestError('lens.builtIn', 'a lens profile in use replaces built-in correction: send builtIn false')
   }
+  let points = 0, strokes = 0
+  for (const mask of parsed.masks)
+    for (const comp of mask.comps)
+      for (const stroke of comp.strokes ?? []) {
+        strokes += 1
+        points += stroke.pts.length
+      }
+  if (points > MASK_LIMITS.points) throw new EngineRequestError('masks', `carry at most ${MASK_LIMITS.points} brush points in all`)
+  if (strokes > MASK_LIMITS.strokes) throw new EngineRequestError('masks', `carry at most ${MASK_LIMITS.strokes} brush strokes in all`)
   // Filled in, an older request is this version's at its defaults, and parses again as one.
   parsed.requestVersion = REQUEST_VERSION
   return parsed

@@ -1,0 +1,30 @@
+{
+  "requestVersion": 5,
+  "processVersion": 1,
+  "masks": [
+    {
+      "adjustments": { "exposure": 0.6, "clarity": 25, "temp": -20 },
+      "comps": [
+        {
+          "kind": "brush",
+          "op": "add",
+          "invert": false,
+          "strokes": [
+            { "size": 12, "feather": 60, "flow": 80, "density": 100, "erase": false,
+              "pts": [{ "x": 0.2, "y": 0.3 }, { "x": 0.35, "y": 0.32 }, { "x": 0.5, "y": 0.4 }] },
+            { "size": 6, "feather": 30, "flow": 100, "density": 100, "erase": true,
+              "pts": [{ "x": 0.3, "y": 0.2 }, { "x": 0.32, "y": 0.45 }] }
+          ]
+        },
+        { "kind": "linear", "op": "intersect", "invert": false, "a": { "x": 0.5, "y": 0 }, "b": { "x": 0.5, "y": 0.8 } }
+      ]
+    },
+    {
+      "adjustments": { "saturation": -40, "colourHue": 210, "colourSat": 30, "sharpness": 20 },
+      "comps": [
+        { "kind": "radial", "op": "add", "invert": true, "c": { "x": 0.6, "y": 0.55 }, "rx": 0.3, "ry": 0.25, "angle": 20, "feather": 70 },
+        { "kind": "linear", "op": "subtract", "invert": true, "a": { "x": 1.2, "y": 0.5 }, "b": { "x": 0.7, "y": 0.5 } }
+      ]
+    }
+  ]
+}

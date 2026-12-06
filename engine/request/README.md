@@ -2,7 +2,7 @@
 
 What the engine takes and what `immich-render` returns. The edit model maps an edit to an engine
 request; this document fixes the request and the container's API, and nothing here maps an edit.
-`schema.json` is the request as JSON Schema, with one keyword of ours, `since`, the `requestVersion` a field needs (a field newer than its request is refused). Rules that compare one field with another are not in it but in `parseEngineRequest`, each stated with its field below: a point curve's x strictly increasing, the parametric splits strictly increasing, the crop's left before right and top before bottom, and a `lens.profile`'s fields and its exclusion of `builtIn`. `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
+`schema.json` is the request as JSON Schema, with one keyword of ours, `since`, the `requestVersion` a field needs (a field newer than its request is refused). Rules that compare one field with another are not in it but in `parseEngineRequest`, each stated with its field below: a point curve's x strictly increasing, the parametric splits strictly increasing, the crop's left before right and top before bottom, and a `lens.profile`'s fields and its exclusion of `builtIn`, and the masks' brush points and strokes in all. Our second keyword is `discriminator` beside `oneOf` (a mask component's `kind` picks its shape) and `required` is honoured. `examples/` holds example requests, which the unit tests check parse (`engine-request.test.mjs`).
 A change to either file is made in its own commit and named in the hand-off notes.
 
 ## The engine request
@@ -60,7 +60,7 @@ defaults; "Version 3: the remaining develop controls" below has each field):
 
 | Field | Range | Default | Unit, meaning | Whose |
 |---|---|---|---|---|
-| `requestVersion` | 1–4 | 4 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls; version 4 `crop` and `lens` (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 4. | ours |
+| `requestVersion` | 1–5 | 5 | This document's version. Version 2 added `cameraProfile`; version 3 the remaining develop controls; version 4 `crop` and `lens`; version 5 `masks` (below). A request carrying a field newer than its version is refused, naming the field (`cameraProfile` in a version-1 request, `hsl` or `light.texture` in a version-2 one); without them it means what it always meant. A parsed request (`parseEngineRequest`) is stated in this version: every field filled in, `requestVersion` 5. | ours |
 | `cameraProfile` | `"Adobe Standard"`, `"Adobe Color"`, or absent | absent | How a camera raw's colours are first read (see "The camera profile" below). Absent is Camera default: the raw's own colour as the engine read it before version 2, bit for bit. `null` is refused, as is any other name. | ours |
 | `processVersion` | 1 | 1 | The process version to render with (ADR 0002). Only 1 exists. | ours |
 | `film.enabled` | bool | true | The Film panel's switch. `false` is Film off: the scene is printed straight to Display P3 with no emulsion, and `stock`, `strength`, `grain` and `halation` are ignored. | ours |
@@ -106,7 +106,7 @@ original that is not a camera raw or records none: the browser as `asShotWhite(i
 original, `immich-render` as `GET /original`. The parity test checks that the two agree. Turning xy
 into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit model's.
 
-Masks (#35) arrive as a group in a later `requestVersion`; a request of an earlier version never
+Masks (#35) are version 5's `masks` ("Version 5: masks"); a request of an earlier version never
 changes meaning.
 
 ### Version 3: the remaining develop controls
@@ -328,12 +328,12 @@ app's, made before it sends the request, and always flagged.
 Where every control acts, in order. "Scene" is scene-linear Rec. 2020; "print" is linear Display P3.
 
 1. **Decode** (both hosts' native codecs), with the camera profile (`cameraProfile`).
-2. **Geometry** (version 4, its stages to come): lens correction, the turns and mirror, straighten
-   and crop, in one resample ("Version 4: geometry" has the spaces). Everything below works in the
-   frame it gives.
+2. **Geometry** (version 4): lens correction, the turns and mirror, straighten and crop, in one
+   resample ("Version 4: geometry" has the spaces). Everything below works in the frame it gives.
 3. **The scene pass** (ours, `Immich/Detail.h`), on the scene before any other edit, reading
    neighbouring pixels: noise reduction, then dehaze, clarity, texture and sharpening on the noise
-   reduced scene, then the Effects panel's halation. Skipped when every one is at its default.
+   reduced scene, then the Effects panel's halation, then the masks' local light and colour. Skipped
+   when every one is at its default and there is no mask.
 4. **Fotufilm's scene edits**: white balance, highlights and shadows, saturation and vibrance.
 5. **Our pre-film stages** (the `pre_film` hook): calibration, then contrast, whites and blacks.
 6. **The film** (or Film off's plain print) and its strength.
@@ -342,8 +342,96 @@ Where every control acts, in order. "Scene" is scene-linear Rec. 2020; "print" i
    black-and-white mix, split toning and the vignette.
 8. **Fotufilm's grade**, then the output encode.
 
-Masks (#35) are local adjustments of light, colour, effects and detail: steps 3 to 7 take their
-parameters per pixel from a mask's weight, so a mask reuses these stages rather than adding its own.
+Masks (version 5) act in step 3: the scene pass's own stages take their amounts per pixel, and a
+local stage at its end applies a mask's light and colour ("Version 5: masks").
+
+### Version 5: masks
+
+Added 6 Dec 2026 for #35. `masks` is a list of local adjustments, each a stack of components
+selecting where it applies. The definition of what a mask selects is the edit model's
+(`packages/edit-model/src/masks.ts`, `maskWeight`; its hand-off note, section 1): the engine renders
+that function, and its tests take their numbers from it (`engine/test/masks/`). Absent, or `[]`, is
+no mask and costs nothing; a request of an earlier version carrying `masks` is refused.
+
+```json
+"masks": [
+  { "adjustments": { "exposure": 0.6, "clarity": 25 },
+    "comps": [
+      { "kind": "brush", "op": "add", "invert": false,
+        "strokes": [ { "size": 12, "feather": 60, "flow": 80, "density": 100, "erase": false,
+                       "pts": [ { "x": 0.2, "y": 0.3 }, { "x": 0.35, "y": 0.32 } ] } ] },
+      { "kind": "linear", "op": "intersect", "invert": false, "a": { "x": 0.5, "y": 0 }, "b": { "x": 0.5, "y": 0.8 } },
+      { "kind": "radial", "op": "subtract", "invert": true, "c": { "x": 0.6, "y": 0.5 },
+        "rx": 0.3, "ry": 0.25, "angle": 20, "feather": 70 } ] } ]
+```
+
+This is the edit model's `toEngineMasks` output as it stands: a mask's `adjustments` already carry
+its Amount (`effectiveAdjustments`), and the app leaves out hidden masks, masks with no component
+and masks with no adjustment. The engine does not need them left out; it just renders them as
+nothing.
+
+**Fields and bounds** (each refused past its bound, naming the field):
+
+| Field | Range | Default |
+|---|---|---|
+| `masks` | 0–32 masks | `[]` |
+| `masks.N.comps` | 0–32 components, in order | `[]` |
+| a component's `kind` | `brush`, `linear`, `radial` (required; a `kind` of another component's fields is refused) | — |
+| `op` | `add`, `subtract`, `intersect`. The first component always adds, whatever it says. | `add` |
+| `invert` | boolean | false |
+| brush `strokes` | 0–1000 (required) | — |
+| a stroke's `size` | 0–400 (the UI's 0.1–100; an import may pass 100) | 20 |
+| `feather`, `flow`, `density` | 0–100 | 60, 100, 100 |
+| `erase` | boolean | false |
+| `pts` | 0–10000 points (required) | — |
+| a point's `x`, `y` | −10–11, turned-photograph fractions (required) | — |
+| linear `a`, `b` | points (required) | — |
+| radial `c`; `rx`, `ry` | a point; 0–10, fractions of the turned photograph's width and height (required) | — |
+| radial `angle`, `feather` | −360–360 degrees clockwise; 0–100 | 0, 50 |
+| `adjustments` | the 19 keys below, each in the edit model's range; others refused | each 0 |
+
+Across the whole request at most 200,000 brush points and 5000 strokes (`MASK_LIMITS`, refused at
+`masks`).
+
+**Where a mask is evaluated.** Masks are in turned-photograph fractions ("Version 4", space 3). The
+engine takes each frame pixel's centre to the turned photograph by `geometry.mjs` (`cropFrame`,
+`frameToTurned`: the crop's corners, angle and centre), or with `crop.enabled` false by the turns
+and the mirror alone (one clockwise turn takes frame fractions `(s, t)` to `(1 − t, s)`, then the
+mirror takes `x` to `1 − x`), and evaluates `maskWeight` there in pixels of the turned photograph at
+the render's scale: `(x·W·k, y·H·k)` with size `W·k × H·k`, `W × H` the turned photograph and `k`
+the render's pixels per photograph pixel. A brush's path is flattened as `strokePath` flattens it,
+into pieces of at most 2 pixels at that scale, so a preview and a full-size render select the same
+place. Each pixel is evaluated alone, so a mask is the same whole, in tiles and in a region.
+
+**Composition**: `maskWeight` exactly: a component's own weight (`shapeWeight`: the linear and
+radial smoothsteps, a brush's strokes in order with flow building towards density and the eraser
+towards `1 − density`), inverted if it says so, then `add`, `subtract` or `intersect` against what
+the components before it select. A mask with no component selects nothing.
+
+**Local adjustments.** At a pixel, every key's local amount is `Σ weight × value` over the masks.
+All of them act in the scene pass (step 3 of the pipeline's order), so the develop kernels are
+unchanged: the scene pass's own stages read their amount per pixel, and a local stage at the pass's
+end applies light and colour in scene light, before Fotufilm's scene edits, by the same formulas as
+the global controls of the same name. Where a global control is a separate stage after it, the two
+compose rather than add exactly; the importer flags every imported mask approximated in any case.
+
+| Key | What it renders |
+|---|---|
+| `exposure` | A gain of 2^(stops) on the scene light: adds to `light.exposure` exactly. |
+| `contrast`, `whites`, `blacks` | `light_tone`'s formula (`Immich/Stages.h`) at the local amount ÷ 100, keyed by the pixel's light as exposed (the global exposure and the local exposure's gains), before the global stage. |
+| `highlights`, `shadows` | Fotufilm's formula (up to 3 stops at ±100, by a smoothstep over the 6 stops either side of mid-grey as exposed), keyed by the pixel's own light, not `localTone`'s grid. |
+| `temp`, `tint` | A relative white balance: `whiteBalanceGains` for a declared white of `1/(1/6504 K − temp × 0.6 mired)` and our tint at `tint` (±100 is Lightroom's global ±30), as gains. Masks combine by their gains' logarithms. |
+| `saturation` | Chroma about Rec. 2020 luminance × (1 + amount ÷ 100), held at 0 or above. |
+| `hue` | The colour turned about the neutral axis by the amount in degrees, luminance kept, chroma given up rather than going below zero (HSL's hue turn). |
+| `colourHue`, `colourSat` | Lightroom's colour swatch: each channel × (1 + (T − 1) × `colourSat` ÷ 200), `T` the hue's full colour at luminance 1; held at 0 or above. |
+| `texture`, `clarity`, `dehaze` | Added (÷ 100) to the global amount at that pixel, then the scene pass's own stage: texture and clarity held to ±2, dehaze to ±1. |
+| `sharpness` | Added (÷ 100) to `sharpening.amount` ÷ 100, held to −1–2.5, with the global radius, detail and masking. Below zero it takes the high-pass away: a local softening. |
+| `noise` | Added (÷ 100) to `noiseReduction.luminance` ÷ 100, held to 0–1, with the global detail and contrast. |
+| `moire`, `defringe` | Accepted and ignored: no stage exists. The app flags them **dropped**. |
+
+Order in the local stage: white balance, exposure, highlights and shadows, contrast, whites and
+blacks, saturation, hue, the colour swatch. A mask's effects and detail act where the scene pass's
+stages are; halation (step 3's last) reads the scene before the local stage.
 
 ### Lightroom's sliders
 
