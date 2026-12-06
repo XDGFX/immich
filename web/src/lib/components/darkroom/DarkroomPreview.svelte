@@ -50,7 +50,8 @@
     cameraProfile: string | null;
     /** What immich-render says of the original's lens, which the lens to render is chosen by. */
     originalLens?: OriginalLens | null;
-    onframe: (frame: Pixels) => void;
+    /** `whole`: the frame is the whole photograph, its request having no crop. */
+    onframe: (frame: Pixels, whole: boolean) => void;
     /** Whether this engine renders camera profiles, and whether the profile failed to load. */
     onprofile: (state: { engine: boolean; failed: boolean }) => void;
     /** The original, once the engine has opened it, for whatever else renders the edit (the 1:1 view). */
@@ -121,15 +122,18 @@
       image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
       onprofile({ engine: supportsCameraProfiles(engine), failed: false });
       const session = engine.createSession();
-      renderer = new PreviewRenderer<EngineRender>({
-        render: (request, maxEdge) => engine!.render(session, image, request, { maxEdge }),
+      renderer = new PreviewRenderer<EngineRender & { whole: boolean }>({
+        render: async (request, maxEdge) => ({
+          ...(await engine!.render(session, image, request, { maxEdge })),
+          whole: !('crop' in request),
+        }),
         fullEdge,
         onFrame: (result, drawn) => {
           resolution = drawn;
           backend = result.backend;
           frames += 1;
           after = copy(result.canvas);
-          onframe({ pixels: result.pixels, width: result.width, height: result.height });
+          onframe({ pixels: result.pixels, width: result.width, height: result.height }, result.whole);
         },
       });
       status = 'ready';
@@ -209,7 +213,11 @@
   const requestFor = (edit: typeof darkroom.edit) => {
     const profile = cameraProfile && given.includes(cameraProfile) ? cameraProfile : null;
     const processVersion = darkroom.processPreview ?? edit.processVersion;
-    return toEngineRequest({ ...edit, processVersion }, { cameraProfile: profile, lens: lensFor(edit) });
+    return toEngineRequest(
+      { ...edit, processVersion },
+      // Crop mode turns and frames the whole photograph on screen itself.
+      { cameraProfile: profile, lens: lensFor(edit), ...(darkroom.mode === 'crop' ? { crop: false } : {}) },
+    );
   };
 
   $effect(() => {

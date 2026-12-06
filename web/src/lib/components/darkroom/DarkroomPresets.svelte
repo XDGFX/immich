@@ -11,7 +11,7 @@
     getFotufilmPresetsQuery,
     updateFotufilmPresetMutation,
   } from '#lib/queries/fotufilm-preset.query.ts';
-  import type { Edit } from '@immich/edit-model';
+  import type { Edit, OriginalLens } from '@immich/edit-model';
   import type { FotufilmPresetResponseDto } from '@immich/sdk';
   import { mdiDotsHorizontal } from '@mdi/js';
   import { createQuery } from '@tanstack/svelte-query';
@@ -25,12 +25,15 @@
     darkroom,
     assetId,
     cameraProfiles,
+    lens,
     open = $bindable(false),
   }: {
     darkroom: Darkroom;
     assetId: string;
     /** The camera profiles the original can be rendered with; null while unknown. */
     cameraProfiles: readonly string[] | null;
+    /** What immich-render says of the original's lens; null while unknown. */
+    lens: OriginalLens | null;
     /** A menu or the save dialog is open; Esc closes it before anything else (Darkroom.svelte). */
     open?: boolean;
   } = $props();
@@ -60,7 +63,7 @@
     open = menuFor !== undefined || saveOpen || renaming !== undefined;
   });
 
-  const applied = (preset: Preset) => withPreset(base, preset, cameraProfiles);
+  const applied = (preset: Preset) => withPreset(base, preset, { cameraProfiles, lens });
 
   const hover = (preset: Preset) => (darkroom.hover = applied(preset));
   const leave = () => (darkroom.hover = null);
@@ -191,7 +194,7 @@
       >{$t('darkroom_preset_save')}</button
     >
     {#if saveOpen}
-      <SavePresetDialog edit={base} onclose={() => (saveOpen = false)} />
+      <SavePresetDialog edit={base} {lens} onclose={() => (saveOpen = false)} />
     {/if}
   </div>
 </div>

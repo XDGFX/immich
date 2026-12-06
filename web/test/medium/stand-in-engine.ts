@@ -20,6 +20,8 @@ export type Recorded = {
   lensProfiles: [{ source: string; file?: string; digest?: string }, number][];
   /** The request each `frameSize` call was given; null for the photograph's own size. */
   frameRequests: (EngineRequest | null)[];
+  /** The request each `validRegion` call was given. */
+  validRequests: EngineRequest[];
   /** Milliseconds a region render takes, for specs about renders that overlap. */
   delay: number;
 };
@@ -32,6 +34,8 @@ type Options = {
   filmHalation?: { amount: number; radius: number; colour: number };
   /** Lensfun's catalogue: each maker's lens models. */
   lensfun?: Record<string, string[]>;
+  /** How far in from every edge a lens correction leaves the photograph without pixels, as a fraction. */
+  lensInset?: number;
 };
 
 /** The stand-in bundle's source. */
@@ -40,8 +44,11 @@ export const standInEngine = ({
   frame = { width: 3000, height: 2000 },
   filmHalation = { amount: 0, radius: 150, colour: 0 },
   lensfun = {},
+  lensInset = 0,
 }: Options = {}) => `
-  const recorded = { requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], delay: 0 };
+  const recorded = {
+    requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], validRequests: [], delay: 0,
+  };
   globalThis.__engine = recorded;
   const lensfun = ${JSON.stringify(lensfun)};
   export const ENGINE_API_VERSION = ${version};
@@ -60,7 +67,11 @@ export const standInEngine = ({
     recorded.frameRequests.push(request ?? null);
     return ${JSON.stringify(frame)};
   };
-  export const validRegion = async () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+  export const validRegion = async (image, request) => {
+    recorded.validRequests.push(request);
+    const inset = request.lens ? ${lensInset} : 0;
+    return [[inset, inset], [1 - inset, inset], [1 - inset, 1 - inset], [inset, 1 - inset]];
+  };
   export const filmHalation = async () => (${JSON.stringify(filmHalation)});
   export const render = async (session, image, request, options = {}) => {
     const region = options.region ?? null;

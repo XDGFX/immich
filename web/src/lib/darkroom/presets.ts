@@ -10,6 +10,7 @@ import {
   type Edit,
   type PresetGroup,
   type PresetParts,
+  type PresetTarget,
 } from '@immich/edit-model';
 
 /** A preset as the API returns it: its parts are the edit model's, typed by the SDK. */
@@ -17,9 +18,9 @@ type PresetLike = { name: string; isDefault: boolean; parts: object };
 
 export type PresetSection<P extends PresetLike> = { group: PresetGroup; presets: P[] };
 
-/** The edit with a preset's parts copied in, resolved against the original's camera profiles (null: unknown). */
-export const withPreset = (edit: Edit, preset: PresetLike, cameraProfiles: readonly string[] | null) =>
-  applyPreset(edit, preset.parts as PresetParts, { cameraProfiles });
+/** The edit with a preset's parts copied in, resolved against what the original offers (null: unknown). */
+export const withPreset = (edit: Edit, preset: PresetLike, target: PresetTarget) =>
+  applyPreset(edit, preset.parts as PresetParts, target);
 
 export const presetSections = <P extends PresetLike>(presets: P[]): PresetSection<P>[] =>
   PRESET_GROUPS.map((group) => ({

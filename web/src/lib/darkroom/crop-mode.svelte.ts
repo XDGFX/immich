@@ -9,13 +9,18 @@ import {
   frameRule,
   largestFrame,
   mirrorFrame,
+  mirrorMasks,
   ratioOf,
   straighten,
   turned,
   turnFrame,
+  turnMasks,
+  turnPoint,
+  withinPolygon,
   type CropPart,
   type Edit,
   type Frame,
+  type Mask,
 } from '@immich/edit-model';
 
 export type RatioKey = 'original' | 'free' | '1:1' | '4:5' | '5:7' | '2:3' | '16:9';
@@ -50,8 +55,16 @@ export class CropSession {
   ratio = $state<RatioKey>('original');
   portrait = $state(false);
   keepInFrame = $state(true);
-  /** The photograph's width ÷ height before the crop's own turns. */
+  /**
+  The photograph's width ÷ height before the crop's own turns, as the engine decodes it. Never the
+  asset's or a render's: those are the cropped output's once a crop has rendered.
+  */
   photoAspect = $state(1.5);
+  /**
+  Where the photograph has pixels once its lens is corrected (the bundle's `validRegion`), a polygon
+  of its fractions before the crop's own turns; null is all of it. "Keep photo in frame" keeps to it.
+  */
+  valid = $state.raw<[number, number][] | null>(null);
 
   #darkroom: Darkroom;
   #straightenFrom: Frame | undefined;
@@ -81,7 +94,13 @@ export class CropSession {
   }
 
   get rule() {
-    return frameRule({ keepInFrame: this.keepInFrame, aspect: this.aspect });
+    const turns = { turns: this.crop.quarterTurns, mirror: this.crop.mirror };
+    const polygon = this.valid?.map(([x, y]) => turnPoint(turns, x, y));
+    return frameRule({
+      keepInFrame: this.keepInFrame,
+      aspect: this.aspect,
+      ...(polygon ? { hasPixels: withinPolygon(polygon) } : {}),
+    });
   }
 
   /** Picks the ratio that describes the frame as it is: Original when it is the photograph's, else Free. */
@@ -92,9 +111,13 @@ export class CropSession {
     this.ratio = Math.abs(ratio - original) < SAME_RATIO ? 'original' : 'free';
   }
 
-  #replace(part: Partial<CropPart>, label: StepLabel) {
+  /** One step: the crop, and the masks when the photograph turns or mirrors under them. */
+  #replace(part: Partial<CropPart>, label: StepLabel, masks?: (masks: Mask[]) => Mask[]) {
     const edit = structuredClone($state.snapshot(this.#darkroom.edit)) as Edit;
     edit.parts.crop = { ...edit.parts.crop, ...part };
+    if (masks) {
+      edit.parts.masks = masks(edit.parts.masks);
+    }
     this.#darkroom.replace(edit, label, 'crop');
   }
 
@@ -128,13 +151,14 @@ export class CropSession {
     this.#replace(crop(constrain(swapped, this.rule), aspect), label);
   }
 
-  /** A quarter turn as the photograph is shown; the frame turns with it. */
+  /** A quarter turn as the photograph is shown; the frame and the masks turn with it. */
   rotate(clockwise: boolean) {
     const frame = clockwise ? turnFrame(this.frame) : turnFrame(turnFrame(turnFrame(this.frame)));
     this.portrait = !this.portrait;
     this.#replace(
       { ...turned(this.crop, clockwise), ...crop(frame, 1 / this.aspect) },
       { key: clockwise ? 'darkroom_crop_rotate_right' : 'darkroom_crop_rotate_left' },
+      (masks) => turnMasks(masks, clockwise ? 1 : 3),
     );
   }
 
@@ -142,6 +166,7 @@ export class CropSession {
     this.#replace(
       { mirror: !this.crop.mirror, ...crop(mirrorFrame(this.frame), this.aspect) },
       { key: 'darkroom_crop_mirror' },
+      mirrorMasks,
     );
   }
 

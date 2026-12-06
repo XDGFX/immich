@@ -26,10 +26,13 @@
   const NODE_LABELS: Record<SyncNode['key'], Translations> = {
     film: 'darkroom_panel_film',
     cameraProfile: 'darkroom_camera_profile',
+    lens: 'darkroom_panel_lens',
     light: 'darkroom_panel_light',
     colour: 'darkroom_panel_colour',
+    detail: 'darkroom_panel_detail',
     grade: 'darkroom_panel_grade',
     grain: 'darkroom_panel_grain',
+    effects: 'darkroom_panel_effects',
     masks: 'darkroom_sync_part_masks',
     crop: 'darkroom_sync_part_crop',
   };

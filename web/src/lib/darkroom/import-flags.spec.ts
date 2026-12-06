@@ -12,9 +12,9 @@ describe('flagRows', () => {
     const rows = flagRows(
       imported({
         CameraProfile: 'Embedded',
-        CropLeft: '0.1',
         PerspectiveVertical: '+12',
-        CropTop: '0.2',
+        RedEyeInfo: 'an eye',
+        PerspectiveHorizontal: '-3',
         Highlights2012: '-40',
         Exposure2012: '0',
       }),
@@ -22,10 +22,10 @@ describe('flagRows', () => {
 
     expect(rows.map(({ kind, code, settings }) => [kind, code, settings])).toEqual([
       ['approximated', 'slider', ['Highlights2012']],
-      ['dropped', 'not-yet', ['CropLeft', 'CropTop']],
-      ['dropped', 'not-yet', ['PerspectiveVertical']],
+      ['dropped', 'not-yet', ['PerspectiveVertical', 'PerspectiveHorizontal']],
+      ['dropped', 'not-yet', ['RedEyeInfo']],
     ]);
-    expect(rows[1]).toMatchObject({ key: 'darkroom_import_missing_crop', values: { count: 2 } });
+    expect(rows[1]).toMatchObject({ key: 'darkroom_import_missing_transform', values: { count: 2 } });
   });
 
   it('lists the later develop controls once each, however many of their settings moved', () => {

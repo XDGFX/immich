@@ -1,6 +1,8 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
+import { lastRender, recorded, useStandInEngine } from '#test/medium/stand-in-engine.ts';
+import { newEdit, type Edit } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Page } from '@playwright/test';
 
@@ -191,5 +193,93 @@ test.describe('darkroom crop mode', () => {
     // Turned, the 3000 × 2000 photograph is 2000 × 3000: a square is its full width and 2/3 of its height.
     expect([left, right]).toEqual([0, 1]);
     expect(bottom - top).toBeCloseTo(2 / 3, 5);
+  });
+
+  test("takes the photograph's shape from immich-render, never from the size of its last render", async ({
+    page,
+    app,
+    data,
+  }) => {
+    // Once a crop has rendered, the asset's width and height are the cropped output's: here a square.
+    photo = factory.asset({
+      originalFileName: 'IMG_0002.JPG',
+      originalPath: '/photos/2026/06/20/IMG_0002.JPG',
+      width: 1200,
+      height: 1200,
+    });
+    data.addAssets([photo]);
+    data.setFotufilmOriginal(photo.id, { width: 3000, height: 1000 });
+
+    await openCrop(page, app);
+    const room = crop(page);
+
+    await expect(room.ratio('original')).toHaveAttribute('aria-checked', 'true');
+    await expect(room.frame).toHaveAttribute('data-ratio', '3.0000');
+  });
+
+  test.describe('with the engine', () => {
+    /** A saved, current edit of the photo, as `change` makes it. */
+    const saved = (change: (edit: Edit) => void) => {
+      const edit = newEdit({ id: 'a', name: 'Saved' });
+      change(edit);
+      return { edits: [edit], currentId: 'a' };
+    };
+    const sentCrop = async (page: Page) => (await lastRender(page, 'frame'))?.request.crop ?? null;
+
+    test('the preview renders the crop, and crop mode the whole photograph for its frame', async ({
+      page,
+      app,
+      data,
+    }) => {
+      const corners = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 };
+      await useStandInEngine(page);
+      data.setFotufilmEdits(photo.id, {
+        ...data.getFotufilmEdits(photo.id),
+        ...saved((edit) => Object.assign(edit.parts.crop, corners, { quarterTurns: 1 })),
+      });
+
+      await page.goto(Route.viewAsset({ id: photo.id }));
+      await app.viewer.waitForAsset(photo);
+      await page.keyboard.press('e');
+      await expect.poll(() => sentCrop(page)).toMatchObject({ enabled: true, quarterTurns: 1, ...corners });
+
+      await page.keyboard.press('r');
+      await expect(crop(page).overlay).toBeVisible();
+      await expect.poll(() => sentCrop(page)).toBeNull();
+      await expect(crop(page).photo.locator('canvas')).toBeVisible();
+      await expect(crop(page).photo).toHaveAttribute('data-turns', '1');
+
+      await page.keyboard.press('r');
+      await expect.poll(() => sentCrop(page)).toMatchObject(corners);
+    });
+
+    test('"Keep photo in frame" keeps the frame inside what the lens correction leaves', async ({
+      page,
+      app,
+      data,
+    }) => {
+      await useStandInEngine(page, { lensInset: 0.1 });
+      data.setFotufilmEdits(photo.id, {
+        ...data.getFotufilmEdits(photo.id),
+        ...saved((edit) => (edit.parts.lens.manualDistortion = 30)),
+      });
+
+      await openCrop(page, app);
+      const room = crop(page);
+      // The bundle is asked for this lens, on the photograph before any crop.
+      await expect
+        .poll(async () => (await recorded(page)).validRequests.at(-1))
+        .toMatchObject({ lens: { manualDistortion: 30 } });
+      expect((await recorded(page)).validRequests.at(-1)).not.toHaveProperty('crop');
+      await expect(room.frame).toHaveAttribute('data-left', '0');
+
+      await room.keep.click();
+      await room.keep.click();
+
+      await expect(room.keep).toHaveAttribute('aria-checked', 'true');
+      await expect.poll(() => edge(room.frame, 'left')).toBeGreaterThan(0.09);
+      expect(await edge(room.frame, 'left')).toBeLessThan(0.25);
+      expect(await edge(room.frame, 'right')).toBeLessThan(0.91);
+    });
   });
 });

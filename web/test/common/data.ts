@@ -98,7 +98,7 @@ export class MockData {
   private readonly tags = new Map<string, TagResponseDto>();
   private readonly activities = new Map<string, ActivityResponseDto>();
   private readonly fotufilmEdits = new Map<string, ResponseOf<'getFotufilmEdits'>>();
-  private readonly fotufilmOriginals = new Map<string, ResponseOf<'getFotufilmOriginal'>>();
+  private readonly fotufilmOriginals = new Map<string, Partial<ResponseOf<'getFotufilmOriginal'>>>();
   private readonly fotufilmSyncs = new Map<string, ResponseOf<'getFotufilmSync'>>();
 
   /** Every folder that directly holds an original, as the server's folder tree is built from. */
@@ -142,17 +142,24 @@ export class MockData {
   }
 
   /** Immich fork: what immich-render says of an original. None of Adobe's profiles by default. */
+  /** The photograph's size is the asset's unless a spec says otherwise, as for an original never rendered. */
   getFotufilmOriginal(assetId: string): ResponseOf<'getFotufilmOriginal'> {
-    return this.fotufilmOriginals.get(assetId) ?? { asShotWhite: null, cameraProfiles: [], lens: null, problem: null };
+    const asset = this.assets.get(assetId);
+    return {
+      width: asset?.width ?? null,
+      height: asset?.height ?? null,
+      orientation: null,
+      asShotWhite: null,
+      cameraProfiles: [],
+      lens: null,
+      problem: null,
+      ...this.fotufilmOriginals.get(assetId),
+    };
   }
 
-  /** `lens` may be left out: immich-render then reports none, as an older container does. */
-  setFotufilmOriginal(
-    assetId: string,
-    original: Omit<ResponseOf<'getFotufilmOriginal'>, 'lens'> &
-      Partial<Pick<ResponseOf<'getFotufilmOriginal'>, 'lens'>>,
-  ) {
-    this.fotufilmOriginals.set(assetId, { lens: null, ...original });
+  /** What is left out is as immich-render reports of an original with nothing of note. */
+  setFotufilmOriginal(assetId: string, original: Partial<ResponseOf<'getFotufilmOriginal'>>) {
+    this.fotufilmOriginals.set(assetId, original);
     return this;
   }
 

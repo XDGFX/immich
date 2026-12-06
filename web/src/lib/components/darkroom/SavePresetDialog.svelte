@@ -3,19 +3,34 @@
   // without one the server makes one up from the settings.
   import { executeMutation } from '#lib/queries/client.ts';
   import { createFotufilmPresetMutation } from '#lib/queries/fotufilm-preset.query.ts';
-  import { PART_NAMES, presetPartsFrom, type Edit, type PartName } from '@immich/edit-model';
+  import {
+    PRESET_PART_NAMES,
+    presetPartsFrom,
+    type Edit,
+    type OriginalLens,
+    type PresetPartName,
+  } from '@immich/edit-model';
   import { t } from 'svelte-i18n';
 
-  let { edit, onclose }: { edit: Edit; onclose: () => void } = $props();
+  let {
+    edit,
+    lens,
+    onclose,
+  }: {
+    edit: Edit;
+    /** The edit's own photograph's lens: a profile chosen for it is not the preset's to keep. */
+    lens: OriginalLens | null;
+    onclose: () => void;
+  } = $props();
 
   let scope = $state<'whole' | 'parts'>('whole');
-  let chosen = $state<Record<PartName, boolean>>(
-    Object.fromEntries(PART_NAMES.map((name) => [name, true])) as Record<PartName, boolean>,
+  let chosen = $state<Record<PresetPartName, boolean>>(
+    Object.fromEntries(PRESET_PART_NAMES.map((name) => [name, true])) as Record<PresetPartName, boolean>,
   );
   let name = $state('');
   let saving = $state(false);
 
-  const names = $derived(scope === 'whole' ? PART_NAMES : PART_NAMES.filter((part) => chosen[part]));
+  const names = $derived(scope === 'whole' ? PRESET_PART_NAMES : PRESET_PART_NAMES.filter((part) => chosen[part]));
 
   const save = async () => {
     if (saving || names.length === 0) {
@@ -25,7 +40,14 @@
     const typed = name.trim();
     await executeMutation(
       createFotufilmPresetMutation,
-      [{ fotufilmPresetCreateDto: { parts: presetPartsFrom(edit, names) as never, ...(typed ? { name: typed } : {}) } }],
+      [
+        {
+          fotufilmPresetCreateDto: {
+            parts: presetPartsFrom(edit, names, { lens }) as never,
+            ...(typed ? { name: typed } : {}),
+          },
+        },
+      ],
       { onSuccess: onclose },
     );
     saving = false;
@@ -49,7 +71,7 @@
   </fieldset>
   {#if scope === 'parts'}
     <fieldset class="parts">
-      {#each PART_NAMES as part (part)}
+      {#each PRESET_PART_NAMES as part (part)}
         <label data-part={part}
           ><input type="checkbox" bind:checked={chosen[part]} />{$t('darkroom_preset_part', {
             values: { part },

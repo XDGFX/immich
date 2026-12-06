@@ -16,7 +16,7 @@
   }: {
     asset: AssetResponseDto;
     session: CropSession;
-    /** The preview's last frame, uncropped; without one, Immich's unedited preview is shown. */
+    /** The preview's last frame of the whole photograph; without one, Immich's unedited preview is shown. */
     pixels?: Pixels;
   } = $props();
 
@@ -67,18 +67,7 @@
     return { update };
   };
 
-  $effect(() => {
-    if (usePixels && pixels!.height > 0) {
-      session.photoAspect = pixels!.width / pixels!.height;
-    }
-  });
 
-  const onload = (event: Event) => {
-    const image = event.currentTarget as HTMLImageElement;
-    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-      session.photoAspect = image.naturalWidth / image.naturalHeight;
-    }
-  };
 
   /** Follows the pointer from `event`, building each frame from the one the drag began with. */
   const drag = (event: PointerEvent, next: (base: Frame, dx: number, dy: number) => (t: number) => Frame) => {
@@ -138,7 +127,7 @@
         {#if usePixels}
           <canvas use:paint={pixels}></canvas>
         {:else}
-          <img {src} alt={asset.originalFileName} draggable="false" {onload} />
+          <img {src} alt={asset.originalFileName} draggable="false" />
         {/if}
       </div>
     </div>
