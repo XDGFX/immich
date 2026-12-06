@@ -1,6 +1,6 @@
 // Immich fork: the editor's API. The edit's shape comes from the edit model's part schemas, so
 // the OpenAPI spec and the SDK follow them.
-import { PART_NAMES, PART_SCHEMAS, type Edit, type Field } from '@immich/edit-model';
+import { PART_NAMES, PART_SCHEMAS, isCurve, type Edit, type Field } from '@immich/edit-model';
 import { createZodDto } from 'nestjs-zod';
 import z from 'zod';
 
@@ -16,6 +16,16 @@ const fieldSchema = (field: Field) => {
     }
     case 'optional-string': {
       return z.string().nullable();
+    }
+    case 'choice': {
+      return z.enum(field.options as [string, ...string[]]);
+    }
+    case 'points': {
+      return z
+        .array(z.array(z.number().min(field.min).max(field.max).meta({ format: 'double' })).length(2))
+        .refine((curve) => isCurve(field, curve), {
+          error: `A curve is ${field.minPoints}–${field.maxPoints} points [x, y] with x increasing`,
+        });
     }
   }
 };

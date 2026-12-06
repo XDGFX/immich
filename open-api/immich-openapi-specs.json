@@ -23421,13 +23421,280 @@
       },
       "FotufilmColourPart": {
         "properties": {
+          "blackAndWhite": {
+            "type": "boolean"
+          },
+          "calibrationBlueHue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "calibrationBlueSaturation": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "calibrationGreenHue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "calibrationGreenSaturation": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "calibrationRedHue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "calibrationRedSaturation": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "calibrationShadowTint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "hueAqua": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "hueBlue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "hueGreen": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "hueMagenta": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "hueOrange": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "huePurple": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "hueRed": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "hueYellow": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceAqua": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceBlue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceGreen": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceMagenta": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceOrange": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminancePurple": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceRed": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "luminanceYellow": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixAqua": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixBlue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixGreen": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixMagenta": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixOrange": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixPurple": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixRed": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "mixYellow": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
           },
           "saturation": {
             "format": "double",
             "maximum": 100,
             "minimum": -100,
+            "type": "number"
+          },
+          "saturationAqua": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationBlue": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationGreen": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationMagenta": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationOrange": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationPurple": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationRed": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "saturationYellow": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "splitBalance": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "splitHighlightHue": {
+            "format": "double",
+            "maximum": 360,
+            "minimum": 0,
+            "type": "number"
+          },
+          "splitHighlightSaturation": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "splitShadowHue": {
+            "format": "double",
+            "maximum": 360,
+            "minimum": 0,
+            "type": "number"
+          },
+          "splitShadowSaturation": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
             "type": "number"
           },
           "vibrance": {
@@ -23438,8 +23705,53 @@
           }
         },
         "required": [
+          "blackAndWhite",
+          "calibrationBlueHue",
+          "calibrationBlueSaturation",
+          "calibrationGreenHue",
+          "calibrationGreenSaturation",
+          "calibrationRedHue",
+          "calibrationRedSaturation",
+          "calibrationShadowTint",
           "enabled",
+          "hueAqua",
+          "hueBlue",
+          "hueGreen",
+          "hueMagenta",
+          "hueOrange",
+          "huePurple",
+          "hueRed",
+          "hueYellow",
+          "luminanceAqua",
+          "luminanceBlue",
+          "luminanceGreen",
+          "luminanceMagenta",
+          "luminanceOrange",
+          "luminancePurple",
+          "luminanceRed",
+          "luminanceYellow",
+          "mixAqua",
+          "mixBlue",
+          "mixGreen",
+          "mixMagenta",
+          "mixOrange",
+          "mixPurple",
+          "mixRed",
+          "mixYellow",
           "saturation",
+          "saturationAqua",
+          "saturationBlue",
+          "saturationGreen",
+          "saturationMagenta",
+          "saturationOrange",
+          "saturationPurple",
+          "saturationRed",
+          "saturationYellow",
+          "splitBalance",
+          "splitHighlightHue",
+          "splitHighlightSaturation",
+          "splitShadowHue",
+          "splitShadowSaturation",
           "vibrance"
         ],
         "type": "object"
@@ -23474,6 +23786,87 @@
           "lists",
           "structs",
           "values"
+        ],
+        "type": "object"
+      },
+      "FotufilmDetailPart": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "noiseColour": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "noiseColourDetail": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "noiseColourSmoothness": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "noiseLuminance": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "noiseLuminanceContrast": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "noiseLuminanceDetail": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "sharpenAmount": {
+            "format": "double",
+            "maximum": 150,
+            "minimum": 0,
+            "type": "number"
+          },
+          "sharpenDetail": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "sharpenMasking": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "sharpenRadius": {
+            "format": "double",
+            "maximum": 3,
+            "minimum": 0.5,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "noiseColour",
+          "noiseColourDetail",
+          "noiseColourSmoothness",
+          "noiseLuminance",
+          "noiseLuminanceContrast",
+          "noiseLuminanceDetail",
+          "sharpenAmount",
+          "sharpenDetail",
+          "sharpenMasking",
+          "sharpenRadius"
         ],
         "type": "object"
       },
@@ -23592,6 +23985,86 @@
           "profileFallback",
           "renderFailure",
           "unreadableReason"
+        ],
+        "type": "object"
+      },
+      "FotufilmEffectsPart": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "halationAmount": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "halationColour": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "halationRadius": {
+            "format": "double",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "ownHalation": {
+            "type": "boolean"
+          },
+          "vignetteAmount": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "vignetteFeather": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "vignetteHighlights": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "vignetteMidpoint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "vignetteRoundness": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "vignetteStyle": {
+            "enum": [
+              "highlight-priority",
+              "colour-priority",
+              "paint-overlay"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "halationAmount",
+          "halationColour",
+          "halationRadius",
+          "ownHalation",
+          "vignetteAmount",
+          "vignetteFeather",
+          "vignetteHighlights",
+          "vignetteMidpoint",
+          "vignetteRoundness",
+          "vignetteStyle"
         ],
         "type": "object"
       },
@@ -23746,7 +24219,117 @@
             "minimum": -100,
             "type": "number"
           },
+          "clarity": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
           "contrast": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "curveBlue": {
+            "items": {
+              "items": {
+                "format": "double",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "curveDarks": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "curveGreen": {
+            "items": {
+              "items": {
+                "format": "double",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "curveHighlightSplit": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "curveHighlights": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "curveLights": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "curveMidtoneSplit": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "curveRed": {
+            "items": {
+              "items": {
+                "format": "double",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "curveRgb": {
+            "items": {
+              "items": {
+                "format": "double",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "curveShadowSplit": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "curveShadows": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "dehaze": {
             "format": "double",
             "maximum": 100,
             "minimum": -100,
@@ -23779,6 +24362,12 @@
             "minimum": 2500,
             "type": "number"
           },
+          "texture": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
           "tint": {
             "format": "double",
             "maximum": 100,
@@ -23794,12 +24383,26 @@
         },
         "required": [
           "blacks",
+          "clarity",
           "contrast",
+          "curveBlue",
+          "curveDarks",
+          "curveGreen",
+          "curveHighlightSplit",
+          "curveHighlights",
+          "curveLights",
+          "curveMidtoneSplit",
+          "curveRed",
+          "curveRgb",
+          "curveShadowSplit",
+          "curveShadows",
+          "dehaze",
           "enabled",
           "exposure",
           "highlights",
           "shadows",
           "temperature",
+          "texture",
           "tint",
           "whites"
         ],
@@ -23888,6 +24491,12 @@
           "colour": {
             "$ref": "#/components/schemas/FotufilmColourPart"
           },
+          "detail": {
+            "$ref": "#/components/schemas/FotufilmDetailPart"
+          },
+          "effects": {
+            "$ref": "#/components/schemas/FotufilmEffectsPart"
+          },
           "film": {
             "$ref": "#/components/schemas/FotufilmFilmPart"
           },
@@ -23904,6 +24513,8 @@
         "required": [
           "cameraProfile",
           "colour",
+          "detail",
+          "effects",
           "film",
           "grade",
           "grain",

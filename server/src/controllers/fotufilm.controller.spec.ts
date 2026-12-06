@@ -1,3 +1,4 @@
+import { newEdit, type Edit, type Point } from '@immich/edit-model';
 import { UnauthorizedException } from '@nestjs/common';
 import request from 'supertest';
 import { FotufilmController } from 'src/controllers/fotufilm.controller.js';
@@ -51,6 +52,71 @@ describe(FotufilmController.name, () => {
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.headers['content-type']).toBe('application/octet-stream');
       expect(Buffer.from(response.body as Buffer).toString()).toBe('profile bytes');
+    });
+  });
+
+  describe('PUT /fotufilm/assets/:id/edits', () => {
+    const save = (edit: Edit) => {
+      ctx.authenticate.mockResolvedValue(factory.auth());
+      return request(ctx.getHttpServer()).put(`/fotufilm/assets/${id}/edits`).send({ edit });
+    };
+    const developed = () => {
+      const edit = newEdit({ id: 'session-1', name: 'Curves' });
+      edit.parts.light.curveRgb = [
+        [0, 20],
+        [128, 140],
+        [255, 236],
+      ];
+      edit.parts.effects.vignetteStyle = 'paint-overlay';
+      return edit;
+    };
+
+    it('takes an edit with a point curve, a falling one included, and a vignette style', async () => {
+      const edit = developed();
+
+      const { status } = await save(edit);
+
+      expect(status).toBe(200);
+      expect(service.saveEdit).toHaveBeenCalledWith(expect.anything(), id, { edit });
+    });
+
+    it.each([
+      [
+        'whose points do not move rightwards',
+        [
+          [0, 0],
+          [128, 140],
+          [128, 150],
+          [255, 255],
+        ],
+      ],
+      ['of one point', [[0, 0]]],
+      [
+        'beyond 0–255',
+        [
+          [0, 0],
+          [255, 300],
+        ],
+      ],
+      ['with a point that is not a pair', [[0, 0], [128], [255, 255]]],
+    ] as [string, Point[]][])('refuses a curve %s, without saving', async (_, curve) => {
+      const edit = developed();
+      edit.parts.light.curveRgb = curve;
+
+      const { status } = await save(edit);
+
+      expect(status).toBe(400);
+      expect(service.saveEdit).not.toHaveBeenCalled();
+    });
+
+    it("refuses a vignette style that is not one of Lightroom's three", async () => {
+      const edit = developed();
+      edit.parts.effects.vignetteStyle = 'oval' as never;
+
+      const { status } = await save(edit);
+
+      expect(status).toBe(400);
+      expect(service.saveEdit).not.toHaveBeenCalled();
     });
   });
 

@@ -1776,9 +1776,80 @@ export type FotufilmCameraProfilePart = {
     name: string | null;
 };
 export type FotufilmColourPart = {
+    blackAndWhite: boolean;
+    calibrationBlueHue: number;
+    calibrationBlueSaturation: number;
+    calibrationGreenHue: number;
+    calibrationGreenSaturation: number;
+    calibrationRedHue: number;
+    calibrationRedSaturation: number;
+    calibrationShadowTint: number;
     enabled: boolean;
+    hueAqua: number;
+    hueBlue: number;
+    hueGreen: number;
+    hueMagenta: number;
+    hueOrange: number;
+    huePurple: number;
+    hueRed: number;
+    hueYellow: number;
+    luminanceAqua: number;
+    luminanceBlue: number;
+    luminanceGreen: number;
+    luminanceMagenta: number;
+    luminanceOrange: number;
+    luminancePurple: number;
+    luminanceRed: number;
+    luminanceYellow: number;
+    mixAqua: number;
+    mixBlue: number;
+    mixGreen: number;
+    mixMagenta: number;
+    mixOrange: number;
+    mixPurple: number;
+    mixRed: number;
+    mixYellow: number;
     saturation: number;
+    saturationAqua: number;
+    saturationBlue: number;
+    saturationGreen: number;
+    saturationMagenta: number;
+    saturationOrange: number;
+    saturationPurple: number;
+    saturationRed: number;
+    saturationYellow: number;
+    splitBalance: number;
+    splitHighlightHue: number;
+    splitHighlightSaturation: number;
+    splitShadowHue: number;
+    splitShadowSaturation: number;
     vibrance: number;
+};
+export type FotufilmDetailPart = {
+    enabled: boolean;
+    noiseColour: number;
+    noiseColourDetail: number;
+    noiseColourSmoothness: number;
+    noiseLuminance: number;
+    noiseLuminanceContrast: number;
+    noiseLuminanceDetail: number;
+    sharpenAmount: number;
+    sharpenDetail: number;
+    sharpenMasking: number;
+    sharpenRadius: number;
+};
+export type FotufilmEffectsPart = {
+    enabled: boolean;
+    halationAmount: number;
+    halationColour: number;
+    halationRadius: number;
+    ownHalation: boolean;
+    vignetteAmount: number;
+    vignetteFeather: number;
+    vignetteHighlights: number;
+    vignetteMidpoint: number;
+    vignetteRoundness: number;
+    vignetteStyle: VignetteStyle;
 };
 export type FotufilmFilmPart = {
     enabled: boolean;
@@ -1807,18 +1878,34 @@ export type FotufilmGrainPart = {
 };
 export type FotufilmLightPart = {
     blacks: number;
+    clarity: number;
     contrast: number;
+    curveBlue: number[][];
+    curveDarks: number;
+    curveGreen: number[][];
+    curveHighlightSplit: number;
+    curveHighlights: number;
+    curveLights: number;
+    curveMidtoneSplit: number;
+    curveRed: number[][];
+    curveRgb: number[][];
+    curveShadowSplit: number;
+    curveShadows: number;
+    dehaze: number;
     enabled: boolean;
     exposure: number;
     highlights: number;
     shadows: number;
     temperature: number;
+    texture: number;
     tint: number;
     whites: number;
 };
 export type FotufilmParts = {
     cameraProfile: FotufilmCameraProfilePart;
     colour: FotufilmColourPart;
+    detail: FotufilmDetailPart;
+    effects: FotufilmEffectsPart;
     film: FotufilmFilmPart;
     grade: FotufilmGradePart;
     grain: FotufilmGrainPart;
@@ -8773,6 +8860,11 @@ export enum SourceType {
     MachineLearning = "machine-learning",
     Exif = "exif",
     Manual = "manual"
+}
+export enum VignetteStyle {
+    HighlightPriority = "highlight-priority",
+    ColourPriority = "colour-priority",
+    PaintOverlay = "paint-overlay"
 }
 export enum FotufilmLightroomSourceKind {
     Sidecar = "sidecar",
