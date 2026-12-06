@@ -176,6 +176,42 @@ test('a version-3 group switched off renders as if it were left out', () => {
   assert.deepEqual(fotufilmRequest(off, 'browser'), fotufilmRequest(left, 'browser'))
 })
 
+// Version 3's numeric fields and their ranges, as request/README.md's table gives them.
+const BAND_NAMES = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta']
+const VERSION_3_RANGES = [
+  ...['texture', 'clarity', 'dehaze'].map((name) => [`light.${name}`, -100, 100]),
+  ...['shadows', 'darks', 'lights', 'highlights'].map((name) => [`curve.parametric.${name}`, -100, 100]),
+  ['curve.parametric.shadowSplit', 0, 100], ['curve.parametric.highlightSplit', 0, 100],
+  ...['hue', 'saturation', 'luminance'].flatMap((kind) => BAND_NAMES.map((band) => [`hsl.${kind}.${band}`, -100, 100])),
+  ...BAND_NAMES.map((band) => [`blackAndWhite.${band}`, -100, 100]),
+  ['splitToning.shadowHue', 0, 360], ['splitToning.highlightHue', 0, 360],
+  ['splitToning.shadowSaturation', 0, 100], ['splitToning.highlightSaturation', 0, 100], ['splitToning.balance', -100, 100],
+  ...['red', 'green', 'blue'].flatMap((primary) => [[`calibration.${primary}Hue`, -100, 100], [`calibration.${primary}Saturation`, -100, 100]]),
+  ['calibration.shadowTint', -100, 100],
+  ['vignette.amount', -100, 100], ['vignette.midpoint', 0, 100], ['vignette.roundness', -100, 100],
+  ['vignette.feather', 0, 100], ['vignette.highlights', 0, 100],
+  ['sharpening.amount', 0, 150], ['sharpening.radius', 0.5, 3], ['sharpening.detail', 0, 100], ['sharpening.masking', 0, 100],
+  ...['luminance', 'luminanceDetail', 'luminanceContrast', 'colour', 'colourDetail', 'colourSmoothness'].map((name) => [`noiseReduction.${name}`, 0, 100]),
+  ['effects.halation.amount', 0, 100], ['effects.halation.radius', 0, 1000], ['effects.halation.colour', 0, 1],
+]
+
+test('each version-3 number is taken at its ends and refused just past them, naming it', () => {
+  const at = (field, value) => field.split('.').reduceRight((inner, key) => ({ [key]: inner }), value)
+  for (const [field, low, high] of VERSION_3_RANGES) {
+    // The parametric splits' ends are where the other splits' defaults let them reach.
+    const ends = field.endsWith('Split') ? [field.includes('shadow') ? 0 : 100] : [low, high]
+    for (const value of ends) assert.doesNotThrow(() => parseEngineRequest(at(field, value)), `${field} ${value}`)
+    const outside = field.endsWith('Split') ? [field.includes('shadow') ? -0.01 : 100.01] : [low - 0.01, high + 0.01]
+    for (const value of [...outside, Number.NaN, Number.POSITIVE_INFINITY])
+      assert.throws(
+        () => parseEngineRequest(at(field, value)),
+        (error) => error instanceof EngineRequestError && error.field === field,
+        `${field} ${value}`,
+      )
+  }
+  assert.equal(VERSION_3_RANGES.length, 3 + 4 + 2 + 24 + 8 + 5 + 7 + 5 + 4 + 6 + 3)
+})
+
 test('a point curve’s x must rise, and the parametric splits must too', () => {
   for (const [request, field] of [
     [{ curve: { point: { red: [[0, 0], [0, 10], [255, 255]] } } }, 'curve.point.red.1'],

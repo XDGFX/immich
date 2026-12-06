@@ -136,6 +136,20 @@ export async function goldenSet(processVersion) {
       grain: { amount: 20 },
       seed: 3,
     }),
+    // The other vignette style, at a hard rectangle; texture, clarity and dehaze taking away; the
+    // scene pass on a JPEG (the browser reads it through its 8-bit decode); HSL's hue at its ends,
+    // where turning saturated colours runs out of gamut; a halation smaller than two pixels.
+    golden('canon.cr2', 'vignette-colour-priority', { film: { enabled: false }, vignette: { amount: -55, midpoint: 35, roundness: -100, feather: 40, highlights: 70, style: 'colour-priority' } }),
+    golden('gh5.rw2', 'negative-texture-clarity-dehaze', { film: { enabled: false }, light: { texture: -60, clarity: -50, dehaze: -40 } }),
+    golden('d3200.jpg', 'portra400-scene-pass', {
+      film: { stock: 'portra400' },
+      light: { texture: 30, clarity: 35, dehaze: 25 },
+      sharpening: { amount: 80, detail: 60 },
+      noiseReduction: { luminance: 30, colour: 40 },
+      effects: { halation: { amount: 10, radius: 200 } },
+    }),
+    golden('pixel10-ultrahdr.jpg', 'hsl-hue-ends', { film: { enabled: false }, hsl: { hue: { red: -100, orange: 100, green: -100, aqua: 100, blue: 100, purple: -100 } } }),
+    golden('dji.dng', 'halation-small', { film: { enabled: false }, effects: { halation: { amount: 60, radius: 5, colour: 1 } } }),
     // Every version-3 control at its default: byte for byte the request without them.
     golden('d3200.nef', 'portra400-version-3-defaults', { ...structuredClone(defaults), film: { stock: 'portra400' } },
       undefined, 'd3200-nef--portra400'),
