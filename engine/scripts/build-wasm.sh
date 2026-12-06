@@ -9,5 +9,6 @@ ENGINE="$(cd "$(dirname "$0")/.." && pwd -P)"
 if [[ "${1:-}" == --dry-run ]]; then
   exec "$ENGINE/scripts/docker.sh" wasm env BUILD_DRY_RUN=1 bash /engine/scripts/wasm/build.sh
 fi
-"$ENGINE/scripts/docker.sh" wasm bash /engine/scripts/wasm/build.sh
+# 10 GB: wasm-opt on the SIMD module peaks past 8 GB since our stages joined every kernel (#34).
+IMMICH_ENGINE_MEMORY="${IMMICH_ENGINE_MEMORY:-10g}" "$ENGINE/scripts/docker.sh" wasm bash /engine/scripts/wasm/build.sh
 "$ENGINE/scripts/bundle-web.sh"
