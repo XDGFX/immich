@@ -9,3 +9,5 @@ export * from './lightroom/digest.js';
 export * from './lightroom/import.js';
 export * from './lightroom/white-balance.js';
 export * from './presence.js';
+export * from './sync.js';
+export * from './preset.js';
