@@ -25,6 +25,10 @@ export type Engine = {
   asShotWhite(image: unknown): { x: number; y: number } | null;
   /** Gives an opened original one of Adobe's camera profiles. Reached only through camera-profile.ts. */
   setCameraProfile(image: unknown, name: string, profile: Uint8Array): Promise<void> | void;
+  /** API version 5's lens exports, absent from an older bundle. Reached only through lens.ts. */
+  setLensProfile?(image: unknown, profile: object, blob: Uint8Array): Promise<void> | void;
+  lensfunMakers?(): Promise<{ maker: string; lenses: number }[]> | { maker: string; lenses: number }[];
+  lensfunLenses?(maker: string): Promise<{ maker: string; model: string }[]> | { maker: string; model: string }[];
   createSession(): unknown;
   /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
   render(

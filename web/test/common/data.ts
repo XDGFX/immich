@@ -132,11 +132,15 @@ export class MockData {
 
   /** Immich fork: what immich-render says of an original. None of Adobe's profiles by default. */
   getFotufilmOriginal(assetId: string): ResponseOf<'getFotufilmOriginal'> {
-    return this.fotufilmOriginals.get(assetId) ?? { asShotWhite: null, cameraProfiles: [], problem: null };
+    return this.fotufilmOriginals.get(assetId) ?? { asShotWhite: null, cameraProfiles: [], lens: null, problem: null };
   }
 
-  setFotufilmOriginal(assetId: string, original: ResponseOf<'getFotufilmOriginal'>) {
-    this.fotufilmOriginals.set(assetId, original);
+  /** `lens` may be left out: immich-render then reports none, as an older container does. */
+  setFotufilmOriginal(
+    assetId: string,
+    original: Omit<ResponseOf<'getFotufilmOriginal'>, 'lens'> & Partial<Pick<ResponseOf<'getFotufilmOriginal'>, 'lens'>>,
+  ) {
+    this.fotufilmOriginals.set(assetId, { lens: null, ...original });
     return this;
   }
 

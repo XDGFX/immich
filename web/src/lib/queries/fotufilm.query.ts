@@ -3,6 +3,7 @@ import { asMutation, queryClient } from '#lib/queries/client.ts';
 import {
   getFotufilmCameraProfile,
   getFotufilmEdits,
+  getFotufilmLensProfile,
   getFotufilmOriginal,
   renameFotufilmEdit,
   saveFotufilmEdit,
@@ -37,7 +38,21 @@ export const getFotufilmCameraProfileQuery = (assetId: string, name: string) =>
     staleTime: Infinity,
   });
 
-const storeEdits = (edits: FotufilmEditsResponseDto, [{ id }]: [{ id: string }, ...unknown[]]) =>
+/** One of Adobe's lens profiles from the profiles folder, for the browser engine. Kept only in memory. */
+export const getFotufilmLensProfileQuery = (assetId: string, profile: { file: string | null; digest: string | null }) =>
+  queryOptions({
+    queryKey: ['fotufilm', 'lens-profile', assetId, profile.digest ?? profile.file],
+    queryFn: async ({ signal }) => {
+      const blob = await getFotufilmLensProfile(
+        { id: assetId, file: profile.file ?? undefined, digest: profile.digest ?? undefined },
+        { signal },
+      );
+      return blob.arrayBuffer();
+    },
+    staleTime: Infinity,
+  });
+
+const storeEdits =(edits: FotufilmEditsResponseDto, [{ id }]: [{ id: string }, ...unknown[]]) =>
   queryClient.setQueryData(getFotufilmEditsQuery(id).queryKey, edits);
 
 /** The editor reports a refused save itself, next to the Save button, so no toast. */

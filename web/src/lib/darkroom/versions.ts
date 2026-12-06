@@ -14,6 +14,7 @@ import {
   type Edit,
   type ImportFlag,
   type LightroomImport,
+  type OriginalLens,
 } from '@immich/edit-model';
 
 export type LightroomSourceView = {
@@ -34,7 +35,7 @@ export type VersionsInput = { edits: Edit[]; currentId: string | null; lightroom
 /** Camera original, the Lightroom edits in the server's order, then the saved edits newest first. */
 export const versionEntries = (
   { edits, currentId, lightroom }: VersionsInput,
-  context: { raw: boolean; asShotWhite: Chromaticity | null },
+  context: { raw: boolean; asShotWhite: Chromaticity | null; lens?: OriginalLens | null },
 ): VersionEntry[] => [
   { kind: 'original', key: 'original' },
   ...lightroom.map(({ source, changed, settings }): VersionEntry => ({

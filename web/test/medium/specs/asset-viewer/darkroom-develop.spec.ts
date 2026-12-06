@@ -507,7 +507,7 @@ test.describe('darkroom develop controls', () => {
       await expect(room.halation).toHaveAttribute('data-source', 'none');
 
       await slide(room.slider('effects', 'darkroom_control_halation_amount'), 12);
-      await slide(room.slider('effects', 'darkroom_control_vignette_amount'), -30);
+      await slide(room.slider('effects', 'darkroom_control_post_crop_vignette_amount'), -30);
       await page.getByTestId('darkroom-vignette-style').selectOption('paint-overlay');
 
       await expect(room.halation).toHaveAttribute('data-source', 'own');

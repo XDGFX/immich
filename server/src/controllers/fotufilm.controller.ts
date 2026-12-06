@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Put, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Put, Query, StreamableFile } from '@nestjs/common';
 import { ApiProduces, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
@@ -8,6 +8,7 @@ import {
   FotufilmEditRenameDto,
   FotufilmEditSaveDto,
   FotufilmEditsResponseDto,
+  FotufilmLensProfileQueryDto,
   FotufilmLightroomSeenDto,
   FotufilmOriginalResponseDto,
 } from 'src/dtos/fotufilm.dto.js';
@@ -108,5 +109,25 @@ export class FotufilmController {
     @Param() { id, name }: FotufilmCameraProfileParamDto,
   ): Promise<StreamableFile> {
     return new StreamableFile(await this.service.getCameraProfile(auth, id, name));
+  }
+
+  @Get('assets/:id/lens-profile')
+  @Authenticated({ permission: Permission.AssetRead })
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'application/octet-stream')
+  @ApiProduces('application/octet-stream')
+  @FileResponse()
+  @Endpoint({
+    summary: 'Get a lens profile',
+    description:
+      "One of Adobe's lens profiles from the profiles folder, by its file's name or MD5, as the browser engine takes it. Never cached: Adobe's files are not redistributable.",
+    history: new HistoryBuilder().added('v3.4.2'),
+  })
+  async getFotufilmLensProfile(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Query() dto: FotufilmLensProfileQueryDto,
+  ): Promise<StreamableFile> {
+    return new StreamableFile(await this.service.getLensProfile(auth, id, dto));
   }
 }

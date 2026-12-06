@@ -84,9 +84,10 @@ test.describe('darkroom', () => {
     await openEditor(page, app);
     const room = darkroom(page);
 
-    await expect(room.panels).toHaveCount(7);
+    await expect(room.panels).toHaveCount(8);
     expect(await room.panels.evaluateAll((panels) => panels.map((panel) => panel.dataset.panel))).toEqual([
       'film',
+      'lens',
       'light',
       'colour',
       'detail',

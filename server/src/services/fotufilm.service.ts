@@ -49,6 +49,13 @@ export class FotufilmProfileUnavailableException extends NotFoundException {
   }
 }
 
+/** A lens profile immich-render cannot serve: no profiles folder, or no such file in it. */
+export class FotufilmLensUnavailableException extends NotFoundException {
+  constructor(message: string) {
+    super({ message, code: FotufilmErrorCode.LensUnavailable });
+  }
+}
+
 /** The stem-named sidecar a new `NAME.ext.xmp` would hide from Immich (a raw+JPEG pair's). */
 const stemSidecarFor = (originalPath: string) =>
   extname(originalPath) ? join(dirname(originalPath), `${parse(originalPath).name}.xmp`) : undefined;
@@ -190,17 +197,39 @@ export class FotufilmService extends BaseService {
     await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
     const asset = await this.imageAsset(id);
     try {
-      const { asShotWhite, cameraProfiles } = await this.fotufilmRenderRepository.original(asset.originalPath);
+      const { asShotWhite, cameraProfiles, lens } = await this.fotufilmRenderRepository.original(asset.originalPath);
       return {
         asShotWhite,
         cameraProfiles: cameraProfiles.filter((name) => (CAMERA_PROFILES as readonly string[]).includes(name)),
+        lens,
         problem: null,
       };
     } catch (error) {
       if (!(error instanceof RenderError)) {
         throw error;
       }
-      return { asShotWhite: null, cameraProfiles: [], problem: { code: error.code, message: error.detail } };
+      return {
+        asShotWhite: null,
+        cameraProfiles: [],
+        lens: null,
+        problem: { code: error.code, message: error.detail },
+      };
+    }
+  }
+
+  /** One of Adobe's lens profiles from the profiles folder, for the browser engine, through immich-render. */
+  async getLensProfile(auth: AuthDto, id: string, profile: { file?: string; digest?: string }): Promise<Buffer> {
+    await this.requireAccess({ auth, permission: Permission.AssetRead, ids: [id] });
+    const asset = await this.imageAsset(id);
+    try {
+      return await this.fotufilmRenderRepository.lensProfile(asset.originalPath, profile);
+    } catch (error) {
+      if (error instanceof RenderError) {
+        throw new FotufilmLensUnavailableException(
+          `The lens profile ${profile.file ?? profile.digest} is not available: ${error.message}`,
+        );
+      }
+      throw error;
     }
   }
 

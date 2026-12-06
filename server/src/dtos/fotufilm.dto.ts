@@ -138,6 +138,49 @@ const FotufilmEditsResponseSchema = z
   })
   .meta({ id: 'FotufilmEditsResponseDto' });
 
+const nullableNumber = () => z.number().meta({ format: 'double' }).nullable();
+
+const OriginalLensSchema = z
+  .object({
+    make: z.string().nullable().describe("The lens's maker as the original records it"),
+    model: z.string().nullable().describe('The lens as the original records it: the detected lens'),
+    focalLength: nullableNumber().describe('Focal length, mm'),
+    aperture: nullableNumber().describe('Aperture, f-number'),
+    distance: nullableNumber().describe('Focus distance, m'),
+    builtIn: z
+      .object({
+        kind: z
+          .string()
+          .nullable()
+          .describe("The original's own correction data: rw2-distortion, dng-warp, or null for none"),
+        chromaticAberration: z.boolean(),
+        vignetting: z.boolean(),
+      })
+      .meta({ id: 'FotufilmBuiltInLens' }),
+    adobe: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            file: z.string().describe("The profile's file name"),
+            digest: z.string().describe("The file's MD5"),
+            maker: z.string(),
+            model: z.string(),
+            matches: z.boolean().describe("Whether it is for this original's camera and lens"),
+          })
+          .meta({ id: 'FotufilmAdobeLensProfile' }),
+      )
+      .describe("Adobe's lens profiles in the profiles folder, matching ones first; none without a folder"),
+    lensfun: z
+      .array(
+        z.object({ maker: z.string(), model: z.string(), matches: z.boolean() }).meta({ id: 'FotufilmLensfunLens' }),
+      )
+      .describe("Lensfun's lenses for this camera and lens"),
+  })
+  .nullable()
+  .describe("The original's lens and the corrections available for it; null when immich-render reports none")
+  .meta({ id: 'FotufilmOriginalLens' });
+
 const FotufilmOriginalResponseSchema = z
   .object({
     asShotWhite: z
@@ -151,6 +194,7 @@ const FotufilmOriginalResponseSchema = z
     cameraProfiles: z
       .array(z.string())
       .describe("Adobe's camera profiles available for this original; none without a profiles folder"),
+    lens: OriginalLensSchema,
     problem: z
       .object({ code: z.string(), message: z.string() })
       .nullable()
@@ -192,9 +236,27 @@ const FotufilmRenderedCopiesSchema = z
 
 const FotufilmEditParamSchema = z.object({ id: z.uuidv4(), editId: z.string().min(1) });
 const FotufilmCameraProfileParamSchema = z.object({ id: z.uuidv4(), name: z.string().min(1) });
+const FotufilmLensProfileQuerySchema = z
+  .object({
+    file: z
+      .string()
+      .regex(/^[^/\\]+$/)
+      .optional()
+      .describe("The profile's file name, as the original's description lists it"),
+    digest: z
+      .string()
+      .regex(/^[0-9a-fA-F]{32}$/)
+      .optional()
+      .describe("The profile file's MD5"),
+  })
+  .refine((query) => query.file !== undefined || query.digest !== undefined, {
+    message: 'Give a file name, a digest, or both',
+  })
+  .meta({ id: 'FotufilmLensProfileQueryDto' });
 
 export class FotufilmEditParamDto extends createZodDto(FotufilmEditParamSchema) {}
 export class FotufilmCameraProfileParamDto extends createZodDto(FotufilmCameraProfileParamSchema) {}
+export class FotufilmLensProfileQueryDto extends createZodDto(FotufilmLensProfileQuerySchema) {}
 export class FotufilmEditSaveDto extends createZodDto(FotufilmEditSaveSchema) {}
 export class FotufilmEditsResponseDto extends createZodDto(FotufilmEditsResponseSchema) {}
 export class FotufilmOriginalResponseDto extends createZodDto(FotufilmOriginalResponseSchema) {}
@@ -209,4 +271,6 @@ export enum FotufilmErrorCode {
   SidecarUnreadable = 'fotufilm-sidecar-unreadable',
   /** immich-render cannot serve that camera profile for the original. */
   ProfileUnavailable = 'profile-unavailable',
+  /** immich-render has no such lens profile: no profiles folder, or the file is not in it. */
+  LensUnavailable = 'lens-unavailable',
 }

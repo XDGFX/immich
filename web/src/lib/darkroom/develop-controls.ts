@@ -238,7 +238,12 @@ const EFFECTS: Panel = {
       label: 'darkroom_group_vignette',
       editor: 'vignette-style',
       controls: [
-        control('effects', 'vignetteAmount', 'darkroom_control_vignette_amount', grey('#0b0b0b', '#ececec')),
+        control(
+          'effects',
+          'vignetteAmount',
+          'darkroom_control_post_crop_vignette_amount',
+          grey('#0b0b0b', '#ececec'),
+        ),
         control('effects', 'vignetteMidpoint', 'darkroom_control_midpoint', grey(), plain),
         control('effects', 'vignetteRoundness', 'darkroom_control_roundness', grey()),
         control('effects', 'vignetteFeather', 'darkroom_control_feather', grey(), plain),
@@ -259,6 +264,7 @@ const basic = (part: PanelPartName) => PANELS.find((item) => item.part === part)
 /** Every develop panel, in the engine's order. */
 export const DEVELOP_PANELS: Panel[] = [
   basic('film'),
+  basic('lens'),
   extended('light', LIGHT_GROUPS),
   extended('colour', COLOUR_GROUPS),
   DETAIL,
@@ -268,7 +274,7 @@ export const DEVELOP_PANELS: Panel[] = [
 ];
 
 /** Fields that say how a part is used, not a value someone moved. */
-const NOT_COUNTED = new Set(['enabled', 'ownHalation']);
+const NOT_COUNTED = new Set(['enabled', 'ownHalation', 'builtIn']);
 
 /** How many of a panel's values have moved from their defaults: the number beside its title. */
 export const changedCount = (part: PanelPartName, parts: Parts) =>

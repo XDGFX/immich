@@ -85,8 +85,13 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | `PostCropVignetteAmount`, `…Midpoint`, `…Roundness`, `…Feather`, `…HighlightContrast`, `…Style` | `effects.vignetteAmount` … `.vignetteHighlights`, `.vignetteStyle` (1, 2, 3 by name) | approximated when the amount has moved | Our shape and falloff. Everything but the amount is exact while the amount is 0 |
 | `ProcessVersion` | none | exact from 6.7 (Process 2012); approximated before | Only Process 2012 sliders are read |
 | Process 2010 sliders (`Exposure`, `Contrast`, `FillLight`, …) | none | exact in a Process 2012 edit (unused); dropped when moved in an older one | |
-| Lightroom's records (`Version`, `HasSettings`, `RawFileName`, `CameraProfileDigest`, curve and lens profile names, …) | none | exact | Not part of the look |
-| Lens corrections, transform and Upright, crop, masks, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
+| `LensProfileEnable` | `lens.enabled` | exact | The Lens panel's switch. Absent is off, as in Lightroom. Built-in correction does not follow it: `lens.builtIn` is set when the original has its own correction data (`GET /original`) |
+| `LensProfileFilename`, `LensProfileDigest`, `LensProfileName` | `lens.profile*` (source `adobe`) | exact when the profiles folder has the profile, whatever lens it is for and whether it is on or off; approximated (`lens-profile-unavailable`) when it is on and the folder lacks it or the engine cannot read it | The profile is found by digest, then by file name. A missing one is replaced by the automatic choice (built-in, then a matching Adobe profile, then Lensfun) in the edit itself. While immich-render has not answered, the profile is kept as recorded and the edit cannot be saved |
+| `LensProfileDistortionScale`, `LensProfileVignettingScale`, `LensProfileChromaticAberrationScale` | `lens.distortionScale`, `lens.vignettingScale`, `lens.chromaticAberrationScale` | exact with the recorded profile; approximated when the profile was replaced | Left at 100 when no profile is in use over built-in data: Lightroom scales only a profile, the engine also scales built-in correction |
+| `LensManualDistortionAmount`, `VignetteAmount`, `VignetteMidpoint` | `lens.manualDistortion`, `lens.vignetteAmount`, `lens.vignetteMidpoint` | approximated when moved | The engine's own shapes. A midpoint with amount 0 is exact (unused) |
+| `AutoLateralCA`, `Defringe*`, `ChromaticAberrationR`, `ChromaticAberrationB` | none | dropped when set (`lens-unsupported`) | Not in the engine request |
+| Lightroom's records (`Version`, `HasSettings`, `RawFileName`, `CameraProfileDigest`, `LensProfileSetup`, curve names, …) | none | exact | Not part of the look |
+| Transform and Upright, crop, masks, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
 | Anything else | none | exact at its default; dropped when moved | Unknown to the editor |
 
 ## Adding a mapping for a new control

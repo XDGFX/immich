@@ -7519,6 +7519,79 @@
         "x-immich-permission": "asset.edit.create"
       }
     },
+    "/fotufilm/assets/{id}/lens-profile": {
+      "get": {
+        "description": "One of Adobe's lens profiles from the profiles folder, by its file's name or MD5, as the browser engine takes it. Never cached: Adobe's files are not redistributable.",
+        "operationId": "getFotufilmLensProfile",
+        "parameters": [
+          {
+            "name": "digest",
+            "required": false,
+            "in": "query",
+            "description": "The profile file's MD5",
+            "schema": {
+              "pattern": "^[0-9a-fA-F]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "required": false,
+            "in": "query",
+            "description": "The profile's file name, as the original's description lists it",
+            "schema": {
+              "pattern": "^[^/\\\\]+$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get a lens profile",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.read"
+      }
+    },
     "/fotufilm/assets/{id}/lightroom-seen": {
       "put": {
         "description": "Clears its \"new\" mark until it changes in Lightroom again. Only the database remembers it.",
@@ -23487,6 +23560,61 @@
         },
         "type": "object"
       },
+      "FotufilmAdobeLensProfile": {
+        "properties": {
+          "digest": {
+            "description": "The file's MD5",
+            "type": "string"
+          },
+          "file": {
+            "description": "The profile's file name",
+            "type": "string"
+          },
+          "maker": {
+            "type": "string"
+          },
+          "matches": {
+            "description": "Whether it is for this original's camera and lens",
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest",
+          "file",
+          "maker",
+          "matches",
+          "model",
+          "name"
+        ],
+        "type": "object"
+      },
+      "FotufilmBuiltInLens": {
+        "properties": {
+          "chromaticAberration": {
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "The original's own correction data: rw2-distortion, dng-warp, or null for none",
+            "nullable": true,
+            "type": "string"
+          },
+          "vignetting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chromaticAberration",
+          "kind",
+          "vignetting"
+        ],
+        "type": "object"
+      },
       "FotufilmCameraProfilePart": {
         "properties": {
           "name": {
@@ -24389,6 +24517,112 @@
         ],
         "type": "object"
       },
+      "FotufilmLensPart": {
+        "properties": {
+          "builtIn": {
+            "type": "boolean"
+          },
+          "chromaticAberrationScale": {
+            "format": "double",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          },
+          "distortionScale": {
+            "format": "double",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "manualDistortion": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "profileDigest": {
+            "nullable": true,
+            "type": "string"
+          },
+          "profileFile": {
+            "nullable": true,
+            "type": "string"
+          },
+          "profileMaker": {
+            "nullable": true,
+            "type": "string"
+          },
+          "profileModel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "profileName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "profileSource": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vignetteAmount": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": -100,
+            "type": "number"
+          },
+          "vignetteMidpoint": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "vignettingScale": {
+            "format": "double",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "builtIn",
+          "chromaticAberrationScale",
+          "distortionScale",
+          "enabled",
+          "manualDistortion",
+          "profileDigest",
+          "profileFile",
+          "profileMaker",
+          "profileModel",
+          "profileName",
+          "profileSource",
+          "vignetteAmount",
+          "vignetteMidpoint",
+          "vignettingScale"
+        ],
+        "type": "object"
+      },
+      "FotufilmLensfunLens": {
+        "properties": {
+          "maker": {
+            "type": "string"
+          },
+          "matches": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "maker",
+          "matches",
+          "model"
+        ],
+        "type": "object"
+      },
       "FotufilmLightPart": {
         "properties": {
           "blacks": {
@@ -24637,6 +24871,68 @@
         ],
         "type": "string"
       },
+      "FotufilmOriginalLens": {
+        "description": "The original's lens and the corrections available for it; null when immich-render reports none",
+        "nullable": true,
+        "properties": {
+          "adobe": {
+            "description": "Adobe's lens profiles in the profiles folder, matching ones first; none without a folder",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmAdobeLensProfile"
+            },
+            "type": "array"
+          },
+          "aperture": {
+            "description": "Aperture, f-number",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "builtIn": {
+            "$ref": "#/components/schemas/FotufilmBuiltInLens"
+          },
+          "distance": {
+            "description": "Focus distance, m",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "focalLength": {
+            "description": "Focal length, mm",
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "lensfun": {
+            "description": "Lensfun's lenses for this camera and lens",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmLensfunLens"
+            },
+            "type": "array"
+          },
+          "make": {
+            "description": "The lens's maker as the original records it",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "description": "The lens as the original records it: the detected lens",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "adobe",
+          "aperture",
+          "builtIn",
+          "distance",
+          "focalLength",
+          "lensfun",
+          "make",
+          "model"
+        ],
+        "type": "object"
+      },
       "FotufilmOriginalResponseDto": {
         "properties": {
           "asShotWhite": {
@@ -24649,6 +24945,9 @@
             },
             "type": "array"
           },
+          "lens": {
+            "$ref": "#/components/schemas/FotufilmOriginalLens"
+          },
           "problem": {
             "$ref": "#/components/schemas/FotufilmRenderProblem"
           }
@@ -24656,6 +24955,7 @@
         "required": [
           "asShotWhite",
           "cameraProfiles",
+          "lens",
           "problem"
         ],
         "type": "object"
@@ -24684,6 +24984,9 @@
           "grain": {
             "$ref": "#/components/schemas/FotufilmGrainPart"
           },
+          "lens": {
+            "$ref": "#/components/schemas/FotufilmLensPart"
+          },
           "light": {
             "$ref": "#/components/schemas/FotufilmLightPart"
           }
@@ -24696,6 +24999,7 @@
           "film",
           "grade",
           "grain",
+          "lens",
           "light"
         ],
         "type": "object"

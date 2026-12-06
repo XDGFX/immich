@@ -7,6 +7,7 @@
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
   import { Darkroom, type CompareMode, type StepKind, type StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
   import { DEVELOP_PANELS as PANELS, changedCount, isStoodInFor } from '#lib/darkroom/develop-controls.ts';
+  import { automaticLensPart, toggleProfile, withLensToSave } from '#lib/darkroom/lens.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import {
@@ -33,9 +34,13 @@
     STOCKS,
     editName,
     isOldProcess,
+    lensToRender,
     needsAsShotWhite,
+    needsOriginalLens,
     updatedProcess,
+    type CrsSettings,
     type Edit,
+    type OriginalLens,
     type PanelPartName as PartName,
   } from '@immich/edit-model';
   import {
@@ -47,6 +52,7 @@
   } from '@immich/sdk';
   import {
     mdiCameraIris,
+    mdiCircleDouble,
     mdiClose,
     mdiCompare,
     mdiCreationOutline,
@@ -76,6 +82,7 @@
   import DevelopGroupEditor from './DevelopGroupEditor.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
+  import LensPanel from './LensPanel.svelte';
   import PanelSection from './PanelSection.svelte';
   import Scopes from './Scopes.svelte';
   import SegControl from './SegControl.svelte';
@@ -105,6 +112,8 @@
   /** Whether the preview's engine renders camera profiles; undefined until it has loaded. */
   let engineProfiles = $state<boolean>();
   let profileFailed = $state(false);
+  /** An Adobe lens profile the preview's engine could not be given, so the preview shows the photo without it. */
+  let lensFailed = $state<string | null>(null);
   let versionsOpen = $state(false);
   let statusOpen = $state(false);
   let saving = $state(false);
@@ -120,6 +129,7 @@
 
   const ICONS: Record<PartName, string> = {
     film: mdiFilmstrip,
+    lens: mdiCircleDouble,
     light: mdiWhiteBalanceSunny,
     colour: mdiPalette,
     detail: mdiImageFilterCenterFocus,
@@ -144,13 +154,29 @@
   const currentProcess = $derived(response?.processVersion ?? 1);
   /** The version shown, as the menu lists it. */
   const loaded = $derived(darkroom ? entries.find((entry) => entry.key === darkroom!.loaded.key) : undefined);
-  /** A Lightroom edit whose white balance cannot be converted until immich-render answers: not saved before. */
+  /** What immich-render says of the original's lens; null while it has not, or could not. */
+  const originalLens = $derived((original && !original.problem ? original.lens : null) as OriginalLens | null);
+  /** The Lightroom edit on show, as its source records it. */
+  const loadedSettings = $derived(
+    loaded?.kind === 'lightroom'
+      ? (response?.lightroom.find((item) => item.source === loaded.source)?.settings as CrsSettings | undefined)
+      : undefined,
+  );
+  /**
+  A Lightroom edit whose white balance cannot be converted, or whose lens profile cannot be looked
+  for, until immich-render answers: not saved before.
+  */
   const waitingForWhite = $derived(
     originalPending &&
-      loaded?.kind === 'lightroom' &&
-      needsAsShotWhite(response?.lightroom.find((item) => item.source === loaded.source)?.settings as never, {
-        raw: isRaw(),
-      }),
+      loadedSettings !== undefined &&
+      (needsAsShotWhite(loadedSettings, { raw: isRaw() }) || needsOriginalLens(loadedSettings)),
+  );
+  /** The lens the preview renders in place of an Adobe profile the profiles folder lacks. */
+  const lensFallback = $derived(
+    darkroom
+      ? (lensToRender(darkroom.edit.parts.lens, originalLens).fallback ??
+          (lensFailed === null ? null : { profile: lensFailed, used: 'none' as const, usedName: null }))
+      : null,
   );
   const preview = $derived(
     darkroom
@@ -164,7 +190,11 @@
   const imports = $derived(loaded ? importFlagsFor(loaded, entries) : { flags: [], stale: false });
 
   const toEntries = (edits: FotufilmEditsResponseDto) =>
-    versionEntries(edits as unknown as VersionsInput, { raw: isRaw(), asShotWhite: original?.asShotWhite ?? null });
+    versionEntries(edits as unknown as VersionsInput, {
+      raw: isRaw(),
+      asShotWhite: original?.asShotWhite ?? null,
+      lens: originalLens,
+    });
 
   const applyResponse = (next: FotufilmEditsResponseDto) => {
     response = next;
@@ -186,6 +216,9 @@
   const show = (entry: VersionEntry) => {
     const newId = crypto.randomUUID();
     const edit = editForEntry(entry, { newId, processVersion: currentProcess });
+    if (entry.kind === 'original') {
+      edit.parts.lens = automaticLensPart(originalLens);
+    }
     if (darkroom) {
       darkroom.pick(edit, { key: entry.key, newId }, stepLabel(entry));
     } else {
@@ -225,6 +258,8 @@
     if (photo.id !== asset.id) {
       return;
     }
+    // The lens a new edit was shown with before immich-render answered: untouched, it takes the choice made now.
+    const lensBefore = loaded?.kind === 'lightroom' ? loaded.imported.parts.lens : automaticLensPart(originalLens);
     original = described;
     originalPending = false;
     if (!response) {
@@ -235,6 +270,15 @@
     if (darkroom && shown?.kind === 'lightroom') {
       darkroom.edit.parts.light.temperature = shown.imported.parts.light.temperature;
       darkroom.edit.parts.light.tint = shown.imported.parts.light.tint;
+    }
+    if (
+      darkroom &&
+      shown &&
+      shown.kind !== 'saved' &&
+      JSON.stringify($state.snapshot(darkroom.edit.parts.lens)) === JSON.stringify(lensBefore)
+    ) {
+      darkroom.edit.parts.lens =
+        shown.kind === 'lightroom' ? structuredClone(shown.imported.parts.lens) : automaticLensPart(originalLens);
     }
   };
 
@@ -256,6 +300,7 @@
     original = null;
     engineProfiles = undefined;
     profileFailed = false;
+    lensFailed = null;
     versionsOpen = false;
     statusOpen = false;
     void describe(photo);
@@ -329,7 +374,10 @@
     if (!darkroom || !loaded || waitingForWhite) {
       return;
     }
-    const edit = $state.snapshot(darkroom.edit) as Edit;
+    const edit = withLensToSave($state.snapshot(darkroom.edit) as Edit, {
+      fresh: loaded.kind === 'original',
+      original: originalLens,
+    });
     // A fresh id that an earlier save of this session has already used is not fresh any more.
     const used = entries.some((entry) => entry.key === `saved:${darkroom!.loaded.newId}`);
     const newId = used ? crypto.randomUUID() : darkroom.loaded.newId;
@@ -513,6 +561,18 @@
 
   const changedIn = (part: PartName) => (darkroom ? changedCount(part, darkroom.edit.parts) : 0);
 
+  /** The Lens panel's switch: Enable Profile Corrections, which takes the automatic profile when none is chosen. */
+  const toggleLens = (room: Darkroom) => {
+    const next = toggleProfile($state.snapshot(room.edit.parts.lens), originalLens);
+    for (const [key, value] of Object.entries(next)) {
+      room.set('lens', key as never, value as never);
+    }
+    room.commit(
+      { key: 'darkroom_step_switch', values: { enabled: next.enabled }, terms: { panel: 'darkroom_panel_lens' } },
+      'switch',
+    );
+  };
+
   const valueOf = (control: Control) =>
     (darkroom!.edit.parts[control.part] as Record<string, unknown>)[control.key] as number;
 </script>
@@ -562,6 +622,7 @@
         previewFallback={preview.fallback
           ? { profile: darkroom.edit.parts.cameraProfile.name ?? '', reason: preview.fallback }
           : null}
+        {lensFallback}
         flags={imports.flags}
         importStale={imports.stale}
         onhold={(holding) => darkroom && (darkroom.processPreview = holding ? currentProcess : null)}
@@ -621,12 +682,14 @@
             {asset}
             {darkroom}
             cameraProfile={preview.render}
+            {originalLens}
             onframe={(pixels) => (frame = pixels)}
             onsource={(opened) => (source = opened)}
             onprofile={(state) => {
               engineProfiles = state.engine;
               profileFailed = state.failed;
             }}
+            onlensfailed={(profile) => (lensFailed = profile)}
           />
         {/key}
       {:else}
@@ -681,9 +744,14 @@
                 : changed
                   ? String(changed)
                   : undefined}
+              switchLabel={panel.part === 'lens' ? 'darkroom_lens_enable' : undefined}
+              dimBody={panel.part !== 'lens'}
               onfold={() => (room.open[panel.part] = !room.open[panel.part])}
-              ontoggle={() => room.toggle(panel.part, panel.label)}
+              ontoggle={() => (panel.part === 'lens' ? toggleLens(room) : room.toggle(panel.part, panel.label))}
             >
+              {#if panel.part === 'lens'}
+                <LensPanel {room} original={originalLens} />
+              {/if}
               {#if panel.part === 'film'}
                 <FilmCurrent
                   stock={room.edit.parts.film.stock}
