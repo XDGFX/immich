@@ -65,7 +65,7 @@ const skipQueued = (sync: ResponseOf<'getFotufilmSync'>) =>
     target.state === FotufilmSyncTargetState.Queued ? { ...target, state: FotufilmSyncTargetState.Skipped } : target,
   );
 
-const hiddenVisibilities =new Set<AssetVisibility>([AssetVisibility.Hidden, AssetVisibility.Locked]);
+const hiddenVisibilities = new Set<AssetVisibility>([AssetVisibility.Hidden, AssetVisibility.Locked]);
 
 export class MockData {
   readonly user = factory.user({ id: adminUserId });

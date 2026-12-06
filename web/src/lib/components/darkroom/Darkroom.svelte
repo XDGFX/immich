@@ -4,6 +4,7 @@
   // It replaces Immich's crop/rotate/mirror editor (AssetViewer.svelte).
   import { previewProfile } from '#lib/darkroom/camera-profile.ts';
   import { type Control } from '#lib/darkroom/controls.ts';
+  import { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
   import {
     Darkroom,
@@ -13,8 +14,10 @@
     type StepLabel,
   } from '#lib/darkroom/darkroom.svelte.ts';
   import { DEVELOP_PANELS as PANELS, changedCount, isStoodInFor } from '#lib/darkroom/develop-controls.ts';
+  import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import { automaticLensPart, toggleProfile, withLensToSave } from '#lib/darkroom/lens.ts';
   import { MaskSession } from '#lib/darkroom/masks.svelte.ts';
+  import { appliedPresetName, defaultPresetFor, presetStep, withPreset } from '#lib/darkroom/presets.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import {
@@ -27,6 +30,7 @@
     type VersionsInput,
   } from '#lib/darkroom/versions.ts';
   import { executeMutation, queryClient } from '#lib/queries/client.ts';
+  import { getFotufilmPresetsQuery } from '#lib/queries/fotufilm-preset.query.ts';
   import {
     getFotufilmEditsQuery,
     getFotufilmOriginalQuery,
@@ -85,29 +89,25 @@
   import { onMount, untrack } from 'svelte';
   import { t } from 'svelte-i18n';
   import CameraProfilePicker from './CameraProfilePicker.svelte';
+  import CropOverlay from './CropOverlay.svelte';
+  import CropPanel from './CropPanel.svelte';
   import CuratedSlider from './CuratedSlider.svelte';
   import DarkroomIcon from './DarkroomIcon.svelte';
+  import DarkroomPresets from './DarkroomPresets.svelte';
   import DarkroomPreview from './DarkroomPreview.svelte';
   import DarkroomStatus from './DarkroomStatus.svelte';
+  import DarkroomSync from './DarkroomSync.svelte';
   import DarkroomVersions from './DarkroomVersions.svelte';
   import DevelopGroupEditor from './DevelopGroupEditor.svelte';
-  import DarkroomPresets from './DarkroomPresets.svelte';
   import FilmBrowser from './FilmBrowser.svelte';
-  import { appliedPresetName, defaultPresetFor, presetStep, withPreset } from '#lib/darkroom/presets.ts';
-  import { getFotufilmPresetsQuery } from '#lib/queries/fotufilm-preset.query.ts';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import LensPanel from './LensPanel.svelte';
   import MaskPanel from './MaskPanel.svelte';
   import MaskStage from './MaskStage.svelte';
-  import DarkroomSync from './DarkroomSync.svelte';
-  import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import PanelSection from './PanelSection.svelte';
   import Scopes from './Scopes.svelte';
   import SegControl from './SegControl.svelte';
-  import CropOverlay from './CropOverlay.svelte';
-  import CropPanel from './CropPanel.svelte';
-  import { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
 
   let {
     asset: opened,

@@ -167,10 +167,7 @@
             {/if}
             {#if menuFor === preset.id}
               <div class="menu" role="menu" aria-label={$t('darkroom_preset_options')}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onclick={() => update(preset, { isDefault: !preset.isDefault })}
+                <button type="button" role="menuitem" onclick={() => update(preset, { isDefault: !preset.isDefault })}
                   >{$t(preset.isDefault ? 'darkroom_preset_unset_default' : 'darkroom_preset_make_default')}</button
                 >
                 <button type="button" role="menuitem" onclick={() => startRename(preset)}

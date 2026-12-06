@@ -190,13 +190,11 @@ test.describe('darkroom lens panel', () => {
     await room.model.click();
     await room.models.filter({ hasText: TELE.model }).getByRole('button').click();
 
-    await expect
-      .poll(rendered)
-      .toMatchObject({
-        enabled: true,
-        builtIn: false,
-        profile: { source: 'adobe', file: TELE.file, digest: TELE.digest },
-      });
+    await expect.poll(rendered).toMatchObject({
+      enabled: true,
+      builtIn: false,
+      profile: { source: 'adobe', file: TELE.file, digest: TELE.digest },
+    });
     // The profile's numbers came through the server and were given to the engine before a request named it.
     expect((await recorded(page)).lensProfiles).toEqual([
       [{ source: 'adobe', file: TELE.file, digest: TELE.digest }, blob.length],

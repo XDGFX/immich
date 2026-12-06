@@ -2,7 +2,12 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestj
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
-import { FotufilmSyncCreateDto, FotufilmSyncResponseDto } from 'src/dtos/fotufilm-sync.dto.js';
+import {
+  FotufilmSyncCreateDto,
+  FotufilmSyncPreviewDto,
+  FotufilmSyncPreviewResponseDto,
+  FotufilmSyncResponseDto,
+} from 'src/dtos/fotufilm-sync.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
 import { FotufilmSyncService } from 'src/services/fotufilm-sync.service.js';
@@ -24,6 +29,22 @@ export class FotufilmSyncController {
   })
   startFotufilmSync(@Auth() auth: AuthDto, @Body() dto: FotufilmSyncCreateDto): Promise<FotufilmSyncResponseDto> {
     return this.service.start(auth, dto);
+  }
+
+  @Post('syncs/preview')
+  @Authenticated({ permission: Permission.AssetEditGet })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Say what a sync would write over',
+    description:
+      "Counts the targets whose only edit is Lightroom's: a sync starts each from that edit and saves it as an edit of ours.",
+    history: new HistoryBuilder().added('v3.4.2'),
+  })
+  previewFotufilmSync(
+    @Auth() auth: AuthDto,
+    @Body() dto: FotufilmSyncPreviewDto,
+  ): Promise<FotufilmSyncPreviewResponseDto> {
+    return this.service.preview(auth, dto);
   }
 
   @Get('syncs')

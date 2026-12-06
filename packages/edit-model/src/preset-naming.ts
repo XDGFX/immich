@@ -132,7 +132,10 @@ const look = (parts: PresetParts): Look => {
     ['glow', halation >= 0.5 ? clamp01(halation / 1.5) : 0],
     [
       'gritty',
-      Math.max(grainAmount >= 35 ? clamp01(grainAmount / 60) : 0, filmGrain >= 160 ? clamp01((filmGrain - 100) / 100) : 0),
+      Math.max(
+        grainAmount >= 35 ? clamp01(grainAmount / 60) : 0,
+        filmGrain >= 160 ? clamp01((filmGrain - 100) / 100) : 0,
+      ),
     ],
     ['hard', contrast >= 15 || blacks <= -15 ? clamp01((contrast - blacks) / 60) : 0],
     [
@@ -276,8 +279,7 @@ const paintWords = ({ colour, light, split }: Look) =>
     : [...(PAINT[`${colour}-${light}`] ?? []), ...(PAINT[colour] ?? PAINT.neutral)];
 
 const placeWords = ({ colour, light, split }: Look) => {
-  const places =
-    light === 'glow' ? PLACES.glow : PLACES[split ? (COOL_HUES.has(split[0]) ? 'cool' : 'warm') : colour];
+  const places = light === 'glow' ? PLACES.glow : PLACES[split ? (COOL_HUES.has(split[0]) ? 'cool' : 'warm') : colour];
   const times = TIMES[light];
   const words: string[] = [];
   for (let index = 0; index < places.length * times.length; index++) {
@@ -295,7 +297,8 @@ const pairWords = ({ colour, light, split }: Look) => {
 
 /** The film's own word for a pun: its name without the maker, first word. */
 const filmWord = (stock: Stock) => {
-  const name = stock.maker && stock.name.startsWith(`${stock.maker} `) ? stock.name.slice(stock.maker.length + 1) : stock.name;
+  const name =
+    stock.maker && stock.name.startsWith(`${stock.maker} `) ? stock.name.slice(stock.maker.length + 1) : stock.name;
   return name.split(' ')[0];
 };
 

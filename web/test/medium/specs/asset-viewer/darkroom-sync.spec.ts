@@ -30,7 +30,8 @@ const darkroom = (page: Page) => {
     selectMenu: page.getByTestId('darkroom-select-menu'),
     pick: (choice: string) => page.locator(`[data-pick="${choice}"]`),
     // The film's fields are leaves of the film node; every other leaf is a node of its own.
-    part: (leaf: SyncLeaf) => dialog.locator(leaf.startsWith('film.') ? `[data-leaf="${leaf}"]` : `[data-node="${leaf}"]`),
+    part: (leaf: SyncLeaf) =>
+      dialog.locator(leaf.startsWith('film.') ? `[data-leaf="${leaf}"]` : `[data-node="${leaf}"]`),
     filmNode: dialog.locator('[data-node="film"]'),
     edited: page.getByTestId('darkroom-sync-edited'),
     confirm: dialog.getByRole('button', { name: 'darkroom_sync_confirm', exact: true }),
@@ -197,7 +198,9 @@ test.describe('darkroom sync', () => {
     await expect(room.dialog).toBeVisible();
 
     for (const leaf of SYNC_LEAVES) {
-      await (SYNC_UNTICKED.includes(leaf) ? expect(room.part(leaf)).not.toBeChecked() : expect(room.part(leaf)).toBeChecked());
+      await (SYNC_UNTICKED.includes(leaf)
+        ? expect(room.part(leaf)).not.toBeChecked()
+        : expect(room.part(leaf)).toBeChecked());
     }
     await expect(room.filmNode).toBeChecked();
     // Two of the four targets already have edits.
@@ -241,7 +244,10 @@ test.describe('darkroom sync', () => {
 
     push({
       ...sync,
-      targets: [target(photos[0], FotufilmSyncTargetState.Rendering), target(photos[2], FotufilmSyncTargetState.Queued)],
+      targets: [
+        target(photos[0], FotufilmSyncTargetState.Rendering),
+        target(photos[2], FotufilmSyncTargetState.Queued),
+      ],
     });
     await expect(room.frame(photos[0])).toHaveAttribute('data-sync', 'rendering');
     push({

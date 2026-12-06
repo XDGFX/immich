@@ -424,7 +424,9 @@ describe(FotufilmSyncService.name, () => {
       source.parts.masks = [
         {
           ...newMask({ id: 'sky', name: 'Sky' }),
-          comps: [{ id: 'c1', op: 'add', invert: false, kind: 'linear', a: { x: 0.25, y: 0.5 }, b: { x: 0.75, y: 0.5 } }],
+          comps: [
+            { id: 'c1', op: 'add', invert: false, kind: 'linear', a: { x: 0.25, y: 0.5 }, b: { x: 0.75, y: 0.5 } },
+          ],
         },
       ];
     });
@@ -830,6 +832,25 @@ describe(FotufilmSyncService.name, () => {
     await expect(sidecarOf(target)).resolves.toMatchObject({ currentId: earlierEdit });
   });
 
+  it("counts the targets whose only edit is Lightroom's, which a sync would save as an edit of ours", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const { sut, ctx } = setup();
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG', 'FRAME_0003.JPG']);
+    const [plain, lightroomOnly, ours] = shot.targets;
+    await writeFile(join(folder.path, 'FRAME_0002.xmp'), lightroomSidecar('FRAME_0002.JPG'));
+    // This one has a Lightroom edit too, and an edit of ours that is current: the sync starts from ours.
+    await writeFile(join(folder.path, 'FRAME_0003.xmp'), lightroomSidecar('FRAME_0003.JPG'));
+    const own = editWith('own-edit', (edit) => (edit.parts.light.exposure = -0.5));
+    await withEdits(ours, [own], own.id);
+    // Another user's photo with a Lightroom edit: a sync would skip it.
+    const { user: stranger } = await ctx.newUser();
+    const theirs = await newRawWithLightroom(ctx, folder.path, stranger.id, 'FRAME_0009.NEF');
+
+    await expect(
+      sut.preview(shot.auth, { assetIds: [plain.id, lightroomOnly.id, ours.id, theirs.id] }),
+    ).resolves.toEqual({ lightroomOnly: 1 });
+  });
+
   it('marks a target it cannot write as failed without touching its sidecar, and carries on', async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
     const setupResult = setup();
@@ -843,7 +864,10 @@ describe(FotufilmSyncService.name, () => {
     await runAll();
 
     const [failed, done] = await targetsOf(ctx, started.id);
-    expect(failed).toMatchObject({ state: FotufilmSyncTargetState.Failed, error: expect.stringContaining('well-formed') });
+    expect(failed).toMatchObject({
+      state: FotufilmSyncTargetState.Failed,
+      error: expect.stringContaining('well-formed'),
+    });
     await expect(readFile(broken.sidecarPath, 'utf8')).resolves.toBe(notXml);
     expect(done.state).toBe(FotufilmSyncTargetState.Done);
     await expect(sut.get(shot.auth, started.id)).resolves.toMatchObject({ status: FotufilmSyncStatus.Finished });

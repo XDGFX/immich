@@ -88,7 +88,8 @@
   />
   <div class="actions">
     <button type="button" class="ghost" onclick={onclose}>{$t('darkroom_preset_cancel')}</button>
-    <button type="submit" class="primary" disabled={saving || names.length === 0}>{$t('darkroom_preset_save_confirm')}</button
+    <button type="submit" class="primary" disabled={saving || names.length === 0}
+      >{$t('darkroom_preset_save_confirm')}</button
     >
   </div>
 </form>

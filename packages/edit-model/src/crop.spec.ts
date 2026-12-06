@@ -105,8 +105,7 @@ describe('a crop part as a frame', () => {
     // w is a fraction of the width, so a pixel square on a 2:1 photograph has w = h / 2.
     const square = { cx: 0.5, cy: 0.5, w: 0.25, h: 0.5, angle: 45 };
     const [topLeft, topRight, bottomRight] = corners(square, 2);
-    const side = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-      Math.hypot((a.x - b.x) * 2, a.y - b.y);
+    const side = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot((a.x - b.x) * 2, a.y - b.y);
 
     expect(side(topLeft, topRight)).toBeCloseTo(0.5, 9);
     expect(side(topRight, bottomRight)).toBeCloseTo(0.5, 9);
@@ -255,7 +254,7 @@ describe('frameRule', () => {
     expect(rule({ ...whole, cx: 0.45, w: 0.9 })).toBe(true);
   });
 
-  it("keeps a frame inside the polygon a lens correction leaves, its edge included", () => {
+  it('keeps a frame inside the polygon a lens correction leaves, its edge included', () => {
     // The corrected photograph has lost a twentieth at each side and its corners.
     const hasPixels = withinPolygon([
       [0.1, 0.05],

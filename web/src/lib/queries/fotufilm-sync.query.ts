@@ -1,6 +1,12 @@
 // Immich fork: syncing one original's edit onto others of its shoot (FotufilmSyncController).
 import { asMutation } from '#lib/queries/client.ts';
-import { cancelFotufilmSync, getFotufilmSync, getFotufilmSyncs, startFotufilmSync, undoFotufilmSync } from '@immich/sdk';
+import {
+  cancelFotufilmSync,
+  getFotufilmSync,
+  getFotufilmSyncs,
+  startFotufilmSync,
+  undoFotufilmSync,
+} from '@immich/sdk';
 import { queryOptions } from '@tanstack/svelte-query';
 
 /** The caller's syncs that are running or undoing, or ended in the last day, newest first. */

@@ -71,7 +71,9 @@ describe('preset names', () => {
       number
     >;
     const runs = 4000;
-    const candidates = PRESET_NAME_SCHEMES.map((scheme) => [scheme, presetNameCandidates(warmSoftPortra, scheme)] as const);
+    const candidates = PRESET_NAME_SCHEMES.map(
+      (scheme) => [scheme, presetNameCandidates(warmSoftPortra, scheme)] as const,
+    );
     for (let seed = 0; seed < runs; seed++) {
       const name = nameWith(warmSoftPortra, seed);
       const schemes = candidates.filter(([, names]) => names.includes(name)).map(([scheme]) => scheme);
@@ -81,7 +83,9 @@ describe('preset names', () => {
     for (const scheme of PRESET_NAME_SCHEMES) {
       expect(counts[scheme] / runs).toBeCloseTo(PRESET_NAME_SCHEME_WEIGHTS[scheme], 1);
     }
-    const byWeight = [...PRESET_NAME_SCHEMES].sort((a, b) => PRESET_NAME_SCHEME_WEIGHTS[b] - PRESET_NAME_SCHEME_WEIGHTS[a]);
+    const byWeight = [...PRESET_NAME_SCHEMES].sort(
+      (a, b) => PRESET_NAME_SCHEME_WEIGHTS[b] - PRESET_NAME_SCHEME_WEIGHTS[a],
+    );
     const byCount = [...PRESET_NAME_SCHEMES].sort((a, b) => counts[b] - counts[a]);
     expect(byCount).toEqual(byWeight);
     expect(byWeight[0]).toBe('paint');
@@ -129,10 +133,7 @@ describe('preset names', () => {
   it('adds a numeral only when the pairs are used up too', () => {
     const seed = seedFor('paint');
     const first = nameWith(warmSoftPortra, seed);
-    const taken = [
-      ...presetNameCandidates(warmSoftPortra, 'paint'),
-      ...presetNameCandidates(warmSoftPortra, 'pair'),
-    ];
+    const taken = [...presetNameCandidates(warmSoftPortra, 'paint'), ...presetNameCandidates(warmSoftPortra, 'pair')];
     expect(nameWith(warmSoftPortra, seed, taken)).toBe(`${first} II`);
     expect(nameWith(warmSoftPortra, seed, [...taken, `${first} II`])).toBe(`${first} III`);
   });

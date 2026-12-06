@@ -105,7 +105,9 @@
     getAssetMediaUrl({ id: photo.id, size: AssetMediaSize.Thumbnail, cacheKey: photo.thumbhash });
 </script>
 
-<svelte:window onpointerdown={(event) => menuOpen && !(event.target as Element).closest('.menu-wrap') && (menuOpen = false)} />
+<svelte:window
+  onpointerdown={(event) => menuOpen && !(event.target as Element).closest('.menu-wrap') && (menuOpen = false)}
+/>
 
 <div class="strip-head">
   <span class="count" data-testid="darkroom-selected-count" data-count={selection.ids.size}
@@ -168,10 +170,10 @@
       {#if progress.get(frame.id)}
         {const targetState = progress.get(frame.id)!}
         <span class="sync-state {targetState}" title={$t('darkroom_sync_state', { values: { state: targetState } })}>
-          {#if targetState === 'done'}<DarkroomIcon path={mdiCheck} size={12} />{:else if targetState === 'failed'}<DarkroomIcon
-              path={mdiAlertCircleOutline}
+          {#if targetState === 'done'}<DarkroomIcon
+              path={mdiCheck}
               size={12}
-            />{/if}
+            />{:else if targetState === 'failed'}<DarkroomIcon path={mdiAlertCircleOutline} size={12} />{/if}
         </span>
       {/if}
       <span class="marks">

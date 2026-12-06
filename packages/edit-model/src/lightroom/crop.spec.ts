@@ -89,7 +89,14 @@ describe("Lightroom's crop on a turned original", () => {
     6: [0.8, 0.1],
     8: [0.2, 0.9],
   };
-  const crop = { HasCrop: 'True', CropLeft: '0.1', CropTop: '0.2', CropRight: '0.6', CropBottom: '0.9', CropAngle: '4' };
+  const crop = {
+    HasCrop: 'True',
+    CropLeft: '0.1',
+    CropTop: '0.2',
+    CropRight: '0.6',
+    CropBottom: '0.9',
+    CropAngle: '4',
+  };
 
   it('lands on the same content for each orientation, with no turns of its own', () => {
     for (const [orientation, [x, y]] of Object.entries(SHOWN)) {
@@ -116,9 +123,7 @@ describe("Lightroom's crop on a turned original", () => {
     const turnedInLightroom = defaultParts();
     const flags = importCrop({ ...settings({}), orientation: 6 }, turnedInLightroom, 1);
     expect(turnedInLightroom.crop).toMatchObject({ quarterTurns: 1, mirror: false });
-    expect(flags).toEqual([
-      { setting: 'tiff:Orientation', kind: 'exact', reason: { code: 'crop', limitedTo: null } },
-    ]);
+    expect(flags).toEqual([{ setting: 'tiff:Orientation', kind: 'exact', reason: { code: 'crop', limitedTo: null } }]);
 
     const halfMore = defaultParts();
     importCrop({ ...settings({}), orientation: 8 }, halfMore, 6);
@@ -143,7 +148,9 @@ describe("Lightroom's crop on a turned original", () => {
     const packet = (form: 'attribute' | 'element') =>
       `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` +
       `<rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/"` +
-      (form === 'attribute' ? ` tiff:Orientation="6" crs:HasCrop="False"/>` : ` crs:HasCrop="False"><tiff:Orientation>6</tiff:Orientation></rdf:Description>`) +
+      (form === 'attribute'
+        ? ` tiff:Orientation="6" crs:HasCrop="False"/>`
+        : ` crs:HasCrop="False"><tiff:Orientation>6</tiff:Orientation></rdf:Description>`) +
       `</rdf:RDF></x:xmpmeta>`;
 
     for (const form of ['attribute', 'element'] as const) {

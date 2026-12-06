@@ -31,7 +31,9 @@ const FotufilmSyncCreateSchema = z
     sourceId: z.uuidv4().describe('The original whose edit is copied'),
     edit: EditSchema.describe('The source edit as the editor shows it, saved or not'),
     assetIds: z.array(z.uuidv4()).min(1).describe('The originals to copy it onto'),
-    parts: z.array(SyncLeafSchema).describe("The ticked parts: they replace the targets' own, every other part is kept"),
+    parts: z
+      .array(SyncLeafSchema)
+      .describe("The ticked parts: they replace the targets' own, every other part is kept"),
   })
   .meta({ id: 'FotufilmSyncCreateDto' });
 
@@ -55,5 +57,21 @@ const FotufilmSyncResponseSchema = z
   })
   .meta({ id: 'FotufilmSyncResponseDto' });
 
+const FotufilmSyncPreviewSchema = z
+  .object({ assetIds: z.array(z.uuidv4()).min(1).describe('The originals a sync would copy onto') })
+  .meta({ id: 'FotufilmSyncPreviewDto' });
+
+const FotufilmSyncPreviewResponseSchema = z
+  .object({
+    lightroomOnly: z
+      .int()
+      .describe(
+        'How many of them have no edit of ours and a Lightroom edit, which a sync would save as an edit of ours',
+      ),
+  })
+  .meta({ id: 'FotufilmSyncPreviewResponseDto' });
+
+export class FotufilmSyncPreviewDto extends createZodDto(FotufilmSyncPreviewSchema) {}
+export class FotufilmSyncPreviewResponseDto extends createZodDto(FotufilmSyncPreviewResponseSchema) {}
 export class FotufilmSyncCreateDto extends createZodDto(FotufilmSyncCreateSchema) {}
 export class FotufilmSyncResponseDto extends createZodDto(FotufilmSyncResponseSchema) {}

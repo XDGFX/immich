@@ -47,7 +47,11 @@ export const importCrop = (
     hasCrop === undefined ? [] : [{ setting: 'HasCrop', kind: 'exact', reason: { code: 'crop', limitedTo: null } }];
   if (!/^true$/i.test(hasCrop ?? '')) {
     // Lightroom ignores the corners and angle while the crop is off.
-    return [...flags, ...cropFlags, ...keys.map((setting): ImportFlag => ({ setting, kind: 'exact', reason: { code: 'crop-off' } }))];
+    return [
+      ...flags,
+      ...cropFlags,
+      ...keys.map((setting): ImportFlag => ({ setting, kind: 'exact', reason: { code: 'crop-off' } })),
+    ];
   }
 
   const sensor = { left: 0, top: 0, right: 1, bottom: 1, angle: 0 };

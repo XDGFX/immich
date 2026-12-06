@@ -8,17 +8,7 @@ export type CompareMode = 'edit' | 'split' | 'side';
 
 /** What a history entry did, which picks its icon. */
 export type StepKind =
-  | 'slider'
-  | 'switch'
-  | 'film'
-  | 'profile'
-  | 'version'
-  | 'reset'
-  | 'cull'
-  | 'mask'
-  | 'crop'
-  | 'preset'
-  | 'sync';
+  'slider' | 'switch' | 'film' | 'profile' | 'version' | 'reset' | 'cull' | 'mask' | 'crop' | 'preset' | 'sync';
 
 /** Steps that act outside the edit (culling, a sync), undone and redone by their own calls. */
 export type ActionKind = 'cull' | 'sync';

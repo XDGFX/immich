@@ -45,7 +45,10 @@ export const frameOf = ({ left, top, right, bottom, angle }: CropPart, aspect: n
 };
 
 /** The crop part's numbers for a frame: its top-left and bottom-right corners, and its angle. */
-export const edgesOf = (frame: Frame, aspect: number): Pick<CropPart, 'top' | 'left' | 'bottom' | 'right' | 'angle'> => {
+export const edgesOf = (
+  frame: Frame,
+  aspect: number,
+): Pick<CropPart, 'top' | 'left' | 'bottom' | 'right' | 'angle'> => {
   const [topLeft, , bottomRight] = corners(frame, aspect);
   return {
     left: round(topLeft.x),
@@ -80,8 +83,7 @@ export const frameSize = (crop: CropPart, width: number, height: number) => {
 const EPSILON = 1e-9;
 
 /** The turned photograph without lens correction: all of [0, 1] × [0, 1] has pixels. */
-export const wholePhoto = ({ x, y }: Point) =>
-  x >= -EPSILON && x <= 1 + EPSILON && y >= -EPSILON && y <= 1 + EPSILON;
+export const wholePhoto = ({ x, y }: Point) => x >= -EPSILON && x <= 1 + EPSILON && y >= -EPSILON && y <= 1 + EPSILON;
 
 /**
  * Where a polygon of the turned photograph's fractions has pixels (the bundle's `validRegion`): a
@@ -139,7 +141,10 @@ export const frameRule =
     hasPixels?: (point: Point) => boolean;
   }): FrameRule =>
   (frame) => {
-    if (Math.min(frame.w * aspect, frame.h) < MIN_SIDE * Math.min(aspect, 1) - EPSILON || !edgesInRange(frame, aspect)) {
+    if (
+      Math.min(frame.w * aspect, frame.h) < MIN_SIDE * Math.min(aspect, 1) - EPSILON ||
+      !edgesInRange(frame, aspect)
+    ) {
       return false;
     }
     return !keepInFrame || fitsInRotated(frame, aspect, hasPixels);

@@ -28,8 +28,10 @@ const crop = (page: Page) => {
   };
 };
 
-const edge = async (frame: ReturnType<typeof crop>['frame'], name: 'left' | 'top' | 'right' | 'bottom' | 'angle' | 'ratio') =>
-  Number(await frame.getAttribute(`data-${name}`));
+const edge = async (
+  frame: ReturnType<typeof crop>['frame'],
+  name: 'left' | 'top' | 'right' | 'bottom' | 'angle' | 'ratio',
+) => Number(await frame.getAttribute(`data-${name}`));
 
 /** Sets a range input as a drag would end: input, then change. */
 const slide = async (page: Page, slider: ReturnType<typeof crop>['straighten'], value: number) => {
@@ -43,7 +45,10 @@ const slide = async (page: Page, slider: ReturnType<typeof crop>['straighten'], 
 test.describe('darkroom crop mode', () => {
   let photo: AssetResponseDto;
 
-  const openCrop = async (page: Page, app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } }) => {
+  const openCrop = async (
+    page: Page,
+    app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+  ) => {
     await page.goto(Route.viewAsset({ id: photo.id }));
     await app.viewer.waitForAsset(photo);
     await page.keyboard.press('e');

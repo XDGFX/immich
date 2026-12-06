@@ -4,7 +4,14 @@
   import type { Control } from '#lib/darkroom/controls.ts';
   import { RATIOS, type CropSession, type RatioKey } from '#lib/darkroom/crop-mode.svelte.ts';
   import { PART_SCHEMAS } from '@immich/edit-model';
-  import { mdiCropLandscape, mdiCropPortrait, mdiFlipHorizontal, mdiRestore, mdiRotateLeft, mdiRotateRight } from '@mdi/js';
+  import {
+    mdiCropLandscape,
+    mdiCropPortrait,
+    mdiFlipHorizontal,
+    mdiRestore,
+    mdiRotateLeft,
+    mdiRotateRight,
+  } from '@mdi/js';
   import { t, type Translations } from 'svelte-i18n';
   import CuratedSlider from './CuratedSlider.svelte';
   import DarkroomIcon from './DarkroomIcon.svelte';
@@ -31,7 +38,12 @@
   };
 </script>
 
-<section class="crop-panel" data-testid="darkroom-crop-panel" data-ratio={session.ratio} data-portrait={session.portrait}>
+<section
+  class="crop-panel"
+  data-testid="darkroom-crop-panel"
+  data-ratio={session.ratio}
+  data-portrait={session.portrait}
+>
   <div class="head">
     <h2 class="section">{$t('darkroom_crop')}</h2>
     <button type="button" class="ghost small" onclick={ondone}>{$t('darkroom_crop_done')}</button>
@@ -47,8 +59,7 @@
           aria-checked={session.ratio === ratio.key}
           class:on={session.ratio === ratio.key}
           data-ratio={ratio.key}
-          onclick={() => session.chooseRatio(ratio.key)}
-          >{NAMES[ratio.key] ? $t(NAMES[ratio.key]!) : ratio.key}</button
+          onclick={() => session.chooseRatio(ratio.key)}>{NAMES[ratio.key] ? $t(NAMES[ratio.key]!) : ratio.key}</button
         >
       {/each}
     </div>

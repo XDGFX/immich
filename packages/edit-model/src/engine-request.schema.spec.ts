@@ -179,8 +179,14 @@ describe('the engine request against engine/request/schema.json', () => {
     const { angle } = PART_SCHEMAS.crop;
 
     it.each([
-      ['a crop straightened as far as it goes', cropped({ left: 0.2, top: 0.3, right: 0.8, bottom: 0.7, angle: angle.max })],
-      ['two corners given the other way round', cropped({ left: 0.8, top: 0.7, right: 0.2, bottom: 0.3, angle: angle.min })],
+      [
+        'a crop straightened as far as it goes',
+        cropped({ left: 0.2, top: 0.3, right: 0.8, bottom: 0.7, angle: angle.max }),
+      ],
+      [
+        'two corners given the other way round',
+        cropped({ left: 0.8, top: 0.7, right: 0.2, bottom: 0.3, angle: angle.min }),
+      ],
       ['three quarter turns and a mirror, uncropped', cropped({ quarterTurns: 3, mirror: true })],
     ])('accepts %s, and sends it', (_, edit) => {
       expect(toEngineRequest(edit)).toHaveProperty('crop');

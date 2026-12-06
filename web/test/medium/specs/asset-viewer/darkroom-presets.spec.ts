@@ -39,13 +39,11 @@ const fakeEngine = `
 /** The bundle's entry, with any query the dev server adds; not the editor's own src/lib/engine/. */
 const ENGINE_ENTRY = /\/engine\/immich-engine\.js(\?.*)?$/;
 
-type Recorded ={ image: string; request: EngineRequest }[];
+type Recorded = { image: string; request: EngineRequest }[];
 /** The last request the main preview asked for. */
 const previewRequest = async (page: Page, original: string) =>
   (
-    await page.evaluate(
-      () => (globalThis as unknown as { __engine?: { requests: Recorded } }).__engine?.requests ?? [],
-    )
+    await page.evaluate(() => (globalThis as unknown as { __engine?: { requests: Recorded } }).__engine?.requests ?? [])
   ).findLast((entry) => entry.image === original)?.request;
 
 const useFakeEngine = (page: Page) =>
@@ -103,14 +101,19 @@ const ui = (page: Page) => {
     apply: (key: string) => panel.locator(`[data-preset="${idOf(key)}"] .apply`),
     save: root.getByRole('button', { name: 'darkroom_save', exact: true }),
     history: page.getByTestId('darkroom-history').locator('li'),
-    exposure: root.locator('[data-panel="light"]').getByRole('slider', { name: 'darkroom_control_exposure', exact: true }),
+    exposure: root
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true }),
   };
 };
 
 test.describe('darkroom presets', () => {
   let photo: AssetResponseDto;
 
-  const openEditor = async (page: Page, app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } }) => {
+  const openEditor = async (
+    page: Page,
+    app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+  ) => {
     await page.goto(Route.viewAsset({ id: photo.id }));
     await app.viewer.waitForAsset(photo);
     await page.keyboard.press('e');
@@ -145,9 +148,9 @@ test.describe('darkroom presets', () => {
       const room = ui(page);
 
       await expect(room.panel.locator('section')).toHaveCount(4);
-      expect(await room.panel.locator('section').evaluateAll((items) => items.map((item) => item.dataset.group))).toEqual(
-        ['colour-negative', 'slide', 'black-and-white', 'partial'],
-      );
+      expect(
+        await room.panel.locator('section').evaluateAll((items) => items.map((item) => item.dataset.group)),
+      ).toEqual(['colour-negative', 'slide', 'black-and-white', 'partial']);
       await expect(room.panel.locator('[data-default="true"]')).toHaveCount(1);
       await expect(room.preset('mono')).toHaveAttribute('data-default', 'true');
       await expect(room.preset('mono').getByTestId('darkroom-preset-default')).toBeVisible();
@@ -173,7 +176,7 @@ test.describe('darkroom presets', () => {
       await expect(room.history).toHaveCount(1);
     });
 
-    test("clicking a preset applies it as one step; Save carries its parts and its name", async ({
+    test('clicking a preset applies it as one step; Save carries its parts and its name', async ({
       page,
       app,
       api,

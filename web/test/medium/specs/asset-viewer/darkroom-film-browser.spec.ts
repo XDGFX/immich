@@ -28,16 +28,13 @@ const fakeEngine = `
 
 /** A generated 1×1 PNG, standing in for a maker's logo. */
 const logo = new Uint8Array(
-  Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
-    'base64',
-  ),
+  Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64'),
 );
 
 /** The bundle's entry, with any query the dev server adds; not the editor's own src/lib/engine/. */
 const ENGINE_ENTRY = /\/engine\/immich-engine\.js(\?.*)?$/;
 
-type Recorded ={ image: string; request: EngineRequest }[];
+type Recorded = { image: string; request: EngineRequest }[];
 const recorded = (page: Page) =>
   page.evaluate(() => (globalThis as unknown as { __engine?: { requests: Recorded } }).__engine?.requests ?? []);
 /** The film of the last frame the main preview asked for. */
@@ -78,7 +75,10 @@ const defaults = newEdit({ id: 'x', name: '' }).parts;
 test.describe('darkroom film browser', () => {
   let photo: AssetResponseDto;
 
-  const openEditor = async (page: Page, app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } }) => {
+  const openEditor = async (
+    page: Page,
+    app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+  ) => {
     await page.goto(Route.viewAsset({ id: photo.id }));
     await app.viewer.waitForAsset(photo);
     await page.keyboard.press('e');
@@ -95,7 +95,7 @@ test.describe('darkroom film browser', () => {
     data.addAssets([photo]);
   });
 
-  test("opens from the Film panel; each maker is headed by its logo, or its name when the server has none", async ({
+  test('opens from the Film panel; each maker is headed by its logo, or its name when the server has none', async ({
     page,
     app,
     api,
@@ -187,11 +187,7 @@ test.describe('darkroom film browser', () => {
     await expect(room.history).toHaveCount(1);
   });
 
-  test('clicking a stock chooses it as one step and closes the browser; Save keeps it', async ({
-    page,
-    app,
-    api,
-  }) => {
+  test('clicking a stock chooses it as one step and closes the browser; Save keeps it', async ({ page, app, api }) => {
     await useFakeEngine(page);
     api.on({ getFotufilmMakerLogo: () => ({ body: logo, contentType: 'image/png' }) });
     await openEditor(page, app);

@@ -61,13 +61,13 @@
       }
       canvas.width = next.width;
       canvas.height = next.height;
-      canvas.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(next.pixels), next.width, next.height), 0, 0);
+      canvas
+        .getContext('2d')
+        ?.putImageData(new ImageData(new Uint8ClampedArray(next.pixels), next.width, next.height), 0, 0);
     };
     update(source);
     return { update };
   };
-
-
 
   /** Follows the pointer from `event`, building each frame from the one the drag began with. */
   const drag = (event: PointerEvent, next: (base: Frame, dx: number, dy: number) => (t: number) => Frame) => {
@@ -101,13 +101,7 @@
   const moveFrom = (event: PointerEvent) => drag(event, (base, dx, dy) => (t) => move(base, aspect, dx * t, dy * t));
 </script>
 
-<div
-  class="crop"
-  data-testid="darkroom-crop"
-  bind:clientWidth={width}
-  bind:clientHeight={height}
-  role="presentation"
->
+<div class="crop" data-testid="darkroom-crop" bind:clientWidth={width} bind:clientHeight={height} role="presentation">
   {#if width > 0}
     <div
       class="photo"
@@ -150,8 +144,7 @@
       onpointerdown={moveFrom}
     >
       {#if dragging}
-        <span class="third v1"></span><span class="third v2"></span><span class="third h1"></span><span
-          class="third h2"
+        <span class="third v1"></span><span class="third v2"></span><span class="third h1"></span><span class="third h2"
         ></span>
       {/if}
       {#each HANDLES as handle (handle)}

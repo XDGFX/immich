@@ -22,6 +22,8 @@ import {
   FotufilmSyncStatus,
   FotufilmSyncTargetState,
   type FotufilmSyncCreateDto,
+  type FotufilmSyncPreviewDto,
+  type FotufilmSyncPreviewResponseDto,
   type FotufilmSyncResponseDto,
 } from 'src/dtos/fotufilm-sync.dto.js';
 import { ImmichWorker, JobName, JobStatus, Permission, QueueName } from 'src/enum.js';
@@ -109,6 +111,34 @@ export class FotufilmSyncService extends BaseService {
     );
     await this.jobRepository.queue({ name: JobName.FotufilmSyncStep, data: { id: sync.id } });
     return this.announce(sync.id);
+  }
+
+  /**
+  What a sync over these originals would start from that the editor's own list cannot say: how many of
+  those it could write to have no edit of ours and a Lightroom edit, which becomes their base and so
+  a saved edit. Others' originals count for nothing, as a sync skips them.
+  */
+  async preview(auth: AuthDto, dto: FotufilmSyncPreviewDto): Promise<FotufilmSyncPreviewResponseDto> {
+    const ids = [...new Set(dto.assetIds)];
+    const writable = (await this.fotufilmSyncRepository.getCandidates(ids)).filter(
+      (asset) => asset.ownerId === auth.user.id && asset.isImage && !asset.isTrashed,
+    );
+    let lightroomOnly = 0;
+    for (const { id } of writable) {
+      const existing = await this.edits.readEdits(id);
+      if (existing.currentId !== null) {
+        continue;
+      }
+      const asset = await this.assetRepository.getById(id);
+      const sources = asset
+        ? await findLightroomSources(
+            { storage: this.storageRepository, metadata: this.metadataRepository, logger: this.logger },
+            asset.originalPath,
+          )
+        : [];
+      lightroomOnly += sources.length > 0 ? 1 : 0;
+    }
+    return { lightroomOnly };
   }
 
   async getRecent(auth: AuthDto): Promise<FotufilmSyncResponseDto[]> {

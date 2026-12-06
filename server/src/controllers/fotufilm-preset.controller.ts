@@ -15,6 +15,9 @@ import { UUIDParamDto } from 'src/validation.js';
 
 /** Immich fork: presets, and the film makers' logos the film browser heads its sections with. */
 @ApiTags(ApiTag.Assets)
+/** What a logo's response may do when a browser opens it as a page: nothing but show itself. */
+export const LOGO_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
+
 @Controller('fotufilm')
 export class FotufilmPresetController {
   constructor(private service: FotufilmPresetService) {}
@@ -71,6 +74,9 @@ export class FotufilmPresetController {
   @Get('maker-logos/:slug')
   @Authenticated({ permission: Permission.AssetEditGet })
   @Header('Cache-Control', 'private, max-age=86400')
+  // An SVG is a document when opened by itself: sandboxed, a script in one cannot run on this origin.
+  @Header('Content-Security-Policy', LOGO_CONTENT_SECURITY_POLICY)
+  @Header('X-Content-Type-Options', 'nosniff')
   @ApiProduces('image/webp', 'image/png', 'image/svg+xml')
   @FileResponse()
   @Endpoint({

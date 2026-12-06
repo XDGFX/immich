@@ -69,7 +69,15 @@ describe('ff: sidecars', () => {
 
   it('reads back a crop, straightened, turned and mirrored', () => {
     const cropped = plain();
-    cropped.parts.crop = { top: 0.05, left: 0.1, bottom: 0.85, right: 0.9, angle: -2.84, quarterTurns: 3, mirror: true };
+    cropped.parts.crop = {
+      top: 0.05,
+      left: 0.1,
+      bottom: 0.85,
+      right: 0.9,
+      angle: -2.84,
+      quarterTurns: 3,
+      mirror: true,
+    };
 
     const xml = writeSidecar(undefined, { edits: [cropped], currentId: cropped.id });
 
