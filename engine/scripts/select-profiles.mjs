@@ -1,20 +1,27 @@
 #!/usr/bin/env node
-// Copies, out of a Camera Raw folder, only the camera profiles a list of cameras needs into a
+// Copies, out of a Camera Raw folder, only the camera and lens profiles a library needs into a
 // profiles folder for immich-render (engine/render/README.md, the /profiles mount): each camera's
-// Adobe Standard DCP and the Adobe Color look, a few dozen files rather than Adobe's thousands.
-// Files keep their path under the Camera Raw folder. It reads the source only, writes only the
-// destination, and refuses a destination inside any git work tree (this repository's, another
-// worktree's, any other): Adobe's files are never committed. The repository also ignores *.dcp and
-// *.lcp as a second line of defence.
+// Adobe Standard DCP, the Adobe Color look, and the lens profiles (.lcp) of its lenses, a few
+// dozen files rather than Adobe's thousands. Files keep their path under the Camera Raw folder.
+// It reads the source only, writes only the destination, and refuses a destination inside any git
+// work tree (this repository's, another worktree's, any other): Adobe's files are never committed.
+// The repository also ignores *.dcp and *.lcp as a second line of defence.
 //
-//   node engine/scripts/select-profiles.mjs --from CAMERA_RAW --to PROFILES (--cameras FILE | --camera NAME)...
+//   node engine/scripts/select-profiles.mjs --from CAMERA_RAW --to PROFILES
+//        (--cameras FILE | --camera NAME)... [--sidecars FOLDER]...
 //
-// FILE holds one camera a line, as Immich's EXIF table records it, make and model separated by a
-// tab; this query on Immich's database writes it (psql):
+// FILE holds one camera a line, as Immich's EXIF table records it: make, model and (optionally)
+// lens model separated by tabs; this query on Immich's database writes it (psql):
 //
-//   \copy (SELECT DISTINCT e.make, e.model FROM asset_exif e JOIN asset a ON a.id = e."assetId"
+//   \copy (SELECT DISTINCT e.make, e.model, coalesce(e."lensModel", '') FROM asset_exif e
+//          JOIN asset a ON a.id = e."assetId"
 //          WHERE a."deletedAt" IS NULL AND e.make IS NOT NULL AND e.model IS NOT NULL
-//          ORDER BY 1, 2) TO 'cameras.tsv'
+//          ORDER BY 1, 2, 3) TO 'cameras.tsv'
+//
+// A lens profile is copied when its lens is one of the file's lens models (sameLens: the names as
+// words), or when a Lightroom sidecar (an .xmp under a --sidecars FOLDER) names it by
+// crs:LensProfileDigest (its MD5) or crs:LensProfileFilename. Only files that read as lens
+// profiles are copied.
 //
 // A DCP is chosen by what it says (its UniqueCameraModel and ProfileName tags), as immich-render
 // matches it. EXIF names a camera as its maker writes it ("NIKON CORPORATION", "NIKON D3200"),
@@ -26,9 +33,10 @@
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { lstat, open, readdir, readFile } from 'node:fs/promises'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ADOBE_COLOR, ADOBE_STANDARD, LIMITS, ProfileFileError, dcpIdentity, parseLookXMP } from '../render/camera-profiles.mjs'
+import { LENS_FILE_LIMITS, lcpDigest, lcpIdentity, sameLens } from '../render/lens-profiles.mjs'
 
 /** The git work tree a path lies in (a folder holding `.git`, a folder or a worktree's file), or null. */
 export function workTreeOf(path) {
@@ -106,22 +114,55 @@ async function identity(path, size) {
   }
 }
 
+const SIDECAR_FIELD = (name) => new RegExp(`crs:${name}="([^"]*)"|<crs:${name}>([^<]*)</crs:${name}>`)
+
+/** The lens profiles Lightroom sidecars (.xmp files under `folder`) name: [{ file, digest }], each once. */
+export async function sidecarLensProfiles(folder) {
+  const found = new Map()
+  for (const { path, size } of await files(folder)) {
+    if (!/\.xmp$/i.test(path) || size > LIMITS.xmpBytes) continue
+    const text = await readFile(path, 'utf8')
+    const [file, digest] = ['LensProfileFilename', 'LensProfileDigest'].map((name) => {
+      const m = text.match(SIDECAR_FIELD(name))
+      return (m?.[1] ?? m?.[2] ?? '').trim() || null
+    })
+    if (file || digest) found.set(`${file}\t${digest}`, { file, digest: digest?.toUpperCase() ?? null })
+  }
+  return [...found.values()]
+}
+
 /**
- * The selection: which files of `from` the cameras need. `cameras` are [make, model] pairs from
- * EXIF; `adobeNames` cameras by Adobe's name. Returns { files: [relative paths], unmatched }.
+ * The selection: which files of `from` the cameras need. `cameras` are [make, model] or
+ * [make, model, lens model] from EXIF; `adobeNames` cameras by Adobe's name; `lensProfiles`
+ * [{ file, digest }] from sidecars (sidecarLensProfiles). Returns { files: [relative paths],
+ * unmatched, unmatchedLenses, unmatchedLensProfiles }.
  */
-export async function selectProfiles(from, { cameras = [], adobeNames = [] }) {
+export async function selectProfiles(from, { cameras = [], adobeNames = [], lensProfiles = [] }) {
   const chosen = new Set()
   const matched = new Set()
+  const lenses = [...new Set(cameras.map((camera) => camera[2]).filter(Boolean))]
+  const lensesFound = new Set(), referencesFound = new Set()
   for (const { path, size } of await files(from)) {
-    if (/\.dcp$/i.test(path)) {
+    if (/\.lcp$/i.test(path)) {
+      if (size > LENS_FILE_LIMITS.lcpBytes) continue
+      const bytes = await readFile(path)
+      const found = lcpIdentity(bytes.toString('utf8'))
+      if (!found) continue
+      const digest = lcpDigest(bytes), file = basename(path)
+      const references = lensProfiles.filter((ref) => (ref.digest && ref.digest.toUpperCase() === digest) || ref.file === file)
+      const named = lenses.filter((lens) => sameLens(lens, found.lensNames))
+      if (!references.length && !named.length) continue
+      chosen.add(relative(from, path))
+      references.forEach((ref) => referencesFound.add(ref))
+      named.forEach((lens) => lensesFound.add(lens))
+    } else if (/\.dcp$/i.test(path)) {
       const found = await identity(path, size)
       if (found?.profileName !== ADOBE_STANDARD) continue
       const pairs = cameras.filter(([make, model]) => sameCamera(found.cameraModel, make, model))
       const named = adobeNames.includes(found.cameraModel)
       if (!pairs.length && !named) continue
       chosen.add(relative(from, path))
-      pairs.forEach((pair) => matched.add(pair.join('\t')))
+      pairs.forEach((pair) => matched.add(cameraKey(pair)))
       if (named) matched.add(found.cameraModel)
     } else if (/\.xmp$/i.test(path) && size <= LIMITS.xmpBytes) {
       try {
@@ -132,9 +173,16 @@ export async function selectProfiles(from, { cameras = [], adobeNames = [] }) {
       }
     }
   }
-  const unmatched = [...cameras.map((pair) => pair.join('\t')), ...adobeNames].filter((camera) => !matched.has(camera))
-  return { files: [...chosen].sort(), unmatched }
+  const unmatched = [...new Set([...cameras.map(cameraKey), ...adobeNames])].filter((camera) => !matched.has(camera))
+  return {
+    files: [...chosen].sort(),
+    unmatched,
+    unmatchedLenses: lenses.filter((lens) => !lensesFound.has(lens)),
+    unmatchedLensProfiles: lensProfiles.filter((ref) => !referencesFound.has(ref)),
+  }
 }
+
+const cameraKey = ([make, model]) => `${make}\t${model}`
 
 /** Copies the selection into `to`, which must lie outside this repository. */
 export async function writeSelection(from, to, cameras) {
@@ -153,7 +201,20 @@ export async function writeSelection(from, to, cameras) {
   }
   writeFileSync(
     join(real, 'selection.json'),
-    JSON.stringify({ from, cameras: cameras.cameras ?? [], adobeNames: cameras.adobeNames ?? [], files: listed, unmatched: selection.unmatched }, null, 2) + '\n',
+    JSON.stringify(
+      {
+        from,
+        cameras: cameras.cameras ?? [],
+        adobeNames: cameras.adobeNames ?? [],
+        lensProfiles: cameras.lensProfiles ?? [],
+        files: listed,
+        unmatched: selection.unmatched,
+        unmatchedLenses: selection.unmatchedLenses,
+        unmatchedLensProfiles: selection.unmatchedLensProfiles,
+      },
+      null,
+      2,
+    ) + '\n',
   )
   return selection
 }
@@ -166,18 +227,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     readFileSync(file, 'utf8')
       .split('\n')
       .map((line) => line.split('\t'))
-      .filter((pair) => pair.length === 2 && pair[0].trim() && pair[1].trim())
-      .map((pair) => pair.map((field) => field.trim())),
+      .filter((fields) => (fields.length === 2 || fields.length === 3) && fields[0].trim() && fields[1].trim())
+      .map((fields) => fields.map((field) => field.trim())),
   )
   const adobeNames = values('--camera')
   if (!from || !to || (!cameras.length && !adobeNames.length)) {
-    console.error('usage: select-profiles.mjs --from CAMERA_RAW --to PROFILES (--cameras FILE | --camera NAME)...')
+    console.error('usage: select-profiles.mjs --from CAMERA_RAW --to PROFILES (--cameras FILE | --camera NAME)... [--sidecars FOLDER]...')
     process.exit(2)
   }
   try {
-    const { files: copied, unmatched } = await writeSelection(from, to, { cameras, adobeNames })
-    console.log(`Copied ${copied.length} files into ${to}.`)
-    if (unmatched.length) console.log(`No Adobe Standard profile found for:\n  ${unmatched.join('\n  ')}`)
+    const lensProfiles = (await Promise.all(values('--sidecars').map(sidecarLensProfiles))).flat()
+    const selection = await writeSelection(from, to, { cameras, adobeNames, lensProfiles })
+    console.log(`Copied ${selection.files.length} files into ${to}.`)
+    if (selection.unmatched.length) console.log(`No Adobe Standard profile found for:\n  ${selection.unmatched.join('\n  ')}`)
+    if (selection.unmatchedLenses.length) console.log(`No lens profile found for:\n  ${selection.unmatchedLenses.join('\n  ')}`)
+    if (selection.unmatchedLensProfiles.length)
+      console.log(`Sidecars name lens profiles not found:\n  ${selection.unmatchedLensProfiles.map((ref) => ref.file ?? ref.digest).join('\n  ')}`)
   } catch (error) {
     console.error(error.message)
     process.exit(1)
