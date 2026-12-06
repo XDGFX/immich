@@ -39,7 +39,7 @@ test('the parametric curve is the identity at zero and moves each region its own
   close(lowered(1), 1)
 })
 
-test('curve tables are the composite then each channel, monotone, within 0–1', () => {
+test('curve tables are the composite then each channel, within 0–1', () => {
   const request = parseEngineRequest({ curve: { point: { rgb: [[0, 0], [128, 160], [255, 255]], blue: [[0, 0], [255, 128]] } } })
   const [red, green, blue] = curveTables(request.curve)
   assert.equal(red.length, CURVE_SAMPLES)
@@ -47,7 +47,22 @@ test('curve tables are the composite then each channel, monotone, within 0–1',
   const composite = pointCurve([[0, 0], [128, 160], [255, 255]])
   red.forEach((v, i) => close(v, composite(i / (CURVE_SAMPLES - 1))))
   blue.forEach((v, i) => close(v, composite(i / (CURVE_SAMPLES - 1)) * (128 / 255)))
-  for (const table of [red, blue]) table.forEach((v, i) => assert.ok(i === 0 || v >= table[i - 1]))
+})
+
+/** The table read as the kernel reads it: linear between its samples. */
+const readTable = (table, v) => {
+  const position = v * (CURVE_SAMPLES - 1), i = Math.min(Math.floor(position), CURVE_SAMPLES - 2)
+  return table[i] + (position - i) * (table[i + 1] - table[i])
+}
+
+test('a point curve renders through its points, falling ones too: an inversion, an S that dips', () => {
+  for (const points of [[[0, 255], [255, 0]], [[0, 0], [64, 120], [128, 60], [255, 255]], [[0, 30], [100, 200], [180, 40], [255, 220]]]) {
+    const [table] = curveTables(parseEngineRequest({ curve: { point: { rgb: points } } }).curve)
+    // Within a tenth of an 8-bit level of every point: the table's 257 samples, read linearly.
+    for (const [x, y] of points) close(readTable(table, x / 255), y / 255, 0.1 / 255)
+  }
+  const [inverted] = curveTables(parseEngineRequest({ curve: { point: { rgb: [[0, 255], [255, 0]] } } }).curve)
+  inverted.forEach((v, i) => close(v, 1 - i / (CURVE_SAMPLES - 1)))
 })
 
 test('calibration keeps white and is the identity at zero', () => {

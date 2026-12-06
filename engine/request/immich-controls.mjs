@@ -107,18 +107,16 @@ export function parametricCurve({ shadows, darks, lights, highlights, shadowSpli
 
 /** The three channel tables (red, green, blue) of `curve`, CURVE_SAMPLES each, over encoded 0–1. */
 export function curveTables(curve) {
-  const parametric = parametricCurve(curve.parametric)
+  // The parametric curve is held monotone (its shape is ours); the point curves are Lightroom's as
+  // drawn, falling ones included (an inversion is [[0, 255], [255, 0]]), only kept within 0–1.
+  let floor = 0
+  const parametric = Array.from({ length: CURVE_SAMPLES }, (_, i) =>
+    (floor = Math.max(floor, Math.min(1, Math.max(0, parametricCurve(curve.parametric)(i / (CURVE_SAMPLES - 1)))))))
   const rgb = pointCurve(curve.point.rgb)
-  const tables = ['red', 'green', 'blue'].map((channel) => {
+  return ['red', 'green', 'blue'].map((channel) => {
     const own = pointCurve(curve.point[channel])
-    let floor = 0
-    return Array.from({ length: CURVE_SAMPLES }, (_, i) => {
-      const v = own(rgb(Math.min(1, Math.max(0, parametric(i / (CURVE_SAMPLES - 1))))))
-      floor = Math.max(floor, Math.min(1, Math.max(0, v))) // monotone, within 0–1
-      return floor
-    })
+    return parametric.map((v) => Math.min(1, Math.max(0, own(Math.min(1, Math.max(0, rgb(v)))))))
   })
-  return tables
 }
 
 const isDefault = (group, defaults) => JSON.stringify(group) === JSON.stringify(defaults)
