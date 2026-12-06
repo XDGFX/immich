@@ -20,6 +20,14 @@ export const MASK_LIMITS = {
 };
 export type MaskLimits = typeof MASK_LIMITS;
 
+/** The numbers of a component the engine takes: a brush's size, a point, a radial's radii and angle. */
+export const MASK_BOUNDS = {
+  size: { min: 0, max: 400 },
+  point: { min: -10, max: 11 },
+  radius: { min: 0, max: 10 },
+  angle: { min: -360, max: 360 },
+};
+
 /** What a mask ran out of room for. */
 export type MaskLimit = 'masks' | 'comps' | 'strokes' | 'points';
 

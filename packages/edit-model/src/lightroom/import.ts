@@ -18,6 +18,7 @@ import {
   type Parts,
 } from '../edit.js';
 import type { OriginalLens } from '../lens.js';
+import type { MaskLimit } from '../mask-limits.js';
 import type { PhotoSize } from '../masks.js';
 import type { CrsSettings } from './crs.js';
 import {
@@ -116,6 +117,10 @@ export type ImportReason =
   | { code: 'mask-shape'; mask: string; shape: string }
   /** Local sliders of a mask the editor has no control for. */
   | { code: 'mask-settings'; mask: string; settings: string[] }
+  /** Local sliders kept in the mask that the engine takes and does not render yet (moiré, defringe). */
+  | { code: 'mask-unrendered'; mask: string; settings: string[] }
+  /** The masks hold more than the engine takes of something: kept whole, rendered thinned. */
+  | { code: 'mask-limits'; limit: MaskLimit }
   | { code: 'mask-amount'; mask: string; amount: number; limitedTo: number }
   /** A turned radial gradient placed without the photo's shape. */
   | { code: 'mask-photo-size'; mask: string }

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseCrs, type CrsSettings } from './crs.js';
+import { parseCrs, type CrsSettings, type XmpValue } from './crs.js';
 import { crsDigest } from './digest.js';
 import { flagsToShow, importLightroom, isLightroomEdit, needsAsShotWhite, type ImportFlag } from './import.js';
+import { MASK_LIMITS } from '../mask-limits.js';
 import type { MaskComp } from '../masks.js';
 import { chromaticityOf } from './white-balance.js';
 
@@ -626,5 +627,64 @@ describe('masks', () => {
 
   it('an edit without local corrections has no masks', () => {
     expect(importLightroom(fixture('vsco-tri-x'), raw).parts.masks).toEqual([]);
+  });
+
+  describe('what the engine does not take as it is', () => {
+    const paint = {
+      What: 'Mask/Paint',
+      MaskValue: '1',
+      Radius: '0.05',
+      Flow: '1',
+      CenterWeight: '0',
+      Dabs: ['d 0.2 0.3', 'd 0.3 0.3'],
+    };
+    const corrections = (list: XmpValue[]): CrsSettings => ({
+      values: { HasSettings: 'True' },
+      lists: {},
+      structs: { MaskGroupBasedCorrections: list },
+    });
+
+    it('keeps moiré and defringe in the mask and flags them dropped: the engine does not render them yet', () => {
+      const { parts, flags } = importLightroom(
+        corrections([
+          {
+            CorrectionName: 'Shirt',
+            CorrectionAmount: '1',
+            LocalExposure2012: '0.25',
+            LocalMoire: '0.4',
+            LocalDefringe: '0.2',
+            CorrectionMasks: [paint],
+          },
+        ]),
+        raw,
+      );
+
+      expect(parts.masks[0].adj).toEqual({ exposure: 1, moire: 40, defringe: 20 });
+      expect(flagged(flags, 'MaskGroupBasedCorrections[0].unrendered')).toEqual([
+        {
+          kind: 'dropped',
+          reason: { code: 'mask-unrendered', mask: 'Shirt', settings: ['LocalDefringe', 'LocalMoire'] },
+        },
+      ]);
+    });
+
+    it('keeps masks beyond what the engine takes, and says they will be rendered thinned', () => {
+      const one = {
+        CorrectionName: 'Dodge',
+        CorrectionAmount: '1',
+        LocalExposure2012: '0.25',
+        CorrectionMasks: [paint],
+      };
+      const many = Array.from({ length: MASK_LIMITS.masks + 1 }, () => one);
+
+      const past = importLightroom(corrections(many), raw);
+      const within = importLightroom(corrections(many.slice(1)), raw);
+
+      expect(past.parts.masks).toHaveLength(MASK_LIMITS.masks + 1);
+      expect(flagged(past.flags, 'MaskGroupBasedCorrections[limits]')).toEqual([
+        { kind: 'approximated', reason: { code: 'mask-limits', limit: 'masks' } },
+      ]);
+      expect(flagged(within.flags, 'MaskGroupBasedCorrections[limits]')).toEqual([]);
+    });
   });
 });

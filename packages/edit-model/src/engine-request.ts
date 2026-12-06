@@ -1,4 +1,4 @@
-// An edit as the engine request, version 4 (engine/request/README.md), always: every field of a
+// An edit as the engine request, version 5 (engine/request/README.md), always: every field of a
 // later version at its default renders as a request without it, so one version serves every edit. The browser preview and
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
@@ -6,8 +6,9 @@
 import { developRequest, FILM_HALATION_OFF, halationStandsIn, type DevelopRequest } from './develop-request.js';
 import type { Edit, LensPart } from './edit.js';
 import { lensCorrects, toRequestLens, type RequestLens } from './lens.js';
+import { toEngineMasks, type EngineMask } from './masks-request.js';
 
-export const ENGINE_REQUEST_VERSION = 4;
+export const ENGINE_REQUEST_VERSION = 5;
 
 type Band = { warmth: number; tint: number; level: number };
 
@@ -37,6 +38,8 @@ export type EngineRequest = DevelopRequest & {
   cameraProfile?: string;
   /** Lens corrections; absent is none. */
   lens?: RequestLens;
+  /** The masks that change the picture, within the engine's bounds; absent is none. */
+  masks?: EngineMask[];
 };
 
 export type EngineRequestOptions = {
@@ -85,17 +88,18 @@ export const grainSeed = (editId: string) => {
 /** Divides by 100 without the float noise of `x / 100` (35 / 100 is 0.35, not 0.35000000000000003). */
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
-// TODO(#35 integration): send `masks: toEngineMasks(parts.masks)` (masks-request.ts) once the request is version 5.
 export const toEngineRequest = (
-  { id, processVersion, parts: { cameraProfile, lens, ...parts } }: Edit,
+  { id, processVersion, parts: { cameraProfile, lens, masks, ...parts } }: Edit,
   options: EngineRequestOptions = {},
 ): EngineRequest => {
   const profile = options.cameraProfile === undefined ? cameraProfile.name : options.cameraProfile;
   const lensGroup = toRequestLens(options.lens ?? lens);
+  const localMasks = toEngineMasks(masks);
   return {
     ...baseRequest(id, processVersion, parts),
     ...(profile ? { cameraProfile: profile } : {}),
     ...(lensCorrects(lensGroup) ? { lens: lensGroup } : {}),
+    ...(localMasks.length > 0 ? { masks: localMasks } : {}),
   };
 };
 

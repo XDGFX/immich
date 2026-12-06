@@ -1,5 +1,9 @@
-// @ts-expect-error the engine's request module is plain JavaScript
-import { EngineRequestError, parseEngineRequest } from '../../../engine/request/engine-request.mjs';
+import {
+  EngineRequestError,
+  MASK_LIMITS as ENGINE_MASK_LIMITS,
+  parseEngineRequest,
+  // @ts-expect-error the engine's request module is plain JavaScript
+} from '../../../engine/request/engine-request.mjs';
 import { describe, expect, it } from 'vitest';
 import { VIGNETTE_STYLES } from './develop-fields.js';
 import {
@@ -15,6 +19,8 @@ import {
 import { toEngineRequest } from './engine-request.js';
 import { CURVE_MAX_POINTS, type Point } from './field.js';
 import { withLensChoice } from './lens.js';
+import { limitPassed, MASK_BOUNDS, MASK_LIMITS } from './mask-limits.js';
+import { defaultBrush, LOCAL_ADJUSTMENTS, newMask, type Mask, type MaskComp } from './masks.js';
 
 // The engine half's contract: the request every host renders. The edit model's mapping must always
 // produce a request that engine/request/schema.json accepts, at every control's extremes. The check
@@ -157,11 +163,158 @@ describe('the engine request against engine/request/schema.json', () => {
       expect(errorsOf(edit)).toEqual([]);
     });
 
-    it('sends the request as version 4, which is what carries a lens', () => {
+    it('needs request version 4 at least: an older request carrying a lens is refused', () => {
       const request = toEngineRequest(withLens((lens) => withLensChoice(lens, { builtIn: true, profile: null })));
 
-      expect(request.requestVersion).toBe(4);
       expect(validate({ ...request, requestVersion: 3 })).toBe(false);
+    });
+  });
+
+  describe('masks (request version 5)', () => {
+    const stroke = (points: number, size = 20) => ({
+      ...defaultBrush(),
+      size,
+      erase: false,
+      pts: Array.from({ length: points }, (_, index) => ({ x: (index % 1000) / 1000, y: 0.5 })),
+    });
+    const brush = (id: string, strokes: ReturnType<typeof stroke>[]): MaskComp => ({
+      id,
+      kind: 'brush',
+      op: 'add',
+      invert: false,
+      strokes,
+    });
+    const linear: MaskComp = {
+      id: 'l',
+      kind: 'linear',
+      op: 'subtract',
+      invert: true,
+      a: { x: 0.5, y: -0.2 },
+      b: { x: 0.5, y: 1.3 },
+    };
+    const radial: MaskComp = {
+      id: 'r',
+      kind: 'radial',
+      op: 'intersect',
+      invert: false,
+      c: { x: 0.4, y: 0.6 },
+      rx: 0.3,
+      ry: 0.2,
+      angle: 30,
+      feather: 60,
+    };
+    const masked = (masks: Mask[]) => {
+      const edit = newEdit({ id: 'masks', name: 'n' });
+      edit.parts.masks = masks;
+      return edit;
+    };
+    const mask = (id: string, comps: MaskComp[], adj: Record<string, number> = { exposure: 0.5 }): Mask => ({
+      ...newMask({ id, name: id }),
+      comps,
+      adj,
+    });
+    const sent = (edit: Edit) => toEngineRequest(edit).masks ?? [];
+    const brushes = (edit: Edit) => sent(edit).flatMap((item) => item.comps.filter((comp) => comp.kind === 'brush'));
+
+    it('accepts a mask of each kind of component with every local slider moved, and sends it', () => {
+      const every = Object.fromEntries(Object.entries(LOCAL_ADJUSTMENTS).map(([key, range]) => [key, range.max]));
+      const edit = masked([
+        mask('a', [brush('b', [stroke(40), { ...stroke(3), erase: true }]), linear, radial], every),
+      ]);
+
+      expect(sent(edit)).toHaveLength(1);
+      expect(errorsOf(edit)).toEqual([]);
+    });
+
+    it('needs request version 5: an older request carrying masks is refused', () => {
+      const request = toEngineRequest(masked([mask('a', [radial])]));
+
+      expect(request.requestVersion).toBe(5);
+      expect(validate({ ...request, requestVersion: 4 })).toBe(false);
+    });
+
+    it("holds the engine's own limits", () => {
+      expect({ points: MASK_LIMITS.totalPoints, strokes: MASK_LIMITS.totalStrokes }).toEqual(ENGINE_MASK_LIMITS);
+      // The per-mask bounds are the schema's: one past each of ours is refused.
+      const request = toEngineRequest(masked([mask('a', [radial])]));
+      const one = request.masks![0];
+      const many = <T>(item: T, count: number) => Array.from({ length: count }, () => item);
+      expect(validate({ ...request, masks: many(one, MASK_LIMITS.masks) })).toBe(true);
+      expect(validate({ ...request, masks: many(one, MASK_LIMITS.masks + 1) })).toBe(false);
+      expect(validate({ ...request, masks: [{ ...one, comps: many(one.comps[0], MASK_LIMITS.comps + 1) }] })).toBe(
+        false,
+      );
+    });
+
+    it.each([
+      [
+        'more masks than an edit may hold',
+        masked(Array.from({ length: 40 }, (_, index) => mask(`m${index}`, [radial]))),
+      ],
+      [
+        'more components than a mask may hold',
+        masked([
+          mask(
+            'a',
+            Array.from({ length: 40 }, () => radial),
+          ),
+        ]),
+      ],
+      [
+        'more strokes than a brush may hold',
+        masked([
+          mask('a', [
+            brush(
+              'b',
+              Array.from({ length: 1200 }, () => stroke(2)),
+            ),
+          ]),
+        ]),
+      ],
+      ['a stroke longer than a stroke may be', masked([mask('a', [brush('b', [stroke(12_000)])])])],
+      [
+        'more strokes than a request may carry',
+        masked(
+          Array.from({ length: 8 }, (_, index) =>
+            mask(`m${index}`, [
+              brush(
+                'b',
+                Array.from({ length: 900 }, () => stroke(2)),
+              ),
+            ]),
+          ),
+        ),
+      ],
+      [
+        'more brush points than a request may carry',
+        masked(Array.from({ length: 30 }, (_, index) => mask(`m${index}`, [brush('b', [stroke(9000)])]))),
+      ],
+    ])('sends masks with %s cut to what the engine takes, so the photograph still renders', (_, edit) => {
+      expect(limitPassed(edit.parts.masks)).not.toBeNull();
+      expect(errorsOf(edit)).toEqual([]);
+    });
+
+    it('holds a brush to the largest size the engine takes', () => {
+      const edit = masked([mask('a', [brush('b', [stroke(5, MASK_BOUNDS.size.max + 500)])])]);
+      const [comp] = brushes(edit);
+
+      expect(comp.kind === 'brush' && comp.strokes[0].size).toBe(MASK_BOUNDS.size.max);
+      expect(errorsOf(edit)).toEqual([]);
+    });
+
+    it('thins a long stroke evenly and keeps its two ends', () => {
+      const long = stroke(12_000);
+      const [comp] = brushes(masked([mask('a', [brush('b', [long])])]));
+      const pts = comp.kind === 'brush' ? comp.strokes[0].pts : [];
+
+      expect(pts).toHaveLength(MASK_LIMITS.points);
+      expect([pts[0], pts.at(-1)]).toEqual([long.pts[0], long.pts.at(-1)]);
+    });
+
+    it('leaves masks inside the limits exactly as they are', () => {
+      const edit = masked([mask('a', [brush('b', [stroke(40), stroke(7)]), linear, radial])]);
+
+      expect(sent(edit)[0].comps).toEqual(edit.parts.masks[0].comps.map(({ id: _id, ...comp }) => comp));
     });
   });
 

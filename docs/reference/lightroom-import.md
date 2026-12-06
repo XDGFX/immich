@@ -97,6 +97,8 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | An AI selection (`Mask/Image`) | the mask is imported empty, with its sliders kept | dropped, one flag per mask | The selection cannot be found again here |
 | A mask's local sliders with no counterpart (`LocalGrain`, a mask's curves, point colour) | none | dropped, one flag per mask | |
 | A mask's Amount above 100 | `amount` 100 | approximated | The editor's Amount stops at 100 |
+| A mask's `LocalMoire`, `LocalDefringe` | kept in the mask (`moire`, `defringe`) | dropped (`mask-unrendered`), one flag per mask | The engine takes them and does not render them yet |
+| More masks, components, strokes or brush points than the engine takes (`MASK_LIMITS`) | kept whole in the edit | approximated (`mask-limits`), one flag | What is sent to the engine is thinned to fit (`toEngineMasks`), so the photograph still renders |
 | Anything else | none | exact at its default; dropped when moved | Unknown to the editor |
 
 ## Adding a mapping for a new control

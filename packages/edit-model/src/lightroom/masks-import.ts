@@ -17,6 +17,8 @@
 // each is flagged.
 
 import { mirrorMasks, turnMasks } from '../mask-frame.js';
+import { limitPassed } from '../mask-limits.js';
+import { UNRENDERED_LOCALS } from '../masks-request.js';
 import {
   brushSize,
   LOCAL_ADJUSTMENTS,
@@ -331,6 +333,8 @@ const settle = (op: MaskOp, invert: boolean): { op: MaskOp; invert: boolean } =>
 const localAdjustments = (correction: XmpStruct) => {
   const adj: Record<string, number> = {};
   const unmapped: string[] = [];
+  /** Kept in the mask, but the engine does not render them yet. */
+  const unrendered: string[] = [];
   const modern = Object.keys(correction).some((field) => field.endsWith('2012'));
   for (const [field, value] of Object.entries(correction)) {
     const row = LOCAL_ROWS[field];
@@ -345,6 +349,9 @@ const localAdjustments = (correction: XmpStruct) => {
       const limited = clamp(scaled, range.min, range.max);
       if (limited !== range.default) {
         adj[key] = limited;
+        if (UNRENDERED_LOCALS.includes(key)) {
+          unrendered.push(field);
+        }
       }
       continue;
     }
@@ -374,7 +381,7 @@ const localAdjustments = (correction: XmpStruct) => {
   if (!adj.colourSat) {
     delete adj.colourHue;
   }
-  return { adj, unmapped: unmapped.sort() };
+  return { adj, unmapped: unmapped.sort(), unrendered: unrendered.sort() };
 };
 
 const convert = (
@@ -480,12 +487,19 @@ const convert = (
     flags.push({ setting: `${setting}.photo`, kind: 'approximated', reason: { code: 'mask-photo-size', mask: name } });
   }
 
-  const { adj, unmapped } = localAdjustments(correction);
+  const { adj, unmapped, unrendered } = localAdjustments(correction);
   if (unmapped.length > 0) {
     flags.push({
       setting: `${setting}.settings`,
       kind: 'dropped',
       reason: { code: 'mask-settings', mask: name, settings: unmapped },
+    });
+  }
+  if (unrendered.length > 0) {
+    flags.push({
+      setting: `${setting}.unrendered`,
+      kind: 'dropped',
+      reason: { code: 'mask-unrendered', mask: name, settings: unrendered },
     });
   }
   const amount = number(correction, 'CorrectionAmount', 1) * 100;
@@ -547,6 +561,12 @@ export const importMasks = (settings: Pick<CrsSettings, 'structs'>, context: Mas
         : { setting: container, kind: 'approximated', reason: { code: 'masks', count } },
       ...detail,
     );
+  }
+  // More than the engine takes is kept as Lightroom had it and rendered thinned (masks-request.ts).
+  const limit = limitPassed(masks);
+  const last = MASK_CONTAINERS.filter((container) => settings.structs[container] !== undefined).at(-1);
+  if (limit && last) {
+    flags.push({ setting: `${last}[limits]`, kind: 'approximated', reason: { code: 'mask-limits', limit } });
   }
   const upright = turnMasks(masks, turns);
   return { masks: mirror ? mirrorMasks(upright) : upright, flags };
