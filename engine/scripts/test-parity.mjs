@@ -16,7 +16,7 @@
 // Needs engine/scripts/build-wasm.sh to have run, Docker, the fixtures (engine/scripts/fixtures.mjs)
 // and the server's node_modules (sharp, for the thumbnail check and the synthetic JPEG).
 import { spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve } from 'node:path'
@@ -40,6 +40,32 @@ const BACKENDS = ['webgpu', 'simd']
 function fail(message) {
   console.error(message)
   process.exit(1)
+}
+
+/**
+ * POST /render without fetch's five-minute wait for headers: a full-size render on a busy machine
+ * can take longer, and the container sets no limit of its own. Resolves { ok, status, text(),
+ * arrayBuffer() } as fetch's response does for what this script reads.
+ */
+function postRender(body) {
+  return new Promise((done, failed) => {
+    const sent = httpRequest(`http://127.0.0.1:${PORT}/render`, { method: 'POST', headers: { 'content-type': 'application/json' } }, (response) => {
+      const chunks = []
+      response.on('data', (chunk) => chunks.push(chunk))
+      response.on('error', failed)
+      response.on('end', () => {
+        const bytes = Buffer.concat(chunks)
+        done({
+          ok: response.statusCode >= 200 && response.statusCode < 300,
+          status: response.statusCode,
+          text: async () => bytes.toString('utf8'),
+          arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+        })
+      })
+    })
+    sent.on('error', failed)
+    sent.end(body)
+  })
 }
 if (!existsSync(join(bundle, 'immich-engine.js'))) fail('Run engine/scripts/build-wasm.sh first.')
 requireFixtures({ goldens: false })
@@ -326,11 +352,7 @@ try {
   let first = true
   for (const c of cases) {
     mark = performance.now()
-    const response = await fetch(`${renderUrl}/render`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ original: containerPath(c), request: c.request }),
-    })
+    const response = await postRender(JSON.stringify({ original: containerPath(c), request: c.request }))
     if (!response.ok) {
       console.log(`FAIL ${c.name}: immich-render answered ${response.status} ${await response.text()}`)
       failed++
