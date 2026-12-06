@@ -1,5 +1,5 @@
 import { flagRows } from '#lib/darkroom/import-flags.ts';
-import { importLightroom, type CrsSettings, type XmpValue } from '@immich/edit-model';
+import { MASK_LIMITS, importLightroom, type CrsSettings, type XmpValue } from '@immich/edit-model';
 
 const imported = (values: Record<string, string>) =>
   importLightroom({ values: { HasSettings: 'True', ...values }, lists: {}, structs: {} } satisfies CrsSettings, {
@@ -170,5 +170,45 @@ describe('flagRows', () => {
       },
       { kind: 'dropped', code: 'mask-ai', key: 'darkroom_import_mask_ai', values: { mask: 'Subject 1' } },
     ]);
+  });
+
+  it('says which local sliders are kept but not drawn, and when the masks are more than can be rendered', () => {
+    const paint = {
+      What: 'Mask/Paint',
+      MaskValue: '1',
+      Radius: '0.05',
+      Flow: '1',
+      CenterWeight: '0',
+      Dabs: ['d 0.2 0.3'],
+    };
+    const shirt: XmpValue = {
+      CorrectionName: 'Shirt',
+      CorrectionAmount: '1',
+      LocalMoire: '0.4',
+      CorrectionMasks: [paint],
+    };
+    const { flags } = importLightroom(
+      {
+        values: { HasSettings: 'True' },
+        lists: {},
+        structs: { MaskGroupBasedCorrections: Array.from({ length: MASK_LIMITS.masks + 1 }, () => shirt) },
+      },
+      { raw: false, asShotWhite: null },
+    );
+
+    const rows = flagRows(flags).map(({ kind, code, key, values }) => ({ kind, code, key, values }));
+
+    expect(rows).toContainEqual({
+      kind: 'approximated',
+      code: 'mask-limits',
+      key: 'darkroom_import_mask_limits',
+      values: {},
+    });
+    expect(rows).toContainEqual({
+      kind: 'dropped',
+      code: 'mask-unrendered',
+      key: 'darkroom_import_mask_unrendered',
+      values: { mask: 'Shirt', settings: 'Moire' },
+    });
   });
 });

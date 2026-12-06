@@ -201,6 +201,15 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
         values: { mask: reason.mask, settings: reason.settings.map((name) => name.replace(/^Local/, '')).join(', ') },
       };
     }
+    case 'mask-unrendered': {
+      return {
+        key: 'darkroom_import_mask_unrendered',
+        values: { mask: reason.mask, settings: reason.settings.map((name) => name.replace(/^Local/, '')).join(', ') },
+      };
+    }
+    case 'mask-limits': {
+      return { key: 'darkroom_import_mask_limits', values: {} };
+    }
     case 'mask-amount': {
       return {
         key: 'darkroom_import_mask_amount',

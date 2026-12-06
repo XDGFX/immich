@@ -29,12 +29,13 @@ Fixtures from the library live outside git, and the repo holds a manifest of pat
 Not gates, because what they need is not in git. Run them when the engine, the render seam or the
 editor's preview changes.
 
-- The darkroom against the real browser engine: put the version-3 bundle in `web/static/engine`
+- The darkroom against the real browser engine: put a bundle of the current API version
+  (`ENGINE_API_VERSION` in `web/src/lib/engine/engine.ts`) in `web/static/engine`
   (`engine/scripts/build-wasm.sh`, or a copy), then `pnpm --dir web run test:engine`. It fails
   without a bundle.
 - An original with only a Lightroom edit, opened with Adobe Standard from the real profile and again
   with no profiles folder (`web/test/engine/darkroom-camera-profile.spec.ts`, part of
-  `test:engine`). It needs a version-3 bundle, `originals/d3200.nef` in the fixtures directory
+  `test:engine`). It needs that bundle, `originals/d3200.nef` in the fixtures directory
   (`$IMMICH_ENGINE_FIXTURES`), and for the first case an `immich-render` at `IMMICH_RENDER_TEST_URL`
   that mounts the fixtures directory at `IMMICH_RENDER_TEST_ORIGINALS` (default `/photos`) and this
   Mac's Camera Raw folder as its profiles folder. It fails when any of these is missing.

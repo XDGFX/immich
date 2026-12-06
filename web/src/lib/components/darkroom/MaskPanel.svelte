@@ -67,7 +67,9 @@
     strokes: { key: 'darkroom_mask_limit_strokes' },
     points: { key: 'darkroom_mask_limit_points' },
   };
-  const limit = $derived(masking.limitHit ?? masking.overLimit);
+  /** Masks from an import or a sync that are past a limit already: sent thinned (the edit model's toEngineMasks). */
+  const over = $derived(masking.overLimit);
+  const limit = $derived(masking.limitHit ?? over);
   const OP_MARKS: Record<MaskOp, string> = { add: '+', subtract: '−', intersect: '∩' };
   const OP_LABELS: Record<MaskOp, Translations> = {
     add: 'darkroom_mask_op_add',
@@ -163,8 +165,10 @@
     {/each}
   </div>
   {#if limit}
-    <p class="limit" role="status" data-testid="darkroom-mask-limit" data-limit={limit}>
-      {$t(LIMIT_TEXT[limit].key, { values: { count: LIMIT_TEXT[limit].count ?? 0 } })}
+    <p class="limit" role="status" data-testid="darkroom-mask-limit" data-limit={limit} data-over={over !== null}>
+      {over && !masking.limitHit
+        ? $t('darkroom_mask_over_limit')
+        : $t(LIMIT_TEXT[limit].key, { values: { count: LIMIT_TEXT[limit].count ?? 0 } })}
     </p>
   {/if}
 

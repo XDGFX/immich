@@ -1,7 +1,8 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
-import type { Mask, MaskComp } from '@immich/edit-model';
+import { lastRender, useStandInEngine } from '#test/medium/stand-in-engine.ts';
+import { ENGINE_REQUEST_VERSION, MASK_LIMITS, newEdit, newMask, type Mask, type MaskComp } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Locator, Page, TestType } from '@playwright/test';
 
@@ -514,5 +515,58 @@ test.describe('darkroom masking mode', () => {
     await expect(room.root).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(room.root).toHaveCount(0);
+  });
+
+  test("the preview renders the edit's masks: those that select and change something, with Amount applied", async ({
+    page,
+    app,
+    data,
+  }) => {
+    await useStandInEngine(page);
+    const gradient = {
+      kind: 'linear',
+      op: 'add',
+      invert: false,
+      a: { x: 0.5, y: 0.1 },
+      b: { x: 0.5, y: 0.6 },
+    } as const;
+    const edit = newEdit({ id: 'a', name: 'Masked' });
+    edit.parts.masks = [
+      { ...newMask({ id: 'm1', name: 'Sky' }), amount: 50, adj: { exposure: 1 }, comps: [{ id: 'c1', ...gradient }] },
+      {
+        ...newMask({ id: 'm2', name: 'Hidden' }),
+        visible: false,
+        adj: { exposure: 1 },
+        comps: [{ id: 'c2', ...gradient }],
+      },
+      { ...newMask({ id: 'm3', name: 'At rest' }), comps: [{ id: 'c3', ...gradient }] },
+    ];
+    data.setFotufilmEdits(photo.id, { ...data.getFotufilmEdits(photo.id), edits: [edit], currentId: 'a' });
+
+    await openEditor(page, app);
+
+    await expect
+      .poll(async () => (await lastRender(page, 'frame'))?.request.masks)
+      .toEqual([{ adjustments: { exposure: 0.5 }, comps: [gradient] }]);
+    expect((await lastRender(page, 'frame'))?.request.requestVersion).toBe(ENGINE_REQUEST_VERSION);
+  });
+
+  test('an edit that holds all the masks the engine takes makes no more, and says so', async ({ page, app, data }) => {
+    const edit = newEdit({ id: 'a', name: 'Full' });
+    edit.parts.masks = Array.from({ length: MASK_LIMITS.masks }, (_, index) =>
+      newMask({ id: `m${index}`, name: `Mask ${index + 1}` }),
+    );
+    data.setFotufilmEdits(photo.id, { ...data.getFotufilmEdits(photo.id), edits: [edit], currentId: 'a' });
+    await openEditor(page, app);
+    await enter(page);
+    const room = masking(page);
+    const limit = page.getByTestId('darkroom-mask-limit');
+    await expect(room.masks).toHaveCount(MASK_LIMITS.masks);
+    await expect(limit).toHaveCount(0);
+
+    await page.keyboard.press('n');
+
+    await expect(limit).toHaveAttribute('data-limit', 'masks');
+    await expect(room.masks).toHaveCount(MASK_LIMITS.masks);
   });
 });
