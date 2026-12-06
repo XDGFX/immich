@@ -7748,7 +7748,7 @@
         ],
         "summary": "Get a film maker’s logo",
         "tags": [
-          "FotufilmPreset"
+          "Assets"
         ],
         "x-immich-history": [
           {
@@ -7792,7 +7792,7 @@
         ],
         "summary": "List presets",
         "tags": [
-          "FotufilmPreset"
+          "Assets"
         ],
         "x-immich-history": [
           {
@@ -7841,7 +7841,7 @@
         ],
         "summary": "Create a preset",
         "tags": [
-          "FotufilmPreset"
+          "Assets"
         ],
         "x-immich-history": [
           {
@@ -7886,7 +7886,7 @@
         ],
         "summary": "Delete a preset",
         "tags": [
-          "FotufilmPreset"
+          "Assets"
         ],
         "x-immich-history": [
           {
@@ -7946,7 +7946,7 @@
         ],
         "summary": "Update a preset",
         "tags": [
-          "FotufilmPreset"
+          "Assets"
         ],
         "x-immich-history": [
           {

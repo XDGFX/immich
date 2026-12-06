@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post, Put, StreamableFile } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  StreamableFile,
+} from '@nestjs/common';
 import { ApiProduces, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
@@ -40,7 +52,10 @@ export class FotufilmPresetController {
     description: 'Saves a whole edit or chosen parts of one as a preset. Without a typed name, one is generated once.',
     history: new HistoryBuilder().added('v3.4.2'),
   })
-  createFotufilmPreset(@Auth() auth: AuthDto, @Body() dto: FotufilmPresetCreateDto): Promise<FotufilmPresetResponseDto> {
+  createFotufilmPreset(
+    @Auth() auth: AuthDto,
+    @Body() dto: FotufilmPresetCreateDto,
+  ): Promise<FotufilmPresetResponseDto> {
     return this.service.create(auth, dto);
   }
 
@@ -84,7 +99,10 @@ export class FotufilmPresetController {
     description: "From the server's private logos folder; 404 when it has none. Logos are never shipped publicly.",
     history: new HistoryBuilder().added('v3.4.2'),
   })
-  async getFotufilmMakerLogo(@Auth() auth: AuthDto, @Param() { slug }: FotufilmMakerLogoParamDto): Promise<StreamableFile> {
+  async getFotufilmMakerLogo(
+    @Auth() auth: AuthDto,
+    @Param() { slug }: FotufilmMakerLogoParamDto,
+  ): Promise<StreamableFile> {
     const { data, contentType } = await this.service.getMakerLogo(auth, slug);
     return new StreamableFile(data, { type: contentType });
   }
