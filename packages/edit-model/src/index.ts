@@ -1,10 +1,25 @@
 export * from './edit.js';
+export {
+  CURVE_MAX,
+  CURVE_MAX_POINTS,
+  CURVE_MIN_POINTS,
+  defaultValue,
+  isCurve,
+  sameValue,
+  type ChoiceField,
+  type NumberField,
+  type Point,
+  type PointsField,
+} from './field.js';
+export * from './develop-fields.js';
+export * from './develop-request.js';
 export * from './migrations.js';
 export * from './sidecar.js';
 export * from './engine-request.js';
 export * from './naming.js';
 export * from './stocks.js';
 export * from './lightroom/crs.js';
+export type { DevelopControl } from './lightroom/develop-import.js';
 export * from './lightroom/digest.js';
 export * from './lightroom/import.js';
 export * from './lightroom/white-balance.js';

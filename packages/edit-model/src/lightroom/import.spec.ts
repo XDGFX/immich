@@ -38,20 +38,24 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     expect(parts.film.stock).toBeNull();
 
     expect(kindOf(flags, 'CameraProfile')).toBe('approximated');
-    for (const setting of ['Highlights2012', 'Shadows2012', 'Whites2012', 'Blacks2012', 'Saturation', 'GrainAmount']) {
-      expect(kindOf(flags, setting), setting).toBe('approximated');
-    }
-    for (const setting of ['WhiteBalance', 'Temperature', 'Tint', 'Exposure2012', 'Version', 'RawFileName']) {
-      expect(kindOf(flags, setting), setting).toBe('exact');
-    }
     for (const setting of [
-      'PaintBasedCorrections',
-      'CircularGradientBasedCorrections',
+      'Highlights2012',
+      'Shadows2012',
+      'Whites2012',
+      'Blacks2012',
+      'Saturation',
+      'GrainAmount',
       'RedHue',
       'Clarity2012',
       'ToneCurvePV2012',
       'SaturationAdjustmentRed',
     ]) {
+      expect(kindOf(flags, setting), setting).toBe('approximated');
+    }
+    for (const setting of ['WhiteBalance', 'Temperature', 'Tint', 'Exposure2012', 'Version', 'RawFileName']) {
+      expect(kindOf(flags, setting), setting).toBe('exact');
+    }
+    for (const setting of ['PaintBasedCorrections', 'CircularGradientBasedCorrections']) {
       expect(kindOf(flags, setting), setting).toBe('dropped');
     }
   });
@@ -60,7 +64,7 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     const { parts, flags } = importLightroom(fixture('vsco-tri-x'), raw);
 
     expect(parts.cameraProfile.name).toBe('Adobe Standard');
-    expect(parts.colour).toMatchObject({ vibrance: 0, saturation: -100 });
+    expect(parts.colour).toMatchObject({ blackAndWhite: true, mixBlue: -20, vibrance: 0, saturation: 0 });
     expect(parts.light).toMatchObject({ highlights: -25, shadows: 15, whites: -10 });
     expect(parts.grain).toMatchObject({ amount: 35, size: 30, roughness: 60 });
     expect(kindOf(flags, 'Saturation')).toBe('exact');
@@ -68,7 +72,11 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     expect(kindOf(flags, 'ConvertToGrayscale')).toBe('approximated');
     expect(reasonOf(flags, 'CameraProfile')).toEqual({ code: 'profile-vsco', profile: 'TRI-X⁺¹ - N' });
     expect(reasonOf(flags, 'ConvertToGrayscale')).toEqual({ code: 'black-and-white' });
-    expect(kindOf(flags, 'GrayMixerBlue')).toBe('dropped');
+    expect(reasonOf(flags, 'GrayMixerBlue')).toEqual({
+      code: 'develop',
+      control: 'black-and-white-mix',
+      limitedTo: null,
+    });
     // Upright is on (Auto) in this sidecar: its transform is lost.
     expect(kindOf(flags, 'PerspectiveUpright')).toBe('dropped');
     expect(kindOf(flags, 'UprightTransform_0')).toBe('dropped');
@@ -113,13 +121,21 @@ describe("importLightroom on Lightroom's sidecar layouts", () => {
     }
     expect(kindOf(flags, 'Whites2012')).toBe('exact');
     for (const setting of ['Texture', 'Clarity2012', 'Dehaze']) {
-      expect(kindOf(flags, setting), setting).toBe('dropped');
+      expect(kindOf(flags, setting), setting).toBe('approximated');
     }
     expect(kindOf(flags, 'GrainAmount')).toBe('exact');
   });
 
   it('accounts for every setting in the sidecar, each with a reason', () => {
-    for (const name of ['vsco-kodak-gold-masks', 'vsco-tri-x', 'acr-4-4', 'adobe-adaptive', 'adobe-color-look']) {
+    for (const name of [
+      'vsco-kodak-gold-masks',
+      'vsco-tri-x',
+      'acr-4-4',
+      'adobe-adaptive',
+      'adobe-color-look',
+      'curves-hsl-calibration',
+      'detail-vignette-grade',
+    ]) {
       const settings = fixture(name);
       const { flags } = importLightroom(settings, raw);
       const settingNames = new Set(

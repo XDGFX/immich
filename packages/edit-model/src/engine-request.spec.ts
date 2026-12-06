@@ -19,8 +19,10 @@ describe('toEngineRequest', () => {
     Object.assign(edit.parts.colour, { vibrance: 25, saturation: -10 });
     Object.assign(edit.parts.grade, { shadowsWarmth: -20, shadowsTint: 10, shadowsLevel: 5, highlightsWarmth: 30 });
 
-    expect(toEngineRequest(edit)).toEqual({
-      requestVersion: 2,
+    const { requestVersion, processVersion, film, light, colour, grade, grain, seed } = toEngineRequest(edit);
+
+    expect({ requestVersion, processVersion, film, light, colour, grade, grain, seed }).toEqual({
+      requestVersion: 3,
       processVersion: 1,
       film: { enabled: true, stock: 'portra400', strength: 70, grain: 0.5, halation: 0 },
       light: {
@@ -33,6 +35,9 @@ describe('toEngineRequest', () => {
         contrast: 35,
         whites: -20,
         blacks: 15,
+        texture: 0,
+        clarity: 0,
+        dehaze: 0,
       },
       colour: { enabled: true, vibrance: 0.25, saturation: 0.9 },
       grade: {

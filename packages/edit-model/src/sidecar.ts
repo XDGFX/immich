@@ -13,6 +13,7 @@ import {
   type PartName,
   type Parts,
 } from './edit.js';
+import { defaultValue, isCurve, type Point, type PointsField } from './field.js';
 import { migrate, MIGRATIONS, type Migration } from './migrations.js';
 import { RDF_NS, readStruct, writeFields, writeValue, type RdfStruct, type RdfValue } from './rdf.js';
 import { childElements, escapeXml, findAll, parseXml, type Span, type XmlElement } from './xml.js';
@@ -67,12 +68,43 @@ const toBoolean = (text: string, what: string) => {
   throw new Unreadable(`${what} is not True or False: ${JSON.stringify(text)}`);
 };
 
+/** A point curve, written as Lightroom writes its own: a sequence of `x, y`. */
+const decodePoints = (field: PointsField, value: RdfValue, what: string) => {
+  if (!Array.isArray(value)) {
+    throw new Unreadable(`${what} is not a list of points`);
+  }
+  const curve = value.map((item) => {
+    const parts = typeof item === 'string' ? item.split(',').map((part) => part.trim()) : [];
+    if (parts.length !== 2) {
+      throw new Unreadable(`${what} has a point that is not "x, y": ${JSON.stringify(item)}`);
+    }
+    return parts.map((part) => toNumber(part, what)) as Point;
+  });
+  if (!isCurve(field, curve)) {
+    throw new Unreadable(
+      `${what} is not a curve of ${field.minPoints}–${field.maxPoints} points from ${field.min} to ${field.max} with x increasing`,
+    );
+  }
+  return curve;
+};
+
+const encodePoints = (curve: Point[]) => curve.map(([x, y]) => `${x}, ${y}`);
+
 const decodeField = (field: Field, value: RdfValue | undefined, what: string) => {
+  if (field.kind === 'points') {
+    return value === undefined ? defaultValue(field) : decodePoints(field, value, what);
+  }
   const text = scalar(value, what);
   if (text === undefined) {
     return field.default;
   }
   switch (field.kind) {
+    case 'choice': {
+      if (!field.options.includes(text)) {
+        throw new Unreadable(`${what} is not one of ${field.options.join(', ')}: ${JSON.stringify(text)}`);
+      }
+      return text;
+    }
     case 'number': {
       return toNumber(text, what);
     }
@@ -199,7 +231,11 @@ const encodeEntry = (edit: Edit, current: boolean): RdfStruct => {
       if (value === null) {
         continue;
       }
-      part[key] = typeof value === 'boolean' ? (value ? 'True' : 'False') : String(value);
+      if (Array.isArray(value)) {
+        part[key] = encodePoints(value as Point[]);
+      } else {
+        part[key] = typeof value === 'boolean' ? (value ? 'True' : 'False') : String(value);
+      }
     }
     entry[name] = part;
   }

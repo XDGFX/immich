@@ -18,26 +18,20 @@ import {
   type Parts,
 } from '../edit.js';
 import type { CrsSettings } from './crs.js';
+import {
+  applyLightroomDefaults,
+  DEVELOP_SLIDERS,
+  importDevelop,
+  type DevelopControl,
+  type DevelopSlider,
+} from './develop-import.js';
 import { crsDigest } from './digest.js';
 import { AS_SHOT, relativeWhiteBalance, TINT_TO_EDIT, type Chromaticity } from './white-balance.js';
 
 export type FlagKind = 'exact' | 'approximated' | 'dropped';
 
 /** What the editor has no control for yet, by what it is. */
-export type MissingFeature =
-  | 'curves'
-  | 'hsl'
-  | 'black-and-white-mix'
-  | 'colour-grading'
-  | 'calibration'
-  | 'detail'
-  | 'presence'
-  | 'lens'
-  | 'transform'
-  | 'crop'
-  | 'vignette'
-  | 'masks'
-  | 'retouch';
+export type MissingFeature = 'lens' | 'transform' | 'crop' | 'masks' | 'retouch';
 
 /** Why a setting is flagged as it is, with the values a sentence about it needs. */
 export type ImportReason =
@@ -66,6 +60,14 @@ export type ImportReason =
   | { code: 'white-balance-unrecorded'; mode: string }
   /** A mapped slider moved: `setting` names which, so the editor can say how ours differs. */
   | { code: 'slider'; setting: string; limitedTo: number | null }
+  /** A setting of one of the later develop controls, moved: `control` says which, for the wording. */
+  | { code: 'develop'; control: DevelopControl; limitedTo: number | null }
+  /** Moved, but it only shapes a setting that is off (`needs`), so it does nothing. */
+  | { code: 'unused'; needs: string }
+  /** The black-and-white mix of a photo in colour: Lightroom keeps it and does not apply it. */
+  | { code: 'unused-in-colour' }
+  /** A point curve the engine cannot take: too many points, or not rising. */
+  | { code: 'curve-unreadable'; points: number }
   | { code: 'grain-off' }
   | { code: 'grain-pattern' }
   | { code: 'ignored-in-black-and-white' }
@@ -126,19 +128,12 @@ const number = (text: string | undefined) => (text === undefined ? Number.NaN : 
 /** Process 2012, the first whose sliders (`Exposure2012`, …) these are, is version 6.7. */
 const PROCESS_2012 = 6.7;
 
-/** Lightroom defaults that are not 0, so an untouched value is not counted as a lost setting. */
+/**
+ * Lightroom defaults that are not 0, so an untouched value is not counted as a lost setting. A
+ * setting mapped by develop-import.ts is judged by its own field's resting value, not from here.
+ */
 const LIGHTROOM_DEFAULTS: Record<string, number> = {
-  LuminanceNoiseReductionDetail: 50,
-  ColorNoiseReduction: 25,
-  ColorNoiseReductionDetail: 50,
-  ColorNoiseReductionSmoothness: 50,
-  Sharpness: 40,
-  SharpenRadius: 1,
-  SharpenDetail: 25,
   VignetteMidpoint: 50,
-  PostCropVignetteMidpoint: 50,
-  PostCropVignetteFeather: 50,
-  PostCropVignetteStyle: 1,
   GrainSize: 25,
   GrainFrequency: 50,
   DefringePurpleHueLo: 30,
@@ -149,10 +144,6 @@ const LIGHTROOM_DEFAULTS: Record<string, number> = {
   LensProfileVignettingScale: 100,
   LensProfileChromaticAberrationScale: 100,
   PerspectiveScale: 100,
-  ColorGradeBlending: 50,
-  ParametricShadowSplit: 25,
-  ParametricMidtoneSplit: 50,
-  ParametricHighlightSplit: 75,
   CurveRefineSaturation: 100,
   UprightCenterNormX: 0.5,
   UprightCenterNormY: 0.5,
@@ -241,17 +232,9 @@ const LEGACY = new Set([
 
 /** Settings this editor has no control for yet, by what they are. Later tickets map them. */
 const NOT_YET: { test: RegExp; feature: MissingFeature }[] = [
-  { test: /^(ToneCurvePV2012|Parametric)/, feature: 'curves' },
-  { test: /^(Hue|Saturation|Luminance)Adjustment/, feature: 'hsl' },
-  { test: /^GrayMixer/, feature: 'black-and-white-mix' },
-  { test: /^(SplitToning|ColorGrade)/, feature: 'colour-grading' },
-  { test: /^(ShadowTint|(Red|Green|Blue)(Hue|Saturation))$/, feature: 'calibration' },
-  { test: /^(Sharpness|Sharpen|LuminanceSmoothing|LuminanceNoiseReduction|ColorNoiseReduction)/, feature: 'detail' },
-  { test: /^(Texture|Clarity2012|Dehaze)$/, feature: 'presence' },
   { test: /^(LensProfile|LensManual|AutoLateralCA|Defringe|Vignette(Amount|Midpoint))/, feature: 'lens' },
   { test: /^(Perspective|Upright)/, feature: 'transform' },
   { test: /^(HasCrop|Crop)/, feature: 'crop' },
-  { test: /^PostCropVignette/, feature: 'vignette' },
   {
     test: /^(PaintBasedCorrections|GradientBasedCorrections|CircularGradientBasedCorrections|MaskGroupBasedCorrections)$/,
     feature: 'masks',
@@ -262,8 +245,10 @@ const NOT_YET: { test: RegExp; feature: MissingFeature }[] = [
 /** Mapped sliders whose contract entry says they render as Lightroom's. None yet. */
 export const EXACT_WHEN_MOVED = new Set<string>();
 
+type Slider = Pick<DevelopSlider, 'key' | 'set' | 'min' | 'max'> & Partial<DevelopSlider>;
+
 /** Plain sliders: Lightroom's value, clamped to the field's range, onto one field. */
-export const SLIDERS: { key: string; set: (parts: Parts, value: number) => void; min: number; max: number }[] = [
+export const SLIDERS: Slider[] = [
   { key: 'Exposure2012', set: (p, v) => (p.light.exposure = v), min: -5, max: 5 },
   { key: 'Contrast2012', set: (p, v) => (p.light.contrast = v), min: -100, max: 100 },
   { key: 'Highlights2012', set: (p, v) => (p.light.highlights = v), min: -100, max: 100 },
@@ -275,6 +260,7 @@ export const SLIDERS: { key: string; set: (parts: Parts, value: number) => void;
   { key: 'GrainAmount', set: (p, v) => (p.grain.amount = v), min: 0, max: 100 },
   { key: 'GrainSize', set: (p, v) => (p.grain.size = v), min: 0, max: 100 },
   { key: 'GrainFrequency', set: (p, v) => (p.grain.roughness = v), min: 0, max: 100 },
+  ...DEVELOP_SLIDERS,
 ];
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -404,6 +390,7 @@ const settingKeys = (settings: CrsSettings) => [
 /** A Lightroom edit as the edit's parts, with a flag for every setting. Pure and deterministic. */
 export const importLightroom = (settings: CrsSettings, context: ImportContext): LightroomImport => {
   const parts = defaultParts();
+  applyLightroomDefaults(parts, settings, context);
   const flags = new Map<string, ImportFlag>();
   const flag = (setting: string, kind: FlagKind, reason: ImportReason) => {
     if (!flags.has(setting)) {
@@ -453,10 +440,21 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     const mapped = clamp(value, slider.min, slider.max);
     slider.set(parts, mapped);
     const grainOff = slider.key.startsWith('Grain') && slider.key !== 'GrainAmount' && parts.grain.amount === 0;
-    if (isDefault(slider.key, settings)) {
+    // Our own resting value decides where it is not Lightroom's default (sharpening: 0, not 40).
+    const atRest = slider.rest === undefined ? isDefault(slider.key, settings) : mapped === slider.rest;
+    const unused = atRest ? null : (slider.unused?.(parts, { monochrome }) ?? null);
+    if (atRest) {
       flag(slider.key, 'exact', { code: 'default' });
     } else if (grainOff) {
       flag(slider.key, 'exact', { code: 'grain-off' });
+    } else if (unused) {
+      flag(slider.key, 'exact', unused);
+    } else if (slider.control) {
+      flag(slider.key, 'approximated', {
+        code: 'develop',
+        control: slider.control,
+        limitedTo: mapped === value ? null : mapped,
+      });
     } else if (slider.key === 'Saturation' && value === -100) {
       // The contract: a chroma multiplier, exact at −100 (grey) as at 0.
       flag(slider.key, 'exact', { code: 'exact-value', setting: slider.key });
@@ -471,9 +469,11 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     }
   }
 
+  importDevelop(settings, parts, flag);
+
   if (monochrome) {
-    parts.colour.vibrance = 0;
-    parts.colour.saturation = -100;
+    // Lightroom's Treatment: its mix came across with the sliders, and it ignores Vibrance and Saturation.
+    parts.colour.blackAndWhite = true;
     for (const key of ['Treatment', 'ConvertToGrayscale']) {
       if (settings.values[key] !== undefined) {
         flag(key, 'approximated', { code: 'black-and-white' });

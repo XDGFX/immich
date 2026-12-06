@@ -43,7 +43,8 @@ no control renders by Adobe's own algorithm, so `EXACT_WHEN_MOVED` stays empty.
 
 Every setting gets a flag: **exact**, **approximated** or **dropped**, with a reason code and its
 values (`ImportReason`); the editor words the codes (`web/src/lib/darkroom/import-flags.ts`, the
-`darkroom_import_*` keys) and lists the settings it has no control for yet once per feature. A value whose
+`darkroom_import_*` keys), lists the settings it has no control for yet once per feature, and those
+of the later develop controls (reason `develop`) once per control, however many moved. A value whose
 effect engine/request/README.md defines as none (exposure 0, white balance as shot, grain 0) is
 exact. A moved slider is approximated until the contract says its field renders as Lightroom's does;
 then its key moves into `EXACT_WHEN_MOVED`.
@@ -69,18 +70,32 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | VSCO profiles, `ACR 4.4` (any `ACR n`), camera-matching `Camera …`, "Adobe Adaptive (beta)", any other | Adobe Standard | approximated | Not available here; the sliders are kept |
 | Looks Adobe Vivid, Landscape, Portrait, Neutral, Monochrome | Adobe Standard | approximated | |
 | Any other `Look` (a creative profile) | none | dropped | |
-| VSCO Tri-X, `ConvertToGrayscale="True"`, `Treatment="Black & White"`, the Adobe Monochrome look | `colour.saturation` −100, vibrance 0 | approximated | Lightroom's black-and-white mix is not here yet; Lightroom's own Saturation and Vibrance are then exact, as it ignores them |
+| VSCO Tri-X, `ConvertToGrayscale="True"`, `Treatment="Black & White"`, the Adobe Monochrome look | `colour.blackAndWhite` true | approximated (`black-and-white`) | Our own conversion, with the sidecar's mix; Lightroom's own Saturation and Vibrance are then exact, as it ignores them, and its HSL values are kept but not applied (`ignored-in-black-and-white`) |
+| `GrayMixer<Band>` | `colour.mix<Band>` | approximated in black and white; exact in colour (`unused-in-colour`) | Lightroom keeps the mix of a colour photo without applying it |
+| `Texture`, `Clarity2012`, `Dehaze` | `light.texture`, `.clarity`, `.dehaze` | approximated when moved | The same sliders; none is Lightroom's algorithm |
+| `ToneCurvePV2012`, `…Red`, `…Green`, `…Blue` | `light.curveRgb`, `.curveRed`, `.curveGreen`, `.curveBlue` | approximated when not straight; dropped (`curve-unreadable`) when it has more than 32 points or its x does not increase | The points as they are, falling curves included; exact at the points, close between them |
+| `ParametricShadows`, `…Darks`, `…Lights`, `…Highlights`, and the three `Parametric…Split` | `light.curveShadows` … `.curveHighlightSplit` | approximated when moved | The same regions and splits; the curve's shape is ours. A split is exact while no region has moved |
+| `HueAdjustment<Band>`, `SaturationAdjustment<Band>`, `LuminanceAdjustment<Band>` | `colour.hue<Band>`, `.saturation<Band>`, `.luminance<Band>` | approximated when moved | Lightroom's eight bands, measured our way |
+| `SplitToningShadowHue`, `…ShadowSaturation`, `…HighlightHue`, `…HighlightSaturation`, `…Balance` | `colour.splitShadowHue` … `.splitBalance` | approximated when moved | A hue is exact while its saturation is 0, and the balance while both are |
+| `ColorGradeMidtone*`, `ColorGradeGlobal*`, `ColorGrade*Lum`, `ColorGradeBlending` | none | dropped when it does anything | Color Grading is taken by its shadows and highlights only, which Lightroom also writes as `SplitToning*` |
+| `ShadowTint`, `RedHue`, `RedSaturation`, `GreenHue`, `GreenSaturation`, `BlueHue`, `BlueSaturation` | `colour.calibration…` | approximated when moved | Applied after white balance, not to the camera profile's primaries |
+| `Sharpness`, `SharpenRadius`, `SharpenDetail`, `SharpenEdgeMasking` | `detail.sharpenAmount`, `.sharpenRadius`, `.sharpenDetail`, `.sharpenMasking` | approximated when sharpening is on | Exact only at 0: Lightroom's default of 40 sharpens, so it is approximated. The other three are exact while the amount is 0 |
+| `LuminanceSmoothing`, `LuminanceNoiseReductionDetail`, `…Contrast`, `ColorNoiseReduction`, `ColorNoiseReductionDetail`, `…Smoothness` | `detail.noise…` | approximated when on | Far weaker than Lightroom's. What shapes a smoothing that is 0 is exact |
+| No `Sharpness`, or no `ColorNoiseReduction`, in the sidecar | `detail.sharpenAmount` 40, `detail.noiseColour` 25 on a raw; 0 otherwise | no flag (there is no setting to flag) | Lightroom's defaults for a raw, which a silent sidecar means (`LIGHTROOM_RAW_DETAIL`) |
+| `PostCropVignetteAmount`, `…Midpoint`, `…Roundness`, `…Feather`, `…HighlightContrast`, `…Style` | `effects.vignetteAmount` … `.vignetteHighlights`, `.vignetteStyle` (1, 2, 3 by name) | approximated when the amount has moved | Our shape and falloff. Everything but the amount is exact while the amount is 0 |
 | `ProcessVersion` | none | exact from 6.7 (Process 2012); approximated before | Only Process 2012 sliders are read |
 | Process 2010 sliders (`Exposure`, `Contrast`, `FillLight`, …) | none | exact in a Process 2012 edit (unused); dropped when moved in an older one | |
 | Lightroom's records (`Version`, `HasSettings`, `RawFileName`, `CameraProfileDigest`, curve and lens profile names, …) | none | exact | Not part of the look |
-| Curves, HSL, black-and-white mix, colour grading, calibration, sharpening and noise reduction, texture, clarity and dehaze, lens corrections, transform and Upright, crop, post-crop vignette, masks, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
+| Lens corrections, transform and Upright, crop, masks, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
 | Anything else | none | exact at its default; dropped when moved | Unknown to the editor |
 
 ## Adding a mapping for a new control
 
 1. Add the control's part or field to `PART_SCHEMAS` (`edit.ts`) and its group to the engine request.
-2. In `import.ts`, add a row to `SLIDERS` (or code like `whiteBalance` for a setting that needs
-   converting), or its key to `EXACT_WHEN_MOVED` when the contract says it renders as Lightroom's.
-   Remove its pattern from `NOT_YET`. Word it in `import-flags.ts` and `i18n/en.json`
-   (`darkroom_import_slider_*`).
-3. Assert the new mapping on a real, scrubbed fixture in `import.spec.ts` (`fixtures/lightroom/`).
+2. In `lightroom/develop-import.ts`, add a row to `DEVELOP_SLIDERS` with its control (or code like
+   `pointCurves` for a setting that is not one number). A row names the field, so its range and its
+   resting value come from the schema; give it `unused` when it only shapes another setting. Remove
+   its pattern from `NOT_YET` in `import.ts`. Word the control in `import-flags.ts` (`DEVELOP`) and
+   `i18n/en.json` (`darkroom_import_develop_*`), from the contract's "Lightroom's sliders".
+3. Assert the new mapping on a fixture in `develop-import.spec.ts` (`fixtures/lightroom/`: Lightroom's
+   layout, invented values).

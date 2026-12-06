@@ -1,15 +1,16 @@
-// An edit as the engine request, version 2 (engine/request/README.md), always: a version-2 request
-// without a camera profile means what version 1 did, so one version serves every edit. The browser preview and
+// An edit as the engine request, version 3 (engine/request/README.md), always: every version-3
+// field at its default renders as a request without it, so one version serves every edit. The browser preview and
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
 
+import { developRequest, FILM_HALATION_OFF, halationStandsIn, type DevelopRequest } from './develop-request.js';
 import type { Edit } from './edit.js';
 
-export const ENGINE_REQUEST_VERSION = 2;
+export const ENGINE_REQUEST_VERSION = 3;
 
 type Band = { warmth: number; tint: number; level: number };
 
-export type EngineRequest = {
+export type EngineRequest = DevelopRequest & {
   requestVersion: number;
   processVersion: number;
   film: { enabled: boolean; stock: string | null; strength: number; grain: number; halation: number };
@@ -23,6 +24,9 @@ export type EngineRequest = {
     contrast: number;
     whites: number;
     blacks: number;
+    texture: number;
+    clarity: number;
+    dehaze: number;
   };
   colour: { enabled: boolean; vibrance: number; saturation: number };
   grade: { enabled: boolean; shadows: Band; midtones: Band; highlights: Band };
@@ -74,12 +78,12 @@ export const grainSeed = (editId: string) => {
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
 export const toEngineRequest = (
-  { id, processVersion, parts: { cameraProfile, film, light, colour, grade, grain } }: Edit,
+  { id, processVersion, parts: { cameraProfile, ...parts } }: Edit,
   options: EngineRequestOptions = {},
 ): EngineRequest => {
   const profile = options.cameraProfile === undefined ? cameraProfile.name : options.cameraProfile;
   return {
-    ...baseRequest(id, processVersion, { film, light, colour, grade, grain }),
+    ...baseRequest(id, processVersion, parts),
     ...(profile ? { cameraProfile: profile } : {}),
   };
 };
@@ -87,7 +91,7 @@ export const toEngineRequest = (
 const baseRequest = (
   id: string,
   processVersion: number,
-  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile'>,
+  { film, light, colour, detail, grade, grain, effects }: Omit<Edit['parts'], 'cameraProfile'>,
 ): EngineRequest => ({
   requestVersion: ENGINE_REQUEST_VERSION,
   processVersion,
@@ -96,7 +100,8 @@ const baseRequest = (
     stock: film.stock,
     strength: film.strength,
     grain: percent(film.grain),
-    halation: film.halation,
+    // The Effects panel's halation, once set, is the halation: the film's own is turned off.
+    halation: halationStandsIn({ effects }) ? FILM_HALATION_OFF : film.halation,
   },
   light: {
     enabled: light.enabled,
@@ -108,6 +113,9 @@ const baseRequest = (
     contrast: light.contrast,
     whites: light.whites,
     blacks: light.blacks,
+    texture: light.texture,
+    clarity: light.clarity,
+    dehaze: light.dehaze,
   },
   colour: { enabled: colour.enabled, vibrance: percent(colour.vibrance), saturation: 1 + percent(colour.saturation) },
   grade: {
@@ -130,4 +138,5 @@ const baseRequest = (
   },
   grain: { enabled: grain.enabled, amount: grain.amount, size: grain.size, roughness: grain.roughness },
   seed: grainSeed(id),
+  ...developRequest({ light, colour, detail, effects }),
 });

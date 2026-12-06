@@ -2,6 +2,11 @@
 // Each part's schema is the single source for its fields' defaults and ranges: the sidecar codec,
 // the engine request and the editor's sliders all read it.
 
+import { COLOUR_DEVELOP_FIELDS, DETAIL_PART, EFFECTS_PART, LIGHT_DEVELOP_FIELDS } from './develop-fields.js';
+import { defaultValue, enabled, number, optionalString, sameValue, type Field, type ValueOf } from './field.js';
+
+export type { Field } from './field.js';
+
 /** The `ff:` layout this build writes. Older layouts are migrated on read (migrations.ts). */
 export const FORMAT_VERSION = 1;
 
@@ -17,21 +22,6 @@ export type CameraProfileName = (typeof CAMERA_PROFILES)[number];
 
 /** The parts that are panels with a switch: every part but the camera profile. */
 export type PanelPartName = Exclude<PartName, 'cameraProfile'>;
-
-type NumberField = { kind: 'number'; default: number; min: number; max: number; step: number };
-type BooleanField = { kind: 'boolean'; default: boolean };
-type StringField = { kind: 'optional-string'; default: null };
-export type Field = NumberField | BooleanField | StringField;
-
-const number = (value: number, min: number, max: number, step = 1): NumberField => ({
-  kind: 'number',
-  default: value,
-  min,
-  max,
-  step,
-});
-const enabled = (value = true): BooleanField => ({ kind: 'boolean', default: value });
-const optionalString = (): StringField => ({ kind: 'optional-string', default: null });
 
 /**
  * Every part, in engine order. Controls that are Lightroom's take its ranges (ADR 0003); the white
@@ -72,12 +62,15 @@ export const PART_SCHEMAS = {
     shadows: number(0, -100, 100),
     whites: number(0, -100, 100),
     blacks: number(0, -100, 100),
+    ...LIGHT_DEVELOP_FIELDS,
   },
   colour: {
     enabled: enabled(),
     vibrance: number(0, -100, 100),
     saturation: number(0, -100, 100),
+    ...COLOUR_DEVELOP_FIELDS,
   },
+  detail: DETAIL_PART,
   grade: {
     enabled: enabled(),
     shadowsWarmth: number(0, -100, 100),
@@ -96,13 +89,12 @@ export const PART_SCHEMAS = {
     size: number(25, 0, 100),
     roughness: number(50, 0, 100),
   },
+  effects: EFFECTS_PART,
 } as const satisfies Record<string, Record<string, Field>>;
 
 export type PartName = keyof typeof PART_SCHEMAS;
 export const PART_NAMES = Object.keys(PART_SCHEMAS) as PartName[];
 export const PANEL_PART_NAMES = PART_NAMES.filter((name): name is PanelPartName => name !== 'cameraProfile');
-
-type ValueOf<F> = F extends NumberField ? number : F extends BooleanField ? boolean : string | null;
 
 export type Part<P extends PartName> = {
   -readonly [K in keyof (typeof PART_SCHEMAS)[P]]: ValueOf<(typeof PART_SCHEMAS)[P][K]>;
@@ -115,6 +107,8 @@ export type LightPart = Part<'light'>;
 export type ColourPart = Part<'colour'>;
 export type GradePart = Part<'grade'>;
 export type GrainPart = Part<'grain'>;
+export type DetailPart = Part<'detail'>;
+export type EffectsPart = Part<'effects'>;
 
 export type Edit = {
   id: string;
@@ -127,7 +121,7 @@ export type Edit = {
 };
 
 export const defaultPart = <P extends PartName>(name: P): Part<P> =>
-  Object.fromEntries(Object.entries(PART_SCHEMAS[name]).map(([key, field]) => [key, field.default])) as Part<P>;
+  Object.fromEntries(Object.entries(PART_SCHEMAS[name]).map(([key, field]) => [key, defaultValue(field)])) as Part<P>;
 
 export const defaultParts = (): Parts =>
   Object.fromEntries(PART_NAMES.map((name) => [name, defaultPart(name)])) as Parts;
@@ -147,8 +141,8 @@ export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?:
  */
 export const isUnedited = (edit: Pick<Edit, 'parts'>) =>
   PART_NAMES.every((name) =>
-    Object.entries(PART_SCHEMAS[name]).every(
-      ([key, field]) => (edit.parts[name] as Record<string, unknown>)[key] === field.default,
+    Object.entries(PART_SCHEMAS[name] as Record<string, Field>).every(([key, field]) =>
+      sameValue(field, (edit.parts[name] as Record<string, unknown>)[key], field.default),
     ),
   );
 
@@ -170,5 +164,7 @@ export const updatedProcess = (
 });
 
 /** Whether a field has moved from its default: the editor marks such values in the accent colour. */
-export const isChanged = <P extends PartName>(part: P, key: keyof Part<P> & string, value: unknown) =>
-  value !== (PART_SCHEMAS[part] as Record<string, Field>)[key].default;
+export const isChanged = <P extends PartName>(part: P, key: keyof Part<P> & string, value: unknown) => {
+  const field = (PART_SCHEMAS[part] as Record<string, Field>)[key];
+  return !sameValue(field, value, field.default);
+};

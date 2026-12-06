@@ -1,0 +1,95 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00        ">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:Version="9.1.1"
+   crs:ProcessVersion="6.7"
+   crs:WhiteBalance="As Shot"
+   crs:Exposure2012="0.00"
+   crs:ParametricShadows="-12"
+   crs:ParametricDarks="+8"
+   crs:ParametricLights="0"
+   crs:ParametricHighlights="+15"
+   crs:ParametricShadowSplit="14"
+   crs:ParametricMidtoneSplit="60"
+   crs:ParametricHighlightSplit="75"
+   crs:HueAdjustmentRed="+6"
+   crs:HueAdjustmentOrange="-9"
+   crs:HueAdjustmentYellow="0"
+   crs:HueAdjustmentGreen="+22"
+   crs:HueAdjustmentAqua="0"
+   crs:HueAdjustmentBlue="-4"
+   crs:HueAdjustmentPurple="0"
+   crs:HueAdjustmentMagenta="0"
+   crs:SaturationAdjustmentRed="-15"
+   crs:SaturationAdjustmentOrange="+12"
+   crs:SaturationAdjustmentYellow="0"
+   crs:SaturationAdjustmentGreen="-30"
+   crs:SaturationAdjustmentAqua="0"
+   crs:SaturationAdjustmentBlue="+18"
+   crs:SaturationAdjustmentPurple="0"
+   crs:SaturationAdjustmentMagenta="-100"
+   crs:LuminanceAdjustmentRed="0"
+   crs:LuminanceAdjustmentOrange="+25"
+   crs:LuminanceAdjustmentYellow="0"
+   crs:LuminanceAdjustmentGreen="0"
+   crs:LuminanceAdjustmentAqua="-7"
+   crs:LuminanceAdjustmentBlue="-40"
+   crs:LuminanceAdjustmentPurple="0"
+   crs:LuminanceAdjustmentMagenta="0"
+   crs:GrayMixerRed="-40"
+   crs:GrayMixerYellow="+10"
+   crs:SplitToningShadowHue="220"
+   crs:SplitToningShadowSaturation="18"
+   crs:SplitToningHighlightHue="45"
+   crs:SplitToningHighlightSaturation="0"
+   crs:SplitToningBalance="-20"
+   crs:ShadowTint="-2"
+   crs:RedHue="+20"
+   crs:RedSaturation="0"
+   crs:GreenHue="+35"
+   crs:GreenSaturation="0"
+   crs:BlueHue="0"
+   crs:BlueSaturation="+15"
+   crs:ConvertToGrayscale="False"
+   crs:ToneCurveName2012="Custom"
+   crs:CameraProfile="Adobe Standard"
+   crs:HasSettings="True"
+   crs:AlreadyApplied="False"
+   crs:RawFileName="FRAME_0201.NEF">
+   <crs:ToneCurvePV2012>
+    <rdf:Seq>
+     <rdf:li>0, 55</rdf:li>
+     <rdf:li>40, 62</rdf:li>
+     <rdf:li>96, 104</rdf:li>
+     <rdf:li>160, 172</rdf:li>
+     <rdf:li>214, 228</rdf:li>
+     <rdf:li>255, 250</rdf:li>
+    </rdf:Seq>
+   </crs:ToneCurvePV2012>
+   <crs:ToneCurvePV2012Red>
+    <rdf:Seq>
+     <rdf:li>0, 12</rdf:li>
+     <rdf:li>64, 58</rdf:li>
+     <rdf:li>128, 132</rdf:li>
+     <rdf:li>192, 186</rdf:li>
+     <rdf:li>230, 240</rdf:li>
+     <rdf:li>255, 236</rdf:li>
+    </rdf:Seq>
+   </crs:ToneCurvePV2012Red>
+   <crs:ToneCurvePV2012Green>
+    <rdf:Seq>
+     <rdf:li>0, 0</rdf:li>
+     <rdf:li>255, 255</rdf:li>
+    </rdf:Seq>
+   </crs:ToneCurvePV2012Green>
+   <crs:ToneCurvePV2012Blue>
+    <rdf:Seq>
+     <rdf:li>0, 0</rdf:li>
+     <rdf:li>120, 120</rdf:li>
+     <rdf:li>120, 140</rdf:li>
+     <rdf:li>255, 255</rdf:li>
+    </rdf:Seq>
+   </crs:ToneCurvePV2012Blue>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

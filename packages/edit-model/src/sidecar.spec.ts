@@ -23,6 +23,38 @@ const gold = (): Edit => {
   return edit;
 };
 
+/** An edit that uses every kind of field the later develop controls added. */
+const developed = (): Edit => {
+  const edit = newEdit({ id: '7c2d9b10-3e44-4a8f-b1d6-9f0a5c3e7d21', name: 'Curves' });
+  Object.assign(edit.parts.light, {
+    texture: 15,
+    curveShadows: -12,
+    curveShadowSplit: 14,
+    curveRgb: [
+      [0, 20],
+      [128, 140],
+      [255, 236],
+    ],
+    curveBlue: [
+      [0, 0],
+      [200, 180],
+      [255, 170],
+    ],
+  });
+  Object.assign(edit.parts.colour, { hueRed: 6, luminanceBlue: -40, blackAndWhite: true, mixAqua: 30 });
+  Object.assign(edit.parts.colour, { splitShadowHue: 220, splitShadowSaturation: 18, calibrationGreenHue: 35 });
+  Object.assign(edit.parts.detail, { sharpenAmount: 60, sharpenRadius: 1.3, noiseColour: 25 });
+  Object.assign(edit.parts.effects, {
+    vignetteAmount: -25,
+    vignetteStyle: 'colour-priority',
+    ownHalation: true,
+    halationAmount: 4.2,
+    halationRadius: 180,
+    halationColour: 0.25,
+  });
+  return edit;
+};
+
 const crsAttributes = (xml: string) => xml.match(/crs:\w+="[^"]*"/g) ?? [];
 const crsElements = (xml: string) => xml.slice(xml.indexOf('<crs:ToneCurvePV2012>'), xml.indexOf('</crs:Look>'));
 
@@ -106,8 +138,47 @@ describe('ff: sidecars', () => {
     expect(readSidecar(xml)).toEqual({ kind: 'edits', edits: [gold()], currentId: gold().id });
   });
 
+  describe('the later develop controls', () => {
+    it('reads back curves, HSL, the treatment, calibration, detail, the vignette and halation as written', () => {
+      const xml = writeSidecar(undefined, { edits: [developed()], currentId: developed().id });
+
+      expect(readSidecar(xml)).toEqual({ kind: 'edits', edits: [developed()], currentId: developed().id });
+    });
+
+    it("writes a point curve as Lightroom writes its own: a sequence of 'x, y'", () => {
+      const xml = writeSidecar(undefined, { edits: [developed()], currentId: developed().id });
+
+      expect(xml).toMatch(
+        /<ff:CurveRgb>\s*<rdf:Seq>\s*<rdf:li>0, 20<\/rdf:li>\s*<rdf:li>128, 140<\/rdf:li>\s*<rdf:li>255, 236<\/rdf:li>/,
+      );
+    });
+
+    it('reads an edit saved before these controls existed with each of them at its default', () => {
+      const read = readSidecar(fixture('lightroom-classic-rewrite-of-ours.xmp'));
+
+      expect(read.kind === 'edits' && read.edits[1].parts.detail).toEqual(newEdit({ id: 'x', name: '' }).parts.detail);
+      expect(read.kind === 'edits' && read.edits[1].parts.light.curveRgb).toEqual([
+        [0, 0],
+        [255, 255],
+      ]);
+    });
+  });
+
   describe('unreadable', () => {
     const ours = () => writeSidecar(undefined, { edits: [plain(), gold()], currentId: gold().id });
+    const withDevelop = () => writeSidecar(undefined, { edits: [developed()], currentId: developed().id });
+
+    it.each([
+      ['a curve point that is not "x, y"', withDevelop().replace('<rdf:li>128, 140<', '<rdf:li>128<')],
+      ['a curve whose points do not move rightwards', withDevelop().replace('<rdf:li>128, 140<', '<rdf:li>0, 140<')],
+      ['a curve beyond 0–255', withDevelop().replace('<rdf:li>255, 236<', '<rdf:li>255, 300<')],
+      [
+        'a vignette style that is not one of the three',
+        withDevelop().replace('<ff:VignetteStyle>colour-priority<', '<ff:VignetteStyle>oval<'),
+      ],
+    ])('reads %s as unreadable, without throwing', (_, xml) => {
+      expect(readSidecar(xml).kind, reason(readSidecar(xml))).toBe('unreadable');
+    });
 
     it.each([
       ['ff: that is not our layout (the #14 test block)', fixture('lightroom-classic-rewrite.xmp')],

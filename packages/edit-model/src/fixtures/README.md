@@ -33,3 +33,5 @@ real, because the import keys on them.
 | `renamed-copy-2.xmp`         | A `X-2.xmp` whose `crs:RawFileName` names a `X-2.NEF` that does not exist                                                       |
 | `raw-file-name-mismatch.xmp` | An `X.xmp` whose `crs:RawFileName` is `X.CR2`, beside `X-2.CR2`                                                                 |
 | `no-settings.xmp`            | A sidecar with no `crs:HasSettings`: not a Lightroom edit                                                                       |
+| `curves-hsl-calibration.xmp` | Point curves (falling, straight and unreadable), the parametric curve and its splits, HSL, a mix, split toning and calibration  |
+| `detail-vignette-grade.xmp`  | Sharpening, noise reduction, texture, clarity and dehaze, the post-crop vignette, split toning and Color Grading beyond it      |

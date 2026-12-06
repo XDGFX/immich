@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOldProcess, isUnedited, newEdit, updatedProcess } from './edit.js';
+import { isChanged, isOldProcess, isUnedited, newEdit, PART_SCHEMAS, updatedProcess } from './edit.js';
 
 describe('isUnedited', () => {
   it('is true only while every part is at its default', () => {
@@ -7,6 +7,37 @@ describe('isUnedited', () => {
     expect(isUnedited(edit)).toBe(true);
     edit.parts.cameraProfile.name = 'Adobe Standard';
     expect(isUnedited(edit)).toBe(false);
+  });
+
+  it('compares a curve by its points: a straight curve of its own is still unedited, a bent one is not', () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    edit.parts.light.curveRgb = [
+      [0, 0],
+      [255, 255],
+    ];
+    expect(isUnedited(edit)).toBe(true);
+    expect(isChanged('light', 'curveRgb', edit.parts.light.curveRgb)).toBe(false);
+
+    edit.parts.light.curveRgb = [
+      [0, 0],
+      [128, 140],
+      [255, 255],
+    ];
+    expect(isUnedited(edit)).toBe(false);
+    expect(isChanged('light', 'curveRgb', edit.parts.light.curveRgb)).toBe(true);
+  });
+});
+
+describe('newEdit', () => {
+  it('gives every edit curves of its own, so changing one never changes another or the default', () => {
+    const first = newEdit({ id: 'a', name: 'n' });
+    const second = newEdit({ id: 'b', name: 'n' });
+
+    first.parts.light.curveRgb[0][1] = 40;
+    first.parts.light.curveRed.push([255, 255]);
+
+    expect(second.parts.light.curveRgb).toEqual(PART_SCHEMAS.light.curveRgb.default);
+    expect(newEdit({ id: 'c', name: 'n' }).parts.light).toEqual(second.parts.light);
   });
 });
 

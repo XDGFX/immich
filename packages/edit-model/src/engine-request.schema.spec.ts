@@ -1,8 +1,10 @@
 // @ts-expect-error the engine's request module is plain JavaScript
 import { EngineRequestError, parseEngineRequest } from '../../../engine/request/engine-request.mjs';
 import { describe, expect, it } from 'vitest';
+import { VIGNETTE_STYLES } from './develop-fields.js';
 import { CAMERA_PROFILES, newEdit, PANEL_PART_NAMES, PART_NAMES, PART_SCHEMAS, type Edit, type Field } from './edit.js';
 import { toEngineRequest } from './engine-request.js';
+import { CURVE_MAX_POINTS, type Point } from './field.js';
 
 // The engine half's contract: the request every host renders. The edit model's mapping must always
 // produce a request that engine/request/schema.json accepts, at every control's extremes. The check
@@ -71,6 +73,40 @@ describe('the engine request against engine/request/schema.json', () => {
     edit.parts.film.stock = null;
     Object.assign(edit.parts.grain, { amount: 40, size: 35, roughness: 60 });
     expect(errorsOf(edit)).toEqual([]);
+  });
+
+  it('accepts point curves as Lightroom allows them: falling, and with the most points a curve may have', () => {
+    const edit = newEdit({ id: 'curves', name: 'n' });
+    edit.parts.light.curveRgb = [
+      [0, 255],
+      [128, 40],
+      [255, 0],
+    ];
+    edit.parts.light.curveRed = Array.from(
+      { length: CURVE_MAX_POINTS },
+      (_, index): Point => [index * 8, 255 - index * 8],
+    );
+    expect(errorsOf(edit)).toEqual([]);
+  });
+
+  it.each(VIGNETTE_STYLES)('accepts the vignette style %s', (style) => {
+    const edit = newEdit({ id: 'vignette', name: 'n' });
+    Object.assign(edit.parts.effects, { vignetteAmount: -40, vignetteStyle: style });
+    expect(errorsOf(edit)).toEqual([]);
+  });
+
+  it("accepts black and white, and our halation standing in for a film's", () => {
+    const edit = atExtreme('max');
+    edit.parts.colour.blackAndWhite = true;
+    edit.parts.effects.ownHalation = true;
+    expect(errorsOf(edit)).toEqual([]);
+  });
+
+  it('needs the splits kept apart: the schema refuses the splits every control at its minimum would send', () => {
+    const request = toEngineRequest(newEdit({ id: 'x', name: 'n' }));
+    const meeting = { ...request.curve.parametric, shadowSplit: 0, midtoneSplit: 0, highlightSplit: 0 };
+
+    expect(validate({ ...request, curve: { ...request.curve, parametric: meeting } })).toBe(false);
   });
 
   it('is a check that can fail: the schema refuses an unknown field and a value out of range', () => {
