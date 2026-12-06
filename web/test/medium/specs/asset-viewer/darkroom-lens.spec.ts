@@ -197,12 +197,21 @@ test.describe('darkroom lens panel', () => {
 
     await room.save.click();
     await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
-    expect(api.saveFotufilmEdit.calls[0].body.edit.parts.lens).toMatchObject({
-      enabled: true,
-      builtIn: true,
-      profileSource: 'adobe',
-      profileFile: TELE.file,
-      profileDigest: TELE.digest,
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photo.id },
+      body: {
+        edit: expect.objectContaining({
+          parts: expect.objectContaining({
+            lens: expect.objectContaining({
+              enabled: true,
+              builtIn: true,
+              profileSource: 'adobe',
+              profileFile: TELE.file,
+              profileDigest: TELE.digest,
+            }),
+          }),
+        }),
+      },
     });
 
     await room.switch.click();
@@ -250,7 +259,10 @@ test.describe('darkroom lens panel', () => {
     await room.save.click();
 
     await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
-    expect(api.saveFotufilmEdit.calls[0].body.edit.parts).toEqual(newEdit({ id: 'x', name: '' }).parts);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photo.id },
+      body: { edit: expect.objectContaining({ parts: newEdit({ id: 'x', name: '' }).parts }) },
+    });
   });
 
   test('a Lightroom edit keeps its recorded profile though it is for another lens, with no flag; without the profile it takes the automatic choice, flagged approximated', async ({
