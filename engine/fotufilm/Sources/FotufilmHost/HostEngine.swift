@@ -236,6 +236,8 @@ public final class HostEngine {
     public struct Failure: Error, CustomStringConvertible {
         public var description: String
         public var cancelled = false
+        /// Immich fork: the target cannot hold what this render delivers.
+        public var targetTooSmall = false
     }
 
     public struct Target {
@@ -436,7 +438,7 @@ public final class HostEngine {
         let bytesPerPixel = target.format == .rgba8DisplayP3 ? 4 : target.format == .rgba16DisplayP3 ? 8 : 16
         guard target.rowBytes >= width * bytesPerPixel,
               target.capacity >= target.rowBytes * (height - 1) + width * bytesPerPixel else {
-            throw Failure(description: "The target holds less than \(width)x\(height).")
+            throw Failure(description: "The target holds less than \(width)x\(height).", targetTooSmall: true)
         }
         // Immich fork (Apache-2.0 §4(b) change notice): a 16-bit render (immich-render's) hands
         // the CPU developer the decoded scene to own, which it drops once it has its planar copy,
