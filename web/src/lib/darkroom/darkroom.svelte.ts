@@ -7,7 +7,10 @@ import type { Translations } from 'svelte-i18n';
 export type CompareMode = 'edit' | 'split' | 'side';
 
 /** What a history entry did, which picks its icon. */
-export type StepKind = 'slider' | 'switch' | 'film' | 'profile' | 'version' | 'reset' | 'cull';
+export type StepKind = 'slider' | 'switch' | 'film' | 'profile' | 'version' | 'reset' | 'cull' | 'mask';
+
+/** Develop shows the panels; masking mode (K, M) the mask tools, list and local sliders. */
+export type DarkroomMode = 'develop' | 'masks';
 
 /** Which version the darkroom shows (its key in the version menu), and the id a new edit from it takes. */
 export type Loaded = { key: string; newId: string };
@@ -52,6 +55,7 @@ export class Darkroom {
   dragging = $state(false);
   /** While "Hold to compare" is held: the process version the preview renders the edit with. */
   processPreview = $state<number | null>(null);
+  mode = $state<DarkroomMode>('develop');
 
   /** The version shown. Picking another is a step, so unsaved work before it is one undo away. */
   loaded = $state<Loaded>() as Loaded;
@@ -82,6 +86,15 @@ export class Darkroom {
       this.dragging = true;
     }
     (this.edit.parts[part] as Record<string, unknown>)[key] = value;
+  }
+
+  /** Any change to the edit, made at once or live (a mask drawn, a mask's slider); `commit` records the step. */
+  update(change: (edit: Edit) => void) {
+    if (!this.#dragFrom) {
+      this.#dragFrom = clone(this.edit);
+      this.dragging = true;
+    }
+    change(this.edit);
   }
 
   commit(label: StepLabel, kind: Exclude<StepKind, 'cull'> = 'slider') {
@@ -177,6 +190,10 @@ export class Darkroom {
 
   /** Esc leaves the before view, then compare, before it closes the editor. False means close. */
   leaveMode() {
+    if (this.mode !== 'develop') {
+      this.mode = 'develop';
+      return true;
+    }
     if (this.showingBefore) {
       this.showingBefore = false;
       return true;
