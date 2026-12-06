@@ -47,14 +47,17 @@
     mdiCameraIris,
     mdiClose,
     mdiCompare,
+    mdiCrop,
     mdiFilmstrip,
     mdiGrain,
     mdiImageFilterBlackWhite,
     mdiImageOutline,
     mdiLayersOutline,
     mdiPalette,
+    mdiPaletteSwatchOutline,
     mdiRestore,
     mdiStar,
+    mdiSync,
     mdiToggleSwitchOutline,
     mdiTune,
     mdiTuneVertical,
@@ -126,6 +129,9 @@
     profile: mdiCameraIris,
     version: mdiLayersOutline,
     cull: mdiStar,
+    crop: mdiCrop,
+    preset: mdiPaletteSwatchOutline,
+    sync: mdiSync,
   };
 
   /** Files Lightroom keeps non-raw white balance for (a relative offset, not kelvin). */

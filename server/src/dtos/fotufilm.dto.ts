@@ -21,7 +21,7 @@ const fieldSchema = (field: Field) => {
   }
 };
 
-const PartsSchema = z
+export const PartsSchema = z
   .object(
     Object.fromEntries(
       PART_NAMES.map((name) => [
@@ -42,7 +42,7 @@ const PartsSchema = z
   .describe('Parts of the edit, keyed by panel in engine order')
   .meta({ id: 'FotufilmParts' });
 
-const EditSchema = z
+export const EditSchema = z
   .object({
     id: z.string().min(1).describe('Edit ID, made by the editor when a session starts'),
     name: z.string().describe('Edit name'),

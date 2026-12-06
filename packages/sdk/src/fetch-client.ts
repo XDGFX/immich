@@ -1784,6 +1784,15 @@ export type FotufilmColourPart = {
     saturation: number;
     vibrance: number;
 };
+export type FotufilmCropPart = {
+    angle: number;
+    bottom: number;
+    left: number;
+    mirror: boolean;
+    quarterTurns: number;
+    right: number;
+    top: number;
+};
 export type FotufilmFilmPart = {
     enabled: boolean;
     grain: number;
@@ -1823,6 +1832,7 @@ export type FotufilmLightPart = {
 export type FotufilmParts = {
     cameraProfile: FotufilmCameraProfilePart;
     colour: FotufilmColourPart;
+    crop: FotufilmCropPart;
     film: FotufilmFilmPart;
     grade: FotufilmGradePart;
     grain: FotufilmGrainPart;
@@ -1930,6 +1940,46 @@ export type FotufilmOriginalResponseDto = {
     cameraProfiles: string[];
     problem: FotufilmRenderProblem;
 };
+export type FotufilmPresetParts = {
+    cameraProfile?: FotufilmCameraProfilePart;
+    colour?: FotufilmColourPart;
+    crop?: FotufilmCropPart;
+    film?: FotufilmFilmPart;
+    grade?: FotufilmGradePart;
+    grain?: FotufilmGrainPart;
+    light?: FotufilmLightPart;
+};
+export type FotufilmPresetResponseDto = {
+    /** When it was created, ISO 8601 */
+    createdAt: string;
+    /** What the preset does, recomputed on every save */
+    description: string;
+    /** Preset ID */
+    id: string;
+    /** Applied to an original with no edit when it is first opened */
+    isDefault: boolean;
+    /** Preset name */
+    name: string;
+    /** The name was typed, not generated */
+    nameTyped: boolean;
+    parts: FotufilmPresetParts;
+    /** When it was last saved, ISO 8601 */
+    updatedAt: string;
+};
+export type FotufilmPresetCreateDto = {
+    /** Make it the default preset, in place of any other */
+    isDefault?: boolean;
+    /** A typed name; without one a name is generated once */
+    name?: string | null;
+    parts: FotufilmPresetParts;
+};
+export type FotufilmPresetUpdateDto = {
+    /** Make it the default preset, or stop it being the default */
+    isDefault?: boolean;
+    /** A typed name, kept as typed */
+    name?: string;
+    parts?: FotufilmPresetParts;
+};
 export type FotufilmRenderedCopiesDto = {
     /** A folder of originals, as Immich's paths have it; its subfolders too */
     folder?: string;
@@ -1937,6 +1987,37 @@ export type FotufilmRenderedCopiesDto = {
     takenAfter?: string;
     /** Originals taken before this time */
     takenBefore?: string;
+};
+export type FotufilmSyncTarget = {
+    /** Target original ID */
+    assetId: string;
+    state: FotufilmSyncTargetState;
+};
+export type FotufilmSyncResponseDto = {
+    /** When it started, ISO 8601 */
+    createdAt: string;
+    /** Targets saved so far */
+    done: number;
+    /** Sync ID */
+    id: string;
+    /** The parts copied */
+    parts: FotufilmSyncPart[];
+    /** The original whose edit is copied */
+    sourceId: string;
+    status: FotufilmSyncStatus;
+    targets: FotufilmSyncTarget[];
+    /** Number of targets */
+    total: number;
+};
+export type FotufilmSyncCreateDto = {
+    /** The originals to copy it onto */
+    assetIds: string[];
+    /** The source edit as the editor shows it, saved or not */
+    edit: FotufilmEdit;
+    /** The ticked parts: they replace the targets' own, every other part is kept */
+    parts: FotufilmSyncPart[];
+    /** The original whose edit is copied */
+    sourceId: string;
 };
 export type QueueStatisticsDto = {
     /** Number of active jobs */
@@ -5898,6 +5979,72 @@ export function getFotufilmOriginal({ id }: {
     }));
 }
 /**
+ * Get a film maker’s logo
+ */
+export function getFotufilmMakerLogo({ slug }: {
+    slug: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchBlob<{
+        status: 200;
+        data: Blob;
+    }>(`/fotufilm/maker-logos/${encodeURIComponent(slug)}`, {
+        ...opts
+    }));
+}
+/**
+ * List presets
+ */
+export function getFotufilmPresets(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmPresetResponseDto[];
+    }>("/fotufilm/presets", {
+        ...opts
+    }));
+}
+/**
+ * Create a preset
+ */
+export function createFotufilmPreset({ fotufilmPresetCreateDto }: {
+    fotufilmPresetCreateDto: FotufilmPresetCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: FotufilmPresetResponseDto;
+    }>("/fotufilm/presets", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: fotufilmPresetCreateDto
+    })));
+}
+/**
+ * Delete a preset
+ */
+export function deleteFotufilmPreset({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/fotufilm/presets/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Update a preset
+ */
+export function updateFotufilmPreset({ id, fotufilmPresetUpdateDto }: {
+    id: string;
+    fotufilmPresetUpdateDto: FotufilmPresetUpdateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmPresetResponseDto;
+    }>(`/fotufilm/presets/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: fotufilmPresetUpdateDto
+    })));
+}
+/**
  * Write rendered copies
  */
 export function writeFotufilmRenderedCopies({ fotufilmRenderedCopiesDto }: {
@@ -5908,6 +6055,73 @@ export function writeFotufilmRenderedCopies({ fotufilmRenderedCopiesDto }: {
         method: "POST",
         body: fotufilmRenderedCopiesDto
     })));
+}
+/**
+ * List recent syncs
+ */
+export function getFotufilmSyncs(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto[];
+    }>("/fotufilm/syncs", {
+        ...opts
+    }));
+}
+/**
+ * Start a sync
+ */
+export function startFotufilmSync({ fotufilmSyncCreateDto }: {
+    fotufilmSyncCreateDto: FotufilmSyncCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: FotufilmSyncResponseDto;
+    }>("/fotufilm/syncs", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: fotufilmSyncCreateDto
+    })));
+}
+/**
+ * Get a sync
+ */
+export function getFotufilmSync({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto;
+    }>(`/fotufilm/syncs/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+/**
+ * Cancel a sync
+ */
+export function cancelFotufilmSync({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto;
+    }>(`/fotufilm/syncs/${encodeURIComponent(id)}/cancel`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Undo a sync
+ */
+export function undoFotufilmSync({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto;
+    }>(`/fotufilm/syncs/${encodeURIComponent(id)}/undo`, {
+        ...opts,
+        method: "POST"
+    }));
 }
 /**
  * Retrieve queue counts and status
@@ -8828,6 +9042,34 @@ export enum SourceType {
 export enum FotufilmLightroomSourceKind {
     Sidecar = "sidecar",
     Embedded = "embedded"
+}
+export enum FotufilmSyncPart {
+    FilmStock = "film.stock",
+    FilmStrength = "film.strength",
+    FilmGrain = "film.grain",
+    FilmHalation = "film.halation",
+    CameraProfile = "cameraProfile",
+    Light = "light",
+    Colour = "colour",
+    Grade = "grade",
+    Grain = "grain",
+    Masks = "masks",
+    Crop = "crop"
+}
+export enum FotufilmSyncStatus {
+    Running = "running",
+    Finished = "finished",
+    Cancelled = "cancelled",
+    Undoing = "undoing",
+    Undone = "undone"
+}
+export enum FotufilmSyncTargetState {
+    Queued = "queued",
+    Rendering = "rendering",
+    Done = "done",
+    Skipped = "skipped",
+    Failed = "failed",
+    Undone = "undone"
 }
 export enum ManualJobName {
     PersonCleanup = "person-cleanup",
