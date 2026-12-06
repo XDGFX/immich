@@ -363,7 +363,10 @@ describe.runIf(renderUrl)('saving an edit renders through the real immich-render
         await copies.ctx.newExif({ assetId: asset.id, orientation: '6' });
         const described = await lookup.original(originalPath);
         await expect(copies.sut.handleWrite({ id: asset.id, reason: 'job' })).resolves.toBe(JobStatus.Success);
-        const copy = await sharp(renderedCopyPathFor(originalPath)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        const copy = await sharp(renderedCopyPathFor(originalPath))
+          .removeAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true });
         return { described, copy };
       };
 

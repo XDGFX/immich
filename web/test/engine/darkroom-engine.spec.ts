@@ -342,7 +342,7 @@ test.describe('the darkroom with the real engine', () => {
     expect(Math.abs(meanIn(masked, ...outside) - meanIn(plain, ...outside))).toBeLessThan(2);
   });
 
-  test("says which orientation its decode applied, and a Lightroom edit lands the same whether the camera or Lightroom turned the photograph", async ({
+  test('says which orientation its decode applied, and a Lightroom edit lands the same whether the camera or Lightroom turned the photograph', async ({
     page,
     data,
     api,
