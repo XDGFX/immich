@@ -18,7 +18,17 @@
   import { queryClient } from '#lib/queries/client.ts';
   import { getFotufilmCameraProfileQuery } from '#lib/queries/fotufilm.query.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
-  import { toEngineRequest } from '@immich/edit-model';
+  import { giveLensProfile, isLensError, supportsLensProfiles } from '#lib/engine/lens.ts';
+  import { getFotufilmLensProfileQuery } from '#lib/queries/fotufilm.query.ts';
+  import {
+    lensProfileInUse,
+    lensProfileOf,
+    lensToRender,
+    toEngineRequest,
+    type LensPart,
+    type LensProfile,
+    type OriginalLens,
+  } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
   import { onMount } from 'svelte';
   import { t } from 'svelte-i18n';
@@ -27,16 +37,22 @@
     asset,
     darkroom,
     cameraProfile,
+    originalLens = null,
     onframe,
     onprofile,
+    onlensfailed,
   }: {
     asset: AssetResponseDto;
     darkroom: Darkroom;
     /** The camera profile to render, once immich-render has it for this original; null is Camera default. */
     cameraProfile: string | null;
+    /** What immich-render says of the original's lens, which the lens to render is chosen by. */
+    originalLens?: OriginalLens | null;
     onframe: (frame: Pixels) => void;
     /** Whether this engine renders camera profiles, and whether the profile failed to load. */
     onprofile: (state: { engine: boolean; failed: boolean }) => void;
+    /** An Adobe lens profile the engine could not be given or refused: the photo shows without it. */
+    onlensfailed?: (profile: string) => void;
   } = $props();
 
   /** Profiles given to the engine for this original, so a request may name them. */
@@ -134,11 +150,59 @@
       });
   });
 
+  /** Adobe lens profiles given to the engine for this original, and the profiles it refused or that could not be had. */
+  let givenLenses = $state<string[]>([]);
+  let failedLenses = $state<string[]>([]);
+  const lensKey = (profile: LensProfile) =>
+    profile.source === 'adobe'
+      ? `adobe:${(profile.digest ?? profile.file ?? '').toLowerCase()}`
+      : `lensfun:${profile.maker}|${profile.model}`;
+  const lensName = (profile: LensProfile) =>
+    profile.source === 'adobe' ? (profile.name ?? profile.file ?? '') : `${profile.maker} ${profile.model}`;
+  /** The profile the lens to render for an edit corrects with, if it does. */
+  const profileToRender = (lens: LensPart) => {
+    const rendered = lensToRender(lens, originalLens).lens;
+    return lensProfileInUse(rendered) ? lensProfileOf(rendered) : null;
+  };
+
+  /**
+  The lens to render for an edit: the app's choice for this original (lensToRender). A profile is
+  left switched off until the engine has been given it, and once the engine has refused it, so the
+  photo shows with built-in correction or none rather than not at all; a refusal is reported.
+  */
+  const lensFor = (edit: typeof darkroom.edit) => {
+    const { lens } = lensToRender(edit.parts.lens, originalLens);
+    const profile = profileToRender(edit.parts.lens);
+    const waiting = profile?.source === 'adobe' && !givenLenses.includes(lensKey(profile));
+    return profile && (waiting || failedLenses.includes(lensKey(profile))) ? { ...lens, enabled: false } : lens;
+  };
+
+  // An Adobe lens profile is fetched through the server and given to the engine the first time an edit wants it.
+  $effect(() => {
+    const profile = profileToRender($state.snapshot(darkroom.edit.parts.lens));
+    if (status !== 'ready' || profile?.source !== 'adobe' || !supportsLensProfiles(engine!)) {
+      return;
+    }
+    const key = lensKey(profile);
+    if (givenLenses.includes(key) || failedLenses.includes(key)) {
+      return;
+    }
+    void queryClient
+      .fetchQuery(getFotufilmLensProfileQuery(asset.id, profile))
+      .then((blob) => giveLensProfile(engine!, image, profile, blob))
+      .then(() => (givenLenses = [...givenLenses, key]))
+      .catch((error: unknown) => {
+        console.warn(`[darkroom] the lens profile ${lensName(profile)} could not be given to the engine`, error);
+        failedLenses = [...failedLenses, key];
+        onlensfailed?.(lensName(profile));
+      });
+  });
+
   /** The request for an edit: its own profile once the engine has it, and the process version held for compare. */
   const requestFor = (edit: typeof darkroom.edit) => {
     const profile = cameraProfile && given.includes(cameraProfile) ? cameraProfile : null;
     const processVersion = darkroom.processPreview ?? edit.processVersion;
-    return toEngineRequest({ ...edit, processVersion }, { cameraProfile: profile });
+    return toEngineRequest({ ...edit, processVersion }, { cameraProfile: profile, lens: lensFor(edit) });
   };
 
   $effect(() => {
@@ -152,6 +216,12 @@
           given = given.filter((name) => name !== request.cameraProfile);
           profileFailed = true;
           onprofile({ engine: true, failed: true });
+        }
+        // The bundle refused the lens profile: stop sending it, so the photo shows without it rather than not at all.
+        const refused = isLensError(error) ? profileToRender($state.snapshot(darkroom.edit.parts.lens)) : null;
+        if (refused && !failedLenses.includes(lensKey(refused))) {
+          failedLenses = [...failedLenses, lensKey(refused)];
+          onlensfailed?.(lensName(refused));
         }
       });
     }

@@ -13,6 +13,8 @@
     open,
     enabled,
     summary,
+    switchLabel,
+    dimBody = true,
     onfold,
     ontoggle,
     children,
@@ -24,6 +26,10 @@
     enabled: boolean;
     /** Shown beside the title: the film, or how many values moved. */
     summary?: string;
+    /** What the switch is called, when it stands for something narrower than the whole panel. */
+    switchLabel?: Translations;
+    /** Whether the body dims while the switch is off: false when the switch turns off only part of it. */
+    dimBody?: boolean;
     onfold: () => void;
     ontoggle: () => void;
     children: Snippet;
@@ -44,14 +50,16 @@
       class:on={enabled}
       role="switch"
       aria-checked={enabled}
-      aria-label={$t('darkroom_panel_on', { values: { panel: $t(label) } })}
-      title={$t(enabled ? 'darkroom_panel_turn_off' : 'darkroom_panel_turn_on', { values: { panel: $t(label) } })}
+      aria-label={switchLabel ? $t(switchLabel) : $t('darkroom_panel_on', { values: { panel: $t(label) } })}
+      title={switchLabel
+        ? $t(switchLabel)
+        : $t(enabled ? 'darkroom_panel_turn_off' : 'darkroom_panel_turn_on', { values: { panel: $t(label) } })}
       onclick={ontoggle}><span class="knob"></span></button
     >
   </div>
   <div class="fold" class:open inert={!open}>
     <div class="fold-inner">
-      <div class="body">{@render children()}</div>
+      <div class="body" class:lit={!dimBody}>{@render children()}</div>
     </div>
   </div>
 </section>
@@ -162,7 +170,7 @@
   .body {
     padding: 0 var(--pad) 14px;
   }
-  .off .body {
+  .off .body:not(.lit) {
     opacity: 0.5;
   }
 </style>

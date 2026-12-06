@@ -39,6 +39,12 @@ const SLIDERS: Record<string, Translations> = {
   GrainAmount: 'darkroom_import_slider_grain_amount',
   GrainSize: 'darkroom_import_slider_grain_size',
   GrainFrequency: 'darkroom_import_slider_grain_roughness',
+  LensProfileDistortionScale: 'darkroom_import_slider_lens_scale',
+  LensProfileVignettingScale: 'darkroom_import_slider_lens_scale',
+  LensProfileChromaticAberrationScale: 'darkroom_import_slider_lens_scale',
+  LensManualDistortionAmount: 'darkroom_import_slider_lens_distortion',
+  VignetteAmount: 'darkroom_import_slider_lens_vignette',
+  VignetteMidpoint: 'darkroom_import_slider_lens_vignette',
 };
 
 const MISSING: Record<MissingFeature, Translations> = {
@@ -152,6 +158,15 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     }
     case 'not-a-number': {
       return { key: 'darkroom_import_not_a_number', values: { setting, value: reason.value } };
+    }
+    case 'lens-profile-unavailable': {
+      return {
+        key: 'darkroom_import_lens_profile_unavailable',
+        values: { profile: reason.profile, used: reason.used, name: reason.usedName ?? '' },
+      };
+    }
+    case 'lens-unsupported': {
+      return { key: 'darkroom_import_lens_unsupported', values: { setting } };
     }
     default: {
       return { key: 'darkroom_import_unknown', values: { setting } };

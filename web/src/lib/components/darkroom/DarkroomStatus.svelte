@@ -6,7 +6,7 @@
   // Camera default, then the Lightroom import's flags, approximated before dropped.
   import type { ProfileFallbackReason } from '#lib/darkroom/camera-profile.ts';
   import { flagRows } from '#lib/darkroom/import-flags.ts';
-  import type { ImportFlag } from '@immich/edit-model';
+  import type { ImportFlag, LensFallback } from '@immich/edit-model';
   import { t, type Translations } from 'svelte-i18n';
 
   let {
@@ -18,6 +18,7 @@
     copyFallback,
     process,
     previewFallback,
+    lensFallback = null,
     flags,
     importStale,
     onhold,
@@ -37,6 +38,8 @@
     /** The edit's process version and the current one, when the edit's is older. */
     process: { version: number; current: number } | null;
     previewFallback: { profile: string; reason: ProfileFallbackReason } | null;
+    /** The Adobe lens profile the edit keeps that is not available, and what corrects the lens instead. */
+    lensFallback?: LensFallback | null;
     /** The import flags of the edit shown. */
     flags: ImportFlag[];
     /** The edit was imported from a Lightroom edit that has changed since, so its flags are gone. */
@@ -78,6 +81,7 @@
       Number(!!followFailure) +
       Number(!!process) +
       Number(!!previewFallback) +
+      Number(!!lensFallback) +
       Number(!!(serverFallback || copyFallback)) +
       rows.length +
       Number(importStale),
@@ -195,6 +199,21 @@
                 })}
               </p>
             {/if}
+          </section>
+        {/if}
+        {#if lensFallback}
+          <section
+            data-section="lens"
+            data-testid="darkroom-lens-fallback"
+            data-kind="approximated"
+            data-used={lensFallback.used}
+          >
+            <p class="t"><span class="mark"></span>{$t('darkroom_status_lens')}</p>
+            <p class="d">
+              {$t('darkroom_lens_fallback', {
+                values: { profile: lensFallback.profile, used: lensFallback.used, name: lensFallback.usedName ?? '' },
+              })}
+            </p>
           </section>
         {/if}
         {#if rows.length > 0 || importStale}

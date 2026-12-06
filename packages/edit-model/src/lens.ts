@@ -160,6 +160,16 @@ export const findAdobeLens = (
     : original.adobe.find((profile) => profile.digest.toLowerCase() === digest.toLowerCase())) ??
   (file === null ? undefined : original.adobe.find((profile) => profile.file === file));
 
+/** A lens whose name gives a focal range ("12-60mm") is a zoom. */
+const isZoom = (model: string) => /\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?\s*mm/i.test(model);
+
+/**
+ * Whether Lensfun can correct this original with a lens of its own: a zoom's correction depends on
+ * the focal length it was shot at, so the engine refuses one for an original that records none.
+ */
+export const lensfunUsable = (original: Pick<OriginalLens, 'focalLength'>, lens: { model: string }) =>
+  original.focalLength !== null || !isZoom(lens.model);
+
 /**
  * A new edit's lens: the original's built-in correction, else an Adobe lens profile for its lens,
  * else Lensfun's. With no profiles folder there are no Adobe profiles, so it is built-in, then
@@ -176,8 +186,24 @@ export const automaticLens = (original: OriginalLens | null): LensChoice => {
   if (adobe) {
     return { builtIn: false, profile: adobeProfile(adobe) };
   }
-  const lensfun = original.lensfun.find((lens) => lens.matches);
+  const lensfun = original.lensfun.find((lens) => lens.matches && lensfunUsable(original, lens));
   return { builtIn: false, profile: lensfun ? { source: 'lensfun', maker: lensfun.maker, model: lensfun.model } : null };
+};
+
+/**
+ * Why nothing corrects an original's lens by itself, for the Lens panel to say: Lensfun has the
+ * lens but the photograph records no focal length for a zoom, or nothing matches the lens at all.
+ * Null when something corrects it, or the original records no lens.
+ */
+export const uncorrectedLens = (original: OriginalLens | null): 'no-focal-length' | 'no-profile' | null => {
+  if (!original || original.model === null) {
+    return null;
+  }
+  const { builtIn, profile } = automaticLens(original);
+  if (builtIn || profile) {
+    return null;
+  }
+  return original.lensfun.some((lens) => lens.matches) ? 'no-focal-length' : 'no-profile';
 };
 
 export const lensChoiceKind = ({ builtIn, profile }: LensChoice): LensChoiceKind =>

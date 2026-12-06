@@ -162,6 +162,10 @@ export const createHandlers = (data: MockData): Handlers => {
       status: 404,
       json: { message: 'No profiles folder', code: 'profile-unavailable' },
     }),
+    getFotufilmLensProfile: () => ({
+      status: 404,
+      json: { message: 'No profiles folder', code: 'lens-unavailable' },
+    }),
 
     getAllSharedLinks: () => ({ json: data.sharedLinkList() }),
     getMySharedLink: ({ params = {} }) => {

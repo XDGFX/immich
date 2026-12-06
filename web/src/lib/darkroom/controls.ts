@@ -71,6 +71,31 @@ const gradeBand = (band: 'shadows' | 'midtones' | 'highlights', label: Translati
   ],
 });
 
+const scale = (key: string, label: Translations) => control('lens', key, label, grey('#3c3c3c', '#b0b0b0'), plain);
+
+/**
+The Lens panel's sliders, which the panel draws itself (LensPanel.svelte): Lightroom's three
+scales follow the correction in use, and the manual ones work whatever the panel's switch says.
+*/
+export const LENS_GROUPS: Record<'scales' | 'manual', { label: Translations; controls: Control[] }> = {
+  scales: {
+    label: 'darkroom_group_lens_scales',
+    controls: [
+      scale('distortionScale', 'darkroom_control_distortion'),
+      scale('vignettingScale', 'darkroom_control_vignetting'),
+      scale('chromaticAberrationScale', 'darkroom_control_chromatic_aberration'),
+    ],
+  },
+  manual: {
+    label: 'darkroom_group_lens_manual',
+    controls: [
+      control('lens', 'manualDistortion', 'darkroom_control_manual_distortion', grey()),
+      control('lens', 'vignetteAmount', 'darkroom_control_vignette_amount', grey('#1a1a1a', '#d8d8d8')),
+      control('lens', 'vignetteMidpoint', 'darkroom_control_vignette_midpoint', grey(), plain),
+    ],
+  },
+};
+
 /** The develop panels, in the engine's order. */
 export const PANELS: Panel[] = [
   {
@@ -99,6 +124,7 @@ export const PANELS: Panel[] = [
       },
     ],
   },
+  { part: 'lens', label: 'darkroom_panel_lens', icon: 'lens', groups: [] },
   {
     part: 'light',
     label: 'darkroom_panel_light',

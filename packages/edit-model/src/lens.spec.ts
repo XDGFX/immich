@@ -4,9 +4,11 @@ import { ENGINE_REQUEST_VERSION, toEngineRequest } from './engine-request.js';
 import {
   automaticLens,
   LENS_REQUEST_VERSION,
+  lensfunUsable,
   lensProfileOf,
   lensToRender,
   toRequestLens,
+  uncorrectedLens,
   withLensChoice,
   withLensProfile,
   type AdobeLensProfile,
@@ -83,6 +85,32 @@ describe('automaticLens', () => {
       profile: { source: 'lensfun', ...LENSFUN_ZOOM },
     });
     expect(automaticLens(original())).toEqual({ builtIn: false, profile: null });
+  });
+});
+
+describe('a zoom with no focal length recorded', () => {
+  const lensfun = [{ ...LENSFUN_ZOOM, matches: true }];
+  const unrecorded = original({ focalLength: null, lensfun });
+
+  it("is not given Lensfun's lens, which the engine would refuse, and the reason can be told", () => {
+    expect(automaticLens(unrecorded)).toEqual({ builtIn: false, profile: null });
+    expect(uncorrectedLens(unrecorded)).toBe('no-focal-length');
+  });
+
+  it('still takes a Lensfun prime, whose correction needs no focal length', () => {
+    const prime = { maker: 'Example', model: 'Example 50mm f/2' };
+
+    expect(automaticLens(original({ focalLength: null, lensfun: [{ ...prime, matches: true }] })).profile).toEqual({
+      source: 'lensfun',
+      ...prime,
+    });
+  });
+
+  it('tells a lens nothing matches from one that is corrected, and from an original that records no lens', () => {
+    expect(uncorrectedLens(original())).toBe('no-profile');
+    expect(uncorrectedLens(original({ lensfun }))).toBeNull();
+    expect(uncorrectedLens(original({ model: null }))).toBeNull();
+    expect(lensfunUsable({ focalLength: 18 }, LENSFUN_ZOOM)).toBe(true);
   });
 });
 
