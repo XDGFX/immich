@@ -3,6 +3,7 @@
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
 
+import { cropField, type CropRequest } from './crop-request.js';
 import { developRequest, FILM_HALATION_OFF, halationStandsIn, type DevelopRequest } from './develop-request.js';
 import type { Edit, LensPart } from './edit.js';
 import { lensCorrects, toRequestLens, type RequestLens } from './lens.js';
@@ -38,6 +39,8 @@ export type EngineRequest = DevelopRequest & {
   cameraProfile?: string;
   /** Lens corrections; absent is none. */
   lens?: RequestLens;
+  /** Only when the edit crops, straightens, turns or mirrors; absent is the whole photograph. */
+  crop?: CropRequest;
   /** The masks that change the picture, within the engine's bounds; absent is none. */
   masks?: EngineMask[];
 };
@@ -53,6 +56,11 @@ export type EngineRequestOptions = {
    * Adobe lens profile is not available (lens.ts, lensToRender).
    */
   lens?: LensPart;
+  /**
+   * False renders the whole photograph, neither turned nor cropped: what crop mode draws its frame
+   * over, turning it on screen.
+   */
+  crop?: false;
 };
 
 /** UTF-8 bytes of a string, without TextEncoder so the module needs no DOM or Node types. */
@@ -89,7 +97,7 @@ export const grainSeed = (editId: string) => {
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
 export const toEngineRequest = (
-  { id, processVersion, parts: { cameraProfile, lens, masks, ...parts } }: Edit,
+  { id, processVersion, parts: { cameraProfile, lens, crop, masks, ...parts } }: Edit,
   options: EngineRequestOptions = {},
 ): EngineRequest => {
   const profile = options.cameraProfile === undefined ? cameraProfile.name : options.cameraProfile;
@@ -99,6 +107,7 @@ export const toEngineRequest = (
     ...baseRequest(id, processVersion, parts),
     ...(profile ? { cameraProfile: profile } : {}),
     ...(lensCorrects(lensGroup) ? { lens: lensGroup } : {}),
+    ...(options.crop === false ? {} : cropField(crop, ENGINE_REQUEST_VERSION)),
     ...(localMasks.length > 0 ? { masks: localMasks } : {}),
   };
 };
@@ -106,7 +115,15 @@ export const toEngineRequest = (
 const baseRequest = (
   id: string,
   processVersion: number,
-  { film, light, colour, detail, grade, grain, effects }: Omit<Edit['parts'], 'cameraProfile' | 'lens' | 'masks'>,
+  {
+    film,
+    light,
+    colour,
+    detail,
+    grade,
+    grain,
+    effects,
+  }: Omit<Edit['parts'], 'cameraProfile' | 'lens' | 'crop' | 'masks'>,
 ): EngineRequest => ({
   requestVersion: ENGINE_REQUEST_VERSION,
   processVersion,

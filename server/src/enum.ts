@@ -982,6 +982,10 @@ export enum JobName {
   // Immich fork: rendered copies
   FotufilmRenderedCopyWrite = 'FotufilmRenderedCopyWrite',
   FotufilmRenderedCopyQueueAll = 'FotufilmRenderedCopyQueueAll',
+
+  // Immich fork: sync
+  FotufilmSyncStep = 'FotufilmSyncStep',
+  FotufilmSyncUndo = 'FotufilmSyncUndo',
 }
 
 export const JobNameSchema = z.enum(JobName).describe('Job name').meta({ id: 'JobName' });

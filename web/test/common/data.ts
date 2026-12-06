@@ -6,6 +6,8 @@ import {
   AssetOrder,
   AssetTypeEnum,
   AssetVisibility,
+  FotufilmSyncStatus,
+  FotufilmSyncTargetState,
   ReactionType,
   type ActivityResponseDto,
   type AdminConfigDto,
@@ -57,7 +59,13 @@ const monthKey = (iso: string) => {
 type MaybeArray<T> = T | T[];
 const toList = <T>(items: MaybeArray<T>) => (Array.isArray(items) ? items : [items]);
 
-const hiddenVisibilities = new Set<AssetVisibility>([AssetVisibility.Hidden, AssetVisibility.Locked]);
+/** Immich fork: a sync's targets with those not yet started skipped, as cancel and undo leave them. */
+const skipQueued = (sync: ResponseOf<'getFotufilmSync'>) =>
+  sync.targets.map((target) =>
+    target.state === FotufilmSyncTargetState.Queued ? { ...target, state: FotufilmSyncTargetState.Skipped } : target,
+  );
+
+const hiddenVisibilities =new Set<AssetVisibility>([AssetVisibility.Hidden, AssetVisibility.Locked]);
 
 export class MockData {
   readonly user = factory.user({ id: adminUserId });
@@ -91,6 +99,7 @@ export class MockData {
   private readonly activities = new Map<string, ActivityResponseDto>();
   private readonly fotufilmEdits = new Map<string, ResponseOf<'getFotufilmEdits'>>();
   private readonly fotufilmOriginals = new Map<string, ResponseOf<'getFotufilmOriginal'>>();
+  private readonly fotufilmSyncs = new Map<string, ResponseOf<'getFotufilmSync'>>();
 
   /** Every folder that directly holds an original, as the server's folder tree is built from. */
   uniqueOriginalPaths() {
@@ -180,6 +189,108 @@ export class MockData {
       unreadableReason: null,
       renderFailure: null,
     }).getFotufilmEdits(assetId);
+  }
+
+  /** Immich fork: the caller's presets. None by default. */
+  private fotufilmPresets: ResponseOf<'getFotufilmPresets'> = [];
+
+  getFotufilmPresets() {
+    return this.fotufilmPresets;
+  }
+
+  setFotufilmPresets(presets: ResponseOf<'getFotufilmPresets'>) {
+    this.fotufilmPresets = presets;
+    return this;
+  }
+
+  /** Without a typed name the server makes one up; here it is numbered. One default per user. */
+  createFotufilmPreset(body: import('@immich/sdk').FotufilmPresetCreateDto) {
+    const now = new Date().toISOString();
+    const preset = {
+      id: crypto.randomUUID(),
+      name: body.name ?? `Preset ${this.fotufilmPresets.length + 1}`,
+      nameTyped: !!body.name,
+      description: '',
+      isDefault: body.isDefault ?? false,
+      parts: body.parts,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.fotufilmPresets = [
+      ...this.fotufilmPresets.map((item) => (preset.isDefault ? { ...item, isDefault: false } : item)),
+      preset,
+    ];
+    return preset;
+  }
+
+  updateFotufilmPreset(id: string, body: import('@immich/sdk').FotufilmPresetUpdateDto) {
+    const preset = this.fotufilmPresets.find((item) => item.id === id);
+    if (!preset) {
+      return;
+    }
+    const updated = {
+      ...preset,
+      ...body,
+      nameTyped: body.name === undefined ? preset.nameTyped : true,
+      updatedAt: new Date().toISOString(),
+    };
+    this.fotufilmPresets = this.fotufilmPresets.map((item) =>
+      item.id === id ? updated : body.isDefault ? { ...item, isDefault: false } : item,
+    );
+    return updated;
+  }
+
+  deleteFotufilmPreset(id: string) {
+    const found = this.fotufilmPresets.some((item) => item.id === id);
+    this.fotufilmPresets = this.fotufilmPresets.filter((item) => item.id !== id);
+    return found;
+  }
+
+  /** Immich fork: a sync as the server starts it, every target queued. Specs move it on with `setFotufilmSync`. */
+  startFotufilmSync(body: Pick<ResponseOf<'getFotufilmSync'>, 'sourceId' | 'parts'> & { assetIds: string[] }) {
+    const sync: ResponseOf<'getFotufilmSync'> = {
+      id: crypto.randomUUID(),
+      sourceId: body.sourceId,
+      status: FotufilmSyncStatus.Running,
+      parts: body.parts,
+      total: body.assetIds.length,
+      done: 0,
+      targets: body.assetIds.map((assetId) => ({ assetId, state: FotufilmSyncTargetState.Queued })),
+      createdAt: new Date().toISOString(),
+    };
+    return this.setFotufilmSync(sync);
+  }
+
+  /** Newest first, as the server lists them. */
+  getFotufilmSyncs() {
+    return [...this.fotufilmSyncs.values()].toReversed();
+  }
+
+  getFotufilmSync(id: string) {
+    return this.fotufilmSyncs.get(id);
+  }
+
+  setFotufilmSync(sync: ResponseOf<'getFotufilmSync'>) {
+    this.fotufilmSyncs.set(sync.id, sync);
+    return sync;
+  }
+
+  /** Targets not yet saved are left as they are; those saved keep the sync. */
+  cancelFotufilmSync(id: string) {
+    const sync = this.fotufilmSyncs.get(id);
+    if (sync?.status !== FotufilmSyncStatus.Running) {
+      return sync;
+    }
+    return this.setFotufilmSync({ ...sync, status: FotufilmSyncStatus.Cancelled, targets: skipQueued(sync) });
+  }
+
+  /** The undo starts: queued targets are skipped, and `undone` comes later, by event. */
+  undoFotufilmSync(id: string) {
+    const sync = this.fotufilmSyncs.get(id);
+    if (!sync || sync.status === FotufilmSyncStatus.Undoing || sync.status === FotufilmSyncStatus.Undone) {
+      return sync;
+    }
+    return this.setFotufilmSync({ ...sync, status: FotufilmSyncStatus.Undoing, targets: skipQueued(sync) });
   }
 
   getPreferences() {

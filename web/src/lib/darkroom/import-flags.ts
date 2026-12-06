@@ -51,7 +51,6 @@ const SLIDERS: Record<string, Translations> = {
 const MISSING: Record<MissingFeature, Translations> = {
   lens: 'darkroom_import_missing_lens',
   transform: 'darkroom_import_missing_transform',
-  crop: 'darkroom_import_missing_crop',
   retouch: 'darkroom_import_missing_retouch',
 };
 
@@ -218,6 +217,20 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     }
     case 'mask-photo-size': {
       return { key: 'darkroom_import_mask_photo_size', values: { mask: reason.mask } };
+    }
+    case 'crop': {
+      return {
+        key: 'darkroom_import_crop',
+        values: { setting },
+        note:
+          reason.limitedTo === null
+            ? undefined
+            : { key: 'darkroom_import_limited', values: { value: reason.limitedTo } },
+      };
+    }
+    case 'crop-off':
+    case 'crop-empty': {
+      return { key: 'darkroom_import_crop_dropped', values: { setting } };
     }
     default: {
       return { key: 'darkroom_import_unknown', values: { setting } };

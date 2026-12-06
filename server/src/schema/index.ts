@@ -56,6 +56,9 @@ import { ClusterGroupTable } from 'src/schema/tables/cluster-group.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { FotufilmEditTable } from 'src/schema/tables/fotufilm-edit.table.js';
 import { FotufilmOriginalTable } from 'src/schema/tables/fotufilm-original.table.js';
+import { FotufilmPresetTable } from 'src/schema/tables/fotufilm-preset.table.js';
+import { FotufilmSyncTargetTable } from 'src/schema/tables/fotufilm-sync-target.table.js';
+import { FotufilmSyncTable } from 'src/schema/tables/fotufilm-sync.table.js';
 import { GeodataPlacesTable } from 'src/schema/tables/geodata-places.table.js';
 import { IntegrityReportTable } from 'src/schema/tables/integrity-report.table.js';
 import { LibraryTable } from 'src/schema/tables/library.table.js';
@@ -176,6 +179,9 @@ export class ImmichDatabase {
     // Immich fork
     FotufilmEditTable,
     FotufilmOriginalTable,
+    FotufilmPresetTable,
+    FotufilmSyncTable,
+    FotufilmSyncTargetTable,
   ];
 
   functions = [
@@ -322,4 +328,7 @@ export interface DB {
   // Immich fork
   fotufilm_edit: FotufilmEditTable;
   fotufilm_original: FotufilmOriginalTable;
+  fotufilm_preset: FotufilmPresetTable;
+  fotufilm_sync: FotufilmSyncTable;
+  fotufilm_sync_target: FotufilmSyncTargetTable;
 }

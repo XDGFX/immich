@@ -33,7 +33,7 @@ const fieldSchema = (field: Field, name: string) => {
   }
 };
 
-const PartsSchema = z
+export const PartsSchema = z
   .object(
     Object.fromEntries(
       PART_NAMES.map((name) => [
@@ -55,7 +55,7 @@ const PartsSchema = z
   .describe('Parts of the edit, keyed by panel in engine order')
   .meta({ id: 'FotufilmParts' });
 
-const EditSchema = z
+export const EditSchema = z
   .object({
     id: z.string().min(1).describe('Edit ID, made by the editor when a session starts'),
     name: z.string().describe('Edit name'),
@@ -80,6 +80,12 @@ const LightroomSourceSchema = z
         values: z.record(z.string(), z.string()),
         lists: z.record(z.string(), z.array(z.string())),
         structs: z.record(z.string(), z.array(z.any())),
+        orientation: z
+          .int()
+          .min(1)
+          .max(8)
+          .optional()
+          .describe("The packet's tiff:Orientation: how Lightroom shows the photograph"),
       })
       .describe('Its crs: settings, which the editor imports with the edit model')
       .meta({ id: 'FotufilmCrsSettings' }),

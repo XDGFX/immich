@@ -5,6 +5,7 @@ import {
   SidecarWriteError,
   isUnedited,
   readSidecar,
+  removeOurEdits,
   writeSidecar,
   type Edit,
 } from '@immich/edit-model';
@@ -64,6 +65,29 @@ const currentOf = ({ edits, currentId }: { edits: Edit[]; currentId: string | nu
   edits.find((edit) => edit.id === currentId);
 
 type ImageAsset = { id: string; originalPath: string };
+type Edits = { edits: Edit[]; currentId: string | null };
+
+/** What undoing a sync did to one original. */
+export type UnsyncResult = 'restored' | 'edited-since' | 'not-synced';
+
+/**
+Reads and writes of each original's sidecar, one at a time and in the order asked for, shared by every
+instance in the process (the sync job's too).
+*/
+const writes = new Map<string, Promise<unknown>>();
+
+const serialised = <T>(assetId: string, task: () => Promise<T>): Promise<T> => {
+  const previous = writes.get(assetId) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(task);
+  const settled = next.catch(() => {});
+  writes.set(assetId, settled);
+  void settled.then(() => {
+    if (writes.get(assetId) === settled) {
+      writes.delete(assetId);
+    }
+  });
+  return next;
+};
 
 /** Immich fork: edits saved to sidecars (ADR 0002), cached in the database, rendered by immich-render. */
 @Injectable()
@@ -94,8 +118,39 @@ export class FotufilmService extends BaseService {
     await this.store(await this.imageAsset(id), edit);
   }
 
+  /** An original's edits as its sidecar holds them now (the cached ones when it cannot be read), after any write in progress. */
+  async readEdits(id: string): Promise<Edits> {
+    const asset = await this.imageAsset(id);
+    return serialised(asset.id, async () =>
+      this.editsNow(asset, await this.readText(sidecarPathFor(asset.originalPath))),
+    );
+  }
+
+  /**
+  Undoes a sync on one original: its edit `editId` is removed and the edit current before it is made
+  current again, or, with none, the original is left with no edit of ours. An original whose current
+  edit is no longer the sync's was edited since, and is left as it is. No other edit is ever removed.
+  */
+  async unsync(id: string, editId: string, before: Edits): Promise<UnsyncResult> {
+    const asset = await this.imageAsset(id);
+    let result = 'not-synced' as UnsyncResult;
+    await this.writeEdits(asset, (existing, currentId) => {
+      if (currentId !== editId) {
+        result = existing.some((edit) => edit.id === editId) ? 'edited-since' : 'not-synced';
+        return null;
+      }
+      result = 'restored';
+      const edits = existing.filter((edit) => edit.id !== editId);
+      const restored = edits.find((edit) => edit.id === before.currentId) ?? edits.at(-1);
+      return { edits, currentId: restored?.id ?? null };
+    });
+    if (result === 'restored') {
+      await this.afterWrite(asset, await this.fotufilmEditRepository.getCurrent(asset.id));
+    }
+    return result;
+  }
+
   private async store(asset: ImageAsset, edit: Edit): Promise<void> {
-    const { id } = asset;
     if (edit.formatVersion !== FORMAT_VERSION) {
       throw new BadRequestException(`Edits are saved in format version ${FORMAT_VERSION}`);
     }
@@ -111,15 +166,32 @@ export class FotufilmService extends BaseService {
         : [...existing, edit],
       currentId: edit.id,
     }));
+    await this.afterWrite(asset, edit);
 
-    await this.assetRepository.update({ id, isEdited: !isUnedited(edit) });
+    if (edit.importedFrom === null) {
+      return;
+    }
+    // A Lightroom edit saved as it is now has been seen. Any other source keeps its mark: only
+    // picking a Lightroom edit clears it, and an older import saved again sees nothing new.
+    const sources = await this.lightroomSources(asset);
+    const imported = sources.find((source) => source.digest === edit.importedFrom);
+    if (imported) {
+      await this.fotufilmEditRepository.setLightroomSeen(asset.id, { [imported.source]: imported.digest });
+    }
+  }
+
+  /** What follows a change of the current edit: Immich's edited state, the edited files and the rendered copy. */
+  private async afterWrite(asset: ImageAsset, current: Edit | undefined) {
+    const { id } = asset;
+    const unedited = current === undefined || isUnedited(current);
+    await this.assetRepository.update({ id, isEdited: !unedited });
     // A failure was for the edit this save replaces. Cleared before queueing, so the render's own
     // failure is never overwritten.
     await this.fotufilmEditRepository.setRenderFailure(id, null);
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
     // The rendered copy waits for the edit to settle, except after a revert: then it goes at once.
-    if (isUnedited(edit)) {
+    if (unedited) {
       const removed = await removeRenderedCopy(
         { storage: this.storageRepository, metadata: this.metadataRepository },
         asset.originalPath,
@@ -133,17 +205,6 @@ export class FotufilmService extends BaseService {
       }
     } else {
       await this.fotufilmEditRepository.markSaved(id, new Date());
-    }
-
-    if (edit.importedFrom === null) {
-      return;
-    }
-    // A Lightroom edit saved as it is now has been seen. Any other source keeps its mark: only
-    // picking a Lightroom edit clears it, and an older import saved again sees nothing new.
-    const sources = await this.lightroomSources(asset);
-    const imported = sources.find((source) => source.digest === edit.importedFrom);
-    if (imported) {
-      await this.fotufilmEditRepository.setLightroomSeen(id, { [imported.source]: imported.digest });
     }
   }
 
@@ -323,45 +384,47 @@ export class FotufilmService extends BaseService {
   /**
   Writes an original's edits to its stem-named sidecar, never into the original or another file:
   `change` gets the edits the sidecar holds (or the cached ones when it cannot be read) and returns
-  what to write.
+  what to write: no edits (and no current one) take every `ff:` property out, and null writes nothing.
   */
   private writeEdits(
     asset: ImageAsset,
-    change: (existing: Edit[], currentId: string | null) => { edits: Edit[]; currentId: string },
+    change: (existing: Edit[], currentId: string | null) => Edits | null,
   ): Promise<void> {
     // One write at a time per original: each reads what the last one wrote.
-    const previous = this.writes.get(asset.id) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(() => this.writeEditsNow(asset, change));
-    const settled = next.catch(() => {});
-    this.writes.set(asset.id, settled);
-    void settled.then(() => {
-      if (this.writes.get(asset.id) === settled) {
-        this.writes.delete(asset.id);
-      }
-    });
-    return next;
+    return serialised(asset.id, () => this.writeEditsNow(asset, change));
   }
 
-  /** Writes and settles, per original, in the order they were asked for. */
-  private readonly writes = new Map<string, Promise<void>>();
+  /** The sidecar's edits, or the cached ones when it cannot be read: an unreadable sidecar keeps them. */
+  private async editsNow(asset: ImageAsset, host?: string): Promise<Edits> {
+    const read = host === undefined ? ({ kind: 'none' } as const) : readSidecar(host);
+    if (read.kind === 'edits') {
+      return { edits: read.edits, currentId: read.currentId };
+    }
+    if (read.kind === 'none') {
+      return { edits: [], currentId: null };
+    }
+    return this.fotufilmEditRepository.getEdits(asset.id);
+  }
 
-  private async writeEditsNow(
-    asset: ImageAsset,
-    change: (existing: Edit[], currentId: string | null) => { edits: Edit[]; currentId: string },
-  ) {
+  private async writeEditsNow(asset: ImageAsset, change: (existing: Edit[], currentId: string | null) => Edits | null) {
     const sidecarPath = sidecarPathFor(asset.originalPath);
     const host = await this.readText(sidecarPath);
-    const read = host === undefined ? ({ kind: 'none' } as const) : readSidecar(host);
-    // An unreadable sidecar keeps the cached edits: this save writes them back with the change.
-    const cached = await this.fotufilmEditRepository.getEdits(asset.id);
-    const { edits, currentId } =
-      read.kind === 'edits' ? change(read.edits, read.currentId) : change(cached.edits, cached.currentId);
+    const existing = await this.editsNow(asset, host);
+    const changed = change(existing.edits, existing.currentId);
+    if (!changed) {
+      return;
+    }
+    const { edits, currentId } = changed;
 
-    let text: string;
+    let text: string | undefined;
     try {
       const stem = stemSidecarFor(asset.originalPath);
       const seed = host === undefined && stem && stem !== sidecarPath ? await this.readText(stem) : undefined;
-      text = writeSidecar(host, { edits, currentId }, { seed });
+      if (currentId !== null) {
+        text = writeSidecar(host, { edits, currentId }, { seed });
+      } else if (host !== undefined) {
+        text = removeOurEdits(host);
+      }
     } catch (error) {
       if (error instanceof SidecarWriteError) {
         // Never destroy what we cannot parse: the cached edit stays, and the photo is flagged.
@@ -373,6 +436,11 @@ export class FotufilmService extends BaseService {
         throw new FotufilmSidecarUnreadableException(reason, sidecarPath);
       }
       throw error;
+    }
+    if (text === undefined) {
+      // No sidecar, and nothing of ours to put in one.
+      await this.fotufilmEditRepository.replaceAll(asset.id, { edits, currentId });
+      return;
     }
     await this.replaceFile(sidecarPath, asset.originalPath, Buffer.from(text, 'utf8'));
 

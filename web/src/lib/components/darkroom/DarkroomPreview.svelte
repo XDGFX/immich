@@ -213,7 +213,7 @@
   };
 
   $effect(() => {
-    const request = requestFor($state.snapshot(darkroom.edit));
+    const request = requestFor($state.snapshot(darkroom.hover ?? darkroom.edit));
     const dragging = darkroom.dragging;
     if (status === 'ready') {
       renderer?.request(request, dragging).catch((error: unknown) => {

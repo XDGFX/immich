@@ -331,7 +331,13 @@ export const writeSidecar = (
       ` <rdf:RDF xmlns:rdf="${RDF_NS}">\n${seedDescription(seed)}${ours} </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end="w"?>\n`
     );
   }
+  return replaceOurs(host, ours);
+};
 
+/** The sidecar with every `ff:` property taken out and everything else kept as it was: no edit of ours. */
+export const removeOurEdits = (host: string): string => replaceOurs(host, '');
+
+const replaceOurs = (host: string, ours: string) => {
   let root: XmlElement;
   try {
     root = parseXml(host);

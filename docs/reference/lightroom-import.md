@@ -91,7 +91,7 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | `LensManualDistortionAmount`, `VignetteAmount`, `VignetteMidpoint` | `lens.manualDistortion`, `lens.vignetteAmount`, `lens.vignetteMidpoint` | approximated when moved | The engine's own shapes. A midpoint with amount 0 is exact (unused) |
 | `AutoLateralCA`, `Defringe*`, `ChromaticAberrationR`, `ChromaticAberrationB` | none | dropped when set (`lens-unsupported`) | Not in the engine request |
 | Lightroom's records (`Version`, `HasSettings`, `RawFileName`, `CameraProfileDigest`, `LensProfileSetup`, curve names, …) | none | exact | Not part of the look |
-| Transform and Upright, crop, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
+| Transform and Upright (`Perspective…`, `Upright…`), spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor. Transform has no part in the edit and no stage in the engine |
 | Local corrections: `MaskGroupBasedCorrections`, and Process 2012's `PaintBasedCorrections`, `GradientBasedCorrections`, `CircularGradientBasedCorrections` | `masks`: one mask per correction, with its brush, linear and radial components, their operations, Amount and local sliders (`lightroom/masks-import.ts`) | approximated | The local sliders and the fall-offs are the editor's own. Positions are the sensor's in Lightroom and are turned by the original's orientation; a turned radial gradient needs the photo's shape |
 | A range component of a mask (colour, luminance, depth) | left out of its mask | dropped, one flag per mask and kind | The mask then selects more than it did |
 | An AI selection (`Mask/Image`) | the mask is imported empty, with its sliders kept | dropped, one flag per mask | The selection cannot be found again here |
@@ -99,6 +99,10 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | A mask's Amount above 100 | `amount` 100 | approximated | The editor's Amount stops at 100 |
 | A mask's `LocalMoire`, `LocalDefringe` | kept in the mask (`moire`, `defringe`) | dropped (`mask-unrendered`), one flag per mask | The engine takes them and does not render them yet |
 | More masks, components, strokes or brush points than the engine takes (`MASK_LIMITS`) | kept whole in the edit | approximated (`mask-limits`), one flag | What is sent to the engine is thinned to fit (`toEngineMasks`), so the photograph still renders |
+| `HasCrop="True"` with `CropLeft`, `CropTop`, `CropRight`, `CropBottom`, `CropAngle` | `crop.left`, `.top`, `.right`, `.bottom`, `.angle` | exact (`crop`); approximated when beyond the part's range (0–1, ±45°) and limited; dropped (`crop-empty`) when the corners enclose nothing, leaving the whole photograph | Both take two opposite corners of the frame and its angle (engine/request/README.md, "Version 4: geometry"), but Lightroom's corners are of the image in the sensor's orientation: each is turned by the orientation Lightroom shows (the sidecar's `tiff:Orientation`, else the camera's), and a mirror reverses the angle |
+| `HasCrop="False"` and its crop settings | none | exact (`crop-off`) | Lightroom ignores them while the crop is off |
+| `tiff:Orientation` beyond the camera's own (turned in Lightroom) | `crop.quarterTurns`, `.mirror` | exact | The turns Lightroom adds to the orientation the engine's decode applied (`cameraOrientation`, from immich-render or the bundle, never Immich's stored value, which a sidecar's tag overrides); read beside `crs:` by `parseCrs`, outside the digest. Crop corners and mask positions are both turned by the orientation Lightroom shows |
+| `CropConstrainToWarp`, `CropConstrainToUnitSquare`, `CropUnit`, `CropWidth`, `CropHeight` | none | exact (bookkeeping) | How Lightroom's crop tool behaved, not the crop |
 | Anything else | none | exact at its default; dropped when moved | Unknown to the editor |
 
 ## Adding a mapping for a new control

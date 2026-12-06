@@ -63,6 +63,7 @@
     mdiClose,
     mdiCompare,
     mdiCreationOutline,
+    mdiCrop,
     mdiFilmstrip,
     mdiGrain,
     mdiImageFilterBlackWhite,
@@ -70,16 +71,18 @@
     mdiImageOutline,
     mdiLayersOutline,
     mdiPalette,
+    mdiPaletteSwatchOutline,
     mdiRestore,
     mdiSelectionEllipse,
     mdiStar,
+    mdiSync,
     mdiToggleSwitchOutline,
     mdiTune,
     mdiTuneVertical,
     mdiViewSplitVertical,
     mdiWhiteBalanceSunny,
   } from '@mdi/js';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { t } from 'svelte-i18n';
   import CameraProfilePicker from './CameraProfilePicker.svelte';
   import CuratedSlider from './CuratedSlider.svelte';
@@ -88,14 +91,23 @@
   import DarkroomStatus from './DarkroomStatus.svelte';
   import DarkroomVersions from './DarkroomVersions.svelte';
   import DevelopGroupEditor from './DevelopGroupEditor.svelte';
+  import DarkroomPresets from './DarkroomPresets.svelte';
+  import FilmBrowser from './FilmBrowser.svelte';
+  import { appliedPresetName, defaultPresetFor, presetStep, withPreset } from '#lib/darkroom/presets.ts';
+  import { getFotufilmPresetsQuery } from '#lib/queries/fotufilm-preset.query.ts';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import LensPanel from './LensPanel.svelte';
   import MaskPanel from './MaskPanel.svelte';
   import MaskStage from './MaskStage.svelte';
+  import DarkroomSync from './DarkroomSync.svelte';
+  import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import PanelSection from './PanelSection.svelte';
   import Scopes from './Scopes.svelte';
   import SegControl from './SegControl.svelte';
+  import CropOverlay from './CropOverlay.svelte';
+  import CropPanel from './CropPanel.svelte';
+  import { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
 
   let {
     asset: opened,
@@ -135,7 +147,21 @@
   let frame = $state.raw<Pixels>();
   /** The original as the preview opened it, for the Detail panel's 1:1 view. */
   let source = $state.raw<PreviewSource>();
+  /** The film browser is open over the right-hand column. */
+  let browsing = $state(false);
+  /** A preset's menu or the save-preset dialog is open. */
+  let presetsOpen = $state(false);
   let historyOpen = $state(false);
+  /** Crop mode's ratio and "Keep photo in frame", made each time crop mode opens. */
+  let cropSession = $state<CropSession>();
+  /** The preview's last frame when it is the whole photograph, which crop mode draws its frame over. */
+  let wholeFrame = $state.raw<Pixels>();
+  const toggleCrop = () => setMode(darkroom?.mode === 'crop' ? 'develop' : 'crop');
+  // svelte-ignore state_referenced_locally
+  let selection = $state.raw<FilmstripSelection>(selectOnly(opened.id));
+  let syncDialogOpen = $state(false);
+  let sync = $state<DarkroomSync>();
+  let filmstrip = $state<Filmstrip>();
 
   const ICONS: Record<PartName, string> = {
     film: mdiFilmstrip,
@@ -156,6 +182,9 @@
     version: mdiLayersOutline,
     cull: mdiStar,
     mask: mdiSelectionEllipse,
+    crop: mdiCrop,
+    preset: mdiPaletteSwatchOutline,
+    sync: mdiSync,
   };
 
   /** Files Lightroom keeps non-raw white balance for (a relative offset, not kelvin). */
@@ -200,13 +229,24 @@
   );
   const imports = $derived(loaded ? importFlagsFor(loaded, entries) : { flags: [], stale: false });
 
+  /**
+  The photograph as the engine decodes it, before any crop or turn of the edit's: immich-render's
+  word, else the bundle's. Never the asset's width and height, which are the last render's.
+  */
+  const photograph = $derived.by(() => {
+    if (original?.width && original.height) {
+      return { width: original.width, height: original.height };
+    }
+    return source ? source.engine.frameSize(source.image) : null;
+  });
+
   const toEntries = (edits: FotufilmEditsResponseDto) =>
     versionEntries(edits as unknown as VersionsInput, {
       raw: isRaw(),
       asShotWhite: original?.asShotWhite ?? null,
       lens: originalLens,
-      photo: asset.width && asset.height ? { width: asset.width, height: asset.height } : null,
-      orientation: Number(asset.exifInfo?.orientation) || 1,
+      photo: photograph,
+      cameraOrientation: original?.orientation ?? null,
     });
 
   /** Masking mode's state, for as long as this photo's session lasts. */
@@ -223,10 +263,58 @@
     frame ? frame.width / frame.height : asset.width && asset.height ? asset.width / asset.height : 1.5,
   );
 
-  /** Masks are drawn on the edit alone: masking mode leaves compare. */
-  const setMode = (mode: DarkroomMode) => {
-    if (!darkroom) {
+  /** The photograph's width ÷ height before the crop's own turns; a guess until the engine has said. */
+  const photoAspect = $derived(photograph ? photograph.width / photograph.height : 1.5);
+  $effect(() => {
+    if (cropSession && photograph) {
+      cropSession.photoAspect = photoAspect;
+    }
+  });
+
+  /** The lens correction crop mode's frame must stay inside, as the bundle is asked for it; null with none. */
+  const lensInCrop = $derived.by(() => {
+    if (darkroom?.mode !== 'crop' || !source) {
+      return null;
+    }
+    const { lens } = source.requestFor($state.snapshot(darkroom.edit) as Edit);
+    return lens ? JSON.stringify(lens) : null;
+  });
+  // Lens correction leaves the photograph's edges without pixels: the bundle says where they are,
+  // again whenever the lens changes, and an answer for a lens since changed is dropped.
+  $effect(() => {
+    const session = cropSession;
+    const opened = source;
+    if (!session) {
       return;
+    }
+    if (!lensInCrop || !opened || !darkroom) {
+      session.valid = null;
+      return;
+    }
+    let current = true;
+    const request = untrack(() => opened.requestFor($state.snapshot(darkroom!.edit) as Edit));
+    opened.engine
+      .validRegion(opened.image, request)
+      .then((polygon) => current && (session.valid = polygon))
+      // A lens the bundle refuses is not rendered either, so the whole photograph has pixels.
+      .catch(() => current && (session.valid = null));
+    return () => {
+      current = false;
+    };
+  });
+
+  /**
+  One mode at a time. Crop mode starts a session on the photograph's own shape; masks are drawn on
+  the edit alone, so masking mode leaves compare.
+  */
+  const setMode = (mode: DarkroomMode) => {
+    if (!darkroom || darkroom.mode === mode) {
+      return;
+    }
+    if (mode === 'crop') {
+      const keepInFrame = cropSession?.keepInFrame ?? true;
+      cropSession = new CropSession(darkroom, photoAspect);
+      cropSession.keepInFrame = keepInFrame;
     }
     darkroom.mode = mode;
     if (mode === 'masks') {
@@ -342,13 +430,37 @@
     lensFailed = null;
     versionsOpen = false;
     statusOpen = false;
+    browsing = false;
+    presetsOpen = false;
     void describe(photo);
+    const presets = queryClient.fetchQuery(getFotufilmPresetsQuery()).catch(() => []);
     const edits = await queryClient.fetchQuery(getFotufilmEditsQuery(photo.id));
+    const defaultPreset = defaultPresetFor(toEntries(edits), await presets);
     if (photo.id !== asset.id) {
       return;
     }
     applyResponse(edits);
     show(openingEntry(entries));
+    // An original with no edit of any kind opens on Camera original with the default preset as the
+    // first step: unsaved until Save, and undo goes back to Camera original.
+    // Set by show() and describe() since this function reset them, which TypeScript cannot see.
+    const room = darkroom as Darkroom | undefined;
+    const described = original as FotufilmOriginalResponseDto | null;
+    if (defaultPreset && room) {
+      const profiles = described && !described.problem ? described.cameraProfiles : null;
+      room.replace(
+        withPreset($state.snapshot(room.edit) as Edit, defaultPreset, profiles),
+        presetStep(defaultPreset.name, { isDefault: true }),
+        'preset',
+      );
+    }
+  };
+
+  const closeBrowser = () => {
+    browsing = false;
+    if (darkroom) {
+      darkroom.hover = null;
+    }
   };
 
   onMount(() => {
@@ -424,6 +536,7 @@
       loaded,
       newId,
       createdInSession,
+      presetName: appliedPresetName(darkroom.steps),
       filmName: edit.parts.film.enabled ? stockName(edit.parts.film.stock) : undefined,
       now: new Date(),
     });
@@ -527,7 +640,10 @@
           return () => void (event.shiftKey ? room.redo() : room.undo());
         }
         case 's': {
-          return () => void save();
+          return event.shiftKey ? () => sync?.openDialog() : () => void save();
+        }
+        case 'a': {
+          return event.shiftKey ? undefined : () => (selection = pickFrames(selection, frames, 'all', asset.id));
         }
       }
       return;
@@ -543,11 +659,19 @@
       return maskKey;
     }
     switch (key) {
+      case 'r':
+      case 'R': {
+        return toggleCrop;
+      }
       case 'Escape': {
         return () => {
           if (versionsOpen || statusOpen) {
             versionsOpen = false;
             statusOpen = false;
+          } else if (presetsOpen) {
+            presetsOpen = false;
+          } else if (browsing) {
+            closeBrowser();
           } else if (!room.leaveMode()) {
             close();
           }
@@ -584,7 +708,21 @@
       return;
     }
     event.stopPropagation();
+    // The sync dialog takes every key but Escape, which closes it.
+    if (syncDialogOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        syncDialogOpen = false;
+      }
+      return;
+    }
     if (isTyping(event.target)) {
+      // Esc in the film browser's search or a preset's name field closes them all the same.
+      if (event.key === 'Escape' && (browsing || presetsOpen)) {
+        event.preventDefault();
+        presetsOpen = false;
+        closeBrowser();
+      }
       return;
     }
     // While the next photo loads, only moving on and closing work.
@@ -653,6 +791,7 @@
         onchange={setMode}
         options={[
           { value: 'develop', label: $t('darkroom_develop'), icon: mdiTune },
+          { value: 'crop', label: $t('darkroom_crop_mode'), icon: mdiCrop },
           { value: 'masks', label: $t('darkroom_mode_masks'), icon: mdiSelectionEllipse },
         ]}
       />
@@ -707,7 +846,15 @@
     <aside class="left" class:gone={darkroom?.panelsHidden} aria-label={$t('darkroom_presets')}>
       <div class="pane">
         <h2 class="section">{$t('darkroom_presets')}</h2>
-        <p class="note">{$t('darkroom_no_presets')}</p>
+        {#if darkroom}
+          <DarkroomPresets
+            {darkroom}
+            assetId={asset.id}
+            cameraProfiles={original && !original.problem ? original.cameraProfiles : null}
+            lens={originalLens}
+            bind:open={presetsOpen}
+          />
+        {/if}
         <button
           type="button"
           class="history-head"
@@ -740,26 +887,43 @@
 
     <main class="centre">
       {#if darkroom}
-        {#key asset.id}
-          <DarkroomPreview
-            {asset}
-            {darkroom}
-            cameraProfile={preview.render}
-            {originalLens}
-            overlay={darkroom.mode === 'masks' ? maskStage : undefined}
-            onframe={(pixels) => (frame = pixels)}
-            onsource={(opened) => (source = opened)}
-            onprofile={(state) => {
-              engineProfiles = state.engine;
-              profileFailed = state.failed;
-            }}
-            onlensfailed={(profile) => (lensFailed = profile)}
-          />
-        {/key}
+        <div class="stage-wrap">
+          {#key asset.id}
+            <DarkroomPreview
+              {asset}
+              {darkroom}
+              cameraProfile={preview.render}
+              {originalLens}
+              overlay={darkroom.mode === 'masks' ? maskStage : undefined}
+              onframe={(pixels, whole) => {
+                frame = pixels;
+                wholeFrame = whole ? pixels : undefined;
+              }}
+              onsource={(opened) => (source = opened)}
+              onprofile={(state) => {
+                engineProfiles = state.engine;
+                profileFailed = state.failed;
+              }}
+              onlensfailed={(profile) => (lensFailed = profile)}
+            />
+          {/key}
+          {#if darkroom.mode === 'crop' && cropSession}
+            <CropOverlay {asset} session={cropSession} pixels={wholeFrame} />
+          {/if}
+        </div>
       {:else}
         <div class="stage-placeholder"></div>
       {/if}
       <div class="strip-bar">
+        <DarkroomSync
+          bind:this={sync}
+          bind:dialogOpen={syncDialogOpen}
+          {darkroom}
+          {asset}
+          {frames}
+          {selection}
+          onsettle={() => void filmstrip?.reload()}
+        />
         <button
           type="button"
           class="ghost small"
@@ -769,7 +933,16 @@
       </div>
       <div class="fold" class:open={!darkroom?.filmstripHidden} inert={darkroom?.filmstripHidden}>
         <div class="fold-inner">
-          <Filmstrip {asset} bind:frames onselect={select} />
+          <Filmstrip
+            bind:this={filmstrip}
+            {asset}
+            bind:frames
+            bind:selection
+            progress={sync?.job.progress ?? new Map()}
+            canSync={sync?.canSync() ?? false}
+            onselect={select}
+            onsync={() => sync?.openDialog()}
+          />
         </div>
       </div>
     </main>
@@ -794,7 +967,9 @@
     >
       <div class="pane">
         <Scopes {frame} />
-        {#if darkroom}
+        {#if darkroom?.mode === 'crop' && cropSession}
+          <CropPanel session={cropSession} ondone={toggleCrop} />
+        {:else if darkroom}
           {const room = darkroom}
           <CameraProfilePicker
             profile={room.edit.parts.cameraProfile.name}
@@ -836,6 +1011,7 @@
               {#if panel.part === 'film'}
                 <FilmCurrent
                   stock={room.edit.parts.film.stock}
+                  onopen={() => (browsing = true)}
                   onchange={(stock) =>
                     room.change(
                       'film',
@@ -879,6 +1055,9 @@
         {/if}
       </div>
     </aside>
+    {#if darkroom && browsing && !darkroom.panelsHidden}
+      <FilmBrowser {darkroom} assetId={asset.id} onclose={closeBrowser} />
+    {/if}
   </div>
 </div>
 
@@ -1042,6 +1221,13 @@
   .stage-placeholder {
     flex: 1;
   }
+  .stage-wrap {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
   .strip-bar {
     display: flex;
     justify-content: flex-end;
@@ -1051,11 +1237,6 @@
     margin: 0;
     font-size: var(--title-size);
     font-weight: var(--title-weight);
-  }
-  .note {
-    margin: 8px 0 18px;
-    color: var(--muted);
-    font-size: 13px;
   }
   .count {
     color: var(--muted);

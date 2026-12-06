@@ -16,6 +16,8 @@ import { DownloadController } from 'src/controllers/download.controller.js';
 import { DuplicateController } from 'src/controllers/duplicate.controller.js';
 import { FaceController } from 'src/controllers/face.controller.js';
 import { FotufilmCopyController } from 'src/controllers/fotufilm-copy.controller.js';
+import { FotufilmPresetController } from 'src/controllers/fotufilm-preset.controller.js';
+import { FotufilmSyncController } from 'src/controllers/fotufilm-sync.controller.js';
 import { FotufilmController } from 'src/controllers/fotufilm.controller.js';
 import { IntegrityAdminController } from 'src/controllers/integrity-admin.controller.js';
 import { JobController } from 'src/controllers/job.controller.js';
@@ -99,4 +101,6 @@ export const controllers = [
   // Immich fork
   FotufilmController,
   FotufilmCopyController,
+  FotufilmPresetController,
+  FotufilmSyncController,
 ];

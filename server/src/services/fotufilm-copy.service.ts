@@ -28,18 +28,14 @@ import {
   settleCutoffs,
   staleTemporariesOf,
 } from 'src/services/fotufilm-files.js';
-import { LightroomSourceError, findLightroomSources } from 'src/services/fotufilm-lightroom.js';
+import { LightroomSourceError, findLightroomSources, lightroomContext } from 'src/services/fotufilm-lightroom.js';
 import type { JobOf } from 'src/types.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { handlePromiseError } from 'src/utils/misc.js';
 
 const SETTLE_CRON_NAME = 'FotufilmRenderedCopies';
 
-type CopyAsset = {
-  id: string;
-  originalPath: string;
-  exifInfo?: { rating: number | null; orientation?: string | null } | null;
-};
+type CopyAsset = { id: string; originalPath: string; exifInfo?: { rating: number | null } | null };
 
 /**
 Immich fork: rendered copies (GLOSSARY.md). The current edit is written as `<original>.edit.jpg` beside
@@ -229,16 +225,10 @@ export class FotufilmCopyService extends BaseService {
     if (!source) {
       return;
     }
-    // Imported with what the editor imports with (Darkroom.svelte), or the copy would not be the edit
-    // the editor opens: the as-shot white, the original's lens, and its shape and orientation for masks.
-    const { asShotWhite, lens, width, height } = await this.fotufilmRenderRepository.original(asset.originalPath);
-    const imported = importLightroom(source.settings, {
-      raw: mimeTypes.isRaw(asset.originalPath),
-      asShotWhite,
-      lens,
-      photo: { width, height },
-      orientation: Number(asset.exifInfo?.orientation) || 1,
-    });
+    const imported = importLightroom(
+      source.settings,
+      await lightroomContext(this.fotufilmRenderRepository, asset.originalPath),
+    );
     // The original's id keeps its grain the same each time the job renders it.
     const edit = lightroomEdit(imported, { id: asset.id, name: '', processVersion: PROCESS_VERSION });
     return isUnedited(edit) ? undefined : edit;

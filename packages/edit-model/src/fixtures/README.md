@@ -41,3 +41,4 @@ real, because the import keys on them.
 | `detail-vignette-grade.xmp`   | Sharpening, noise reduction, texture, clarity and dehaze, the post-crop vignette, split toning and Color Grading beyond it      |
 | `lens-profile-other-lens.xmp` | A lens profile set by hand and switched on, its three scales, manual distortion and vignetting, lateral CA and purple defringe  |
 | `lens-profile-off.xmp`        | A lens profile set by hand and switched off, with a distortion scale recorded                                                   |
+| `straightened-crop.xmp`       | A crop straightened by a few degrees, with Lightroom's crop bookkeeping                                                         |

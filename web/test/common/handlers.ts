@@ -166,6 +166,29 @@ export const createHandlers = (data: MockData): Handlers => {
       status: 404,
       json: { message: 'No profiles folder', code: 'lens-unavailable' },
     }),
+    startFotufilmSync: ({ body }) => ({ status: 201, json: data.startFotufilmSync(body) }),
+    getFotufilmSyncs: () => ({ json: data.getFotufilmSyncs() }),
+    getFotufilmSync: ({ params }) => {
+      const sync = data.getFotufilmSync(params.id);
+      return sync ? { json: sync } : notFound;
+    },
+    cancelFotufilmSync: ({ params }) => {
+      const sync = data.cancelFotufilmSync(params.id);
+      return sync ? { json: sync } : notFound;
+    },
+    undoFotufilmSync: ({ params }) => {
+      const sync = data.undoFotufilmSync(params.id);
+      return sync ? { json: sync } : notFound;
+    },
+    getFotufilmPresets: () => ({ json: data.getFotufilmPresets() }),
+    createFotufilmPreset: ({ body }) => ({ status: 201, json: data.createFotufilmPreset(body) }),
+    updateFotufilmPreset: ({ params, body }) => {
+      const preset = data.updateFotufilmPreset(params.id, body);
+      return preset ? { json: preset } : notFound;
+    },
+    deleteFotufilmPreset: ({ params }) => (data.deleteFotufilmPreset(params.id) ? { status: 204 } : notFound),
+    // The logos are private: no maker has one unless a spec serves it.
+    getFotufilmMakerLogo: () => notFound,
 
     getAllSharedLinks: () => ({ json: data.sharedLinkList() }),
     getMySharedLink: ({ params = {} }) => {

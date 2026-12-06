@@ -5,6 +5,7 @@ import { childElements, parseXml, textOf, type XmlElement } from '../xml.js';
 
 export const CRS_NS = 'http://ns.adobe.com/camera-raw-settings/1.0/';
 const RDF_NS = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
+const TIFF_NS = 'http://ns.adobe.com/tiff/1.0/';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 
 /** A nested XMP value: text, a list (rdf:Seq / rdf:Bag) or a struct whose fields are keyed by local name. */
@@ -26,6 +27,12 @@ export interface CrsSettings {
    * ("PaintBasedCorrections" -> one struct per correction, with its nested mask lists).
    */
   structs: Record<string, XmpValue[]>;
+  /**
+   * The packet's `tiff:Orientation` (1–8): how Lightroom shows the photograph, the camera's
+   * orientation plus any turns made in Lightroom. Absent when the packet has none. Not part of the
+   * digest.
+   */
+  orientation?: number;
 }
 
 const isRdf = (element: XmlElement, local: string) => element.uri === RDF_NS && element.local === local;
@@ -146,19 +153,28 @@ export const parseCrs = (text: string): CrsSettings | null => {
     settings.values[key] = textOf(element).trim();
   };
 
+  let orientation: string | undefined;
   for (const description of topDescriptions(root)) {
     for (const attribute of description.attributes) {
       if (attribute.uri === CRS_NS) {
         settings.values[attribute.local] = attribute.value;
+      } else if (attribute.uri === TIFF_NS && attribute.local === 'Orientation') {
+        orientation = attribute.value;
       }
     }
     for (const child of childElements(description)) {
       if (child.uri === CRS_NS) {
         readProperty(child, child.local);
+      } else if (child.uri === TIFF_NS && child.local === 'Orientation') {
+        orientation = textOf(child);
       }
     }
   }
 
   const hasCrs = Object.keys(settings.values).length > 0 || Object.keys(settings.lists).length > 0;
+  const turned = Number(orientation?.trim());
+  if (Number.isInteger(turned) && turned >= 1 && turned <= 8) {
+    settings.orientation = turned;
+  }
   return hasCrs ? settings : null;
 };

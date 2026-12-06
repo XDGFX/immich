@@ -20,6 +20,8 @@ import {
 import type { OriginalLens } from '../lens.js';
 import type { MaskLimit } from '../mask-limits.js';
 import type { PhotoSize } from '../masks.js';
+import { lightroomTurns } from '../orientation.js';
+import { importCrop } from './crop.js';
 import type { CrsSettings } from './crs.js';
 import {
   applyLightroomDefaults,
@@ -36,7 +38,7 @@ import { AS_SHOT, relativeWhiteBalance, TINT_TO_EDIT, type Chromaticity } from '
 export type FlagKind = 'exact' | 'approximated' | 'dropped';
 
 /** What the editor has no control for yet, by what it is. */
-export type MissingFeature = 'lens' | 'transform' | 'crop' | 'retouch';
+export type MissingFeature = 'lens' | 'transform' | 'retouch';
 
 /** Why a setting is flagged as it is, with the values a sentence about it needs. */
 export type ImportReason =
@@ -107,6 +109,10 @@ export type ImportReason =
     }
   /** Lateral chromatic aberration removal and defringe, which the engine does not have. */
   | { code: 'lens-unsupported' }
+  /** A crop setting copied across (`limitedTo` when beyond the part's range), or ignored as the crop is off. */
+  | { code: 'crop'; limitedTo: number | null }
+  | { code: 'crop-off' }
+  | { code: 'crop-empty' }
   | { code: 'not-yet'; feature: MissingFeature }
   /** A container of local corrections imported as `count` masks, whose adjustments approximate Lightroom's. */
   | { code: 'masks'; count: number }
@@ -145,10 +151,18 @@ export type ImportContext = {
   asShotWhite: Chromaticity | null;
   /** What immich-render says of the original's lens (`GET /original`); null or absent when unknown. */
   lens?: OriginalLens | null;
-  /** The turned photograph's size, for a mask's turned radial gradient; only its shape matters. */
+  /**
+   * The engine's photograph's size, as its decode turned it and before any turn of the crop's, for a
+   * mask's turned radial gradient; only its shape matters.
+   */
   photo?: PhotoSize | null;
-  /** The EXIF orientation (1–8) from the sensor's image to the turned photograph, for mask positions. */
-  orientation?: number | null;
+  /**
+   * The EXIF orientation (1–8) the engine's decode applied to make its photograph, from the engine
+   * (`GET /original`, the bundle's image information). Never Immich's stored orientation, which a
+   * sidecar's `tiff:Orientation` overrides. Null or absent when unknown: Lightroom's own is then
+   * taken as the camera's, so no turn is added.
+   */
+  cameraOrientation?: number | null;
 };
 
 /** Whether a sidecar's or file's `crs:` is a Lightroom edit at all. */
@@ -274,7 +288,6 @@ const LEGACY = new Set([
 const NOT_YET: { test: RegExp; feature: MissingFeature }[] = [
   { test: /^(LensProfile|LensManual|AutoLateralCA|Defringe|Vignette(Amount|Midpoint))/, feature: 'lens' },
   { test: /^(Perspective|Upright)/, feature: 'transform' },
-  { test: /^(HasCrop|Crop)/, feature: 'crop' },
   { test: /^(RetouchAreas|RetouchInfo|RedEyeInfo)$/, feature: 'retouch' },
 ];
 
@@ -455,6 +468,10 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     flag(item.setting, item.kind, item.reason);
   }
 
+  for (const item of importCrop(settings, parts, context.cameraOrientation ?? null)) {
+    flag(item.setting, item.kind, item.reason);
+  }
+
   const treatment = settings.values.Treatment?.trim();
   const grayscale = /^true$/i.test(settings.values.ConvertToGrayscale ?? '');
   const monochrome = profile.monochrome || /^Black & White$/i.test(treatment ?? '') || grayscale;
@@ -530,7 +547,13 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     flag(item.setting, item.kind, item.reason);
   }
 
-  const local = importMasks(settings, context);
+  // Masks sit in the photograph as Lightroom shows it, which is the crop's turned photograph.
+  const { shown, added } = lightroomTurns(settings.orientation, context.cameraOrientation ?? null);
+  const { photo } = context;
+  const local = importMasks(settings, {
+    photo: photo && added.turns % 2 === 1 ? { width: photo.height, height: photo.width } : photo,
+    turns: shown,
+  });
   parts.masks = local.masks;
   for (const item of local.flags) {
     flag(item.setting, item.kind, item.reason);

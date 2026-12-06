@@ -7,10 +7,28 @@ import type { Translations } from 'svelte-i18n';
 export type CompareMode = 'edit' | 'split' | 'side';
 
 /** What a history entry did, which picks its icon. */
-export type StepKind = 'slider' | 'switch' | 'film' | 'profile' | 'version' | 'reset' | 'cull' | 'mask';
+export type StepKind =
+  | 'slider'
+  | 'switch'
+  | 'film'
+  | 'profile'
+  | 'version'
+  | 'reset'
+  | 'cull'
+  | 'mask'
+  | 'crop'
+  | 'preset'
+  | 'sync';
 
-/** Develop shows the panels; masking mode (K, M) the mask tools, list and local sliders. */
-export type DarkroomMode = 'develop' | 'masks';
+/** Steps that act outside the edit (culling, a sync), undone and redone by their own calls. */
+export type ActionKind = 'cull' | 'sync';
+
+/**
+Develop shows the panels; crop mode (R) the crop frame and its tools; masking mode (K, M) the mask
+tools, list and local sliders. One at a time.
+*/
+export const DARKROOM_MODES = ['develop', 'crop', 'masks'] as const;
+export type DarkroomMode = (typeof DARKROOM_MODES)[number];
 
 /** Which version the darkroom shows (its key in the version menu), and the id a new edit from it takes. */
 export type Loaded = { key: string; newId: string };
@@ -24,14 +42,25 @@ export type StepLabel = {
 
 export type Step =
   | {
-      kind: Exclude<StepKind, 'cull'>;
+      kind: Exclude<StepKind, ActionKind>;
       label: StepLabel;
       before: Edit;
       after: Edit;
       /** For a version picked: which was loaded before and after. */
       loaded?: { before: Loaded; after: Loaded };
     }
-  | { kind: 'cull'; label: StepLabel; undo: () => Promise<void>; redo: () => Promise<void> };
+  | ActionStep;
+
+export type ActionStep = {
+  kind: ActionKind;
+  label: StepLabel;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  /** A sync's entry: the id of the sync that made it, kept through redos. */
+  key?: string;
+};
+
+const isAction = (step: Step): step is ActionStep => 'undo' in step;
 
 const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
 const same = (a: Edit, b: Edit) => JSON.stringify($state.snapshot(a)) === JSON.stringify($state.snapshot(b));
@@ -55,6 +84,8 @@ export class Darkroom {
   dragging = $state(false);
   /** While "Hold to compare" is held: the process version the preview renders the edit with. */
   processPreview = $state<number | null>(null);
+  /** While a stock or preset is hovered: the edit the preview shows instead, never saved. */
+  hover = $state<Edit | null>(null);
   mode = $state<DarkroomMode>('develop');
 
   /** The version shown. Picking another is a step, so unsaved work before it is one undo away. */
@@ -97,7 +128,7 @@ export class Darkroom {
     change(this.edit);
   }
 
-  commit(label: StepLabel, kind: Exclude<StepKind, 'cull'> = 'slider') {
+  commit(label: StepLabel, kind: Exclude<StepKind, ActionKind> = 'slider') {
     const before = this.#dragFrom;
     this.#dragFrom = undefined;
     this.dragging = false;
@@ -113,10 +144,23 @@ export class Darkroom {
     key: keyof Part<P> & string,
     value: Part<P>[typeof key],
     label: StepLabel,
-    kind: Exclude<StepKind, 'cull'>,
+    kind: Exclude<StepKind, ActionKind>,
   ) {
     this.set(part, key, value);
     this.commit(label, kind);
+  }
+
+  /** A whole new edit made at once (a preset applied, a crop committed), recorded as one step. */
+  replace(edit: Edit, label: StepLabel, kind: Exclude<StepKind, ActionKind>) {
+    this.#dragFrom = undefined;
+    this.dragging = false;
+    this.hover = null;
+    const before = clone(this.edit);
+    if (same(before, edit)) {
+      return;
+    }
+    this.edit = clone(edit);
+    this.#push({ kind, label, before, after: clone(edit) });
   }
 
   /** A panel's on/off switch, which also compares that panel's contribution. */
@@ -139,6 +183,18 @@ export class Darkroom {
     this.#push({ kind: 'cull', label, undo, redo });
   }
 
+  /** A finished or cancelled sync: one entry, whose undo reverses the whole sync. */
+  recordSync(key: string, label: StepLabel, undo: () => Promise<void>, redo: () => Promise<void>) {
+    this.#push({ kind: 'sync', key, label, undo, redo });
+  }
+
+  /** Removes a sync's entry once its Undo toast has reversed it outside the history. */
+  forgetSync(key: string) {
+    const kept = (step: Step) => !(isAction(step) && step.kind === 'sync' && step.key === key);
+    this.steps = this.steps.filter(kept);
+    this.undone = this.undone.filter(kept);
+  }
+
   #push(step: Step) {
     this.steps = [...this.steps, step];
     this.undone = [];
@@ -151,7 +207,7 @@ export class Darkroom {
     }
     this.steps = this.steps.slice(0, -1);
     this.undone = [step, ...this.undone];
-    if (step.kind === 'cull') {
+    if (isAction(step)) {
       await step.undo();
       return;
     }
@@ -168,7 +224,7 @@ export class Darkroom {
     }
     this.undone = rest;
     this.steps = [...this.steps, step];
-    if (step.kind === 'cull') {
+    if (isAction(step)) {
       await step.redo();
       return;
     }

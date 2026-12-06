@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FORMAT_VERSION, newEdit, type Edit } from './edit.js';
 import { MigrationError, migrate } from './migrations.js';
-import { readSidecar, SidecarWriteError, writeSidecar, type SidecarRead } from './sidecar.js';
+import { readSidecar, removeOurEdits, SidecarWriteError, writeSidecar, type SidecarRead } from './sidecar.js';
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -67,6 +67,15 @@ describe('ff: sidecars', () => {
     expect(readSidecar(xml)).toEqual({ kind: 'edits', edits: [plain(), gold()], currentId: gold().id });
   });
 
+  it('reads back a crop, straightened, turned and mirrored', () => {
+    const cropped = plain();
+    cropped.parts.crop = { top: 0.05, left: 0.1, bottom: 0.85, right: 0.9, angle: -2.84, quarterTurns: 3, mirror: true };
+
+    const xml = writeSidecar(undefined, { edits: [cropped], currentId: cropped.id });
+
+    expect(readSidecar(xml)).toEqual({ kind: 'edits', edits: [cropped], currentId: cropped.id });
+  });
+
   it('reads our edits in the attribute form Lightroom Classic rewrites structs into', () => {
     expect(readSidecar(fixture('lightroom-classic-rewrite-of-ours.xmp'))).toEqual({
       kind: 'edits',
@@ -107,6 +116,17 @@ describe('ff: sidecars', () => {
     expect(crsAttributes(xml)).toEqual(crsAttributes(host));
     expect(crsAttributes(xml)).toHaveLength(220);
     expect(xml).toContain(crsElements(host));
+  });
+
+  it("takes our edits out of Lightroom's sidecar and keeps all of its crs: settings", () => {
+    const host = fixture('lightroom-classic-rewrite-of-ours.xmp');
+
+    const xml = removeOurEdits(host);
+
+    expect(readSidecar(xml)).toEqual({ kind: 'none' });
+    expect(xml).not.toMatch(/<ff:|\sff:\w+=/);
+    expect(crsAttributes(xml)).toEqual(crsAttributes(host));
+    expect(xml.match(/<crs:\w+/g)).toEqual(host.match(/<crs:\w+/g));
   });
 
   it('replaces the edits on every write rather than adding to them', () => {
