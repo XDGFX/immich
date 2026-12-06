@@ -1,7 +1,7 @@
 // Immich fork: a mask's sliders as the Safelight slider draws them. Ranges and defaults come from
 // the edit model's local adjustments; this adds only labels, ramps and formatting.
 import type { Control, Ramp } from '#lib/darkroom/controls.ts';
-import { LOCAL_GROUPS, MASK_AMOUNT, type LocalGroup } from '@immich/edit-model';
+import { LOCAL_GROUPS, MASK_AMOUNT, UNRENDERED_LOCALS, type LocalGroup } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
@@ -38,8 +38,6 @@ const LOOKS: Record<string, Look> = {
   dehaze: { label: 'darkroom_mask_dehaze', ramp: grey('#8a8a8a', '#3c3c3c') },
   sharpness: { label: 'darkroom_mask_sharpness', ramp: grey() },
   noise: { label: 'darkroom_mask_noise', ramp: grey() },
-  moire: { label: 'darkroom_mask_moire', ramp: grey() },
-  defringe: { label: 'darkroom_mask_defringe', ramp: grey() },
 };
 
 /** A local slider is not a part's field; the slider only reads the rest. */
@@ -62,7 +60,10 @@ export const GROUP_LABELS: Record<LocalGroup, Translations> = {
   detail: 'darkroom_mask_group_detail',
 };
 
-/** The local slider groups, in the edit model's order. */
+/**
+ * The local slider groups, in the edit model's order. A local adjustment the engine does not render
+ * yet (moiré, defringe) has no slider: an imported mask keeps its value, and the import says so.
+ */
 export const LOCAL_CONTROLS: { group: LocalGroup; label: Translations; controls: Control[] }[] = (
   Object.entries(LOCAL_GROUPS) as [
     LocalGroup,
@@ -71,7 +72,9 @@ export const LOCAL_CONTROLS: { group: LocalGroup; label: Translations; controls:
 ).map(([group, fields]) => ({
   group,
   label: GROUP_LABELS[group],
-  controls: Object.entries(fields).map(([key, field]) => local(key, field)),
+  controls: Object.entries(fields)
+    .filter(([key]) => !UNRENDERED_LOCALS.includes(key))
+    .map(([key, field]) => local(key, field)),
 }));
 
 export const AMOUNT_CONTROL: Control = {
