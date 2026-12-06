@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url'
 import { parseEngineRequest } from '../../request/engine-request.mjs'
 import { geometryPlan, sourceBounds } from '../../request/geometry.mjs'
 import { dngWarpModel, lensTable, rw2DistortionModel } from '../../request/lens-model.mjs'
+import { lensModelFor } from '../../request/lens.mjs'
+import { createLensProfileStore, lcpDigest, readLensProfileBlob } from '../../render/lens-profiles.mjs'
+import { syntheticLCP } from '../../render/synthetic-lens-profiles.mjs'
 import { render } from './reference.mjs'
 
 const out = resolve(process.argv[2] ?? join(fileURLToPath(new URL('../..', import.meta.url)), 'build', 'geometry-cases'))
@@ -73,5 +76,27 @@ add('scales-and-manual', { lens: { builtIn: true, distortionScale: 160, vignetti
   model: { ...dngWarpModel({ width: 240, height: 160, centre: [0.5, 0.5], planes: [[0.97, 0.02, 0, 0]] }), attenuation: (r) => 1 / (1 + 0.5 * (r / 144) ** 2), vignetting: true },
 })
 add('vignette-only', { lens: { vignetteAmount: -60, vignetteMidpoint: 70 } }, { scale: 0.75 })
+// An Adobe lens profile found by its digest alone: a synthetic .lcp in a profiles folder under a
+// name the request does not give, through immich-render's store, its blob and the radial model.
+{
+  const folder = join(out, 'profiles', 'LensProfiles', '1.0', 'Test Maker')
+  mkdirSync(folder, { recursive: true })
+  const text = syntheticLCP({
+    entries: [{ focalLength: 18, apertureValue: 4, distance: 0.5, sensorFormatFactor: 1.5,
+      perspective: { focalLengthX: 0.75, centre: [0.51, 0.49], radial: [-0.08, 0.01, -0.002], tangential: [0.001, -0.001] },
+      vignette: { focalLengthX: 0.75, params: [-0.3, 0.05, 0] } }],
+  })
+  writeFileSync(join(folder, 'Stored Under Another Name - RAW.lcp'), text)
+  const digest = lcpDigest(Buffer.from(text))
+  const store = createLensProfileStore(join(out, 'profiles'))
+  const profile = { source: 'adobe', digest, file: 'What The Request Calls It.lcp' }
+  const found = await store.find(profile)
+  if (found?.file !== 'Stored Under Another Name - RAW.lcp') throw new Error('the synthetic profile was not found by its digest')
+  const adobe = readLensProfileBlob(await store.blob(profile))
+  const request = { lens: { profile } }
+  const model = lensModelFor(parseEngineRequest(request).lens, { decoded: { width: 240, height: 160 }, lensData: { focalLength: 18, aperture: 4, distance: 0.5 }, adobe })
+  if (!model?.distortion || !model.vignetting) throw new Error('the synthetic profile should correct distortion and vignetting')
+  add('adobe-profile-by-digest', request, { model })
+}
 writeFileSync(join(out, 'geometry.txt'), lines.join('\n') + '\n')
 console.log(`${lines.length} geometry cases in ${out}`)
