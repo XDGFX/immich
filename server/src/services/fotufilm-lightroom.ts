@@ -111,6 +111,12 @@ type SourceReaders = {
 };
 
 /** The original's folder or its own XMP could not be read: whether it has a Lightroom edit is unknown. */
+/** An original's EXIF orientation (1–8) as Immich stores it (text), or null when it has none. */
+export const exifOrientation = (exifInfo?: { orientation?: string | null } | null) => {
+  const value = Number(exifInfo?.orientation);
+  return Number.isInteger(value) && value >= 1 && value <= 8 ? value : null;
+};
+
 export class LightroomSourceError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);

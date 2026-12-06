@@ -206,7 +206,7 @@ const PAINT: Record<string, string[]> = {
 };
 
 const PLACES: Record<string, string[]> = {
-  warm: ['Broome', 'Byron', 'Uluru', 'Noosa', 'Kalgoorlie', 'Margaret River'],
+  warm: ['Broome', 'Byron', 'Alice Springs', 'Noosa', 'Kalgoorlie', 'Margaret River'],
   cool: ['Hobart', 'Katoomba', 'Ballarat', 'Cradle Mountain', 'Albany'],
   neutral: ['Canberra', 'Adelaide', 'Geelong', 'Toowoomba'],
   'black and white': ['Flinders Lane', 'Fremantle', 'Port Arthur', 'Hosier Lane'],

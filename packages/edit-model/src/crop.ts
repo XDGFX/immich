@@ -25,21 +25,36 @@ const turn = ({ x, y }: Point, degrees: number): Point => {
 
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
 
-export const frameOf = ({ left, top, right, bottom, angle }: CropPart): Frame => ({
-  cx: (left + right) / 2,
-  cy: (top + bottom) / 2,
-  w: right - left,
-  h: bottom - top,
-  angle,
-});
+/**
+ * The frame a crop part states on a turned photograph of `aspect`. Lightroom's four numbers are two
+ * opposite corners of the turned frame, (left, top) and (right, bottom), not its edges: the engine's
+ * `cropFrame` (engine/request/geometry.mjs) reads them so, and this must agree with it.
+ */
+export const frameOf = ({ left, top, right, bottom, angle }: CropPart, aspect: number): Frame => {
+  const c = Math.cos(radians(angle));
+  const s = Math.sin(radians(angle));
+  const dx = (right - left) * aspect;
+  const dy = bottom - top;
+  return {
+    cx: (left + right) / 2,
+    cy: (top + bottom) / 2,
+    w: Math.abs(dx * c + dy * s) / aspect,
+    h: Math.abs(-dx * s + dy * c),
+    angle,
+  };
+};
 
-export const edgesOf = (frame: Frame): Pick<CropPart, 'top' | 'left' | 'bottom' | 'right' | 'angle'> => ({
-  left: round(frame.cx - frame.w / 2),
-  top: round(frame.cy - frame.h / 2),
-  right: round(frame.cx + frame.w / 2),
-  bottom: round(frame.cy + frame.h / 2),
-  angle: round(frame.angle) || 0,
-});
+/** The crop part's numbers for a frame: its top-left and bottom-right corners, and its angle. */
+export const edgesOf = (frame: Frame, aspect: number): Pick<CropPart, 'top' | 'left' | 'bottom' | 'right' | 'angle'> => {
+  const [topLeft, , bottomRight] = corners(frame, aspect);
+  return {
+    left: round(topLeft.x),
+    top: round(topLeft.y),
+    right: round(bottomRight.x),
+    bottom: round(bottomRight.y),
+    angle: round(frame.angle) || 0,
+  };
+};
 
 /** The turned frame's corners as fractions of the photograph, clockwise from its top left. */
 export const corners = (frame: Frame, aspect: number): Point[] =>
@@ -57,10 +72,10 @@ export const corners = (frame: Frame, aspect: number): Point[] =>
 export const ratioOf = (frame: Frame, aspect: number) => (frame.w * aspect) / frame.h;
 
 /** The rendered frame's size in pixels on a turned photograph of `width` × `height`, as the engine makes it. */
-export const frameSize = (crop: Pick<CropPart, 'left' | 'top' | 'right' | 'bottom'>, width: number, height: number) => ({
-  width: Math.round((crop.right - crop.left) * width),
-  height: Math.round((crop.bottom - crop.top) * height),
-});
+export const frameSize = (crop: CropPart, width: number, height: number) => {
+  const frame = frameOf(crop, width / height);
+  return { width: Math.round(frame.w * width), height: Math.round(frame.h * height) };
+};
 
 const EPSILON = 1e-9;
 
@@ -72,10 +87,11 @@ export const wholePhoto = ({ x, y }: Point) =>
 export const fitsInRotated = (frame: Frame, aspect: number, hasPixels: (point: Point) => boolean = wholePhoto) =>
   corners(frame, aspect).every((point) => hasPixels(point));
 
-/** Whether the frame's edges are fractions of the photograph (0–1), which is all the crop part can hold. */
-export const edgesInRange = (frame: Frame) =>
-  wholePhoto({ x: frame.cx - frame.w / 2, y: frame.cy - frame.h / 2 }) &&
-  wholePhoto({ x: frame.cx + frame.w / 2, y: frame.cy + frame.h / 2 });
+/** Whether the corners the crop part holds are fractions of the photograph (0–1), all it can hold. */
+export const edgesInRange = (frame: Frame, aspect: number) => {
+  const [topLeft, , bottomRight] = corners(frame, aspect);
+  return wholePhoto(topLeft) && wholePhoto(bottomRight);
+};
 
 /** What crop mode keeps a frame to. */
 export type FrameRule = (frame: Frame) => boolean;
@@ -96,7 +112,7 @@ export const frameRule =
     hasPixels?: (point: Point) => boolean;
   }): FrameRule =>
   (frame) => {
-    if (Math.min(frame.w * aspect, frame.h) < MIN_SIDE * Math.min(aspect, 1) - EPSILON || !edgesInRange(frame)) {
+    if (Math.min(frame.w * aspect, frame.h) < MIN_SIDE * Math.min(aspect, 1) - EPSILON || !edgesInRange(frame, aspect)) {
       return false;
     }
     return !keepInFrame || fitsInRotated(frame, aspect, hasPixels);

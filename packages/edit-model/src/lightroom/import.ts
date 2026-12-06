@@ -112,6 +112,8 @@ export type ImportContext = {
   raw: boolean;
   /** The original's as-shot white, from the engine (`asShotWhite`, `GET /original`); null when unknown. */
   asShotWhite: Chromaticity | null;
+  /** The original's own EXIF orientation (1–8), from Immich's metadata; null or absent when unknown. */
+  orientation?: number | null;
 };
 
 /** Whether a sidecar's or file's `crs:` is a Lightroom edit at all. */
@@ -436,7 +438,7 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     flag(item.setting, item.kind, item.reason);
   }
 
-  for (const item of importCrop(settings, parts)) {
+  for (const item of importCrop(settings, parts, context.orientation ?? null)) {
     flag(item.setting, item.kind, item.reason);
   }
 

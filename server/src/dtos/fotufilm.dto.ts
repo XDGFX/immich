@@ -67,6 +67,12 @@ const LightroomSourceSchema = z
         values: z.record(z.string(), z.string()),
         lists: z.record(z.string(), z.array(z.string())),
         structs: z.record(z.string(), z.array(z.any())),
+        orientation: z
+          .int()
+          .min(1)
+          .max(8)
+          .optional()
+          .describe("The packet's tiff:Orientation: how Lightroom shows the photograph"),
       })
       .describe('Its crs: settings, which the editor imports with the edit model')
       .meta({ id: 'FotufilmCrsSettings' }),

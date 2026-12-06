@@ -16,3 +16,4 @@ export * from './maker.js';
 export * from './crop.js';
 export * from './crop-request.js';
 export * from './lightroom/crop.js';
+export * from './orientation.js';

@@ -28,7 +28,7 @@ import { RenderError, type OriginalInfo } from 'src/repositories/fotufilm-render
 import type { FotufilmSync, FotufilmSyncTarget } from 'src/repositories/fotufilm-sync.repository.js';
 import type { SyncSnapshot } from 'src/schema/tables/fotufilm-sync-target.table.js';
 import { BaseService } from 'src/services/base.service.js';
-import { findLightroomSources } from 'src/services/fotufilm-lightroom.js';
+import { exifOrientation, findLightroomSources } from 'src/services/fotufilm-lightroom.js';
 import { FotufilmService } from 'src/services/fotufilm.service.js';
 import type { JobOf } from 'src/types.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
@@ -271,7 +271,7 @@ export class FotufilmSyncService extends BaseService {
     if (current) {
       return current;
     }
-    const asset = await this.assetRepository.getById(assetId);
+    const asset = await this.assetRepository.getById(assetId, { exifInfo: true });
     if (!asset) {
       throw new NotFoundException(`Asset ${assetId} not found`);
     }
@@ -286,7 +286,8 @@ export class FotufilmSyncService extends BaseService {
       if (needsAsShotWhite(source.settings, { raw })) {
         ({ asShotWhite } = await this.fotufilmRenderRepository.original(asset.originalPath));
       }
-      const imported = importLightroom(source.settings, { raw, asShotWhite });
+      const orientation = exifOrientation(asset.exifInfo);
+      const imported = importLightroom(source.settings, { raw, asShotWhite, orientation });
       return lightroomEdit(imported, { id: assetId, name: '', processVersion: PROCESS_VERSION });
     }
 

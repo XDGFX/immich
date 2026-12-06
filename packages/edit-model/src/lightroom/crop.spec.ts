@@ -61,13 +61,95 @@ describe("Lightroom's crop", () => {
 
   it('drops a crop with no area and keeps the whole photograph', () => {
     const parts = defaultParts();
-    const flags = importCrop(settings({ HasCrop: 'True', CropLeft: '0.7', CropRight: '0.3' }), parts);
+    const flags = importCrop(settings({ HasCrop: 'True', CropLeft: '0.4', CropRight: '0.4' }), parts);
 
     expect(parts.crop).toEqual(defaultParts().crop);
     expect(flags.every((flag) => flag.kind === 'dropped' && flag.reason.code === 'crop-empty')).toBe(true);
   });
 
+  it('keeps corners given right to left: they are two opposite corners, not edges', () => {
+    const parts = defaultParts();
+    importCrop(settings({ HasCrop: 'True', CropLeft: '0.7', CropRight: '0.3', CropAngle: '12' }), parts);
+
+    expect(parts.crop).toMatchObject({ left: 0.7, right: 0.3, angle: 12 });
+  });
+
   it('flags nothing for a sidecar with no crop settings', () => {
     expect(importCrop(settings({ Exposure2012: '0.5' }), defaultParts())).toEqual([]);
+  });
+});
+
+describe("Lightroom's crop on a turned original", () => {
+  // Lightroom's corners are of the image in the sensor's orientation. Where the sensor point (0.1, 0.2)
+  // shows in the photograph for each common EXIF orientation, worked by hand (immich-raw's
+  // `sensorToUpright` has the same table): 6 turns it a quarter clockwise, 3 a half, 8 three quarters.
+  const SHOWN: Record<number, [number, number]> = {
+    1: [0.1, 0.2],
+    3: [0.9, 0.8],
+    6: [0.8, 0.1],
+    8: [0.2, 0.9],
+  };
+  const crop = { HasCrop: 'True', CropLeft: '0.1', CropTop: '0.2', CropRight: '0.6', CropBottom: '0.9', CropAngle: '4' };
+
+  it('lands on the same content for each orientation, with no turns of its own', () => {
+    for (const [orientation, [x, y]] of Object.entries(SHOWN)) {
+      const parts = defaultParts();
+      importCrop({ ...settings(crop), orientation: Number(orientation) }, parts, Number(orientation));
+
+      expect(parts.crop.left, orientation).toBeCloseTo(x, 12);
+      expect(parts.crop.top, orientation).toBeCloseTo(y, 12);
+      expect(parts.crop).toMatchObject({ angle: 4, quarterTurns: 0, mirror: false });
+    }
+  });
+
+  it('reverses the angle on a mirrored original', () => {
+    const parts = defaultParts();
+    importCrop({ ...settings(crop), orientation: 2 }, parts, 2);
+
+    expect(parts.crop.left).toBeCloseTo(0.9, 12);
+    expect(parts.crop.right).toBeCloseTo(0.4, 12);
+    expect(parts.crop.angle).toBe(-4);
+  });
+
+  it('takes turns made in Lightroom as the crop part’s own', () => {
+    // immich-raw's worked example: the camera wrote orientation 1, Lightroom shows it as 6.
+    const turnedInLightroom = defaultParts();
+    const flags = importCrop({ ...settings({}), orientation: 6 }, turnedInLightroom, 1);
+    expect(turnedInLightroom.crop).toMatchObject({ quarterTurns: 1, mirror: false });
+    expect(flags).toEqual([
+      { setting: 'tiff:Orientation', kind: 'exact', reason: { code: 'crop', limitedTo: null } },
+    ]);
+
+    const halfMore = defaultParts();
+    importCrop({ ...settings({}), orientation: 8 }, halfMore, 6);
+    expect(halfMore.crop).toMatchObject({ quarterTurns: 2, mirror: false });
+
+    const { parts } = importLightroom(
+      { ...settings({ HasSettings: 'True' }), orientation: 6 },
+      { raw: true, asShotWhite: null, orientation: 1 },
+    );
+    expect(parts.crop.quarterTurns).toBe(1);
+  });
+
+  it("takes Lightroom's orientation as the camera's when the original's is unknown", () => {
+    const parts = defaultParts();
+    importCrop({ ...settings(crop), orientation: 6 }, parts, null);
+
+    expect(parts.crop).toMatchObject({ quarterTurns: 0, mirror: false });
+    expect(parts.crop.left).toBeCloseTo(SHOWN[6][0], 12);
+  });
+
+  it("reads Lightroom's tiff:Orientation beside crs:, outside the digest's settings", () => {
+    const packet = (form: 'attribute' | 'element') =>
+      `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` +
+      `<rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:tiff="http://ns.adobe.com/tiff/1.0/"` +
+      (form === 'attribute' ? ` tiff:Orientation="6" crs:HasCrop="False"/>` : ` crs:HasCrop="False"><tiff:Orientation>6</tiff:Orientation></rdf:Description>`) +
+      `</rdf:RDF></x:xmpmeta>`;
+
+    for (const form of ['attribute', 'element'] as const) {
+      const parsed = parseCrs(packet(form))!;
+      expect(parsed.orientation, form).toBe(6);
+      expect(parsed.values, form).toEqual({ HasCrop: 'False' });
+    }
   });
 });

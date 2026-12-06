@@ -24108,6 +24108,12 @@
             },
             "type": "object"
           },
+          "orientation": {
+            "description": "The packet's tiff:Orientation: how Lightroom shows the photograph",
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
           "structs": {
             "additionalProperties": {
               "items": {},

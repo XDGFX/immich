@@ -1862,6 +1862,8 @@ export type FotufilmCrsSettings = {
     lists: {
         [key: string]: string[];
     };
+    /** The packet's tiff:Orientation: how Lightroom shows the photograph */
+    orientation?: number;
     structs: {
         [key: string]: any[];
     };

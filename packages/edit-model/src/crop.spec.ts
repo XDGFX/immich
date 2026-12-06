@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   constrain,
   corners,
+  edgesInRange,
   edgesOf,
   fitsInRotated,
   frameOf,
@@ -31,11 +32,63 @@ const close = (actual: Record<string, number>, expected: Record<string, number>)
 const whole: Frame = { cx: 0.5, cy: 0.5, w: 1, h: 1, angle: 0 };
 
 describe('a crop part as a frame', () => {
-  it('reads the edges as the rectangle before it turns, and writes them back', () => {
-    const crop = { ...defaultParts().crop, left: 0.1, top: 0.2, right: 0.7, bottom: 0.9, angle: -3.5 };
+  // The engine's reference crops (engine/request/geometry.test.mjs on the engine branch): Lightroom's
+  // numbers on a sensor, the camera's clockwise quarter turns, and the centre and size in
+  // turned-photograph pixels that immich-raw's importer gives. Reading the numbers as edges fails them.
+  const turnedCorner = (turns: number, x: number, y: number) =>
+    [
+      [x, y],
+      [1 - y, x],
+      [1 - x, 1 - y],
+      [y, 1 - x],
+    ][turns];
+  const LIGHTROOM = [
+    {
+      lr: { left: 0.1, top: 0.2, right: 0.8, bottom: 0.9, angle: 10 },
+      turns: 0,
+      sensor: [6000, 4000],
+      raw: { cx: 2700, cy: 2200, w: 4622.4074601186785, h: 2028.139362233075 },
+    },
+    {
+      lr: { left: 0.08, top: 0.0766, right: 0.93, bottom: 0.95, angle: -3.56 },
+      turns: 1,
+      sensor: [6000, 4000],
+      raw: { cx: 1946.8000000000002, cy: 3030, w: 3803.536600320503, h: 4873.227912792749 },
+    },
+    {
+      lr: { left: 0.3, top: 0.1, right: 0.6, bottom: 0.85, angle: 25 },
+      turns: 2,
+      sensor: [5184, 3888],
+      raw: { cx: 2851.2000000000003, cy: 2041.2, w: 2641.844721635278, h: 1985.537586339735 },
+    },
+  ];
 
-    close(frameOf(crop), { cx: 0.4, cy: 0.55, w: 0.6, h: 0.7, angle: -3.5 });
-    close(edgesOf(frameOf(crop)), { left: 0.1, top: 0.2, right: 0.7, bottom: 0.9, angle: -3.5 });
+  it("reads Lightroom's numbers as two opposite corners, as the engine does, and writes them back", () => {
+    for (const { lr, turns, sensor, raw } of LIGHTROOM) {
+      const [W, H] = turns % 2 ? [sensor[1], sensor[0]] : sensor;
+      const [left, top] = turnedCorner(turns, lr.left, lr.top);
+      const [right, bottom] = turnedCorner(turns, lr.right, lr.bottom);
+      const crop = { ...defaultParts().crop, left, top, right, bottom, angle: lr.angle };
+
+      const frame = frameOf(crop, W / H);
+      expect(frame.cx * W).toBeCloseTo(raw.cx, 6);
+      expect(frame.cy * H).toBeCloseTo(raw.cy, 6);
+      expect(frame.w * W).toBeCloseTo(raw.w, 6);
+      expect(frame.h * H).toBeCloseTo(raw.h, 6);
+      expect(frameSize(crop, W, H)).toEqual({ width: Math.round(raw.w), height: Math.round(raw.h) });
+      // Either diagonal states the same frame, so writing it back (to six places) gives the same frame.
+      const back = frameOf({ ...crop, ...edgesOf(frame, W / H) }, W / H);
+      for (const key of ['cx', 'cy', 'w', 'h', 'angle'] as const) {
+        expect(back[key], key).toBeCloseTo(frame[key], 5);
+      }
+      const points = corners(frame, W / H);
+      for (const [x, y] of [
+        [left, top],
+        [right, bottom],
+      ]) {
+        expect(points.some((point) => Math.abs(point.x - x) < 1e-6 && Math.abs(point.y - y) < 1e-6)).toBe(true);
+      }
+    }
   });
 
   it('turns the rectangle clockwise about its centre for a positive angle, in pixel space', () => {
@@ -59,7 +112,8 @@ describe('a crop part as a frame', () => {
   });
 
   it('gives the frame size the engine renders, half rounding up', () => {
-    expect(frameSize({ left: 0, top: 0.25, right: 0.5, bottom: 0.75 }, 1001, 800)).toEqual({ width: 501, height: 400 });
+    const crop = { ...defaultParts().crop, left: 0, top: 0.25, right: 0.5, bottom: 0.75 };
+    expect(frameSize(crop, 1001, 800)).toEqual({ width: 501, height: 400 });
   });
 
   it('is uncropped only at every default', () => {
@@ -101,12 +155,9 @@ describe('straighten', () => {
 
   it('with "Keep photo in frame" shrinks the frame inward, centred, in its ratio, until no corner is empty', () => {
     const frame = straighten(whole, 10, keep);
-    const edges = edgesOf(frame);
 
-    expect(edges.left).toBeGreaterThan(0);
-    expect(edges.top).toBeGreaterThan(0);
-    expect(edges.right).toBeLessThan(1);
-    expect(edges.bottom).toBeLessThan(1);
+    expect(frame.w).toBeLessThan(1);
+    expect(frame.h).toBeLessThan(1);
     close(frame, { cx: 0.5, cy: 0.5, angle: 10 });
     expect(ratioOf(frame, 1.5)).toBeCloseTo(1.5, 9);
     expect(fitsInRotated(frame, 1.5)).toBe(true);
@@ -118,10 +169,15 @@ describe('straighten', () => {
     close(straighten(whole, 0, keep), whole);
   });
 
-  it('without it keeps the frame, whose corners then leave the photograph', () => {
-    const frame = straighten(whole, 10, free);
+  it('without it shrinks only as far as the part can hold its corners, so empty corners may show', () => {
+    // Turned anticlockwise, the stored corners (top left, bottom right) are the frame's left and right
+    // extremes, so only its width is held; turned clockwise they are its top and bottom.
+    const frame = straighten(whole, -10, free);
+    const kept = straighten(whole, -10, keep);
 
-    expect(frame).toEqual({ ...whole, angle: 10 });
+    close(frame, { cx: 0.5, cy: 0.5, angle: -10 });
+    expect(edgesInRange(frame, 1.5)).toBe(true);
+    expect(frame.w).toBeGreaterThan(kept.w);
     expect(fitsInRotated(frame, 1.5)).toBe(false);
   });
 
@@ -136,13 +192,13 @@ describe('dragging the frame', () => {
 
   it('moves one edge and leaves the opposite one', () => {
     // On a 2:1 photograph, 0.1 photograph heights is 0.05 of the width.
-    close(edgesOf(resize(half, 2, 'e', 0.1, 0, null)), { left: 0.25, right: 0.8, top: 0.25, bottom: 0.75 });
+    close(edgesOf(resize(half, 2, 'e', 0.1, 0, null), 2), { left: 0.25, right: 0.8, top: 0.25, bottom: 0.75 });
   });
 
   it('with a ratio, resizes the other side about its middle', () => {
     const frame = resize(half, 1, 'e', 0.1, 0, 1);
 
-    close(edgesOf(frame), { left: 0.25, right: 0.85, top: 0.2, bottom: 0.8 });
+    close(edgesOf(frame, 1), { left: 0.25, right: 0.85, top: 0.2, bottom: 0.8 });
     expect(ratioOf(frame, 1)).toBeCloseTo(1, 9);
   });
 
@@ -172,7 +228,7 @@ describe('dragging the frame', () => {
     const rule = frameRule({ keepInFrame: true, aspect: 1 });
     const kept = limit((t) => resize(half, 1, 'e', t, 0, null), rule);
 
-    close(edgesOf(kept), { left: 0.25, right: 1, top: 0.25, bottom: 0.75 });
+    close(edgesOf(kept, 1), { left: 0.25, right: 1, top: 0.25, bottom: 0.75 });
   });
 
   it('shrinks a frame that has left the photograph back onto it, about its centre', () => {
