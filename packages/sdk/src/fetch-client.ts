@@ -1809,6 +1809,22 @@ export type FotufilmGrainPart = {
     roughness: number;
     size: number;
 };
+export type FotufilmLensPart = {
+    builtIn: boolean;
+    chromaticAberrationScale: number;
+    distortionScale: number;
+    enabled: boolean;
+    manualDistortion: number;
+    profileDigest: string | null;
+    profileFile: string | null;
+    profileMaker: string | null;
+    profileModel: string | null;
+    profileName: string | null;
+    profileSource: string | null;
+    vignetteAmount: number;
+    vignetteMidpoint: number;
+    vignettingScale: number;
+};
 export type FotufilmLightPart = {
     blacks: number;
     contrast: number;
@@ -1826,6 +1842,7 @@ export type FotufilmParts = {
     film: FotufilmFilmPart;
     grade: FotufilmGradePart;
     grain: FotufilmGrainPart;
+    lens: FotufilmLensPart;
     light: FotufilmLightPart;
 };
 export type FotufilmEdit = {
@@ -1920,6 +1937,45 @@ export type FotufilmChromaticity = {
     x: number;
     y: number;
 } | null;
+export type FotufilmAdobeLensProfile = {
+    /** The file's MD5 */
+    digest: string;
+    /** The profile's file name */
+    file: string;
+    maker: string;
+    /** Whether it is for this original's camera and lens */
+    matches: boolean;
+    model: string;
+    name: string;
+};
+export type FotufilmBuiltInLens = {
+    chromaticAberration: boolean;
+    /** The original's own correction data: rw2-distortion, dng-warp, or null for none */
+    kind: string | null;
+    vignetting: boolean;
+};
+export type FotufilmLensfunLens = {
+    maker: string;
+    matches: boolean;
+    model: string;
+};
+export type FotufilmOriginalLens = {
+    /** Adobe's lens profiles in the profiles folder, matching ones first; none without a folder */
+    adobe: FotufilmAdobeLensProfile[];
+    /** Aperture, f-number */
+    aperture: number | null;
+    builtIn: FotufilmBuiltInLens;
+    /** Focus distance, m */
+    distance: number | null;
+    /** Focal length, mm */
+    focalLength: number | null;
+    /** Lensfun's lenses for this camera and lens */
+    lensfun: FotufilmLensfunLens[];
+    /** The lens's maker as the original records it */
+    make: string | null;
+    /** The lens as the original records it: the detected lens */
+    model: string | null;
+} | null;
 export type FotufilmRenderProblem = {
     code: string;
     message: string;
@@ -1928,6 +1984,7 @@ export type FotufilmOriginalResponseDto = {
     asShotWhite: FotufilmChromaticity;
     /** Adobe's camera profiles available for this original; none without a profiles folder */
     cameraProfiles: string[];
+    lens: FotufilmOriginalLens;
     problem: FotufilmRenderProblem;
 };
 export type FotufilmRenderedCopiesDto = {
@@ -5867,6 +5924,24 @@ export function renameFotufilmEdit({ editId, id, fotufilmEditRenameDto }: {
         method: "PUT",
         body: fotufilmEditRenameDto
     })));
+}
+/**
+ * Get a lens profile
+ */
+export function getFotufilmLensProfile({ digest, file, id }: {
+    digest?: string;
+    file?: string;
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchBlob<{
+        status: 200;
+        data: Blob;
+    }>(`/fotufilm/assets/${encodeURIComponent(id)}/lens-profile${QS.query(QS.explode({
+        digest,
+        file
+    }))}`, {
+        ...opts
+    }));
 }
 /**
  * Mark a Lightroom edit as seen
