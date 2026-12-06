@@ -148,7 +148,7 @@ export async function render(session, image, request, { maxEdge = 1600, onProgre
     onProgress,
     scenePass,
   })
-  if (!result) throw new Error('The render was superseded.')
+  if (!result) throw Object.assign(new Error('The render was superseded.'), { superseded: true })
   if (bitDepth === 16)
     return { canvas: null, pixels: result.pixels, width: result.width, height: result.height, backend: result.backend }
   return {

@@ -4,7 +4,8 @@
 // Run: node --test engine/web/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createScenePass } from './scene-pass.js'
+import { DETAIL_FIELDS } from '../request/immich-controls.mjs'
+import { ScenePassSuperseded, createScenePass } from './scene-pass.js'
 
 function frame(width, height) {
   const data = new Float32Array(width * height * 4)
@@ -25,8 +26,9 @@ function frame(width, height) {
 
 /** A worker whose pass replaces each sample by the mean of the samples within `reach` in its rectangle. */
 function fakeWorker(reach) {
-  const log = { rows: [], finished: 0, frame: null }
+  const log = { rows: [], finished: 0, frame: null, messages: [] }
   const send = async (message) => {
+    log.messages.push(message.kind)
     if (message.kind === 'plan') {
       log.frame = [message.width, message.height]
       return { reach }
@@ -60,16 +62,18 @@ function fakeWorker(reach) {
 }
 
 const decode = (pixels) => pixels.slice()
+/** The pass's values, in DETAIL_FIELDS order, with `set` (by field name) and every other at 0. */
+const values = (set) => DETAIL_FIELDS.map((field) => set[field] ?? 0)
 
 test('every tile’s interior is the whole frame’s, and the grids get every row once in order', async () => {
   const { source } = frame(700, 530)
-  const whole = await createScenePass(fakeWorker(3).send, decode)(source, [0.5], { scale: 1 })
+  const whole = await createScenePass(fakeWorker(3).send, decode)(source, values({ clarity: 0.5 }), { scale: 1 })
   const reference = fakeWorker(3)
   // The reference: one "tile" covering everything (reach makes no difference there).
   const all = (await reference.send({ kind: 'run', pixels: await source.read(0, 0, 700, 530), width: 700, height: 530 })).pixels
   assert.deepEqual(whole.read(0, 0, 700, 530), all)
   const { log, send } = fakeWorker(3)
-  await createScenePass(send, decode)(source, [0.5], { scale: 1 })
+  await createScenePass(send, decode)(source, values({ clarity: 0.5 }), { scale: 1 })
   assert.deepEqual(log.frame, [700, 530])
   assert.equal(log.finished, 1)
   let next = 0
@@ -83,29 +87,89 @@ test('every tile’s interior is the whole frame’s, and the grids get every ro
 test('a rectangle is passed alone, reads inside it only, and matches the whole frame there', async () => {
   const { source } = frame(300, 200)
   const run = createScenePass(fakeWorker(2).send, decode)
-  const whole = await run(source, [1], { scale: 1 })
+  const whole = await run(source, values({ dehaze: 1 }), { scale: 1 })
   const rect = { x: 120, y: 40, width: 61, height: 35 }
-  const part = await createScenePass(fakeWorker(2).send, decode)(source, [1], { scale: 1, rect })
+  const part = await createScenePass(fakeWorker(2).send, decode)(source, values({ dehaze: 1 }), { scale: 1, rect })
   assert.deepEqual(part.read(130, 50, 20, 10), whole.read(130, 50, 20, 10))
   assert.throws(() => part.read(100, 50, 30, 10), /not run over this part/)
 })
 
 test('nothing to do gives the source back; the same values reuse the last pass', async () => {
   const { source } = frame(40, 30)
-  assert.equal(await createScenePass(fakeWorker(-1).send, decode)(source, [0], { scale: 1 }), source)
+  assert.equal(await createScenePass(fakeWorker(-1).send, decode)(source, values({}), { scale: 1 }), source)
   const run = createScenePass(fakeWorker(1).send, decode)
-  const first = await run(source, [0.2], { scale: 0.5 })
+  const first = await run(source, values({ texture: 0.2 }), { scale: 0.5 })
   const reads = source.reads
-  assert.equal(await run(source, [0.2], { scale: 0.5 }), first)
+  assert.equal(await run(source, values({ texture: 0.2 }), { scale: 0.5 }), first)
   assert.equal(source.reads, reads)
-  assert.notEqual(await run(source, [0.3], { scale: 0.5 }), first)
+  assert.notEqual(await run(source, values({ texture: 0.3 }), { scale: 0.5 }), first)
 })
 
 test('a worker’s error rejects the pass and is not kept', async () => {
   const { source } = frame(20, 10)
   let fail = true
   const run = createScenePass(async (message) => (message.kind === 'plan' && fail ? { error: 'no module' } : { reach: -1 }), decode)
-  await assert.rejects(run(source, [1], { scale: 1 }), /no module/)
+  await assert.rejects(run(source, values({ clarity: 1 }), { scale: 1 }), /no module/)
   fail = false
-  assert.equal(await run(source, [1], { scale: 1 }), source)
+  assert.equal(await run(source, values({ clarity: 1 }), { scale: 1 }), source)
+})
+
+test('with no grid stage on, no row is sent and only the region and its reach are read', async () => {
+  const { source } = frame(300, 200)
+  const reads = []
+  const read = source.read.bind(source)
+  source.read = (x, y, w, h) => (reads.push([x, y, w, h]), read(x, y, w, h))
+  const { log, send } = fakeWorker(2)
+  const rect = { x: 100, y: 60, width: 40, height: 30 }
+  const sharpened = values({ sharpenAmount: 1, sharpenRadius: 1, noiseLuminance: 0.5 })
+  const part = await createScenePass(send, decode)(source, sharpened, { scale: 1, rect })
+  assert.deepEqual(log.rows, [])
+  assert.deepEqual(reads, [[98, 58, 44, 34]])
+  const whole = await createScenePass(fakeWorker(2).send, decode)(source, sharpened, { scale: 1 })
+  assert.deepEqual(part.read(100, 60, 40, 30), whole.read(100, 60, 40, 30))
+})
+
+test('regions of one frame and values reuse the worker’s plan and grids; anything else plans again', async () => {
+  const { source } = frame(300, 200)
+  const { log, send } = fakeWorker(1)
+  const run = createScenePass(send, decode)
+  const clarity = values({ clarity: 0.4 })
+  await run(source, clarity, { scale: 1, rect: { x: 0, y: 0, width: 50, height: 50 } })
+  const planned = () => log.messages.filter((kind) => kind !== 'run').length
+  const once = planned()
+  await run(source, clarity, { scale: 1, rect: { x: 200, y: 120, width: 60, height: 50 } })
+  assert.equal(planned(), once)
+  await run(frame(300, 200).source, clarity, { scale: 1, rect: { x: 0, y: 0, width: 50, height: 50 } })
+  await run(source, clarity, { scale: 1, rect: { x: 10, y: 10, width: 50, height: 50 } })
+  assert.equal(planned(), 3 * once)
+})
+
+test('a newer pass of a frame stops an older one, queued or running, which rejects as superseded', async () => {
+  const { source } = frame(1500, 600)
+  const { log, send } = fakeWorker(0)
+  let release, entered = false
+  const gate = new Promise((resolve) => (release = resolve))
+  const slow = async (message) => {
+    if (message.kind === 'run' && !entered) {
+      entered = true
+      await gate
+    }
+    return send(message)
+  }
+  const run = createScenePass(slow, decode)
+  const running = run(source, values({ texture: 0.1 }), { scale: 1 })
+  // Wait until the first pass is inside its first tile.
+  while (!entered) await new Promise((resolve) => setImmediate(resolve))
+  const queued = run(source, values({ texture: 0.2 }), { scale: 1 })
+  const newest = run(source, values({ texture: 0.3 }), { scale: 1 })
+  release()
+  await assert.rejects(running, (error) => error instanceof ScenePassSuperseded && error.superseded)
+  await assert.rejects(queued, ScenePassSuperseded)
+  await newest
+  // Six tiles a pass: the first stopped after its first, the second never reached the worker.
+  assert.equal(log.messages.filter((kind) => kind === 'run').length, 1 + 6)
+  // Another frame's pass is not stopped by this one.
+  const other = frame(40, 30).source
+  const both = [run(other, values({ texture: 0.1 }), { scale: 1 }), run(source, values({ texture: 0.4 }), { scale: 1 })]
+  await Promise.all(both)
 })

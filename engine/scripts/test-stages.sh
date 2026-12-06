@@ -50,6 +50,8 @@ curve read in linear light|Immich/Stages.h|stages_test|s/Expr encoded = detail::
 curve channels swapped|Immich/Stages.h|stages_test|s/RGB out{through(in.r, 0), through(in.g, 1), through(in.b, 2)};/RGB out{through(in.r, 2), through(in.g, 1), through(in.b, 0)};/
 a band centre moved|Immich/Stages.h|stages_test|s/constexpr float kBandCentres\[8\] = {0, 30, 60, 120, 180, 240, 270, 300};/constexpr float kBandCentres[8] = {0, 30, 60, 120, 180, 220, 270, 300};/
 hue turned the other way|Immich/Stages.h|stages_test|s/Expr c = detail::series_cos(shift), s = detail::series_sin(shift) \* 0.57735027f;/Expr c = detail::series_cos(shift), s = -detail::series_sin(shift) * 0.57735027f;/
+hue turn leaves the gamut|Immich/Stages.h|stages_test|s/(level_channel - y) \* (fit \* chroma_scale)/(level_channel - y) * chroma_scale/
+hue turn loses the luminance|Immich/Stages.h|stages_test|s/RGB level{turned.r + lift, turned.g + lift, turned.b + lift};/RGB level{turned.r, turned.g, turned.b};/
 HSL luminance not weighted by saturation|Immich/Stages.h|stages_test|s/\* 1.5f \* hue.saturation;/* 1.5f;/
 mix ignores saturation|Immich/Stages.h|stages_test|s/Expr stops = detail::banded(configuration, hue.degrees, slots::kMix, 1) \* hue.saturation;/Expr stops = detail::banded(configuration, hue.degrees, slots::kMix, 1);/
 toning balance reversed|Immich/Stages.h|stages_test|s/Expr pivot = 0.5f - 0.35f \* t(6);/Expr pivot = 0.5f + 0.35f * t(6);/
@@ -63,7 +65,9 @@ guided filter threshold ignores detail|Immich/Detail.h|detail_test|s/(1.25f - v(
 texture band reversed|Immich/Detail.h|detail_test|s/soft(fine(x, y, 0) - coarse(x, y, 0), 0.5f)/soft(coarse(x, y, 0) - fine(x, y, 0), 0.5f)/
 clarity against the pixel not its surroundings|Immich/Detail.h|detail_test|s/soft(level_now - broad, 1.0f)/soft(level_now, 1.0f)/
 dehaze takes less of the dark floor|Immich/Detail.h|detail_test|s/Expr cleared = (value - 0.9f \* amount \* dark)/Expr cleared = (value - 0.8f * amount * dark)/
-sharpening halo limit ignores detail|Immich/Detail.h|detail_test|s/(detail \* high + (1.0f - detail) \* soft(high, 0.15f))/high/
+sharpening halo limit ignores detail|Immich/Detail.h|detail_test|s/(detail \* soft(high, 1.0f) + (1.0f - detail) \* soft(high, 0.15f))/soft(high, 1.0f)/
+sharpening unbounded beside black|Immich/Detail.h|detail_test|s/detail \* soft(high, 1.0f)/detail * high/
+halation grid at full resolution for a small halo|Immich/DetailPlan.h|detail_test|s/constexpr float kHalationLeastSigma = 2.0f;/constexpr float kHalationLeastSigma = 0.5f;/
 masking slope not scaled by sigma|Immich/Detail.h|detail_test|s/Expr slope = Halide::sqrt(gx \* gx + gy \* gy) \* Halide::max(Expr(sharpen.sigma), 1.0f);/Expr slope = Halide::sqrt(gx * gx + gy * gy);/
 halation colour weights swapped|Immich/Detail.h|detail_test|s/c == 1, 0.05f + 0.95f \* kept, 0.01f + 0.99f \* kept/c == 1, 0.01f + 0.99f * kept, 0.05f + 0.95f * kept/
 grid not anchored to the frame|Immich/Detail.h|detail_test|s/Expr fx = x + origin_x, fy = y + origin_y;/Expr fx = x, fy = y;/

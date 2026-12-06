@@ -93,6 +93,9 @@ struct DetailPlan {
     bool halation_on() const { return values[kHalationAmount] > 0; }
 };
 
+/// The halo's least spread, frame pixels: the sigma from which a grid takes every second pixel.
+constexpr float kHalationLeastSigma = 2.0f;
+
 /// The pass's sizes for a frame of `frame_width` × `frame_height` rendered at `scale` pixels per
 /// pixel of the original. Fine detail (noise, texture, sharpening) is sized in the original's
 /// pixels, so a preview shows it as the full-size render would look scaled down; clarity, dehaze and
@@ -114,7 +117,9 @@ inline DetailPlan plan_detail(const float *values, int count, float scale, int f
     plan.sharpen = detail_blur(std::max(0.25f, v[kSharpenRadius] * scale));
     plan.clarity = detail_grid_size(std::max(1.0f, 0.008f * shortest), plan.frame_width, plan.frame_height);
     plan.dehaze = detail_grid_size(std::max(1.0f, 0.03f * shortest), plan.frame_width, plan.frame_height);
-    plan.halation = detail_grid_size(std::max(0.5f, v[kHalationRadius] / 1000.0f * shortest / 24.0f),
+    // At least two pixels, so the halation grid is never at full resolution (three planes of a
+    // 30-megapixel frame for a halo too small to see).
+    plan.halation = detail_grid_size(std::max(kHalationLeastSigma, v[kHalationRadius] / 1000.0f * shortest / 24.0f),
                                      plan.frame_width, plan.frame_height);
     // The guided filter blurs twice; colour once. Texture and sharpening read the denoised scene.
     const int32_t noise = std::max(plan.noise_luminance() ? 2 * plan.luminance.radius : 0,

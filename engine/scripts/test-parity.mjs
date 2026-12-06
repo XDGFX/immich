@@ -98,7 +98,23 @@ const cases =
       name: 'gh5-rw2--crop-lens-region',
       original: 'gh5.rw2',
       request: { requestVersion: 4, film: { stock: 'portra400' }, lens: { builtIn: true }, crop: { angle: 4, left: 0.1, top: 0.1, right: 0.9, bottom: 0.9 }, sharpening: { amount: 50 } },
-      regionFromEnd: { width: 600, height: 400 },
+      corner: { width: 600, height: 400 },
+    },
+    // Off the origin, with the stages that depend on where a pixel is in the frame (the vignette,
+    // our grain's pattern, the grids of clarity, dehaze and halation).
+    {
+      name: 'canon-cr2--position-region',
+      original: 'canon.cr2',
+      request: { film: { enabled: false }, light: { clarity: -30, dehaze: 25 }, vignette: { amount: -50, roundness: -100, style: 'colour-priority', highlights: 50 }, grain: { amount: 40 }, effects: { halation: { amount: 15, radius: 80 } }, seed: 7 },
+      region: { x: 1500, y: 1100, width: 800, height: 600 },
+    },
+    // Touching the frame's right and bottom edges (`corner`: the region's size, placed there once
+    // the browser knows the frame), on a JPEG: the scene pass from the browser's 8-bit decode.
+    {
+      name: 'd3200-jpg--scene-pass-corner-region',
+      original: 'd3200.jpg',
+      request: { film: { stock: 'portra400' }, light: { texture: -40, clarity: 35 }, sharpening: { amount: 70, masking: 10 }, noiseReduction: { luminance: 25, colour: 30 }, vignette: { amount: -45 }, grain: { amount: 25 }, seed: 2 },
+      corner: { width: 640, height: 480 },
     },
   ].filter((c) => !only || c.name === only)
 if (!cases.length) fail(`No parity case is called ${only}.`)
@@ -255,9 +271,6 @@ try {
     timing.server += since(mark)
     writeFileSync(join(out, `${c.name}.png`), png)
     const container = decodePNG16(png)
-    // A region placed against the frame's right and bottom edges, once the frame's size is known.
-    if (c.regionFromEnd)
-      c.region = { x: container.width - c.regionFromEnd.width, y: container.height - c.regionFromEnd.height, ...c.regionFromEnd }
     const described = await fetch(`${renderUrl}/original?path=${encodeURIComponent(containerPath(c))}`).then((r) => r.json())
     // A profile case: the container names the camera as the case does and offers the profile; the
     // browser is handed the blob the container serves, as the app does.
@@ -282,20 +295,24 @@ try {
       for (let attempt = 0; attempt < 30; attempt++) {
         results.delete(key)
         browserSide = await pages[backend].evaluate(
-          async ({ key, original, request, blob, region }) => {
+          async ({ key, original, request, blob, region, corner }) => {
             const engine = await import('/engine/immich-engine.js')
             globalThis.session ??= engine.createSession()
             const bytes = await (await fetch(original)).blob()
             const image = await engine.openOriginal(new File([bytes], original.split('/').pop()))
             if (blob) engine.setCameraProfile(image, request.cameraProfile, Uint8Array.from(atob(blob), (ch) => ch.charCodeAt(0)))
+            if (corner) {
+              const frame = engine.frameSize(image, request)
+              region = { x: frame.width - corner.width, y: frame.height - corner.height, ...corner }
+            }
             const rendered = await engine.render(globalThis.session, image, request, region ? { region, bitDepth: 16 } : { maxEdge: 1 << 20, bitDepth: 16 })
             // In pieces: Playwright copies each request's body through its protocol as one string.
             const raw = new Uint8Array(rendered.pixels.buffer, rendered.pixels.byteOffset, rendered.pixels.byteLength)
             for (let at = 0; at < raw.length; at += 8 << 20)
               await fetch(`/result/${key}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
-            return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image) }
+            return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image), region }
           },
-          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, region: c.region ?? null },
+          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, region: c.region ?? null, corner: c.corner ?? null },
         )
         if (browserSide.backend === backend) break
         await new Promise((r) => setTimeout(r, 2000))
@@ -314,7 +331,12 @@ try {
         failed++
       }
       // A region case compares that part of the container's frame.
-      const area = c.region ?? { x: 0, y: 0, width: container.width, height: container.height }
+      const area = browserSide.region ?? { x: 0, y: 0, width: container.width, height: container.height }
+      if (c.corner && (area.x + area.width !== container.width || area.y + area.height !== container.height)) {
+        console.log(`FAIL ${label}: the corner region ${JSON.stringify(area)} does not reach the edges of ${container.width}x${container.height}`)
+        failed++
+        continue
+      }
       if (area.width !== browserSide.width || area.height !== browserSide.height || area.x + area.width > container.width || area.y + area.height > container.height) {
         console.log(`FAIL ${label}: ${browserSide.width}x${browserSide.height} in the browser, ${JSON.stringify(area)} of ${container.width}x${container.height} from immich-render`)
         failed++
@@ -349,7 +371,7 @@ try {
         writeFileSync(join(out, `${key}.browser.rgba16`), posted)
       }
       console.log(
-        `${ok ? 'ok' : 'FAIL'} ${label} (${c.region ? `${area.width}x${area.height} at ${area.x},${area.y} of ` : ''}${container.width}x${container.height}): max ${largest} levels, ` +
+        `${ok ? 'ok' : 'FAIL'} ${label} (${browserSide.region ? `${area.width}x${area.height} at ${area.x},${area.y} of ` : ''}${container.width}x${container.height}): max ${largest} levels, ` +
           `${over} samples over ${MAX_LEVELS} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}`,
       )
     }

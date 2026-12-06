@@ -723,11 +723,16 @@ export class RenderSession {
         // is known, below.
         const detail = scenePass && edit.immich?.detail
         const originalEdge = Math.max(image.naturalWidth || image.width || 1, image.naturalHeight || image.height || 1)
+        // A pass a newer one of the same frame replaced resolves to null: this render is stale.
         const passed = (pixels, rect = null) =>
           scenePass(pixels, detail, { scale: Math.max(pixels.width, pixels.height) / originalEdge, rect })
+            .catch((error) => {
+              if (error?.superseded) return null
+              throw error
+            })
         const plainSource = scene(scan)
         const source = detail && !region ? await passed(plainSource) : plainSource
-        if (stale()) return null
+        if (!source || stale()) return null
         // The light over the whole strip, the photograph's own continued past its edges.
         const film = strip ? stripSource(source, strip) : source
         const sourceCanvas = plain || frameCrop ? null : prepared.canvas
@@ -782,7 +787,7 @@ export class RenderSession {
           : meter === prepared && !region
             ? source
             : await passed(scene(meter.source))
-        if (stale()) return null
+        if (!meterSource || stale()) return null
         const selected = edit.stock === null ? null : stage
         const pack = dynamic
           ? parsePack(
@@ -860,7 +865,7 @@ export class RenderSession {
                      height: Math.min(film.height, region.y + region.height + apron) - y }
           })()
           developing = await passed(film, rect)
-          if (stale()) return null
+          if (!developing || stale()) return null
         }
         const developed = developer
           ? await developer.develop(developing, controls, rendering, stale, output)
