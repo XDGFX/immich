@@ -134,8 +134,29 @@ FROM codecs AS linux
 COPY --from=halide /opt/halide /opt/halide
 ENV HALIDE_ROOT=/opt/halide
 
+# Lensfun's lens database (data/db, CC BY-SA 3.0) at a pinned commit, converted by
+# tools/lensfun/convert.mjs into /opt/lensfun: index.json, cameras.json, lenses/*.json and
+# LENSFUN-DATA-LICENSE.txt, which goes wherever the data goes. Lensfun's library (LGPL) is never
+# built. Node is render-build's release and checksum; keep the two in step. Defined before the
+# stages that copy from it (wasm, render).
+FROM base AS lensfun
+ARG NODE_VERSION=24.22.1
+ARG NODE_SHA256=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e
+ARG LENSFUN_COMMIT=43f9e001ab66c4fcdd4f400463f13b72f94b2288
+ARG LENSFUN_SHA256=3b99da7dd74815462f4f2cc5eb0c4756c4ecff25e6cff2bbc56f4c74f727612d
+COPY tools/lensfun/convert.mjs /opt/lensfun-tools/convert.mjs
+RUN curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz" \
+ && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
+ && mkdir -p /tmp/node && tar -xJf /tmp/node.tar.xz -C /tmp/node --strip-components=1 \
+ && curl -fsSL -o /tmp/lensfun.tar.gz "https://codeload.github.com/lensfun/lensfun/tar.gz/${LENSFUN_COMMIT}" \
+ && echo "${LENSFUN_SHA256}  /tmp/lensfun.tar.gz" | sha256sum -c - \
+ && mkdir -p /tmp/lensfun && tar -xzf /tmp/lensfun.tar.gz -C /tmp/lensfun --strip-components=1 \
+      "lensfun-${LENSFUN_COMMIT}/data/db" "lensfun-${LENSFUN_COMMIT}/docs/cc-by-sa-3.0.txt" \
+ && /tmp/node/bin/node /opt/lensfun-tools/convert.mjs --db /tmp/lensfun/data/db \
+      --commit "${LENSFUN_COMMIT}" --licence /tmp/lensfun/docs/cc-by-sa-3.0.txt --out /opt/lensfun \
+ && rm -rf /tmp/node /tmp/node.tar.xz /tmp/lensfun /tmp/lensfun.tar.gz
+
 FROM linux AS wasm
-COPY --from=lensfun /opt/lensfun /opt/lensfun
 ARG EMSDK_VERSION=7.0.1
 ARG EMSDK_COMMIT=a7c808831a666cc903fedb906c171a718cd97341
 RUN git clone --quiet https://github.com/emscripten-core/emsdk.git /opt/emsdk \
@@ -190,27 +211,8 @@ ARG SWIFT_WASM_SDK_URL=https://download.swift.org/swift-6.3.3-release/wasm-sdk/s
 ARG SWIFT_WASM_SDK_SHA256=cabfa08b73bb8ac783927ecd15fa386e99d0c139c5f232445067bcf58379cae7
 RUN swift sdk install "${SWIFT_WASM_SDK_URL}" --checksum "${SWIFT_WASM_SDK_SHA256}" \
  && swift sdk list | grep -q swift-6.3.3-RELEASE_wasm
-
-# Lensfun's lens database (data/db, CC BY-SA 3.0) at a pinned commit, converted by
-# tools/lensfun/convert.mjs into /opt/lensfun: index.json, cameras.json, lenses/*.json and
-# LENSFUN-DATA-LICENSE.txt, which goes wherever the data goes. Lensfun's library (LGPL) is never
-# built. Node is render-build's release and checksum; keep the two in step.
-FROM base AS lensfun
-ARG NODE_VERSION=24.22.1
-ARG NODE_SHA256=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e
-ARG LENSFUN_COMMIT=43f9e001ab66c4fcdd4f400463f13b72f94b2288
-ARG LENSFUN_SHA256=3b99da7dd74815462f4f2cc5eb0c4756c4ecff25e6cff2bbc56f4c74f727612d
-COPY tools/lensfun/convert.mjs /opt/lensfun-tools/convert.mjs
-RUN curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz" \
- && echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c - \
- && mkdir -p /tmp/node && tar -xJf /tmp/node.tar.xz -C /tmp/node --strip-components=1 \
- && curl -fsSL -o /tmp/lensfun.tar.gz "https://codeload.github.com/lensfun/lensfun/tar.gz/${LENSFUN_COMMIT}" \
- && echo "${LENSFUN_SHA256}  /tmp/lensfun.tar.gz" | sha256sum -c - \
- && mkdir -p /tmp/lensfun && tar -xzf /tmp/lensfun.tar.gz -C /tmp/lensfun --strip-components=1 \
-      "lensfun-${LENSFUN_COMMIT}/data/db" "lensfun-${LENSFUN_COMMIT}/docs/cc-by-sa-3.0.txt" \
- && /tmp/node/bin/node /opt/lensfun-tools/convert.mjs --db /tmp/lensfun/data/db \
-      --commit "${LENSFUN_COMMIT}" --licence /tmp/lensfun/docs/cc-by-sa-3.0.txt --out /opt/lensfun \
- && rm -rf /tmp/node /tmp/node.tar.xz /tmp/lensfun /tmp/lensfun.tar.gz
+# Last, so a change to the data never rebuilds the toolchains above.
+COPY --from=lensfun /opt/lensfun /opt/lensfun
 
 # immich-render (engine/render/README.md): Fotufilm's C host library, built here from the repo,
 # behind a Node server that shares the browser's request translator (engine/request). Node is the
