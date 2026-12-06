@@ -60,3 +60,14 @@ test('vignetting gains undo the attenuation, in stops by the scale', () => {
   assert.ok(Math.abs(lensTable(model, { ...lens, vignettingScale: 200 }).gains[10] - 4) < 1e-12)
   assert.ok(Math.abs(lensTable(model, { ...lens, vignettingScale: 0 }).gains[10] - 1) < 1e-12)
 })
+
+test('the 0.031 px left is within the tag’s own precision: half a step of one word moves the corner further', () => {
+  const ours = rw2DistortionModel({ ...GH5, words: TAG })
+  const reach = Math.hypot(2592, 1944)
+  for (const i of [4, 5, 8, 11]) {
+    const moved = rw2DistortionModel({ ...GH5, words: TAG.map((w, j) => (j === i ? w + 0.5 : w)) })
+    let most = 0
+    for (let r = 0; r <= reach; r += 8) most = Math.max(most, Math.abs(moved.source(1, r) - ours.source(1, r)))
+    assert.ok(most > 0.035, `word ${i}: ${most} px`)
+  }
+})

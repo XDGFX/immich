@@ -204,6 +204,22 @@ request with a crop or lens correction needs an opened original, not just a path
 edit with the profile switched off); built-in correction still applies if `builtIn` is true.
 Lightroom's `AutoLateralCA` and defringe are not in version 4.
 
+**How close a GH5's built-in correction comes to Lightroom's** (checked 6 Dec 2026,
+`lens-model.test.mjs`). The ticket asked for 0.02 px on a fixture. Measured against Lightroom's own
+warp of that frame (the WarpRectilinear in the DNG Lightroom made from it), the tag by ExifTool's
+formula lands within **0.031 px** on the green plane, worst at a radius of 3112 px. The test holds it
+at 0.035. 0.02 is not reachable in a defensible way, for three reasons:
+- **The tag's own precision is coarser than 0.02.** Each coefficient is a 16-bit word over 32768.
+  Half a step of rounding in any one of words 4, 5, 8 or 11 moves the corner by up to 0.053 px.
+- **The radius unit is inferred**, the half-diagonal × (1 − word 2 / 32768); ExifTool's formula names
+  no unit. The plain half-diagonal misses by 0.64 px.
+- **Tuning that unit would only be fitting to the test.** Setting word 2 to 145.6 instead of the
+  tag's 139 would bring the worst case to 0.007 px, but that tunes the unit to this one reference,
+  which is itself Lightroom's fit, not a ground truth.
+
+The remaining error is within what the tag can express. Lateral chromatic aberration (red and blue
+off by 0.45 and 1.35 px) is not in the tag at all.
+
 The focal length, aperture and focus distance a profile is interpolated at are the original's own
 (EXIF), as `GET /original` reports them; with no focus distance recorded, the profile's farthest
 calibration is used. A Lensfun calibration is scaled from its crop factor to the camera's, the
