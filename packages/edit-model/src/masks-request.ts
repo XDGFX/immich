@@ -1,9 +1,11 @@
-// The masks part as the engine is to take it: the one place the mapping lives. The engine request
-// has no masks group yet (engine/request/README.md), so toEngineRequest does not send this and a
-// mask's sliders do not change the picture until the engine half of #35 adds the group.
-// TODO(#35 engine half): add the group to the contract, bump ENGINE_REQUEST_VERSION, and send
-// `masks: toEngineMasks(parts.masks)` from toEngineRequest; engine-request.schema.spec.ts then
-// checks this shape against the contract.
+// The masks part as the engine takes it: the one place the mapping lives. The contract's version 5
+// ("Version 5: masks" in engine/request/README.md, on the engine half's branch) takes this shape
+// as it is. toEngineRequest does not send it yet: this branch's request is version 2, and a request
+// of an earlier version carrying masks is refused, so a mask's sliders do not change the picture.
+// TODO(#35 integration): once ENGINE_REQUEST_VERSION is 5, send `masks: toEngineMasks(parts.masks)`
+// from toEngineRequest and add a masks case to engine-request.schema.spec.ts. The contract refuses
+// a request past its limits (MASK_LIMITS: 32 masks, 32 components a mask, 1000 strokes a brush,
+// 10,000 points a stroke, 200,000 points and 5000 strokes in all); nothing here thins a mask to fit.
 
 import { effectiveAdjustments, settleOps, type Mask, type MaskComp } from './masks.js';
 
