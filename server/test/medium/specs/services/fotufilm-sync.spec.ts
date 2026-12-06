@@ -38,7 +38,7 @@ import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { DB } from 'src/schema/index.js';
 import { sidecarPathFor } from 'src/services/fotufilm-files.js';
 import { renderCurrentEdit } from 'src/services/fotufilm-render-edit.js';
-import { EDITED_SINCE_SYNC, FotufilmSyncService } from 'src/services/fotufilm-sync.service.js';
+import { EDITED_SINCE_SYNC, FotufilmSyncService, SYNC_RETENTION_MS } from 'src/services/fotufilm-sync.service.js';
 import { FotufilmService } from 'src/services/fotufilm.service.js';
 import type { JobItem } from 'src/types.js';
 import { newMediumService } from 'test/medium.factory.js';
@@ -849,6 +849,30 @@ describe(FotufilmSyncService.name, () => {
     await expect(
       sut.preview(shot.auth, { assetIds: [plain.id, lightroomOnly.id, ours.id, theirs.id] }),
     ).resolves.toEqual({ lightroomOnly: 1 });
+  });
+
+  it('forgets a sync that ended longer ago than it is kept, and none that is unfinished or recent', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-sync-'));
+    const setupResult = setup();
+    const { sut, ctx, runAll } = setupResult;
+    const shot = await shoot(ctx, folder.path, ['FRAME_0001.JPG', 'FRAME_0002.JPG', 'FRAME_0003.JPG']);
+    const [first, second, third] = shot.targets;
+    const syncs = ctx.get(FotufilmSyncRepository);
+    const old = await start(setupResult, shot, [first.id]);
+    const recent = await start(setupResult, shot, [second.id]);
+    await runAll();
+    // Started as long ago as the old one, and never finished: a restart would still pick it up.
+    const unfinished = await start(setupResult, shot, [third.id]);
+    const longAgo = new Date(Date.now() - SYNC_RETENTION_MS - 60_000);
+    await syncs.update(old.id, { endedAt: longAgo, createdAt: longAgo });
+    await syncs.update(unfinished.id, { createdAt: longAgo });
+
+    await sut.onBootstrap();
+
+    await expect(syncs.get(old.id)).resolves.toBeUndefined();
+    await expect(targetsOf(ctx, old.id)).resolves.toEqual([]);
+    await expect(syncs.get(recent.id)).resolves.toMatchObject({ status: FotufilmSyncStatus.Finished });
+    await expect(syncs.get(unfinished.id)).resolves.toMatchObject({ status: FotufilmSyncStatus.Running });
   });
 
   it('marks a target it cannot write as failed without touching its sidecar, and carries on', async () => {

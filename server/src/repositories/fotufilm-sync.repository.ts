@@ -68,6 +68,11 @@ export class FotufilmSyncRepository {
       .execute();
   }
 
+  /** Deletes the syncs that ended before `cutoff`, with their targets and snapshots. An unfinished one is never deleted. */
+  async deleteEndedBefore(cutoff: Date): Promise<void> {
+    await this.db.deleteFrom('fotufilm_sync').where('endedAt', '<', cutoff).execute();
+  }
+
   /** Syncs a restart may have interrupted: running, being undone, or cancelled with a render still to come. */
   getUnfinished(): Promise<FotufilmSync[]> {
     return this.db

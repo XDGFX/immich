@@ -1,3 +1,4 @@
+import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
@@ -11,10 +12,14 @@ import type { Page } from '@playwright/test';
 
 const fakeEngine = `
   globalThis.__engine = { requests: [] };
-  export const ENGINE_API_VERSION = 3;
+  export const ENGINE_API_VERSION = ${ENGINE_API_VERSION};
   export const stocks = async () => [];
   export const openOriginal = async (file) => ({ name: file.name });
   export const asShotWhite = () => null;
+  export const orientation = () => 1;
+  export const frameSize = () => ({ width: 3000, height: 2000 });
+  export const validRegion = async () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+  export const filmHalation = async () => ({ amount: 0, radius: 150, colour: 0 });
   export const createSession = () => ({});
   export const setCameraProfile = async () => {};
   export const render = async (session, image, request) => {

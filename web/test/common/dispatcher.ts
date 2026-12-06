@@ -12,6 +12,8 @@ const readOperations = new Set<OperationId>([
   'checkBulkUpload',
   // Immich fork: the editor's heartbeat changes nothing a test sees; the darkroom spec asserts it once.
   'markFotufilmEditorPresent',
+  // Immich fork: a count, asked with a body for the list of ids it is of.
+  'previewFotufilmSync',
 ]);
 
 export type Response = {

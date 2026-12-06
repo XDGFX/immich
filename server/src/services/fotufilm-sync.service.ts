@@ -39,6 +39,12 @@ import type { JobOf } from 'src/types.js';
 /** How long an ended sync is still listed. */
 export const RECENT_SYNC_MS = 24 * 60 * 60 * 1000;
 
+/**
+How long an ended sync is kept, with its source edit and each target's snapshot: undo works until
+then. Older ones go when the worker starts and whenever a sync is started.
+*/
+export const SYNC_RETENTION_MS = 30 * RECENT_SYNC_MS;
+
 /** How often a target is merged again because its edits changed between the merge and the save. */
 const MERGE_ATTEMPTS = 3;
 
@@ -110,6 +116,7 @@ export class FotufilmSyncService extends BaseService {
       targets,
     );
     await this.jobRepository.queue({ name: JobName.FotufilmSyncStep, data: { id: sync.id } });
+    await this.forgetOld();
     return this.announce(sync.id);
   }
 
@@ -256,7 +263,12 @@ export class FotufilmSyncService extends BaseService {
 
   @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
   async onBootstrap() {
+    await this.forgetOld();
     await this.resume();
+  }
+
+  private forgetOld() {
+    return this.fotufilmSyncRepository.deleteEndedBefore(new Date(Date.now() - SYNC_RETENTION_MS));
   }
 
   /**

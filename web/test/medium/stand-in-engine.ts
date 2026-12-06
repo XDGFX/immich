@@ -104,7 +104,20 @@ export const blockEngine = (page: Page) =>
     route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
   );
 
-export const recorded = (page: Page) => page.evaluate(() => (globalThis as unknown as { __engine: Recorded }).__engine);
+/** What the stand-in has recorded; nothing yet while the page has not loaded it. */
+export const recorded = (page: Page): Promise<Recorded> =>
+  page.evaluate(
+    () =>
+      (globalThis as unknown as { __engine?: Recorded }).__engine ?? {
+        requests: [],
+        renders: [],
+        profiles: [],
+        lensProfiles: [],
+        frameRequests: [],
+        validRequests: [],
+        delay: 0,
+      },
+  );
 
 /** The last render of the whole frame (the preview), or of a region (the 1:1 view). */
 export const lastRender = async (page: Page, kind: 'frame' | 'region') =>

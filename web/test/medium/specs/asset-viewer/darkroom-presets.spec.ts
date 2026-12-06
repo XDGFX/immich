@@ -1,8 +1,10 @@
+import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import type { ResponseOf } from '#test/common/types.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
 import {
+  PRESET_PART_NAMES,
   applyPreset,
   crsDigest,
   newEdit,
@@ -21,10 +23,14 @@ import type { Page } from '@playwright/test';
 
 const fakeEngine = `
   globalThis.__engine = { requests: [] };
-  export const ENGINE_API_VERSION = 3;
+  export const ENGINE_API_VERSION = ${ENGINE_API_VERSION};
   export const stocks = async () => [];
   export const openOriginal = async (file) => ({ name: file.name });
   export const asShotWhite = () => null;
+  export const orientation = () => 1;
+  export const frameSize = () => ({ width: 3000, height: 2000 });
+  export const validRegion = async () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+  export const filmHalation = async () => ({ amount: 0, radius: 150, colour: 0 });
   export const createSession = () => ({});
   export const setCameraProfile = async () => {};
   export const render = async (session, image, request) => {
@@ -215,7 +221,9 @@ test.describe('darkroom presets', () => {
       await room.panel.getByRole('button', { name: 'darkroom_preset_save', exact: true }).click();
       const dialog = page.getByTestId('darkroom-preset-save');
       await dialog.getByRole('radio', { name: 'darkroom_preset_save_parts' }).check();
-      for (const part of ['cameraProfile', 'crop', 'colour', 'grade', 'grain']) {
+      // A preset holds no crop, so the checklist offers none.
+      await expect(dialog.locator('[data-part="crop"]')).toHaveCount(0);
+      for (const part of PRESET_PART_NAMES.filter((name) => name !== 'film' && name !== 'light')) {
         await dialog.locator(`[data-part="${part}"] input`).uncheck();
       }
       await dialog.getByRole('button', { name: 'darkroom_preset_save_confirm' }).click();
