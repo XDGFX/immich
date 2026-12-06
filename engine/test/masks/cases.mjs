@@ -15,7 +15,9 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseEngineRequest } from '../../request/engine-request.mjs'
-import { maskBlob } from '../../request/masks.mjs'
+import { DETAIL_FIELDS, detailParameters } from '../../request/immich-controls.mjs'
+import { LOCAL_FIELDS, localValues, maskBlob } from '../../request/masks.mjs'
+import { scenePass } from '../stages/reference.mjs'
 
 const repository = fileURLToPath(new URL('../../..', import.meta.url))
 const source = process.env.IMMICH_EDIT_MODEL_SRC ?? join(repository, 'packages', 'edit-model', 'src')
@@ -139,4 +141,99 @@ for (const [name, spec] of Object.entries(cases)) {
   lines.push(`${name} ${width} ${height} ${request.masks.length}`)
 }
 writeFileSync(join(out, 'cases.txt'), `${lines.join('\n')}\n`)
-console.log(`${lines.length} mask cases in ${out}`)
+
+// The scene pass with masks, for engine/test/host/detail_test.cpp: the expected frame from the
+// stages' second implementation (engine/test/stages/reference.mjs), its weights from maskWeight. One
+// line of detail.txt per case, as engine/test/stages/cases.mjs writes them, with NAME.masks beside.
+const floats = (values) => Buffer.from(Float32Array.from(values).buffer)
+let seed = 35
+const random = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32
+/** Smooth light with edges, a bright window, noise in every channel and a little negative light. */
+function scene(width, height) {
+  const rgba = new Float32Array(width * height * 4)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = 4 * (y * width + x)
+      const light = 0.03 + 0.5 * (x / width) + ((x - width / 3) * (y - height / 2) > 0 ? 0.2 : 0)
+        + (Math.abs(x - 0.7 * width) < width / 10 && Math.abs(y - 0.3 * height) < height / 8 ? 2.5 : 0) + (random() - 0.5) * 0.05
+      rgba[i] = Math.fround(light * 1.2 + (y / height) * 0.1)
+      rgba[i + 1] = Math.fround(light)
+      rgba[i + 2] = Math.fround(light * (0.5 + 0.5 * (y / height)) + (x === 9 && y === 4 ? -0.2 : 0))
+      rgba[i + 3] = 1
+    }
+  return rgba
+}
+const detailLines = []
+function sceneCase(name, request, { width = 120, height = 80, tolerance = 2e-5, unchanged = false } = {}) {
+  const parsed = parseEngineRequest(request)
+  const defaults = parseEngineRequest({})
+  const blob = maskBlob(parsed, defaults)
+  const values = (detailParameters(parsed, defaults, blob !== null) ?? DETAIL_FIELDS.map(() => 0)).map(Math.fround)
+  const rgba = scene(width, height)
+  const kept = parsed.masks.filter((m) => m.comps.length && localValues(m.adjustments).some((v) => v !== 0))
+  const masks = blob && {
+    fields: LOCAL_FIELDS,
+    exposureGain: blob[11],
+    values: kept.map((m) => localValues(m.adjustments).map(Math.fround)),
+    weights: kept.map((m) => {
+      const plane = new Float64Array(width * height)
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const at = frameToPhoto({ crop: parsed.crop, photo: { width, height } }, pt((x + 0.5) / width, (y + 0.5) / height))
+          plane[y * width + x] = Math.fround(maskWeight(m, { width, height }, at.x * width, at.y * height))
+        }
+      return plane
+    }),
+  }
+  const expected = unchanged ? rgba : scenePass(rgba, width, height, 1, values, masks)
+  writeFileSync(join(out, `${name}.values`), floats(values))
+  writeFileSync(join(out, `${name}.in`), floats(rgba))
+  writeFileSync(join(out, `${name}.expected`), floats(expected))
+  if (blob) writeFileSync(join(out, `${name}.masks`), doubles(blob))
+  detailLines.push(`${name} ${width} ${height} 1 ${tolerance}`)
+}
+const across = linear(pt(0.1, 0.5), pt(0.8, 0.5))
+const round = radial(pt(0.45, 0.5), 0.35, 0.4, 20, 60)
+const painted = brush([stroke([pt(0.1, 0.2), pt(0.5, 0.7), pt(0.9, 0.3)], { size: 25, feather: 50, flow: 80 })])
+sceneCase('local-light', {
+  light: { exposure: 0.5 },
+  masks: [{ adjustments: { exposure: 1.2, contrast: 60, highlights: -70, shadows: 50, whites: 40, blacks: -50 }, comps: [across] }],
+})
+sceneCase('local-colour', {
+  masks: [{ adjustments: { temp: 60, tint: -40, saturation: 50, hue: 40, colourHue: 200, colourSat: 70 }, comps: [round] }],
+})
+sceneCase('local-hue-wide', {
+  masks: [{ adjustments: { hue: -170 }, comps: [across] }, { adjustments: { hue: 100, saturation: -100 }, comps: [round] }],
+})
+sceneCase('local-effects', {
+  masks: [{ adjustments: { texture: 80, clarity: -70, dehaze: 60 }, comps: [painted] }],
+}, { width: 300, height: 200 })
+sceneCase('local-detail', {
+  masks: [{ adjustments: { sharpness: 70, noise: 60 }, comps: [round] }, { adjustments: { sharpness: -90 }, comps: [across] }],
+})
+// A mask taking away what the global control gives: none of it left where its weight is 1.
+sceneCase('local-against-global', {
+  light: { clarity: 50, dehaze: -40 },
+  noiseReduction: { luminance: 40 },
+  sharpening: { amount: 80 },
+  masks: [{ adjustments: { clarity: -50, dehaze: 40, noise: -40, sharpness: -80 }, comps: [round] }],
+}, { width: 300, height: 200 })
+sceneCase('local-overlapping', {
+  masks: [{ adjustments: { exposure: 0.7, saturation: -30 }, comps: [across] }, { adjustments: { exposure: -1.1, temp: -50 }, comps: [painted, round] }],
+})
+sceneCase('local-every-kind-and-operation', {
+  masks: [{
+    adjustments: { exposure: 0.8, clarity: 40, hue: -30 },
+    comps: [painted, { ...round, op: 'subtract' }, { ...across, op: 'intersect', invert: true }],
+  }],
+}, { width: 300, height: 200 })
+// Properties: a mask that reaches no pixel, and one that applies only what no stage renders, change
+// nothing, bit for bit.
+sceneCase('property-local-unreached', {
+  masks: [{ adjustments: { exposure: 2 }, comps: [radial(pt(3, 3), 0.1, 0.1, 0, 50)] }],
+}, { unchanged: true, tolerance: 0 })
+sceneCase('property-local-moire-defringe', {
+  masks: [{ adjustments: { moire: 80, defringe: 50 }, comps: [round] }],
+}, { unchanged: true, tolerance: 0 })
+writeFileSync(join(out, 'detail.txt'), `${detailLines.join('\n')}\n`)
+console.log(`${lines.length} weight cases and ${detailLines.length} scene pass cases with masks in ${out}`)

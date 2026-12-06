@@ -461,7 +461,10 @@ public final class HostEngine {
                 throw Failure(description: "This image was spent by a 16-bit render; open it again.")
             }
         }
-        if let detail { try Self.immichScenePass(&scene, width: width, height: height, scale: scale, values: detail) }
+        if let detail {
+            try Self.immichScenePass(&scene, width: width, height: height, scale: scale, values: detail,
+                                     masks: edit.edit.immich?.masks ?? [])
+        }
         if owns {
             let handOver = HostSceneHandOver()
             swap(&handOver.rgba, &scene)
@@ -502,15 +505,19 @@ public final class HostEngine {
 #endif
     }
 
-    /// Immich fork: runs the scene pass over `scene` (RGBA, scene-linear Rec. 2020) in place.
+    /// Immich fork: runs the scene pass over `scene` (RGBA, scene-linear Rec. 2020) in place, with
+    /// the request's masks (empty for none).
     static func immichScenePass(_ scene: inout [Float], width: Int, height: Int, scale: Float,
-                                values: [Float]) throws {
+                                values: [Float], masks: [Double]) throws {
 #if canImport(FotufilmHalide)
         var error = [CChar](repeating: 0, count: 256)
         let status = scene.withUnsafeMutableBufferPointer { pixels in
             values.withUnsafeBufferPointer { values in
-                fotufilm_immich_detail_frame(pixels.baseAddress, Int32(width), Int32(height), scale,
-                                             values.baseAddress, Int32(values.count), &error, error.count)
+                masks.withUnsafeBufferPointer { masks in
+                    fotufilm_immich_detail_frame(pixels.baseAddress, Int32(width), Int32(height), scale,
+                                                 values.baseAddress, Int32(values.count), masks.baseAddress,
+                                                 Int64(masks.count), &error, error.count)
+                }
             }
         }
         if status != 0 { throw Failure(description: "The scene pass failed: \(String(cString: error))") }

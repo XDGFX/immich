@@ -745,7 +745,11 @@ export class RenderSession {
         const originalEdge = Math.max(image.naturalWidth || image.width || 1, image.naturalHeight || image.height || 1)
         // A pass a newer one of the same frame replaced resolves to null: this render is stale.
         const passed = (pixels, rect = null) =>
-          scenePass(pixels, detail, { scale: pixels.immichScale ?? Math.max(pixels.width, pixels.height) / originalEdge, rect })
+          scenePass(pixels, detail, {
+            scale: pixels.immichScale ?? Math.max(pixels.width, pixels.height) / originalEdge,
+            rect,
+            masks: edit.immich?.masks ?? null,
+          })
             .catch((error) => {
               if (error?.superseded) return null
               throw error

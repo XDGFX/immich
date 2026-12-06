@@ -69,7 +69,8 @@ function frameAffine(crop, photograph) {
 }
 
 /**
- * The masks as Immich/Masks.h reads them, or null when none changes a pixel. `context.photograph` is
+ * The masks as Immich/Masks.h reads them (an array of numbers, kept as doubles, so it survives JSON
+ * to the Linux host), or null when none changes a pixel. `context.photograph` is
  * the photograph's full size (after its orientation), needed only for a crop that changes the frame.
  * Masks that select nothing or apply nothing are left out.
  *
@@ -116,5 +117,5 @@ export function maskBlob(parsed, defaults, context = {}) {
       }
     })
   }
-  return Float64Array.from(out)
+  return out
 }

@@ -188,12 +188,49 @@ const soft = (z, limit) => {
 }
 
 /**
- * The scene pass over a whole frame (RGBA, `width` × `height`), rendered at `scale`, with
- * `values` in DETAIL order. Returns new RGBA.
+ * The masks' light and colour at one pixel (README.md "Version 5: masks"), in scene light: `at(field)`
+ * is the pixel's local amount of a masks.mjs LOCAL_FIELDS field.
  */
-export function scenePass(rgba, width, height, scale, values) {
+export function localStage([r, g, b], at, exposureGain) {
+  const gains = ['whiteBalanceRed', 'whiteBalanceGreen', 'whiteBalanceBlue'].map((f) => 2 ** (at(f) + at('exposure')))
+  let rgb = [r * gains[0], g * gains[1], b * gains[2]]
+  const t = Math.log2(Math.max((luminance(REC2020, rgb) * exposureGain) / 0.18, 1e-6))
+  const tone = 3 * (at('highlights') * smoothstep(t / 6) + at('shadows') * smoothstep(-t / 6))
+  const after = t + tone
+  const stops = tone + at('contrast') * 2 * soft(after / 4, 1) + at('whites') * 1.5 * smoothstep((after - 1) / 3)
+    + at('blacks') * 1.5 * smoothstep((-2 - after) / 4)
+  rgb = rgb.map((v) => v * 2 ** stops)
+  let y = luminance(REC2020, rgb)
+  const chroma = Math.max(0, 1 + at('saturation'))
+  rgb = rgb.map((v) => y + chroma * (v - y))
+  if (at('hue') !== 0) {
+    // Rodrigues about the neutral axis, then the luminance put back and the chroma fitted.
+    const angle = (Math.min(180, Math.max(-180, at('hue'))) * Math.PI) / 180
+    const mean = (rgb[0] + rgb[1] + rgb[2]) / 3, d = rgb.map((v) => v - mean)
+    const k = Math.sin(angle) / Math.sqrt(3)
+    const cross = [d[2] - d[1], d[0] - d[2], d[1] - d[0]]
+    const turned = d.map((dv, c) => mean + dv * Math.cos(angle) + cross[c] * k)
+    y = luminance(REC2020, rgb)
+    const lift = y - luminance(REC2020, turned)
+    const level = turned.map((v) => v + lift)
+    const floor = Math.min(0, ...rgb), lowest = Math.min(...level)
+    const fit = lowest < floor ? Math.min(1, Math.max(0, (y - floor) / Math.max(y - lowest, 1e-20))) : 1
+    rgb = level.map((v) => y + (v - y) * fit)
+  }
+  return ['swatchRed', 'swatchGreen', 'swatchBlue'].map((f, c) => rgb[c] * Math.max(0, 1 + at(f)))
+}
+
+/**
+ * The scene pass over a whole frame (RGBA, `width` × `height`), rendered at `scale`, with
+ * `values` in DETAIL order. `masks`, when given, is { weights (one plane a mask), values (one LOCAL
+ * array a mask), fields (LOCAL_FIELDS), exposureGain }. Returns new RGBA.
+ */
+export function scenePass(rgba, width, height, scale, values, masks = null) {
   const v = (name) => values[DETAIL[name]]
   const n = width * height
+  const local = (field, i) => (masks ? masks.weights.reduce((sum, plane, m) => sum + plane[i] * masks.values[m][masks.fields.indexOf(field)], 0) : 0)
+  const uses = (field) => (masks ? masks.values.some((row) => row[masks.fields.indexOf(field)] !== 0) : false)
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
   const channel = (source, c) => Float64Array.from({ length: n }, (_, i) => source[4 * i + c])
   const [r, g, b] = [0, 1, 2].map((c) => channel(rgba, c))
   const y = r.map((_, i) => luminance(REC2020, [r[i], g[i], b[i]]))
@@ -213,17 +250,19 @@ export function scenePass(rgba, width, height, scale, values) {
   // Luminance noise: the guided filter on log2 luminance.
   const ell = y.map((value) => Math.log2(Math.max(value, 1e-7)))
   let level = ell
-  if (v('noiseLuminance') > 0) {
+  if (v('noiseLuminance') > 0 || uses('noise')) {
     const sigma = Math.max(0.5, 1.5 * scale)
     const mean = blur(ell, width, height, sigma), square = blur(ell.map((e) => e * e), width, height, sigma)
-    const noise = 0.35 * v('noiseLuminance')
-    const epsilon = Math.max(noise * noise * (1.25 - v('noiseLuminanceDetail')), 1e-8)
+    const amount = (i) => clamp(v('noiseLuminance') + local('noise', i), 0, 1)
     const a = mean.map((m, i) => {
+      const noise = 0.35 * amount(i)
+      const epsilon = Math.max(noise * noise * (1.25 - v('noiseLuminanceDetail')), 1e-8)
       const variance = Math.max(square[i] - m * m, 0)
       return variance / (variance + epsilon)
     })
     const am = blur(a, width, height, sigma), bm = blur(a.map((ai, i) => mean[i] - ai * mean[i]), width, height, sigma)
     level = ell.map((e, i) => {
+      if (!(amount(i) > 0)) return e
       const guided = am[i] * e + bm[i]
       return guided + 0.5 * v('noiseLuminanceContrast') * (e - guided)
     })
@@ -232,13 +271,14 @@ export function scenePass(rgba, width, height, scale, values) {
   // Dehaze, from the frame's own grid of its darkest channel and luminance.
   const index = (i) => [i % width, Math.floor(i / width)]
   let shaped = chroma
-  if (v('dehaze') !== 0) {
+  if (v('dehaze') !== 0 || uses('dehaze')) {
     const sigma = Math.max(1, 0.03 * shortest)
     const darkest = grid(r.map((_, i) => Math.min(r[i], g[i], b[i])), width, height, sigma)
     const brightest = grid(y, width, height, sigma)
-    const amount = v('dehaze')
     shaped = chroma.map((plane) =>
       plane.map((value, i) => {
+        const amount = clamp(v('dehaze') + local('dehaze', i), -1, 1)
+        if (amount === 0) return value
         const dark = darkest(...index(i)), bright = Math.max(brightest(...index(i)), 1e-12)
         const share = Math.min(1, Math.max(0, dark / bright))
         if (amount < 0) return value + 0.6 * -amount * (bright - value)
@@ -249,15 +289,16 @@ export function scenePass(rgba, width, height, scale, values) {
   }
   // Texture, clarity and sharpening, as stops of luminance.
   const stops = new Float64Array(n)
-  if (v('texture') !== 0) {
+  if (v('texture') !== 0 || uses('texture')) {
     const fine = blur(level, width, height, Math.max(0.5, 1.5 * scale)), coarse = blur(level, width, height, Math.max(1, 6 * scale))
-    for (let i = 0; i < n; i++) stops[i] += v('texture') * soft(fine[i] - coarse[i], 0.5)
+    for (let i = 0; i < n; i++) stops[i] += clamp(v('texture') + local('texture', i), -2, 2) * soft(fine[i] - coarse[i], 0.5)
   }
-  if (v('clarity') !== 0) {
+  if (v('clarity') !== 0 || uses('clarity')) {
     const broad = grid(y, width, height, Math.max(1, 0.008 * shortest))
-    for (let i = 0; i < n; i++) stops[i] += v('clarity') * 0.7 * soft(level[i] - Math.log2(Math.max(broad(...index(i)), 1e-7)), 1)
+    for (let i = 0; i < n; i++)
+      stops[i] += clamp(v('clarity') + local('clarity', i), -2, 2) * 0.7 * soft(level[i] - Math.log2(Math.max(broad(...index(i)), 1e-7)), 1)
   }
-  if (v('sharpenAmount') > 0) {
+  if (v('sharpenAmount') > 0 || uses('sharpness')) {
     const sigma = Math.max(0.25, v('sharpenRadius') * scale)
     const blurred = blur(level, width, height, sigma)
     const at = (x, yy) => blurred[Math.min(Math.max(yy, 0), height - 1) * width + Math.min(Math.max(x, 0), width - 1)]
@@ -268,7 +309,7 @@ export function scenePass(rgba, width, height, scale, values) {
       const slope = Math.hypot((at(x + 1, yy) - at(x - 1, yy)) / 2, (at(x, yy + 1) - at(x, yy - 1)) / 2) * Math.max(sigma, 1)
       const mask = v('sharpenMasking') > 0 ? smoothstep((slope - threshold) / Math.max(threshold, 1e-3)) : 1
       const d = v('sharpenDetail')
-      stops[i] += v('sharpenAmount') * mask * (d * soft(high, 1) + (1 - d) * soft(high, 0.15))
+      stops[i] += clamp(v('sharpenAmount') + local('sharpness', i), -1, 2.5) * mask * (d * soft(high, 1) + (1 - d) * soft(high, 0.15))
     }
   }
   shaped = shaped.map((plane) => plane.map((value, i) => value * 2 ** stops[i]))
@@ -283,8 +324,12 @@ export function scenePass(rgba, width, height, scale, values) {
     })
   }
   const out = new Float64Array(4 * n)
+  const lighting = masks && masks.fields.slice(0, masks.fields.indexOf('swatchBlue') + 1).some(uses)
   for (let i = 0; i < n; i++) {
-    for (let c = 0; c < 3; c++) out[4 * i + c] = shaped[c][i]
+    let pixel = [0, 1, 2].map((c) => shaped[c][i])
+    if (lighting && masks.weights.some((plane) => plane[i] > 0))
+      pixel = localStage(pixel, (field) => local(field, i), masks.exposureGain)
+    for (let c = 0; c < 3; c++) out[4 * i + c] = pixel[c]
     out[4 * i + 3] = rgba[4 * i + 3]
   }
   return out

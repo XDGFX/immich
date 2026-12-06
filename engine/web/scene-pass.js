@@ -5,12 +5,8 @@
 // stage is on, then tiles, each grown by the pass's reach so its interior comes out as the whole
 // frame's would. It has no browser-only imports and is tested in Node with a fake worker
 // (scene-pass.test.mjs).
-import { DETAIL_FIELDS } from '../request/immich-controls.mjs'
-
 const ROWS = 64
 const TILE = 512
-/** The stages whose blurs are grids over the whole frame (Immich/DetailPlan.h DetailGrids). */
-const GRID_FIELDS = ['clarity', 'dehaze', 'halationAmount'].map((field) => DETAIL_FIELDS.indexOf(field))
 
 /** A pass stopped because a newer pass of the same frame was asked for. */
 export class ScenePassSuperseded extends Error {
@@ -25,10 +21,11 @@ export class ScenePassSuperseded extends Error {
  * `send(message, transfer)` posts a message to the pass's worker and resolves to its reply (one
  * reply a message, in order); `decode` turns what a source reads into linear Float32 RGBA of its
  * own (Fotufilm's decodeRGBA: a Float32 read is copied, 8-bit sRGB decoded). Returns
- * `run(source, values, { scale, rect })`, which resolves to a source of the frame's scene after the
+ * `run(source, values, { scale, rect, masks })`, which resolves to a source of the frame's scene after the
  * pass (`{ width, height, read(x, y, w, h) }`, read synchronously, Float32 RGBA) covering `rect` (the
  * whole frame when null), or `source` itself when the pass has nothing to do. `values` are the
- * request's (edit.immich.detail), `scale` the render's pixels per pixel of the original. The last
+ * request's (edit.immich.detail), `masks` its masks (edit.immich.masks, null for none; the worker's
+ * plan says whether the grids need the frame's rows), `scale` the render's pixels per pixel of the original. The last
  * result per source is kept for the same values and rect. A newer run on the same source stops an
  * older one that is still queued or running, between its messages to the worker, and the older one
  * rejects with a ScenePassSuperseded.
@@ -45,17 +42,18 @@ export function createScenePass(send, decode) {
     return reply
   }
 
-  async function pass(source, values, scale, rect, live) {
+  async function pass(source, values, scale, rect, masks, live) {
     const { width, height } = source
-    const frame = JSON.stringify([values, scale])
+    const frame = JSON.stringify([values, scale, masks])
     let reach
     live()
     if (held?.source.deref() === source && held.frame === frame) reach = held.reach
     else {
       held = null
-      ;({ reach } = await ask({ kind: 'plan', values: Float32Array.from(values), scale, width, height }))
+      let grids
+      ;({ reach, grids } = await ask({ kind: 'plan', values: Float32Array.from(values), scale, width, height, masks: masks ? Float64Array.from(masks) : null }))
       if (reach < 0) return source
-      if (GRID_FIELDS.some((field) => values[field] !== 0))
+      if (grids)
         for (let top = 0; top < height; top += ROWS) {
           live()
           const rows = Math.min(ROWS, height - top)
@@ -98,8 +96,8 @@ export function createScenePass(send, decode) {
     }
   }
 
-  return function run(source, values, { scale, rect = null }) {
-    const key = JSON.stringify([values, scale, rect])
+  return function run(source, values, { scale, rect = null, masks = null }) {
+    const key = JSON.stringify([values, scale, rect, masks])
     const previous = kept.get(source)
     if (previous?.key === key) return previous.result
     const asked = {}
@@ -108,7 +106,7 @@ export function createScenePass(send, decode) {
       if (newest.get(source) !== asked) throw new ScenePassSuperseded()
     }
     // One pass at a time: the worker holds one plan.
-    const result = (queue = queue.catch(() => {}).then(() => pass(source, values, scale, rect, live)))
+    const result = (queue = queue.catch(() => {}).then(() => pass(source, values, scale, rect, masks, live)))
     kept.set(source, { key, result })
     result.catch(() => kept.get(source)?.result === result && kept.delete(source))
     return result

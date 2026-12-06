@@ -188,12 +188,13 @@ else
   clang++ "${DETAIL_FLAGS[@]}" /engine/scripts/wasm/generate_detail.cpp -L"$HALIDE_PREFIX/lib" -lHalide \
     -Wl,-rpath,"$HALIDE_PREFIX/lib" -o "$OUTPUT/detail/generate"
   "$OUTPUT/detail/generate" "$OUTPUT/detail"
-  em++ -std=c++17 -O3 -msimd128 -ffp-contract=off -ISources/FotufilmHalide -I"$OUTPUT/detail" \
+  # -fexceptions: a malformed masks blob is refused (Immich/Masks.h throws), not an abort.
+  em++ -std=c++17 -O3 -msimd128 -ffp-contract=off -fexceptions -ISources/FotufilmHalide -I"$OUTPUT/detail" \
     -I"$HALIDE_PREFIX/include" /engine/web/wasm/detail_wasm.cpp "$OUTPUT/detail/immich_detail.a" \
     "$OUTPUT/detail/immich_geometry.a" \
     -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
-    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_rows,_detail_finish,_detail_run,_geometry_run,_malloc,_free \
-    -sEXPORTED_RUNTIME_METHODS=HEAPF32 -o "$DETAIL_OUT/detail.mjs"
+    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_grids,_detail_rows,_detail_finish,_detail_run,_geometry_run,_malloc,_free \
+    -sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPF64 -o "$DETAIL_OUT/detail.mjs"
   echo "$DETAIL_KEY" > "$DETAIL_OUT/.immich-key"
 fi
 # Lensfun's converted data (the lensfun stage), loaded per maker by the bundle; CC BY-SA 3.0.

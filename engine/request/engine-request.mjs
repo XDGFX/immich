@@ -7,6 +7,7 @@ import { defaultEdit } from '../fotufilm/web/src/editor-state.js'
 import schema from './schema.json' with { type: 'json' }
 import { detailParameters, kernelSlots } from './immich-controls.mjs'
 import { geometryPlan } from './geometry.mjs'
+import { maskBlob } from './masks.mjs'
 import { LensUnavailableError, lensModelFor } from './lens.mjs'
 import { lensTable } from './lens-model.mjs'
 
@@ -216,9 +217,10 @@ export function fotufilmRequest(request, host, context = {}) {
   edit.profile = { ...edit.profile, ...settings }
   for (const band of BANDS)
     for (const axis of AXES) edit.params[`grade${capital(band)}${capital(axis)}`] = grade[band][axis]
-  // Our stages beyond the first block (immich-controls.mjs): the kernels' slots from 14 on, and
-  // the scene pass's parameters, null when it has nothing to do.
-  edit.immich = { slots: kernelSlots(parsed, defaults), detail: detailParameters(parsed, defaults), geometry }
+  // Our stages beyond the first block (immich-controls.mjs): the kernels' slots from 14 on, the
+  // scene pass's parameters (null when it has nothing to do) and the masks it applies (masks.mjs).
+  const masks = maskBlob(parsed, defaults, context)
+  edit.immich = { slots: kernelSlots(parsed, defaults), detail: detailParameters(parsed, defaults, masks !== null), masks, geometry }
 
   if (host === 'browser') return { edit }
   const [r, g, b] = whiteBalanceGains(light.temperature, light.tint)

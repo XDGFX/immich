@@ -556,13 +556,14 @@ blob that is cut short, too long or out of range, untouched.
 
 ## The browser bundle
 
-`web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **4**, the version that renders
-request version 3 and full-size regions:
+`web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **6**, the version that renders
+request version 5 (masks), with no export of its own; version 5 added request version 4's exports
+("What the hosts report and serve for geometry"):
 
 | Export | What |
 |---|---|
-| `ENGINE_API_VERSION` | 4. Version 3 rendered request version 2 (camera profiles), version 2 the engine request without them; version 1 (#29's bundle) took Fotufilm's own edit. |
-| `REQUEST_VERSION`, `PROCESS_VERSIONS` | 3 (requests of versions 1 and 2 are still rendered), and the process versions this bundle renders, `[1]`. |
+| `ENGINE_API_VERSION` | 6. Version 5 rendered request version 4 (crop and lens); 4 request version 3 and full-size regions; 3 request version 2 (camera profiles), 2 the engine request without them; 1 (#29's bundle) took Fotufilm's own edit. |
+| `REQUEST_VERSION`, `PROCESS_VERSIONS` | 5 (requests of versions 1 to 4 are still rendered), and the process versions this bundle renders, `[1]`. |
 | `CAMERA_PROFILES` | `['Adobe Standard', 'Adobe Color']`, the names a request may give. |
 | `setCameraProfile(image, name, blob)` | Gives an opened original the blob `GET /profile` served for it and `name` (an `ArrayBuffer` or typed array; copied). Throws `CameraProfileError` `profile-unavailable` for an unknown name or an original that is not a colour camera raw. Setting it again replaces it. The blob is read at the first render that names the profile. |
 | `CameraProfileError` | An Error with `code` and `profile`: `profile-unavailable` (no blob set for that profile on this original, or not a camera raw) or `profile-invalid` (the blob was refused; `message` says why). |
@@ -575,8 +576,8 @@ request version 3 and full-size regions:
 | `frameSize(image)` | `{ width, height }` of an opened original's full-size render (after its orientation): the frame a `region` is given in, and the size `GET /original` reports. |
 | `filmHalation(stockId)` | Resolves to a film's own halation in the Effects panel's numbers, `{ amount, radius, colour }` (`effects.halation`), read from its pack: what the panel starts from when a film is set. Rejects for a film the bundle does not carry. |
 
-The scene pass (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation)
-runs in a worker of its own on the CPU (wasm SIMD) before each render that asks for it, whichever
+The scene pass (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation,
+and the masks) runs in a worker of its own on the CPU (wasm SIMD) before each render that asks for it, whichever
 developer then runs; its result is kept per prepared frame while its values stay the same, so
 moving any other control does not run it again. A newer render's pass of the same frame stops an
 older one still waiting or running (that render rejects with an Error whose `superseded` is true,

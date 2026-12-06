@@ -1,7 +1,9 @@
 // Immich fork: the browser's scene pass (engine/web/scene-pass-worker.js): the plan and grids in plain
 // C++ (Immich/DetailPlan.h, as the Linux host makes them) around the ahead-of-time Halide function
 // (engine/scripts/wasm/generate_detail.cpp). One plan at a time:
-//   detail_plan(values, count, scale, width, height) -> reach, or -1 when the pass has nothing to do
+//   detail_plan(values, count, scale, width, height, masks, mask_length) -> reach, or -1 when the
+//     pass has nothing to do (or the masks, engine/request/masks.mjs's doubles, are malformed)
+//   detail_grids() -> 1 when the plan needs the frame's rows for its grids
 //   detail_rows(rgba, top, rows)    the frame's rows, in order, for the grids
 //   detail_finish()                 blurs the grids
 //   detail_run(input, rx, ry, rw, rh, output) -> 0, or Halide's error
@@ -12,7 +14,9 @@
 #include "immich_detail.h"
 #include "immich_geometry.h"
 
+#include <exception>
 #include <memory>
+#include <vector>
 
 using fotufilm::immich::DetailGrid;
 using fotufilm::immich::DetailGrids;
@@ -25,6 +29,10 @@ namespace {
 DetailPlan plan;
 std::unique_ptr<DetailGrids> grids;
 float empty[3] = {0, 0, 0};
+// The plan's masks: what each applies, and their weights at the rectangle being run.
+fotufilm::immich::MaskSet masks;
+std::unique_ptr<fotufilm::immich::MaskRaster> raster;
+std::vector<float> local_values, local_weights;
 
 struct Shape {
     halide_dimension_t dims[3];
@@ -55,11 +63,27 @@ std::unique_ptr<Shape> grid_shape(DetailGrid &grid) {
 
 extern "C" {
 
-int32_t detail_plan(const float *values, int32_t count, float scale, int32_t width, int32_t height) {
-    plan = fotufilm::immich::plan_detail(values, count, scale, width, height);
+int32_t detail_plan(const float *values, int32_t count, float scale, int32_t width, int32_t height,
+                    const double *mask_blob, int32_t mask_length) {
+    try {
+        masks = fotufilm::immich::read_masks(mask_blob, mask_length);
+    } catch (const std::exception &) {
+        masks = {};
+        return -1;
+    }
+    raster = masks.empty() ? nullptr : std::make_unique<fotufilm::immich::MaskRaster>(masks, width, height);
+    local_values.assign(fotufilm::immich::kLocalFieldCount, 0.0f);
+    if (!masks.empty()) {
+        local_values.clear();
+        for (const auto &mask : masks.masks)
+            local_values.insert(local_values.end(), mask.values, mask.values + fotufilm::immich::kLocalFieldCount);
+    }
+    plan = fotufilm::immich::plan_detail(values, count, scale, width, height, &masks);
     grids = std::make_unique<DetailGrids>(plan);
     return plan.active ? plan.reach : -1;
 }
+
+int32_t detail_grids() { return plan.clarity_on() || plan.dehaze_on() || plan.halation_on() ? 1 : 0; }
 
 void detail_rows(const float *rgba, int32_t top, int32_t rows) { grids->add_rows(rgba, top, rows); }
 
@@ -68,6 +92,18 @@ void detail_finish() { grids->finish(); }
 int32_t detail_run(float *input, int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output) {
     Shape in(input, rw, rh, 4, true), out(output, rw, rh, 4, true);
     auto clarity = grid_shape(grids->clarity), dehaze = grid_shape(grids->dehaze), halation = grid_shape(grids->halation);
+    const int32_t count = int32_t(std::max<size_t>(1, masks.masks.size()));
+    std::unique_ptr<Shape> weights;
+    if (raster) {
+        local_weights.resize(size_t(rw) * rh * count);
+        raster->rasterise(rx, ry, rw, rh, local_weights.data());
+        weights = std::make_unique<Shape>(local_weights.data(), rw, rh, count, false);
+    } else {
+        weights = std::make_unique<Shape>(empty, 1, 1, 1, false);
+    }
+    // LocalField × masks: one row of fields a mask.
+    Shape values(local_values.data(), fotufilm::immich::kLocalFieldCount, count, 1, false);
+    values.buffer.dimensions = 2;
     const float *v = plan.values;
     return immich_detail(&in.buffer, rx, ry, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11],
                          v[12], v[13], v[14], v[15], plan.luminance.sigma, plan.luminance.radius, plan.colour.sigma,
@@ -75,7 +111,9 @@ int32_t detail_run(float *input, int32_t rx, int32_t ry, int32_t rw, int32_t rh,
                          plan.texture_coarse.sigma, plan.texture_coarse.radius, plan.sharpen.sigma,
                          plan.sharpen.radius, &clarity->buffer, grids->clarity.data.empty() ? 1 : plan.clarity.stride,
                          &dehaze->buffer, grids->dehaze.data.empty() ? 1 : plan.dehaze.stride, &halation->buffer,
-                         grids->halation.data.empty() ? 1 : plan.halation.stride, &out.buffer);
+                         grids->halation.data.empty() ? 1 : plan.halation.stride, &weights->buffer, &values.buffer,
+                         masks.exposure_gain, plan.on_noise, plan.on_texture, plan.on_clarity, plan.on_dehaze,
+                         plan.on_sharpen, plan.on_local, &out.buffer);
 }
 
 

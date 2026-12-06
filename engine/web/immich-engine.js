@@ -28,11 +28,11 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 5: request version 4 (crop and lens corrections): `frameSize(image, request)`, `validRegion`,
-/// `setLensProfile`, `lensfunMakers`, `lensfunLenses`, `builtInLens`, `LensError`. 4 added request
-/// version 3 and full-size regions; 3 camera profiles; 2 rendered the engine request without them;
-/// 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 5
+/// 6: request version 5 (masks), with no new export. 5 added request version 4 (crop and lens
+/// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
+/// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
+/// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
+export const ENGINE_API_VERSION = 6
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 
