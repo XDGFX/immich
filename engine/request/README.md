@@ -182,9 +182,9 @@ its defaults (`invalid-request`, field `crop` or `lens`), never rendering it as 
 | `crop.enabled` | bool | true | The crop's switch: false renders the whole photograph, unturned, unmirrored. | — |
 | `crop.quarterTurns` | 0, 1, 2, 3 | 0 | Clockwise quarter turns of the photograph. | `tiff:Orientation`, the part of it the user set |
 | `crop.mirror` | bool | false | Mirror left to right, after the turns. | `tiff:Orientation`'s mirrored values |
-| `crop.angle` | −45–45 | 0 | Straighten, degrees: the crop rectangle turned about its own centre over the turned photograph; positive turns the rectangle clockwise, so the photograph shows turned anticlockwise. | `CropAngle` |
-| `crop.left`, `crop.right` | 0–1, left < right | 0, 1 | The crop rectangle's left and right edges, as fractions of the turned photograph's width, measured along the rectangle (before `angle` turns it about its centre). | `CropLeft`, `CropRight` |
-| `crop.top`, `crop.bottom` | 0–1, top < bottom | 0, 1 | The same, as fractions of the turned photograph's height. | `CropTop`, `CropBottom` |
+| `crop.angle` | −45–45 | 0 | Straighten, degrees: the crop rectangle's sides turned from the photograph's axes; positive turns the rectangle clockwise, so the photograph shows turned anticlockwise. | `CropAngle` |
+| `crop.left`, `crop.top` | 0–1 | 0, 0 | One corner of the crop rectangle, a point of the turned photograph: fractions of its width and height. | `CropLeft`, `CropTop` |
+| `crop.right`, `crop.bottom` | 0–1, not the same point as (`left`, `top`) | 1, 1 | The opposite corner, likewise. With `angle` 0 these are the rectangle's edges; with an angle they are still its two corners as points of the photograph, and its sides run along the photograph's axes turned by `angle`. | `CropRight`, `CropBottom` |
 | `lens.enabled` | bool | true | Lightroom's Enable Profile Corrections: whether `profile` corrects. Built-in correction does not follow it. | `LensProfileEnable` |
 | `lens.builtIn` | bool | false | Correct by the original's own data: a Panasonic RW2's tag `0x0119` (distortion, with its zoom) or a DNG's WarpRectilinear (distortion, and lateral chromatic aberration with three planes) and FixVignetteRadial. Refused (`lens-unavailable`) for an original without such data (`GET /original` says which have it). A lens profile in use replaces it: `builtIn: true` with an enabled `profile` is refused. | `LensProfileIsEmbedded`, and Lightroom's always-on built-in correction for Micro Four Thirds and DNG |
 | `lens.profile` | `null`, `{ "source": "adobe", "file", "digest" }`, or `{ "source": "lensfun", "maker", "model" }` | null | The lens profile. Adobe's: the `.lcp` file's name, its MD5 (32 hex digits), or both; matched by digest first, then file name, among the profiles folder's files, whatever lens the photograph was taken with. Lensfun's: the lens's maker and model exactly as Lensfun's database spells them. A profile the host cannot find is refused (`lens-unavailable`), never replaced. | `LensProfileFilename`, `LensProfileDigest`, `LensProfileName` (Adobe only) |
@@ -219,9 +219,9 @@ Geometry is the first step after the decode: one resample, so the photograph is 
    (width and height swapped for an odd number of turns). `crop.left` … `crop.bottom` are fractions of
    it. **This is the space masks (#35) should use**, as Lightroom's masks do: a point `(u, v)` is
    `(u·W, v·H)` in it, and re-cropping or straightening leaves a mask on the same content.
-4. **The frame**: the crop rectangle, `Wf × Hf` pixels with `Wf = round((right − left)·W)` and
-   `Hf = round((bottom − top)·H)` (half rounds up), at the photograph's own scale (never resampled
-   up or down at full size). Everything after geometry works here, in this order: the scene pass,
+4. **The frame**: the crop rectangle, `Wf × Hf` pixels, `Wf = round(w)` and `Hf = round(h)` (half
+   rounds up) with `w`, `h` below, at the photograph's own scale (never resampled up or down at
+   full size). Everything after geometry works here, in this order: the scene pass,
    Fotufilm's scene edits, our pre-film stages, the film, our post-film stages (grain, the tone curve
    … the post-crop `vignette`), the grade. "The frame" in every earlier section of this document is
    this frame; with the default crop it is the photograph.
@@ -230,11 +230,17 @@ A frame point `(s, t)` (fractions of `Wf × Hf`; a pixel's centre is `((x + 0.5)
 lies at this point of the turned photograph, in pixels:
 
 ```
-cx = (left + right)/2 · W        cy = (top + bottom)/2 · H
-dx = (s − 0.5) · (right − left) · W
-dy = (t − 0.5) · (bottom − top) · H
-X  = cx + dx·cos(a) − dy·sin(a)  Y = cy + dx·sin(a) + dy·cos(a)     (a = angle in radians, y down)
+a  = angle in radians;  c = cos a;  n = sin a                       (y down)
+cx = (left + right)/2 · W        cy = (top + bottom)/2 · H          the frame's centre
+DX = (right − left) · W          DY = (bottom − top) · H            corner to corner
+w  = |DX·c + DY·n|               h  = |−DX·n + DY·c|                the frame's size
+dx = (s − 0.5) · w               dy = (t − 0.5) · h
+X  = cx + dx·c − dy·n            Y  = cy + dx·n + dy·c
 ```
+
+`request/geometry.mjs` (`cropFrame`, `frameToTurned`, `turnedToFrame`) is this formula, the one the
+hosts use. A crop whose frame comes to under one pixel either way is refused (`invalid-request`,
+field `crop`).
 
 so a frame-relative point and a turned-photograph point convert both ways with that formula and its
 inverse; this is how the engine will place a mask (or anything given in turned-photograph
@@ -244,11 +250,17 @@ edge, a straighten without enough crop, the blank edge a pincushion correction l
 nearest edge pixel of the photograph; the app keeps the crop inside with `validRegion` (below), as
 Lightroom's crop is always kept inside the image. The engine does not move or shrink a crop itself.
 
-Lightroom's crop values import as they are, with one conversion that is the importer's: they are
-recorded against the photograph as Lightroom held it (its `tiff:Orientation`), so a Lightroom edit
-whose orientation the user changed has its user turns go to `quarterTurns`/`mirror` and its crop
-edges stated in that turned photograph. Not yet checked against a Lightroom render of a fixture
-(#36's tests do).
+**Lightroom's crop.** `CropLeft`, `CropTop`, `CropRight`, `CropBottom` are two opposite corners of
+the crop box as points of the image in the **sensor's** orientation (before EXIF orientation),
+normalised by its width and height, and `CropAngle` turns the box as `angle` does here (a positive
+value turns the image anticlockwise on screen). The importer's one conversion: turn each corner into
+the turned photograph (the camera's orientation and the user's turns from Lightroom's
+`tiff:Orientation`, which go to `quarterTurns` and `mirror`), and copy `CropAngle` unchanged. Checked
+(6 Dec 2026) against immich-raw's Lightroom crop importer (LorinMuehlebach/immich-raw `425cee43`,
+`packages/xmp/src/crop.ts`, which follows darktable's): for three Lightroom crops (no turn, angle 10;
+a portrait camera turn, angle −3.56; a half turn, angle 25), `geometry.mjs` gives its centres and box
+sizes to 1e-6 px (`geometry.test.mjs`). Not yet checked against a render by Lightroom itself: that
+stays on Cal's list.
 
 #### What the hosts report and serve for geometry
 

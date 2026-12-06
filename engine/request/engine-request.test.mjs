@@ -228,10 +228,9 @@ test('crop and lens at their defaults: the whole photograph, no correction', () 
   assert.deepEqual([lens.distortionScale, lens.vignettingScale, lens.chromaticAberrationScale], [100, 100, 100])
 })
 
-test('a crop’s edges must enclose something; a lens profile must say which lens it is', () => {
+test('a crop’s corners must differ; a lens profile must say which lens it is', () => {
   for (const [request, field] of [
-    [{ crop: { left: 0.6, right: 0.6 } }, 'crop.right'],
-    [{ crop: { top: 0.7, bottom: 0.2 } }, 'crop.bottom'],
+    [{ crop: { left: 0.6, right: 0.6, top: 0.3, bottom: 0.3 } }, 'crop.right'],
     [{ crop: { quarterTurns: 4 } }, 'crop.quarterTurns'],
     [{ crop: { angle: 46 } }, 'crop.angle'],
     [{ lens: { profile: {} } }, 'lens.profile.source'],

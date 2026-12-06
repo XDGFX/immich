@@ -84,8 +84,8 @@ export function parseEngineRequest(request) {
   if (!(shadowSplit < midtoneSplit)) throw new EngineRequestError('curve.parametric.midtoneSplit', 'must be above shadowSplit')
   if (!(midtoneSplit < highlightSplit)) throw new EngineRequestError('curve.parametric.highlightSplit', 'must be above midtoneSplit')
   const { crop, lens } = parsed
-  if (!(crop.left < crop.right)) throw new EngineRequestError('crop.right', 'must be right of crop.left')
-  if (!(crop.top < crop.bottom)) throw new EngineRequestError('crop.bottom', 'must be below crop.top')
+  if (crop.left === crop.right && crop.top === crop.bottom)
+    throw new EngineRequestError('crop.right', 'must not be the same corner as crop.left and crop.top')
   const profile = lens.profile
   if (profile) {
     if (profile.source === undefined) throw new EngineRequestError('lens.profile.source', 'is required')
