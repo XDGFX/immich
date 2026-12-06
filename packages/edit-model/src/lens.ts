@@ -44,6 +44,61 @@ export type OriginalLens = {
   lensfun: OriginalLensfunLens[];
 };
 
+const string = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
+const finite = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const records = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
+    : [];
+
+/**
+ * immich-render's `lens` as an OriginalLens, or null when it sent none (an older container). A
+ * profile or lens without the fields that find it is left out rather than offered and refused.
+ */
+export const readOriginalLens = (value: unknown): OriginalLens | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const lens = value as Record<string, unknown>;
+  const builtIn = (typeof lens.builtIn === 'object' && lens.builtIn !== null ? lens.builtIn : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    make: string(lens.make),
+    model: string(lens.model),
+    focalLength: finite(lens.focalLength),
+    aperture: finite(lens.aperture),
+    distance: finite(lens.distance),
+    builtIn: {
+      kind: builtIn.kind === 'rw2-distortion' || builtIn.kind === 'dng-warp' ? builtIn.kind : null,
+      chromaticAberration: builtIn.chromaticAberration === true,
+      vignetting: builtIn.vignetting === true,
+    },
+    adobe: records(lens.adobe).flatMap((profile) => {
+      const file = string(profile.file);
+      const digest = string(profile.digest);
+      return file === null || digest === null
+        ? []
+        : [
+            {
+              name: string(profile.name) ?? file,
+              file,
+              digest,
+              maker: string(profile.maker) ?? '',
+              model: string(profile.model) ?? '',
+              matches: profile.matches === true,
+            },
+          ];
+    }),
+    lensfun: records(lens.lensfun).flatMap((item) => {
+      const maker = string(item.maker);
+      const model = string(item.model);
+      return maker === null || model === null ? [] : [{ maker, model, matches: item.matches === true }];
+    }),
+  };
+};
+
 /** How a photograph's lens is corrected: its own data, or a profile in its place. */
 export type LensChoice = { builtIn: boolean; profile: LensProfile | null };
 

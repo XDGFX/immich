@@ -334,6 +334,7 @@ describe(FotufilmRenderRepository.name, () => {
         asShotWhite: { x: 0.35, y: 0.36 },
         cameraModel: 'Camera Model One',
         cameraProfiles: ['Adobe Standard'],
+        lens: null,
       });
       expect(urls).toEqual(['/original?path=%2Fphotos%2Fa%20b.NEF']);
     });

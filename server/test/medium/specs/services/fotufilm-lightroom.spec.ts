@@ -354,6 +354,7 @@ describe('camera profiles', () => {
       asShotWhite: null,
       cameraModel: null,
       cameraProfiles: ['Adobe Standard', 'Adobe Vivid', '../../etc/passwd'],
+      lens: null,
     });
 
     await expect(sut.getCameraProfile(auth, asset.id, 'Adobe Vivid')).rejects.toBeInstanceOf(BadRequestException);
@@ -385,6 +386,7 @@ describe('camera profiles', () => {
     await expect(sut.getOriginal(auth, asset.id)).resolves.toEqual({
       asShotWhite: null,
       cameraProfiles: [],
+      lens: null,
       problem: { code: 'unreachable', message: 'no answer from http://immich-render:3010' },
     });
   });

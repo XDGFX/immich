@@ -1,4 +1,4 @@
-import { toEngineRequest, type Edit } from '@immich/edit-model';
+import { readOriginalLens, toEngineRequest, type Edit, type OriginalLens } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -18,6 +18,8 @@ export type OriginalInfo = {
   cameraModel: string | null;
   /** Adobe's camera profiles available for this original's camera; [] with no profiles folder. */
   cameraProfiles: string[];
+  /** The original's lens, its built-in correction and the lens profiles for it; null from a container that reports none. */
+  lens: OriginalLens | null;
 };
 
 /** The contract's error codes (engine/request/README.md), and the seam's own for what it cannot reach or read. */
@@ -34,6 +36,7 @@ export const RENDER_ERROR_CODES = [
   'body-too-large',
   'original-too-large',
   'profile-unavailable',
+  'lens-unavailable',
   'unreachable',
   'unexpected-response',
 ] as const;
@@ -138,7 +141,25 @@ export class FotufilmRenderRepository {
       asShotWhite: info.asShotWhite ?? null,
       cameraModel: typeof info.cameraModel === 'string' ? info.cameraModel : null,
       cameraProfiles: Array.isArray(info.cameraProfiles) ? info.cameraProfiles.map(String) : [],
+      lens: readOriginalLens(info.lens),
     };
+  }
+
+  /**
+  One of Adobe's lens profiles from the profiles folder, by its file's name, its MD5, or both, as
+  the browser engine takes it: immich-render's own blob of its numbers, never the `.lcp`.
+  */
+  async lensProfile(originalPath: string, { file, digest }: { file?: string; digest?: string }): Promise<Buffer> {
+    const query = [
+      `path=${encodeURIComponent(toRenderPath(originalPath))}`,
+      ...(file ? [`file=${encodeURIComponent(file)}`] : []),
+      ...(digest ? [`digest=${encodeURIComponent(digest)}`] : []),
+    ].join('&');
+    const response = await this.send(`/lens-profile?${query}`, { timeoutMs: LOOKUP_TIMEOUT_MS });
+    if (response.ok && response.headers.get('content-type') === 'application/octet-stream') {
+      return this.bytes(response);
+    }
+    throw await this.errorOf(response);
   }
 
   /** One of Adobe's camera profiles for an original, as the browser engine takes it: an opaque blob. */
