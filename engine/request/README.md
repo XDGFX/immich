@@ -114,8 +114,15 @@ changes meaning.
 Every field takes Lightroom's parameter, range and default (ADR 0003) except the Effects panel's
 halation, which takes the engine's own. Each group has its panel switch, `enabled`, as the groups
 above, except `blackAndWhite`, whose `enabled` is Lightroom's Treatment (Black & White) and is off
-by default. Every field at its default costs nothing: the stage is skipped, and a request with
-every version-3 field at its default renders bit for bit as one without them.
+by default. A request with every version-3 field at its default renders bit for bit as one without
+them. What a stage at its default costs: the scene pass (noise reduction, texture, clarity, dehaze,
+sharpening, halation) and the geometry stage are not run at all; the per-pixel stages in Fotufilm's
+kernels (curves, HSL, the mix, toning, calibration, vignette) are compiled into every kernel and,
+on the CPU, still computed under their switches: measured, 30 ms per 8.4 megapixels on the Linux
+host's 12 threads where a plain copy takes 2 to 3 ms, so about 90 ms on a 24-megapixel render and
+more in the browser's single-threaded SIMD; on WebGPU it is a little shader arithmetic. They add
+0.3% to a SIMD kernel's code (1,668,410 bytes against 1,663,622 for one develop variant), so they
+are not what made the SIMD link need 10 GB.
 
 | Field | Range | Default | Unit, meaning | Lightroom (`crs:`) |
 |---|---|---|---|---|
