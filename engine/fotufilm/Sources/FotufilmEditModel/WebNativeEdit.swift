@@ -43,6 +43,18 @@ public struct WebNativeEdit: Decodable {
     public struct Immich: Decodable {
         public var slots: [Double]?
         public var detail: [Double]?
+        /// The geometry stage's plan (engine/request/geometry.mjs `geometryPlan`), nil for none.
+        public var geometry: Geometry?
+    }
+
+    /// Immich fork: the frame's size, the photograph's scale it is made at, and the stage's values
+    /// and radius table (4 a sample) in Immich/Geometry.h order.
+    public struct Geometry: Decodable {
+        public var width: Int
+        public var height: Int
+        public var inputScale: Double
+        public var values: [Double]
+        public var table: [Double]?
     }
 
     /// A scanned negative's reading the editor keeps: the clear film it is measured against and

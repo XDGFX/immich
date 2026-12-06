@@ -8,18 +8,21 @@
 import { EventEmitter } from 'node:events'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { realpath, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import {
   CAMERA_PROFILES,
   EngineRequestError,
+  LensUnavailableError,
   PROCESS_VERSIONS,
   fotufilmRequest,
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 import { createProfileStore } from './camera-profiles.mjs'
+import { createLensProfileStore, readLensProfileBlob } from './lens-profiles.mjs'
+import { readLensData } from '../request/lens-builtin.mjs'
 import { imageSize, isSize } from './image-size.mjs'
 import { encodePNG16 } from './png16.mjs'
 
@@ -107,6 +110,7 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
   let stocks = new Set()
   // The only reader of the profiles folder; with no folder it offers no profiles.
   const profiles = createProfileStore(config.profiles)
+  const lensProfiles = createLensProfileStore(config.profiles)
   let queue = Promise.resolve()
   let queued = 0
   // `queued` (the number accepted, the running one included) as each request joins the queue.
@@ -167,6 +171,27 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     return real
   }
 
+  /** GET /original's `lens`: the original's own lens fields and data, and the lens profiles for it. */
+  async function lensOf(path, cameraModel) {
+    const data = readLensData(new Uint8Array(await readFile(path)))
+    const builtIn = data.builtIn
+    return {
+      make: data.lensMake,
+      model: data.lensModel,
+      focalLength: data.focalLength,
+      aperture: data.aperture,
+      distance: Number.isFinite(data.distance) ? data.distance : null,
+      builtIn: {
+        kind: builtIn?.kind ?? null,
+        chromaticAberration: builtIn?.kind === 'dng-warp' && (builtIn.warp?.planes.length ?? 0) > 1,
+        vignetting: builtIn?.kind === 'dng-warp' && !!builtIn.vignette,
+      },
+      adobe: (await lensProfiles.matching({ cameraMake: data.make, cameraModel: data.model, lensModel: data.lensModel, raw: !!cameraModel }))
+        .map(({ name, file, digest, maker, model, matches }) => ({ name, file, digest, maker, model, matches })),
+      lensfun: [],
+    }
+  }
+
   /**
    * Refuses an original whose decoded frame would not fit the memory cap, before decoding it: a
    * raw sized by LibRaw, anything else by its header (image-size.mjs). A size neither can read is
@@ -206,7 +231,6 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     let parsed
     try {
       parsed = parseEngineRequest(request)
-      fotufilmRequest(parsed, 'linux') // what only translation refuses: geometry before its stages
     } catch (error) {
       if (!(error instanceof EngineRequestError)) throw error
       const code = error.field === 'processVersion' ? 'unsupported-process-version' : 'invalid-request'
@@ -217,15 +241,57 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     return parsed
   }
 
-  async function render(path, parsed, profile) {
+  /** Whether a parsed request's crop or lens asks the geometry stage for anything. */
+  const needsGeometry = ({ crop, lens }) =>
+    (crop.enabled && (crop.quarterTurns || crop.mirror || crop.angle || crop.left || crop.top || crop.right !== 1 || crop.bottom !== 1)) ||
+    lens.builtIn || (lens.enabled && lens.profile) || lens.vignetteAmount || lens.manualDistortion
+
+  /**
+   * What a geometry render needs besides the photograph's size, checked before it queues: the
+   * original's own lens data, and the Adobe lens profile's numbers it names (else lens-unavailable).
+   */
+  async function lensContext(path, parsed) {
+    if (!needsGeometry(parsed)) return null
+    const lensData = readLensData(new Uint8Array(await readFile(path)))
+    const profile = parsed.lens.enabled ? parsed.lens.profile : null
+    let adobe = null
+    if (profile?.source === 'adobe') {
+      const blob = await lensProfiles.blob({ file: profile.file ?? null, digest: profile.digest ?? null })
+      if (!blob) throw new HttpError(422, 'lens-unavailable', `No Adobe lens profile ${profile.file ?? profile.digest} in the profiles folder.`)
+      adobe = readLensProfileBlob(blob)
+    }
+    if (profile?.source === 'lensfun')
+      throw new HttpError(422, 'lens-unavailable', 'This container carries no Lensfun data yet.')
+    if (parsed.lens.builtIn && !profile && !lensData.builtIn)
+      throw new HttpError(422, 'lens-unavailable', 'This original carries no built-in lens correction.')
+    return { lensData, adobe }
+  }
+
+  async function render(path, parsed, profile, lens) {
     const started = performance.now()
     let result
     try {
-      const request = JSON.stringify(fotufilmRequest(parsed, 'linux'))
-      result = await (profile
-        ? engine.addon.render(engine.handle, path, request, profile)
-        : engine.addon.render(engine.handle, path, request))
+      if (lens) {
+        // Opened once: its size gives the geometry its frame, then it renders.
+        const opened = await (profile
+          ? engine.addon.open(engine.handle, path, profile)
+          : engine.addon.open(engine.handle, path))
+        try {
+          const translated = fotufilmRequest(parsed, 'linux', { photograph: { width: opened.width, height: opened.height }, ...lens })
+          const geometry = translated.edit.immich.geometry
+          result = await engine.addon.render(engine.handle, opened.image, JSON.stringify(translated),
+            geometry?.width ?? opened.width, geometry?.height ?? opened.height)
+        } finally {
+          engine.addon.close(opened.image)
+        }
+      } else {
+        const request = JSON.stringify(fotufilmRequest(parsed, 'linux'))
+        result = await (profile
+          ? engine.addon.render(engine.handle, path, request, profile)
+          : engine.addon.render(engine.handle, path, request))
+      }
     } catch (error) {
+      if (error instanceof LensUnavailableError) throw new HttpError(422, 'lens-unavailable', error.message)
       if (error.code === 'open') throw new HttpError(422, 'undecodable-original', error.message)
       if (error.code === 'profile') throw new HttpError(422, 'profile-unavailable', error.message)
       throw new HttpError(500, 'render-failed', error.message)
@@ -238,7 +304,6 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     }
     return { ...result, milliseconds: Math.round(performance.now() - started) }
   }
-
 
   /** A frame for compiling the films: a 16-bit gradient the size of a large camera's photograph. */
   async function warmUpFrame() {
@@ -324,7 +389,8 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
         throw new HttpError(422, 'undecodable-original', error.message)
       }
       const cameraProfiles = cameraModel ? await profiles.available(cameraModel) : []
-      return json(response, 200, { ...described, cameraModel, cameraProfiles })
+      const lens = await lensOf(path, cameraModel)
+      return json(response, 200, { ...described, cameraModel, cameraProfiles, lens })
     }
     if (request.method === 'GET' && url.pathname === '/profile') {
       if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
@@ -341,10 +407,21 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
       })
       return response.end(blob)
     }
+    if (request.method === 'GET' && url.pathname === '/lens-profile') {
+      if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
+      const file = url.searchParams.get('file'), digest = url.searchParams.get('digest')
+      if (!file && !digest) throw new HttpError(400, 'invalid-body', '`file` or `digest` is required.')
+      await originalPath(url.searchParams.get('path'))
+      const blob = await lensProfiles.blob({ file, digest })
+      if (!blob) throw new HttpError(404, 'lens-unavailable', `No Adobe lens profile ${file ?? digest} in the profiles folder.`)
+      // Numbers from Adobe's files: never kept by a cache between here and the browser.
+      response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': blob.length, 'cache-control': 'no-store' })
+      return response.end(blob)
+    }
     if (request.method !== 'POST' || url.pathname !== '/render')
       return json(response, 404, {
         error: 'not-found',
-        message: 'POST /render, GET /original, GET /profile or GET /health.',
+        message: 'POST /render, GET /original, GET /profile, GET /lens-profile or GET /health.',
       })
     const body = await readBody(request)
     if (!engine) throw new HttpError(503, 'starting', 'The engine is still loading.')
@@ -355,12 +432,13 @@ export function createRenderServer({ loadAddon, config: overrides = {} }) {
     const cameraModel = await checkSize(path)
     // A profile the container cannot serve is refused, never rendered as Camera default.
     const profile = parsed.cameraProfile ? await profileBlob(cameraModel, parsed.cameraProfile, 422) : null
+    const lens = await lensContext(path, parsed)
     // A caller that leaves while its request waits is not rendered for.
     let gone = false
     response.once('close', () => (gone = true))
     await enqueue(async () => {
       if (gone) return
-      const rendered = await render(path, parsed, profile)
+      const rendered = await render(path, parsed, profile, lens)
       try {
         await sendRender(response, rendered, parsed.processVersion, { timeoutMs: config.sendTimeoutMs })
       } finally {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { DETAIL_FIELDS } from './immich-controls.mjs'
-import { CAMERA_PROFILES, EngineRequestError, REQUEST_VERSION, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
+import { CAMERA_PROFILES, EngineRequestError, LensUnavailableError, REQUEST_VERSION, fotufilmRequest, parseEngineRequest } from './engine-request.mjs'
 
 const example = (name) => JSON.parse(readFileSync(new URL(`examples/${name}.json`, import.meta.url)))
 
@@ -250,21 +250,30 @@ test('a crop’s corners must differ; a lens profile must say which lens it is',
   assert.doesNotThrow(() => parseEngineRequest({ lens: { enabled: false, builtIn: true, profile: { source: 'adobe', file: 'a.lcp' } } }))
 })
 
-test('until geometry renders, a crop or lens that would change pixels is refused, never ignored', () => {
-  for (const [request, field] of [
-    [{ crop: { quarterTurns: 1 } }, 'crop'], [{ crop: { left: 0.1 } }, 'crop'], [{ crop: { mirror: true } }, 'crop'],
-    [{ lens: { builtIn: true } }, 'lens'], [{ lens: { profile: { source: 'lensfun', maker: 'a', model: 'b' } } }, 'lens'],
-    [{ lens: { vignetteAmount: 10 } }, 'lens'],
-  ])
+test('geometry needs the photograph from the host; lens data it lacks is refused, never replaced', () => {
+  const photograph = { width: 600, height: 400 }
+  for (const [request, field] of [[{ crop: { quarterTurns: 1 } }, 'crop'], [{ lens: { vignetteAmount: 10 } }, 'lens']])
     assert.throws(
       () => fotufilmRequest(request, 'linux'),
       (error) => error instanceof EngineRequestError && error.field === field,
       JSON.stringify(request),
     )
-  // Changing no pixel renders: a crop switched off, a profile kept but off, scales with nothing to scale.
+  for (const request of [
+    { lens: { builtIn: true } },
+    { lens: { profile: { source: 'adobe', file: 'a.lcp' } } },
+    { lens: { profile: { source: 'lensfun', maker: 'a', model: 'b' } } },
+  ])
+    assert.throws(() => fotufilmRequest(request, 'linux', { photograph, lensData: { builtIn: null } }), LensUnavailableError, JSON.stringify(request))
+  // A crop renders at the frame's size; a render's long edge scales the frame, never the other way.
+  const { geometry } = fotufilmRequest({ crop: { left: 0.25, right: 0.75 } }, 'linux', { photograph }).edit.immich
+  assert.deepEqual([geometry.width, geometry.height, geometry.inputScale], [300, 400, 1])
+  const small = fotufilmRequest({ crop: { left: 0.25, right: 0.75 } }, 'browser', { photograph, maxEdge: 200 }).edit.immich.geometry
+  assert.deepEqual([small.width, small.height, small.inputScale], [150, 200, 0.5])
+  // Changing no pixel needs nothing from the host: a crop switched off, a profile kept but off.
   for (const request of [
     { crop: { enabled: false, left: 0.2 } },
     { lens: { enabled: false, profile: { source: 'adobe', file: 'a.lcp' }, distortionScale: 50 } },
   ])
     assert.deepEqual(fotufilmRequest(request, 'linux'), fotufilmRequest({}, 'linux'), JSON.stringify(request))
+  assert.equal(fotufilmRequest({}, 'linux').edit.immich.geometry, null)
 })
