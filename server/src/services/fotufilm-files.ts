@@ -1,14 +1,10 @@
 // Immich fork: the files the fork keeps beside an original (its sidecar and rendered copy), their
 // names and timings, and the one guard on every write.
-import { dirname, join, parse } from 'node:path';
+import { SETTLE_IDLE_MS, SETTLE_MAX_MS } from '@immich/edit-model';
+import { basename, dirname, join, parse } from 'node:path';
+import type { MetadataRepository } from 'src/repositories/metadata.repository.js';
 import type { StorageRepository } from 'src/repositories/storage.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
-
-/** An edit has settled once no editor has had its original open for this long since its last save. */
-export const SETTLE_IDLE_MS = 5 * 60 * 1000;
-
-/** An edit has settled this long after its last save, even with an editor still open. */
-export const SETTLE_MAX_MS = 60 * 60 * 1000;
 
 /** How often the server looks for settled edits. */
 export const SETTLE_CHECK_CRON = '* * * * *';
@@ -18,6 +14,19 @@ export const RENDERED_COPY_QUALITY = 92;
 /** The XMP `CreatorTool` of every rendered copy, which marks it as one. */
 export const RENDERED_COPY_CREATOR_TOOL = 'Immich Fotufilm rendered copy';
 
+/** How many times a settled copy is tried while immich-render cannot be reached, before it waits for the next save. */
+export const RENDERED_COPY_ATTEMPTS = 5;
+
+/** Why a rendered copy was not written, besides immich-render's own codes. */
+export enum CopyFailureCode {
+  /** A file of the copy's name that the fork did not write: it is never replaced or deleted. */
+  NotOurs = 'copy-not-ours',
+  /** The original's Lightroom edit could not be read, so nothing was decided about its copy. */
+  LightroomUnreadable = 'lightroom-unreadable',
+  /** Encoding or writing the copy failed (sharp, exiftool, the disk). */
+  WriteFailed = 'write-failed',
+}
+
 const RENDERED_COPY_SUFFIX = '.edit.jpg';
 
 /** Rendered copies are excluded from every library by this pattern, matched without regard to case. */
@@ -26,16 +35,16 @@ export const RENDERED_COPY_EXCLUSION = `**/*${RENDERED_COPY_SUFFIX}`;
 /** `P1000123.RW2` → `P1000123.RW2.edit.jpg`, so a raw and its camera JPEG can each have one. */
 export const renderedCopyPathFor = (originalPath: string) => `${originalPath}${RENDERED_COPY_SUFFIX}`;
 
-/** The copy is written under this name and renamed over: it still ends in `.edit.jpg`, so no scan imports it. */
+/** The copy is written under this name and renamed over it: a `.tmp` no photo app reads and no scan imports. */
 export const renderedCopyTemporaryPathFor = (originalPath: string, uuid: string) =>
-  `${originalPath}.${uuid}${RENDERED_COPY_SUFFIX}`;
+  `${renderedCopyPathFor(originalPath)}.${uuid}.tmp`;
 
 export const isRenderedCopyTemporaryOf = (target: string, originalPath: string) => {
-  const prefix = `${originalPath}.`.toLowerCase();
+  const prefix = `${renderedCopyPathFor(originalPath)}.`.toLowerCase();
   const name = target.toLowerCase();
   return (
     name.startsWith(prefix) &&
-    /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.edit\.jpg$/.test(name.slice(prefix.length))
+    /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\.tmp$/.test(name.slice(prefix.length))
   );
 };
 
@@ -44,9 +53,6 @@ export const sidecarPathFor = (originalPath: string) =>
   mimeTypes.isRaw(originalPath)
     ? join(dirname(originalPath), `${parse(originalPath).name}.xmp`)
     : `${originalPath}.xmp`;
-
-/** The files that belong with an original and go wherever it goes: its sidecar and its rendered copy. */
-export const followersOf = (originalPath: string) => [sidecarPathFor(originalPath), renderedCopyPathFor(originalPath)];
 
 /**
 Where a file named after an original goes when the original moves: `X.RW2.xmp` and `X.RW2.edit.jpg` keep
@@ -94,56 +100,156 @@ export const settleCutoffs = (now: Date) => ({
   savedBefore: new Date(now.getTime() - SETTLE_MAX_MS),
 });
 
-/** Deletes an original's rendered copy, if it has one. */
+type FileReaders = {
+  storage: Pick<StorageRepository, 'checkFileExists' | 'readdir'>;
+  metadata: Pick<MetadataRepository, 'readTags'>;
+};
+
+/** Whether a file is a rendered copy the fork wrote: it carries the marker. Unreadable is not ours. */
+export const isOurRenderedCopy = async (metadata: Pick<MetadataRepository, 'readTags'>, path: string) => {
+  const tags = (await metadata.readTags(path)) as { CreatorTool?: unknown };
+  return tags.CreatorTool === RENDERED_COPY_CREATOR_TOOL;
+};
+
+/** Deletes an original's rendered copy if it has one the fork wrote; a file of that name it did not write stays. */
 export const removeRenderedCopy = async (
-  storage: Pick<StorageRepository, 'checkFileExists' | 'unlink'>,
+  {
+    storage,
+    metadata,
+  }: { storage: Pick<StorageRepository, 'checkFileExists' | 'unlink'>; metadata: FileReaders['metadata'] },
   originalPath: string,
-) => {
+): Promise<'absent' | 'removed' | 'not-ours'> => {
   const copy = renderedCopyPathFor(originalPath);
   assertWriteTarget(copy, originalPath);
-  if (await storage.checkFileExists(copy)) {
-    await storage.unlink(copy);
+  if (!(await storage.checkFileExists(copy))) {
+    return 'absent';
+  }
+  if (!(await isOurRenderedCopy(metadata, copy))) {
+    return 'not-ours';
+  }
+  await storage.unlink(copy);
+  return 'removed';
+};
+
+const namesIn = async (storage: FileReaders['storage'], folder: string) => {
+  try {
+    return await storage.readdir(folder);
+  } catch {
+    return [];
   }
 };
 
-/** The followers an original has on disk. */
-export const existingFollowersOf = async (
-  storage: Pick<StorageRepository, 'checkFileExists'>,
-  originalPath: string,
-): Promise<string[]> => {
-  const found: string[] = [];
-  for (const file of followersOf(originalPath)) {
-    if (await storage.checkFileExists(file)) {
-      found.push(file);
-    }
+/** Temporary copies an interrupted write left beside an original. */
+export const staleTemporariesOf = async (storage: FileReaders['storage'], originalPath: string) => {
+  const folder = dirname(originalPath);
+  const names = await namesIn(storage, folder);
+  return names.map((name) => join(folder, name)).filter((path) => isRenderedCopyTemporaryOf(path, originalPath));
+};
+
+const isFollowerName = (name: string) => /\.(xmp|edit\.jpg|tmp)$/i.test(name);
+
+/**
+Whether `sidecar` is the stem sidecar (`X.xmp`) of another original still in the folder, such as the raw
+of a raw+JPEG pair: it is that original's too, so it never goes with this one.
+*/
+const isSharedStemSidecar = (sidecar: string, originalPath: string, names: string[]) => {
+  const stem = parse(originalPath).name.toLowerCase();
+  if (dirname(sidecar) !== dirname(originalPath) || basename(sidecar).toLowerCase() !== `${stem}.xmp`) {
+    return false;
   }
-  return found;
+  const self = basename(originalPath).toLowerCase();
+  return names.some(
+    (name) => name.toLowerCase() !== self && !isFollowerName(name) && parse(name).name.toLowerCase() === stem,
+  );
 };
 
 /**
-Moves an original's followers after it: each that exists, but `except` (Immich's own sidecar, which
-Immich moves itself). Falls back to copying when the move crosses file systems.
+The files that go wherever an original goes: the sidecar Immich tracks for it (`tracked`), the editor's
+sidecar, the rendered copy the fork wrote, and any stale temporary copy. A stem sidecar another original
+in the folder shares stays, and so does a file of the copy's name the fork did not write.
+*/
+export const followersOf = async (
+  { storage, metadata }: FileReaders,
+  originalPath: string,
+  { tracked }: { tracked?: string } = {},
+): Promise<string[]> => {
+  const candidates: string[] = [];
+  if (tracked) {
+    candidates.push(tracked);
+  }
+  const sidecar = sidecarPathFor(originalPath);
+  if (sidecar !== tracked && (await storage.checkFileExists(sidecar))) {
+    candidates.push(sidecar);
+  }
+  const copy = renderedCopyPathFor(originalPath);
+  if ((await storage.checkFileExists(copy)) && (await isOurRenderedCopy(metadata, copy))) {
+    candidates.push(copy);
+  }
+  candidates.push(...(await staleTemporariesOf(storage, originalPath)));
+
+  const stemNamed = candidates.some(
+    (file) => basename(file).toLowerCase() === `${parse(originalPath).name.toLowerCase()}.xmp`,
+  );
+  const names = stemNamed ? await namesIn(storage, dirname(originalPath)) : [];
+  return candidates.filter((file) => !isSharedStemSidecar(file, originalPath, names));
+};
+
+export type FollowProblem = { file: string; reason: string };
+
+/**
+Moves an original's followers after it, never over a file already at the destination. `tracked` (Immich's
+sidecar row) is reported moved so its row can follow. Stale temporary copies are deleted rather than
+moved. Each follower that cannot move stays where it was and is reported.
 */
 export const moveFollowers = async (
-  storage: Pick<StorageRepository, 'checkFileExists' | 'rename' | 'copyFile' | 'unlink'>,
+  deps: {
+    storage: Pick<StorageRepository, 'checkFileExists' | 'readdir' | 'rename' | 'copyFile' | 'unlink'>;
+    metadata: FileReaders['metadata'];
+  },
   oldOriginal: string,
   newOriginal: string,
-  { except }: { except?: string } = {},
-) => {
-  for (const file of await existingFollowersOf(storage, oldOriginal)) {
-    if (file === except) {
-      continue;
-    }
-    const target = followPath(file, oldOriginal, newOriginal);
-    assertWriteTarget(target, newOriginal);
+  { tracked }: { tracked?: string } = {},
+): Promise<{ moved: Map<string, string>; problems: FollowProblem[] }> => {
+  const { storage } = deps;
+  const moved = new Map<string, string>();
+  const problems: FollowProblem[] = [];
+  for (const file of await followersOf(deps, oldOriginal, { tracked })) {
     try {
-      await storage.rename(file, target);
-    } catch (error: any) {
-      if (error?.code !== 'EXDEV') {
-        throw error;
+      if (isRenderedCopyTemporaryOf(file, oldOriginal)) {
+        await storage.unlink(file);
+        continue;
       }
-      await storage.copyFile(file, target);
-      await storage.unlink(file);
+      if (!(await storage.checkFileExists(file))) {
+        continue;
+      }
+      const target = followPath(file, oldOriginal, newOriginal);
+      assertWriteTarget(target, newOriginal);
+      if (await storage.checkFileExists(target)) {
+        problems.push({ file, reason: `${target} is already there` });
+        continue;
+      }
+      await moveFile(storage, file, target);
+      moved.set(file, target);
+    } catch (error) {
+      problems.push({ file, reason: String(error) });
     }
+  }
+  return { moved, problems };
+};
+
+/** A rename, or a copy and delete when the move crosses file systems. */
+const moveFile = async (
+  storage: Pick<StorageRepository, 'rename' | 'copyFile' | 'unlink'>,
+  from: string,
+  to: string,
+) => {
+  try {
+    await storage.rename(from, to);
+  } catch (error: any) {
+    if (error?.code !== 'EXDEV') {
+      throw error;
+    }
+    await storage.copyFile(from, to);
+    await storage.unlink(from);
   }
 };

@@ -4,7 +4,12 @@ import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { AssetType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
-import type { LightroomSeen, ProfileFallbackRecord, RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
+import type {
+  FollowFailure,
+  LightroomSeen,
+  ProfileFallbackRecord,
+  RenderFailure,
+} from 'src/schema/tables/fotufilm-original.table.js';
 
 export type CachedEdits = { edits: Edit[]; currentId: string | null };
 export type OriginalState = { unreadableReason: string | null; sidecarModifiedAt: Date | null };
@@ -15,6 +20,8 @@ export type OriginalStateRead = OriginalState & {
   lastSavedAt: Date | null;
   copySavedAt: Date | null;
   copyFailure: RenderFailure | null;
+  copyProfileFallback: ProfileFallbackRecord | null;
+  followFailure: FollowFailure | null;
 };
 
 /** Immich fork: the edit cache (ADR 0002). Only the fork's services write to it. */
@@ -99,6 +106,8 @@ export class FotufilmEditRepository {
         'lastSavedAt',
         'copySavedAt',
         'copyFailure',
+        'copyProfileFallback',
+        'followFailure',
       ])
       .where('assetId', '=', assetId)
       .executeTakeFirst();
@@ -112,6 +121,8 @@ export class FotufilmEditRepository {
         lastSavedAt: row.lastSavedAt as Date | null,
         copySavedAt: row.copySavedAt as Date | null,
         copyFailure: row.copyFailure,
+        copyProfileFallback: row.copyProfileFallback,
+        followFailure: row.followFailure,
       }
     );
   }
@@ -163,8 +174,8 @@ export class FotufilmEditRepository {
   */
   async markSaved(assetId: string, at: Date, { copyDone = false } = {}): Promise<void> {
     const values = copyDone
-      ? { lastSavedAt: at, copySavedAt: at, copyFailure: null }
-      : { lastSavedAt: at, copyFailure: null };
+      ? { lastSavedAt: at, copySavedAt: at, copyFailure: null, copyAttempts: 0 }
+      : { lastSavedAt: at, copyFailure: null, copyAttempts: 0 };
     await this.db
       .insertInto('fotufilm_original')
       .values({ assetId, ...values })
@@ -176,11 +187,53 @@ export class FotufilmEditRepository {
   Records the rendered copy written (no `failure`) or given up on, for the save it was written for. A
   save made since keeps its copy due.
   */
-  async markCopy(assetId: string, savedAt: Date | null, failure: RenderFailure | null): Promise<void> {
+  async markCopy(
+    assetId: string,
+    savedAt: Date | null,
+    failure: RenderFailure | null,
+    { profileFallback = null }: { profileFallback?: ProfileFallbackRecord | null } = {},
+  ): Promise<void> {
+    const values = {
+      copySavedAt: savedAt,
+      copyFailure: failure,
+      copyAttempts: 0,
+      copyProfileFallback: profileFallback,
+    };
     await this.db
       .insertInto('fotufilm_original')
-      .values({ assetId, copySavedAt: savedAt, copyFailure: failure })
-      .onConflict((oc) => oc.column('assetId').doUpdateSet({ copySavedAt: savedAt, copyFailure: failure }))
+      .values({ assetId, ...values })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet(values))
+      .execute();
+  }
+
+  /** Records why a hand-started copy failed, leaving any save's copy still due. */
+  async setCopyFailure(assetId: string, failure: RenderFailure): Promise<void> {
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, copyFailure: failure })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ copyFailure: failure }))
+      .execute();
+  }
+
+  /** Counts one more attempt at the copy of the last save, and returns how many there have been. */
+  async countCopyAttempt(assetId: string): Promise<number> {
+    const row = await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, copyAttempts: 1 })
+      .onConflict((oc) =>
+        oc.column('assetId').doUpdateSet({ copyAttempts: sql`"fotufilm_original"."copyAttempts" + 1` }),
+      )
+      .returning('copyAttempts')
+      .executeTakeFirstOrThrow();
+    return row.copyAttempts;
+  }
+
+  /** Records the followers that could not go with a moved original, or clears it (null). */
+  async setFollowFailure(assetId: string, followFailure: FollowFailure | null): Promise<void> {
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, followFailure })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ followFailure }))
       .execute();
   }
 

@@ -1841,6 +1841,13 @@ export type FotufilmEdit = {
     /** Process version the edit renders with */
     processVersion: number;
 };
+export type FotufilmFollowFailure = {
+    /** Each sidecar or rendered copy that stayed at the original's old place, and why */
+    problems: {
+        file: string;
+        reason: string;
+    }[];
+} | null;
 export type FotufilmCrsSettings = {
     lists: {
         [key: string]: string[];
@@ -1869,7 +1876,7 @@ export type FotufilmProfileFallback = {
     profile: string;
     /** What immich-render said */
     reason: string;
-} | null;
+};
 export type FotufilmRenderFailure = {
     /** immich-render error code, such as original-too-large */
     code: string;
@@ -1881,15 +1888,19 @@ export type FotufilmEditsResponseDto = {
     currentId: string | null;
     /** Every saved edit of the original, oldest first */
     edits: FotufilmEdit[];
+    followFailure: FotufilmFollowFailure;
     /** The original's Lightroom edits, derived from its sidecars and its own XMP on every request */
     lightroom: FotufilmLightroomSource[];
     /** The current process version: an edit on an older one can be updated */
     processVersion: number;
-    profileFallback: FotufilmProfileFallback;
+    /** The camera profile the last render could not use, so Immich's files show Camera default */
+    profileFallback: (FotufilmProfileFallback) | null;
     /** Why immich-render last refused to render the current edit; null once a render succeeds */
     renderFailure: (FotufilmRenderFailure) | null;
-    /** Why the current edit's rendered copy could not be written, such as an original too large to render; null once one is */
+    /** Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is */
     renderedCopyFailure: (FotufilmRenderFailure) | null;
+    /** The camera profile the rendered copy could not be rendered with, so it shows Camera default */
+    renderedCopyProfileFallback: (FotufilmProfileFallback) | null;
     /** Why the sidecar's ff: could not be read; the cached edits are shown until the next save */
     unreadableReason: string | null;
 };

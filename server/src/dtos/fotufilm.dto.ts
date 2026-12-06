@@ -84,6 +84,14 @@ const RenderFailureSchema = z
   })
   .meta({ id: 'FotufilmRenderFailure' });
 
+const ProfileFallbackSchema = z
+  .object({
+    profile: z.string().describe('The camera profile the current edit asks for'),
+    code: z.string().describe('immich-render error code, such as profile-unavailable'),
+    reason: z.string().describe('What immich-render said'),
+  })
+  .meta({ id: 'FotufilmProfileFallback' });
+
 const FotufilmEditsResponseSchema = z
   .object({
     edits: z.array(EditSchema).describe('Every saved edit of the original, oldest first'),
@@ -95,18 +103,24 @@ const FotufilmEditsResponseSchema = z
     renderFailure: RenderFailureSchema.nullable().describe(
       'Why immich-render last refused to render the current edit; null once a render succeeds',
     ),
-    profileFallback: z
+    profileFallback: ProfileFallbackSchema.nullable().describe(
+      "The camera profile the last render could not use, so Immich's files show Camera default",
+    ),
+    renderedCopyFailure: RenderFailureSchema.nullable().describe(
+      "Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is",
+    ),
+    renderedCopyProfileFallback: ProfileFallbackSchema.nullable().describe(
+      'The camera profile the rendered copy could not be rendered with, so it shows Camera default',
+    ),
+    followFailure: z
       .object({
-        profile: z.string().describe('The camera profile the current edit asks for'),
-        code: z.string().describe('immich-render error code, such as profile-unavailable'),
-        reason: z.string().describe('What immich-render said'),
+        problems: z
+          .array(z.object({ file: z.string(), reason: z.string() }))
+          .describe("Each sidecar or rendered copy that stayed at the original's old place, and why"),
       })
       .nullable()
-      .describe("The camera profile the last render could not use, so Immich's files show Camera default")
-      .meta({ id: 'FotufilmProfileFallback' }),
-    renderedCopyFailure: RenderFailureSchema.nullable().describe(
-      "Why the current edit's rendered copy could not be written, such as an original too large to render; null once one is",
-    ),
+      .describe('What could not follow the original when Immich last moved it')
+      .meta({ id: 'FotufilmFollowFailure' }),
     processVersion: z.int().min(1).describe('The current process version: an edit on an older one can be updated'),
     lightroom: z
       .array(LightroomSourceSchema)

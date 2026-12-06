@@ -1,8 +1,9 @@
-import { Column, ForeignKeyColumn, Table, Timestamp } from '@immich/sql-tools';
+import { Column, ForeignKeyColumn, Table, Timestamp, type Generated } from '@immich/sql-tools';
 import { AssetTable } from 'src/schema/tables/asset.table.js';
 
 export type RenderFailure = { code: string; message: string };
 export type LightroomSeen = Record<string, string>;
+export type FollowFailure = { problems: Array<{ file: string; reason: string }> };
 export type ProfileFallbackRecord = { profile: string; code: string; reason: string };
 
 /** Immich fork: what the fork knows about an original's sidecar, beside its cached edits. */
@@ -46,6 +47,18 @@ export class FotufilmOriginalTable {
   /** Why the rendered copy of the current edit could not be written; null once one is. */
   @Column({ type: 'jsonb', nullable: true })
   copyFailure!: RenderFailure | null;
+
+  /** How often immich-render could not be reached for the copy of the last save; reset by the next save. */
+  @Column({ type: 'integer', default: 0 })
+  copyAttempts!: Generated<number>;
+
+  /** The camera profile the rendered copy's render could not use, so it shows Camera default. */
+  @Column({ type: 'jsonb', nullable: true })
+  copyProfileFallback!: ProfileFallbackRecord | null;
+
+  /** The original's followers that could not go with it when Immich last moved it, and why. */
+  @Column({ type: 'jsonb', nullable: true })
+  followFailure!: FollowFailure | null;
 
   /** The editor session that last had the original open. Its heartbeat keeps every original it opened present. */
   @Column({ type: 'uuid', nullable: true })

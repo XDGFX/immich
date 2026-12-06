@@ -146,7 +146,7 @@ export class MetadataRepository {
   Immich fork: the XMP packet inside an image file, as text, or undefined when it has none. Through a
   file, because exiftool-vendored's buffer extraction expects base64 and XMP comes back as text.
   */
-  async readXmpPacket(path: string): Promise<string | undefined> {
+  async readXmpPacket(path: string, { strict = false } = {}): Promise<string | undefined> {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'immich-xmp-'));
     const target = join(folder.path, 'packet.xmp');
     try {
@@ -154,6 +154,10 @@ export class MetadataRepository {
     } catch (error) {
       // exiftool writes no file when there is no XMP; anything else is a failure to say.
       if (!/0 output files created/.test(String(error))) {
+        // `strict`: a failure to read is not the same as having no XMP.
+        if (strict) {
+          throw error;
+        }
         this.logger.warn(`Could not read the XMP in ${path}: ${error}`);
       }
       return undefined;
@@ -189,9 +193,6 @@ export class MetadataRepository {
           originalPath,
           '-EXIF:all',
           '-IPTC:all',
-          // A raw's own IFD0 may not be EXIF (Panasonic's), so its camera is asked for by name.
-          '-Make',
-          '-Model',
           '--Orientation',
           '--ThumbnailImage',
           '--PreviewImage',

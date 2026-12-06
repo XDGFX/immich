@@ -1,4 +1,4 @@
-import { crsDigest, newEdit, parseCrs, type Edit } from '@immich/edit-model';
+import { SETTLE_IDLE_MS, SETTLE_MAX_MS, crsDigest, newEdit, parseCrs, type Edit } from '@immich/edit-model';
 import { ExifTool } from 'exiftool-vendored';
 import { Kysely } from 'kysely';
 import { existsSync } from 'node:fs';
@@ -20,10 +20,10 @@ import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { DB } from 'src/schema/index.js';
 import { FotufilmCopyService } from 'src/services/fotufilm-copy.service.js';
 import {
+  CopyFailureCode,
+  RENDERED_COPY_ATTEMPTS,
   RENDERED_COPY_CREATOR_TOOL,
   RENDERED_COPY_QUALITY,
-  SETTLE_IDLE_MS,
-  SETTLE_MAX_MS,
   renderedCopyPathFor,
 } from 'src/services/fotufilm-files.js';
 import { FotufilmService } from 'src/services/fotufilm.service.js';
@@ -50,11 +50,15 @@ const options = (database: Kysely<DB>) => ({
   mock: [EventRepository, FotufilmRenderRepository, JobRepository, LoggingRepository],
 });
 
+/** Each setup's exiftool processes, ended after its test. */
+const exiftools: MetadataRepository[] = [];
+
 /** The editor's service and the copy writer, on one database and one faked immich-render. */
 const setup = () => {
   const editor = newMediumService(FotufilmService, options(defaultDatabase));
   const copies = newMediumService(FotufilmCopyService, options(defaultDatabase));
   const render = copies.ctx.getMock(FotufilmRenderRepository);
+  exiftools.push(editor.ctx.get(MetadataRepository), copies.ctx.get(MetadataRepository));
   for (const { ctx } of [editor, copies]) {
     ctx.getMock(JobRepository).queue.mockResolvedValue();
     ctx.getMock(JobRepository).queueAll.mockResolvedValue();
@@ -147,8 +151,9 @@ beforeEach(() => {
   at(0);
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  await Promise.all(exiftools.splice(0).map((metadata) => metadata.teardown()));
 });
 
 describe('the settle rules', () => {
@@ -463,7 +468,7 @@ describe('the rendered copy', () => {
     await expect(settledNow(state, asset.id)).resolves.toEqual([]);
   });
 
-  it('stays due when immich-render cannot be reached', async () => {
+  it('is tried a bounded number of times while immich-render cannot be reached, then waits for the next save', async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
     const state = setup();
     const { editor, copies, ctx, render } = state;
@@ -472,10 +477,175 @@ describe('the rendered copy', () => {
     await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
     at(SETTLE_IDLE_MS);
 
+    for (let attempt = 1; attempt < RENDERED_COPY_ATTEMPTS; attempt++) {
+      await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Failed);
+      await expect(settledNow(state, asset.id)).resolves.toEqual([writeJob(asset.id)]);
+      await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({ renderedCopyFailure: null });
+    }
     await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Failed);
 
+    await expect(settledNow(state, asset.id)).resolves.toEqual([]);
+    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({
+      renderedCopyFailure: { code: 'unreachable' },
+    });
+    at(SETTLE_IDLE_MS + MINUTE);
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(1) });
+    at(2 * SETTLE_IDLE_MS + MINUTE);
     await expect(settledNow(state, asset.id)).resolves.toEqual([writeJob(asset.id)]);
-    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({ renderedCopyFailure: null });
+  });
+
+  it('records a copy that could not be written for a reason other than immich-render, and leaves no temporary', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const state = setup();
+    const { editor, copies, ctx, render } = state;
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    fakeRender(render);
+    vi.spyOn(ctx.get(MetadataRepository), 'writeRenderedCopyTags').mockRejectedValueOnce(new Error('disk full'));
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+    at(SETTLE_IDLE_MS);
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Failed);
+
+    expect(existsSync(renderedCopyPathFor(originalPath))).toBe(false);
+    await expect(readdir(folder.path)).resolves.toEqual(['FRAME_0001.JPG', 'FRAME_0001.JPG.xmp']);
+    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({
+      renderedCopyFailure: { code: CopyFailureCode.WriteFailed, message: expect.stringContaining('disk full') },
+    });
+    at(SETTLE_MAX_MS);
+    await expect(settledNow(state, asset.id)).resolves.toEqual([]);
+  });
+
+  it('is written under a .tmp name, and clears temporaries an interrupted write left', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { editor, copies, ctx, render } = setup();
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    fakeRender(render);
+    const stale = `${renderedCopyPathFor(originalPath)}.0b8f6a4e-3c1d-4f5e-9a2b-7c6d5e4f3a21.tmp`;
+    await writeFile(stale, 'half a JPEG');
+    const created = vi.spyOn(ctx.get(StorageRepository), 'createOrOverwriteFile');
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Success);
+
+    expect(created).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^.*FRAME_0001\.JPG\.edit\.jpg\.[\da-f-]{36}\.tmp$/),
+      expect.any(Buffer),
+    );
+    await expect(readdir(folder.path)).resolves.toEqual([
+      'FRAME_0001.JPG',
+      'FRAME_0001.JPG.edit.jpg',
+      'FRAME_0001.JPG.xmp',
+    ]);
+  });
+
+  it("is dropped when a revert lands while it renders, and the revert's deletion stands", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { editor, copies, ctx, render } = setup();
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+    at(SETTLE_IDLE_MS);
+    render.render.mockImplementation(async ({ edit }) => {
+      at(SETTLE_IDLE_MS + 1);
+      await editor.saveEdit(auth, asset.id, { edit: newEdit({ id: 'camera-original', name: '' }) });
+      return { image: await renderOf(edit), profileFallback: null };
+    });
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Skipped);
+
+    expect(existsSync(renderedCopyPathFor(originalPath))).toBe(false);
+    await expect(readdir(folder.path)).resolves.toEqual(['FRAME_0001.JPG', 'FRAME_0001.JPG.xmp']);
+  });
+
+  it('is dropped when a newer save lands while it renders, which keeps its own copy due', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const state = setup();
+    const { editor, copies, ctx, render } = state;
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+    at(SETTLE_IDLE_MS);
+    render.render.mockImplementationOnce(async ({ edit }) => {
+      at(SETTLE_IDLE_MS + 1);
+      await editor.saveEdit(auth, asset.id, { edit: lookedAt(1) });
+      return { image: await renderOf(edit), profileFallback: null };
+    });
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Skipped);
+
+    expect(existsSync(renderedCopyPathFor(originalPath))).toBe(false);
+    at(2 * SETTLE_IDLE_MS + 1);
+    await expect(settledNow(state, asset.id)).resolves.toEqual([writeJob(asset.id)]);
+  });
+
+  it('says when it was rendered with Camera default because the camera profile was unavailable', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { editor, copies, ctx, render } = setup();
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    const fallback = { profile: 'Adobe Standard', code: 'profile-unavailable' as const, reason: 'no profiles folder' };
+    render.render.mockImplementation(async ({ edit }) => ({ image: await renderOf(edit), profileFallback: fallback }));
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Success);
+
+    expect(existsSync(renderedCopyPathFor(originalPath))).toBe(true);
+    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({ renderedCopyProfileFallback: fallback });
+  });
+});
+
+/** A JPEG of the copy's name that the fork did not write: another app's, or Cal's own. */
+const foreignCopy = async (originalPath: string) => {
+  const path = renderedCopyPathFor(originalPath);
+  await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 1, g: 2, b: 3 } } })
+    .jpeg()
+    .toFile(path);
+  return { path, bytes: await readFile(path) };
+};
+
+describe("a file of the copy's name that the fork did not write", () => {
+  it('is never replaced when an edit settles, and the editor is told why', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const state = setup();
+    const { editor, copies, ctx, render } = state;
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    fakeRender(render);
+    const foreign = await foreignCopy(originalPath);
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+    at(SETTLE_IDLE_MS);
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Skipped);
+
+    await expect(readFile(foreign.path)).resolves.toEqual(foreign.bytes);
+    expect(render.render).not.toHaveBeenCalled();
+    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({
+      renderedCopyFailure: { code: CopyFailureCode.NotOurs },
+    });
+    at(SETTLE_MAX_MS);
+    await expect(settledNow(state, asset.id)).resolves.toEqual([]);
+  });
+
+  it('is not deleted by a revert, and the editor is told why', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { editor, ctx } = setup();
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    const foreign = await foreignCopy(originalPath);
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+
+    await editor.saveEdit(auth, asset.id, { edit: newEdit({ id: 'camera-original', name: '' }) });
+
+    await expect(readFile(foreign.path)).resolves.toEqual(foreign.bytes);
+    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({
+      renderedCopyFailure: { code: CopyFailureCode.NotOurs },
+    });
+  });
+
+  it('is not deleted by the hand-started job for an unedited original', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { copies, ctx } = setup();
+    const { asset, originalPath } = await newOriginal(ctx, folder.path);
+    const foreign = await foreignCopy(originalPath);
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'job' })).resolves.toBe(JobStatus.Skipped);
+
+    await expect(readFile(foreign.path)).resolves.toEqual(foreign.bytes);
   });
 });
 
@@ -563,5 +733,86 @@ describe('the hand-started job', () => {
 
     expect(render.render).not.toHaveBeenCalled();
     expect(existsSync(renderedCopyPathFor(originalPath))).toBe(false);
+  });
+
+  it("takes only the caller's originals, and only those taken in the date range", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { copies, ctx } = setup();
+    const { user } = await ctx.newUser();
+    const { user: other } = await ctx.newUser();
+    const taken = (ownerId: string, name: string, at: string) =>
+      ctx.newAsset({
+        ownerId,
+        originalPath: join(folder.path, name),
+        type: AssetType.Image,
+        fileCreatedAt: new Date(at),
+      });
+    const { asset: before } = await taken(user.id, 'FRAME_0201.NEF', '2016-12-15T23:00:00Z');
+    const { asset: inside } = await taken(user.id, 'FRAME_0202.NEF', '2016-12-16T10:00:00Z');
+    const { asset: after } = await taken(user.id, 'FRAME_0203.NEF', '2016-12-17T00:00:00Z');
+    // Another user's original in the same folder and date range is never the caller's to write.
+    await taken(other.id, 'FRAME_0204.NEF', '2016-12-16T11:00:00Z');
+    const queued = async (data: { userId: string; folder?: string; takenAfter?: string; takenBefore?: string }) => {
+      const queueAll = ctx.getMock(JobRepository).queueAll;
+      queueAll.mockClear();
+      await copies.handleQueueAll(data);
+      return queueAll.mock.calls.flatMap(([jobs]) => jobs.map((job) => (job.data as { id: string }).id));
+    };
+
+    await expect(queued({ userId: user.id, folder: folder.path })).resolves.toEqual([before.id, inside.id, after.id]);
+    await expect(
+      queued({ userId: user.id, takenAfter: '2016-12-16T00:00:00.000Z', takenBefore: '2016-12-17T00:00:00.000Z' }),
+    ).resolves.toEqual([inside.id]);
+  });
+
+  it('keeps a good copy and fails that original when its folder cannot be read', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { copies, ctx, render } = setup();
+    fakeRender(render);
+    const originalPath = join(folder.path, 'FRAME_0101.NEF');
+    await writeFile(originalPath, 'not read: immich-render is faked');
+    await writeFile(join(folder.path, 'FRAME_0101.xmp'), lightroomSidecar('FRAME_0101.NEF'));
+    const { user } = await ctx.newUser();
+    const { asset } = await ctx.newAsset({ ownerId: user.id, originalPath, type: AssetType.Image });
+    await copies.handleWrite({ id: asset.id, reason: 'job' });
+    const copy = await readFile(renderedCopyPathFor(originalPath));
+    vi.spyOn(ctx.get(StorageRepository), 'readdir').mockRejectedValueOnce(new Error('EIO: share went away'));
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'job' })).resolves.toBe(JobStatus.Failed);
+
+    await expect(readFile(renderedCopyPathFor(originalPath))).resolves.toEqual(copy);
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({
+      copyFailure: { code: CopyFailureCode.LightroomUnreadable },
+    });
+  });
+
+  it('keeps a good copy and fails that original when its own XMP cannot be read', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { copies, ctx, render } = setup();
+    fakeRender(render);
+    const { asset, originalPath } = await newOriginal(ctx, folder.path, 'FRAME_0105.JPG');
+    // A JPEG Lightroom left its edit inside, written with sharp so the test needs no exiftool of its own.
+    await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 10, g: 120, b: 200 } } })
+      .jpeg()
+      .withXmp(lightroomSidecar('FRAME_0105.JPG'))
+      .toFile(originalPath);
+    await copies.handleWrite({ id: asset.id, reason: 'job' });
+    const copy = await readFile(renderedCopyPathFor(originalPath));
+    vi.spyOn(ctx.get(MetadataRepository), 'readXmpPacket').mockRejectedValueOnce(new Error('exiftool timed out'));
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'job' })).resolves.toBe(JobStatus.Failed);
+
+    await expect(readFile(renderedCopyPathFor(originalPath))).resolves.toEqual(copy);
+  });
+});
+
+describe('reading XMP strictly', () => {
+  it('throws on a file exiftool cannot read, where the lenient read says there is none', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { ctx } = setup();
+    const missing = join(folder.path, 'gone.JPG');
+
+    await expect(ctx.get(MetadataRepository).readXmpPacket(missing)).resolves.toBeUndefined();
+    await expect(ctx.get(MetadataRepository).readXmpPacket(missing, { strict: true })).rejects.toThrow();
   });
 });

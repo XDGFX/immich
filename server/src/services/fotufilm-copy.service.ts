@@ -8,24 +8,30 @@ import {
 } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import sharp from 'sharp';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { FotufilmEditorPresenceDto, FotufilmRenderedCopiesDto } from 'src/dtos/fotufilm.dto.js';
 import { AssetType, ImmichWorker, JobName, JobStatus, Permission, QueueName } from 'src/enum.js';
 import { RenderError, type OriginalInfo } from 'src/repositories/fotufilm-render.repository.js';
+import type { ProfileFallbackRecord, RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
 import { BaseService } from 'src/services/base.service.js';
 import {
+  CopyFailureCode,
+  RENDERED_COPY_ATTEMPTS,
   RENDERED_COPY_CREATOR_TOOL,
   RENDERED_COPY_QUALITY,
   SETTLE_CHECK_CRON,
   assertWriteTarget,
+  isOurRenderedCopy,
   removeRenderedCopy,
   renderedCopyPathFor,
   renderedCopyTemporaryPathFor,
   settleCutoffs,
+  staleTemporariesOf,
 } from 'src/services/fotufilm-files.js';
-import { findLightroomSources } from 'src/services/fotufilm-lightroom.js';
+import { LightroomSourceError, findLightroomSources } from 'src/services/fotufilm-lightroom.js';
 import type { JobOf } from 'src/types.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { handlePromiseError } from 'src/utils/misc.js';
@@ -97,9 +103,10 @@ export class FotufilmCopyService extends BaseService {
   }
 
   /**
-  Writes an original's rendered copy, or deletes it when there is no edit to render. A copy immich-render
-  refuses for good (an original over its size limit) is recorded and not asked for again until the next
-  save; one it could not be reached for stays due.
+  Writes an original's rendered copy, or deletes it when there is no edit to render. A file of the copy's
+  name the fork did not write is never replaced or deleted. A copy that fails for good is recorded and not
+  tried again until the next save; one immich-render could not be reached for stays due for
+  `RENDERED_COPY_ATTEMPTS` tries. A copy whose edit is no longer current when it is ready is dropped.
   */
   @OnJob({ name: JobName.FotufilmRenderedCopyWrite, queue: QueueName.Editor })
   async handleWrite({ id, reason }: JobOf<JobName.FotufilmRenderedCopyWrite>): Promise<JobStatus> {
@@ -110,38 +117,103 @@ export class FotufilmCopyService extends BaseService {
     // Taken first, so a save made while this one renders keeps its own copy due.
     const state = await this.fotufilmEditRepository.getState(id);
     const savedAt = state?.lastSavedAt ?? null;
+    const current = await this.fotufilmEditRepository.getCurrent(id);
+    const copyPath = renderedCopyPathFor(asset.originalPath);
+    const notOurs = {
+      code: CopyFailureCode.NotOurs,
+      message: `${copyPath} was not written by Immich, so it is left as it is`,
+    };
 
-    let image: Buffer;
     try {
-      const edit = await this.editToRender(asset, reason);
+      const edit = await this.editToRender(asset, current, reason);
       if (!edit) {
-        await removeRenderedCopy(this.storageRepository, asset.originalPath);
-        await this.fotufilmEditRepository.markCopy(id, savedAt, null);
-        return JobStatus.Success;
+        const removed = await removeRenderedCopy(
+          { storage: this.storageRepository, metadata: this.metadataRepository },
+          asset.originalPath,
+        );
+        await this.recordCopy(id, reason, savedAt, removed === 'not-ours' ? notOurs : null);
+        return removed === 'not-ours' ? JobStatus.Skipped : JobStatus.Success;
       }
-      ({ image } = await this.fotufilmRenderRepository.render({ originalPath: asset.originalPath, edit }));
-    } catch (error) {
-      if (!(error instanceof RenderError)) {
-        throw error;
+      if (
+        (await this.storageRepository.checkFileExists(copyPath)) &&
+        !(await isOurRenderedCopy(this.metadataRepository, copyPath))
+      ) {
+        await this.recordCopy(id, reason, savedAt, notOurs);
+        return JobStatus.Skipped;
       }
-      this.logger.warn(`No rendered copy of ${asset.originalPath}: ${error.message}`);
-      if (!error.retryable) {
-        await this.fotufilmEditRepository.markCopy(id, savedAt, { code: error.code, message: error.detail });
-      }
-      return JobStatus.Failed;
-    }
 
-    await this.writeCopy(asset, image);
-    await this.fotufilmEditRepository.markCopy(id, savedAt, null);
-    return JobStatus.Success;
+      const { image, profileFallback } = await this.fotufilmRenderRepository.render({
+        originalPath: asset.originalPath,
+        edit,
+      });
+      const stillCurrent = async () => {
+        const now = await this.fotufilmEditRepository.getState(id);
+        return (
+          (now?.lastSavedAt?.getTime() ?? null) === (savedAt?.getTime() ?? null) &&
+          isDeepStrictEqual(await this.fotufilmEditRepository.getCurrent(id), current)
+        );
+      };
+      if (!(await this.writeCopy(asset, image, stillCurrent))) {
+        this.logger.log(`Dropped the rendered copy of ${asset.originalPath}: its edit changed while it rendered`);
+        return JobStatus.Skipped;
+      }
+      await this.recordCopy(id, reason, savedAt, null, profileFallback);
+      return JobStatus.Success;
+    } catch (error) {
+      return this.failed(asset, reason, savedAt, error);
+    }
+  }
+
+  /** What a write job leaves on record. A hand-started job's failure leaves any save's copy still due. */
+  private async recordCopy(
+    id: string,
+    reason: 'settled' | 'job',
+    savedAt: Date | null,
+    failure: RenderFailure | null,
+    profileFallback: ProfileFallbackRecord | null = null,
+  ) {
+    if (failure && reason === 'job') {
+      await this.fotufilmEditRepository.setCopyFailure(id, failure);
+      return;
+    }
+    await this.fotufilmEditRepository.markCopy(id, savedAt, failure, { profileFallback });
+  }
+
+  private async failed(
+    asset: CopyAsset,
+    reason: 'settled' | 'job',
+    savedAt: Date | null,
+    error: unknown,
+  ): Promise<JobStatus> {
+    this.logger.warn(`No rendered copy of ${asset.originalPath}: ${error}`);
+    if (error instanceof RenderError && error.retryable && reason === 'settled') {
+      const attempts = await this.fotufilmEditRepository.countCopyAttempt(asset.id);
+      if (attempts < RENDERED_COPY_ATTEMPTS) {
+        return JobStatus.Failed;
+      }
+    }
+    let failure: RenderFailure;
+    if (error instanceof RenderError) {
+      failure = { code: error.code, message: error.detail };
+    } else if (error instanceof LightroomSourceError) {
+      failure = { code: CopyFailureCode.LightroomUnreadable, message: error.message };
+    } else {
+      failure = { code: CopyFailureCode.WriteFailed, message: String(error) };
+    }
+    await this.recordCopy(asset.id, reason, savedAt, failure);
+    return JobStatus.Failed;
   }
 
   /**
   The current edit, unless it is Camera original. With no edit of ours, the hand-started job renders the
-  first Lightroom edit as the editor would open it; settling never does.
+  first Lightroom edit as the editor would open it; settling never does. A Lightroom edit that cannot be
+  read throws rather than counting as none.
   */
-  private async editToRender(asset: CopyAsset, reason: 'settled' | 'job'): Promise<Edit | undefined> {
-    const current = await this.fotufilmEditRepository.getCurrent(asset.id);
+  private async editToRender(
+    asset: CopyAsset,
+    current: Edit | undefined,
+    reason: 'settled' | 'job',
+  ): Promise<Edit | undefined> {
     if (current) {
       return isUnedited(current) ? undefined : current;
     }
@@ -151,6 +223,7 @@ export class FotufilmCopyService extends BaseService {
     const [source] = await findLightroomSources(
       { storage: this.storageRepository, metadata: this.metadataRepository, logger: this.logger },
       asset.originalPath,
+      { strict: true },
     );
     if (!source) {
       return;
@@ -167,10 +240,11 @@ export class FotufilmCopyService extends BaseService {
   }
 
   /**
-  The JPEG is written under a temporary name that no library imports, given the original's metadata,
-  then renamed over the copy: other apps never see half a file.
+  The JPEG is written under a temporary name no app reads, given the original's metadata, and renamed over
+  the copy only if `stillCurrent()` says its edit is still the one to show; otherwise it is dropped. Any
+  temporary an earlier write left behind goes too. Returns whether the copy was written.
   */
-  private async writeCopy(asset: CopyAsset, png: Buffer) {
+  private async writeCopy(asset: CopyAsset, png: Buffer, stillCurrent: () => Promise<boolean>): Promise<boolean> {
     const { data, info } = await sharp(png)
       .withIccProfile('p3')
       .jpeg({ quality: RENDERED_COPY_QUALITY, chromaSubsampling: '4:4:4' })
@@ -188,10 +262,19 @@ export class FotufilmCopyService extends BaseService {
         creatorTool: RENDERED_COPY_CREATOR_TOOL,
         rating: asset.exifInfo?.rating ?? null,
       });
+      if (!(await stillCurrent())) {
+        await this.storageRepository.unlink(temporary);
+        return false;
+      }
       await this.storageRepository.rename(temporary, target);
     } catch (error) {
       await this.storageRepository.unlink(temporary).catch(() => {});
       throw error;
     }
+    for (const stale of await staleTemporariesOf(this.storageRepository, asset.originalPath)) {
+      assertWriteTarget(stale, asset.originalPath);
+      await this.storageRepository.unlink(stale).catch(() => {});
+    }
+    return true;
   }
 }

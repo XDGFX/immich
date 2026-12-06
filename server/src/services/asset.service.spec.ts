@@ -43,6 +43,8 @@ describe(AssetService.name, () => {
 
   beforeEach(() => {
     ({ sut, mocks } = newTestService(AssetService));
+    // Immich fork: deleting an original lists its folder for stale rendered-copy temporaries.
+    mocks.storage.readdir.mockResolvedValue([]);
   });
 
   describe('getStatistics', () => {

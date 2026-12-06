@@ -29,9 +29,9 @@ beforeAll(async () => {
     LoggingRepository.create(),
   );
   // Only the edited-thumbnail job is routed: the rest of Immich's handlers are not under test.
-  (jobs as unknown as { handlers: Record<string, { queueName: QueueName }> }).handlers[
-    JobName.AssetEditThumbnailGeneration
-  ] = { queueName: QueueName.Editor };
+  const handlers = (jobs as unknown as { handlers: Record<string, { queueName: QueueName }> }).handlers;
+  handlers[JobName.AssetEditThumbnailGeneration] = { queueName: QueueName.Editor };
+  handlers[JobName.FotufilmRenderedCopyWrite] = { queueName: QueueName.Editor };
 }, 120_000);
 
 afterAll(async () => {
@@ -89,4 +89,52 @@ describe('queued renders', () => {
       }
     },
   );
+});
+
+const copy = (id: string, reason: 'settled' | 'job') =>
+  jobs.queue({ name: JobName.FotufilmRenderedCopyWrite, data: { id, reason } });
+
+describe('rendered copies', () => {
+  it("runs everything a save queues before a hand-started job's copies", { timeout: 30_000 }, async () => {
+    await copy('a', 'job');
+    await copy('b', 'job');
+    await copy('c', 'job');
+    await render('d');
+    await copy('e', 'settled');
+
+    const started: string[] = [];
+    const worker = new Worker(
+      QueueName.Editor,
+      (job) => {
+        started.push(`${job.name}/${job.data.id}`);
+        return Promise.resolve();
+      },
+      {
+        connection: { host: valkey.getHost(), port: valkey.getMappedPort(6379) },
+        concurrency: 1,
+      },
+    );
+    try {
+      await vi.waitFor(() => expect(started).toHaveLength(5), { timeout: 10_000 });
+    } finally {
+      await worker.close();
+    }
+
+    expect(started.slice(0, 2).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      `${JobName.AssetEditThumbnailGeneration}/d`,
+      `${JobName.FotufilmRenderedCopyWrite}/e`,
+    ]);
+  });
+
+  it('keeps a settled copy apart from a hand-started one for the same original', async () => {
+    await copy('a', 'job');
+    await copy('a', 'settled');
+    await copy('a', 'settled');
+
+    const queued = await queue.getJobs(['waiting', 'prioritized']);
+    expect(queued.map((job) => job.data.reason as string).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'job',
+      'settled',
+    ]);
+  });
 });

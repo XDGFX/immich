@@ -23672,6 +23672,9 @@
             },
             "type": "array"
           },
+          "followFailure": {
+            "$ref": "#/components/schemas/FotufilmFollowFailure"
+          },
           "lightroom": {
             "description": "The original's Lightroom edits, derived from its sidecars and its own XMP on every request",
             "items": {
@@ -23686,7 +23689,13 @@
             "type": "integer"
           },
           "profileFallback": {
-            "$ref": "#/components/schemas/FotufilmProfileFallback"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FotufilmProfileFallback"
+              }
+            ],
+            "description": "The camera profile the last render could not use, so Immich's files show Camera default",
+            "nullable": true
           },
           "renderFailure": {
             "allOf": [
@@ -23703,7 +23712,16 @@
                 "$ref": "#/components/schemas/FotufilmRenderFailure"
               }
             ],
-            "description": "Why the current edit's rendered copy could not be written, such as an original too large to render; null once one is",
+            "description": "Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is",
+            "nullable": true
+          },
+          "renderedCopyProfileFallback": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FotufilmProfileFallback"
+              }
+            ],
+            "description": "The camera profile the rendered copy could not be rendered with, so it shows Camera default",
             "nullable": true
           },
           "unreadableReason": {
@@ -23715,11 +23733,13 @@
         "required": [
           "currentId",
           "edits",
+          "followFailure",
           "lightroom",
           "processVersion",
           "profileFallback",
           "renderFailure",
           "renderedCopyFailure",
+          "renderedCopyProfileFallback",
           "unreadableReason"
         ],
         "type": "object"
@@ -23758,6 +23778,35 @@
           "halation",
           "stock",
           "strength"
+        ],
+        "type": "object"
+      },
+      "FotufilmFollowFailure": {
+        "description": "What could not follow the original when Immich last moved it",
+        "nullable": true,
+        "properties": {
+          "problems": {
+            "description": "Each sidecar or rendered copy that stayed at the original's old place, and why",
+            "items": {
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "problems"
         ],
         "type": "object"
       },
@@ -24041,8 +24090,6 @@
         "type": "object"
       },
       "FotufilmProfileFallback": {
-        "description": "The camera profile the last render could not use, so Immich's files show Camera default",
-        "nullable": true,
         "properties": {
           "code": {
             "description": "immich-render error code, such as profile-unavailable",

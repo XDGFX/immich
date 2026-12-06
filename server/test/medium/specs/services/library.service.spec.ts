@@ -20,7 +20,10 @@ import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { WebsocketRepository } from 'src/repositories/websocket.repository.js';
 import { DB } from 'src/schema/index.js';
-import { up as addRenderedCopyExclusion } from 'src/schema/migrations/1796520000001-ExcludeFotufilmRenderedCopies.js';
+import {
+  up as addRenderedCopyExclusion,
+  down as removeRenderedCopyExclusion,
+} from 'src/schema/migrations/1796520000001-ExcludeFotufilmRenderedCopies.js';
 import { RENDERED_COPY_EXCLUSION } from 'src/services/fotufilm-files.js';
 import { LibraryService } from 'src/services/library.service.js';
 import { MetadataService } from 'src/services/metadata.service.js';
@@ -497,6 +500,19 @@ describe(LibraryService.name, () => {
       await expect(ctx.get(LibraryRepository).get(library.id)).resolves.toMatchObject({
         exclusionPatterns: ['**/@eaDir/**', RENDERED_COPY_EXCLUSION],
       });
+    });
+
+    it('adds the rendered-copy pattern once however often the migration runs, and its down removes it', async () => {
+      const { ctx } = setup(await getKyselyDB());
+      const library = await ctx.createLibrary({ exclusionPatterns: ['**/@eaDir/**'] });
+      const patterns = async () => (await ctx.get(LibraryRepository).get(library.id))!.exclusionPatterns;
+
+      await addRenderedCopyExclusion(ctx.database);
+      await addRenderedCopyExclusion(ctx.database);
+      await expect(patterns()).resolves.toEqual(['**/@eaDir/**', RENDERED_COPY_EXCLUSION]);
+
+      await removeRenderedCopyExclusion(ctx.database);
+      await expect(patterns()).resolves.toEqual(['**/@eaDir/**']);
     });
 
     it('excludes rendered copies from a new library', async () => {

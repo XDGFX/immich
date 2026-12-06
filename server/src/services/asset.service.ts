@@ -38,7 +38,7 @@ import {
   QueueName,
 } from 'src/enum.js';
 import { BaseService } from 'src/services/base.service.js';
-import { existingFollowersOf } from 'src/services/fotufilm-files.js';
+import { followersOf } from 'src/services/fotufilm-files.js';
 import type { JobItem, JobOf } from 'src/types.js';
 import { requireElevatedPermission } from 'src/utils/access.js';
 import {
@@ -364,9 +364,19 @@ export class AssetService extends BaseService {
     ];
 
     if (deleteOnDisk) {
-      // Immich fork: the original's sidecar and rendered copy go with it (the share keeps all three in #recycle/).
-      const followers = await existingFollowersOf(this.storageRepository, asset.originalPath);
-      files.push(assetFiles.sidecarFile?.path, asset.originalPath, ...followers);
+      // Immich fork: the original's sidecars and rendered copy go with it (the share keeps them in #recycle/),
+      // but never a stem sidecar another original shares, nor a file of the copy's name Immich did not write.
+      const tracked = assetFiles.sidecarFile?.path;
+      const followers = await followersOf(
+        { storage: this.storageRepository, metadata: this.metadataRepository },
+        asset.originalPath,
+        { tracked },
+      );
+      files.push(
+        ...followers.filter((file) => file === tracked),
+        asset.originalPath,
+        ...followers.filter((file) => file !== tracked),
+      );
     }
 
     await this.jobRepository.queue({

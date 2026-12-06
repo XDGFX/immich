@@ -18,7 +18,7 @@ import {
 } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
-import { followPath, moveFollowers } from 'src/services/fotufilm-files.js';
+import { moveFollowers } from 'src/services/fotufilm-files.js';
 import type { JobOf, StorageAsset } from 'src/types.js';
 import { getAssetFile } from 'src/utils/asset.util.js';
 import { getFilenameExtension, getLivePhotoMotionFilename } from 'src/utils/file.js';
@@ -251,21 +251,25 @@ export class StorageTemplateService extends BaseService {
           assetInfo: { sizeInBytes: fileSizeInByte, checksum },
         });
 
+        // Immich fork: the sidecars and the rendered copy follow (`moveFollowers`), never over a file already
+        // there, and only once Immich has recorded the original at its new path. What cannot follow is shown.
         const sidecarPath = getAssetFile(asset.files, AssetFileType.Sidecar, { isEdited: false })?.path;
-        if (sidecarPath) {
-          await this.storageCore.moveFile({
-            entityId: id,
-            pathType: AssetFileType.Sidecar,
-            oldPath: sidecarPath,
-            // Immich fork: a raw's `NAME.xmp` keeps its form, so the editor still finds it.
-            newPath: followPath(sidecarPath, oldPath, newPath),
-          });
-        }
-        // Immich fork: the editor's sidecar, when Immich tracks another, and the rendered copy follow.
-        // Only once Immich has recorded the original at its new path, so a failed move leaves them be.
         const moved = await this.assetRepository.getById(id);
         if (oldPath !== newPath && moved?.originalPath === newPath) {
-          await moveFollowers(this.storageRepository, oldPath, newPath, { except: sidecarPath });
+          const followed = await moveFollowers(
+            { storage: this.storageRepository, metadata: this.metadataRepository },
+            oldPath,
+            newPath,
+            { tracked: sidecarPath },
+          );
+          const trackedTarget = sidecarPath && followed.moved.get(sidecarPath);
+          if (trackedTarget) {
+            await this.assetRepository.upsertFile({ assetId: id, type: AssetFileType.Sidecar, path: trackedTarget });
+          }
+          await this.fotufilmEditRepository.setFollowFailure(
+            id,
+            followed.problems.length > 0 ? { problems: followed.problems } : null,
+          );
         }
       } catch (error: any) {
         this.logger.error(`Problem applying storage template`, error?.stack, { id, oldPath, newPath });

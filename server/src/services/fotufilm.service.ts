@@ -26,7 +26,13 @@ import { AssetFileType, AssetType, JobName, Permission } from 'src/enum.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
 import { BaseService } from 'src/services/base.service.js';
-import { assertWriteTarget, removeRenderedCopy, sidecarPathFor } from 'src/services/fotufilm-files.js';
+import {
+  CopyFailureCode,
+  assertWriteTarget,
+  removeRenderedCopy,
+  renderedCopyPathFor,
+  sidecarPathFor,
+} from 'src/services/fotufilm-files.js';
 import { findLightroomSources, isChangedInLightroom, type LightroomSource } from 'src/services/fotufilm-lightroom.js';
 
 /** A save refused because its sidecar cannot be parsed, naming the sidecar. */
@@ -107,8 +113,17 @@ export class FotufilmService extends BaseService {
 
     // The rendered copy waits for the edit to settle, except after a revert: then it goes at once.
     if (isUnedited(edit)) {
-      await removeRenderedCopy(this.storageRepository, asset.originalPath);
+      const removed = await removeRenderedCopy(
+        { storage: this.storageRepository, metadata: this.metadataRepository },
+        asset.originalPath,
+      );
       await this.fotufilmEditRepository.markSaved(id, new Date(), { copyDone: true });
+      if (removed === 'not-ours') {
+        await this.fotufilmEditRepository.setCopyFailure(id, {
+          code: CopyFailureCode.NotOurs,
+          message: `${renderedCopyPathFor(asset.originalPath)} was not written by Immich, so it is left as it is`,
+        });
+      }
     } else {
       await this.fotufilmEditRepository.markSaved(id, new Date());
     }
@@ -391,6 +406,8 @@ export class FotufilmService extends BaseService {
       renderFailure: state?.renderFailure ?? null,
       profileFallback: state?.profileFallback ?? null,
       renderedCopyFailure: state?.copyFailure ?? null,
+      renderedCopyProfileFallback: state?.copyProfileFallback ?? null,
+      followFailure: state?.followFailure ?? null,
       processVersion: PROCESS_VERSION,
       lightroom,
     };

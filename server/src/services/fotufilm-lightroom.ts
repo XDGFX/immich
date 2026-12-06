@@ -110,13 +110,23 @@ type SourceReaders = {
   logger: Pick<LoggingRepository, 'warn'>;
 };
 
+/** The original's folder or its own XMP could not be read: whether it has a Lightroom edit is unknown. */
+export class LightroomSourceError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'LightroomSourceError';
+  }
+}
+
 /**
 Every Lightroom edit of an original: sidecars matched by name or `crs:RawFileName`, then the XMP
-inside a DNG, JPEG or TIFF. Derived on each request, never cached: the files are the truth.
+inside a DNG, JPEG or TIFF. Derived on each request, never cached: the files are the truth. With `strict`,
+a folder or XMP that cannot be read throws `LightroomSourceError` instead of counting as no edit.
 */
 export const findLightroomSources = async (
   { storage, metadata, logger }: SourceReaders,
   originalPath: string,
+  { strict = false } = {},
 ): Promise<LightroomSource[]> => {
   const folder = dirname(originalPath);
   const name = basename(originalPath);
@@ -124,6 +134,9 @@ export const findLightroomSources = async (
   try {
     names = await storage.readdir(folder);
   } catch (error) {
+    if (strict) {
+      throw new LightroomSourceError(`Cannot list ${folder} for Lightroom sidecars: ${error}`, { cause: error });
+    }
     logger.warn(`Cannot list ${folder} for Lightroom sidecars: ${error}`);
     return [];
   }
@@ -131,7 +144,12 @@ export const findLightroomSources = async (
   const sources: LightroomSource[] = [];
   for (const sidecar of candidateSidecars(name, names).sort()) {
     const path = join(folder, sidecar);
-    const buffer = (await storage.checkFileExists(path)) ? await storage.readFile(path) : undefined;
+    let buffer: Buffer | undefined;
+    try {
+      buffer = (await storage.checkFileExists(path)) ? await storage.readFile(path) : undefined;
+    } catch (error) {
+      throw new LightroomSourceError(`Cannot read ${path}: ${error}`, { cause: error });
+    }
     const text = buffer?.toString('utf8');
     const found = text === undefined ? undefined : lightroomSourceOf(sidecar, 'sidecar', text);
     if (found && sidecarBelongsTo(name, sidecar, found.settings.values.RawFileName, names)) {
@@ -140,7 +158,12 @@ export const findLightroomSources = async (
   }
 
   if (canHoldEmbeddedEdit(name)) {
-    const xmp = await metadata.readXmpPacket(originalPath);
+    let xmp: string | undefined;
+    try {
+      xmp = await metadata.readXmpPacket(originalPath, { strict });
+    } catch (error) {
+      throw new LightroomSourceError(`Cannot read the XMP in ${originalPath}: ${error}`, { cause: error });
+    }
     const found = xmp === undefined ? undefined : lightroomSourceOf(name, 'embedded', xmp);
     if (found) {
       sources.push(found);
