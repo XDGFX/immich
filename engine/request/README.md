@@ -295,17 +295,9 @@ stays on Cal's list.
   container cannot find, or `builtIn` for an original without built-in data. Never rendered without
   it instead.
 
-The **browser bundle**, API version 5:
-
-| Export | What |
-|---|---|
-| `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
-| `lensfunLenses(maker)`, `lensfunMakers()` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `lensfunMakers()` is `[{ maker, lenses }]`, `lensfunLenses(maker)` `[{ maker, model, mounts, cropFactor }]` (a lens fits several mounts). |
-| `builtInLens(image)` | What `GET /original`'s `lens` says of the original itself (its lens fields and `builtIn`), read from the opened original's file. |
-| `frameSize(image, request)` | `{ width, height }` of the frame: the cropped, turned size; without `request`, the photograph. A `region` is given in this frame. |
-| `validRegion(image, request)` | The part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
-| `validRegion` and `frameSize` | `validRegion` resolves (it may load a Lensfun maker's file); `frameSize` is immediate, as lens correction never changes the frame's size. |
-| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` and `validRegion` reject with it; the engine never renders without the correction. |
+The browser bundle's exports for geometry (`setLensProfile`, `lensfunMakers`, `lensfunLenses`,
+`builtInLens`, `frameSize(image, request)`, `validRegion`, `LensError`) are in its one table, "The
+browser bundle" below.
 
 `render` with a `region` of a cropped frame develops only that region: the geometry stage makes the
 frame's region and a margin of 512 frame pixels around it (what the film's tiles and the scene pass
@@ -564,8 +556,7 @@ blob that is cut short, too long or out of range, untouched.
 ## The browser bundle
 
 `web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **6**, the version that renders
-request version 5 (masks), with no export of its own; version 5 added request version 4's exports
-("What the hosts report and serve for geometry"):
+request version 5 (masks); version 6 added no export, version 5 the lens and frame exports below:
 
 | Export | What |
 |---|---|
@@ -579,8 +570,13 @@ request version 5 (masks), with no export of its own; version 5 added request ve
 | `openOriginal(file, { onProgress })` | Decodes an original into scene light. |
 | `asShotWhite(image)` | An opened original's as-shot white, `{ x, y }`, or `null`. |
 | `createSession()` | A render session (it keeps films and buffers between renders). |
-| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
-| `frameSize(image)` | `{ width, height }` of an opened original's full-size render (after its orientation): the frame a `region` is given in, and the size `GET /original` reports. |
+| `render(session, image, request, { maxEdge, onProgress, bitDepth, region })` | Develops the image with an engine request, long edge at most `maxEdge` (default 1600). Resolves `{ canvas, pixels, width, height, backend }`: RGBA8 Display P3 pixels with a one-step dither, and `backend` `webgpu`, `simd` or `reference`. With `bitDepth: 16`, RGBA16 Display P3 pixels, rounded, and `canvas` null. With `region` (`{ x, y, width, height }`, whole pixels inside `frameSize(image, request)`), only that part of the full-size render, at full size, `maxEdge` unread: the 1:1 view for sharpening, noise reduction and grain. It is exactly that part of the whole frame's render (the parity test compares it with immich-render's), but costs only what the region and the stages' reach around it cost, except that clarity, dehaze and the Effects panel's halation read every row of the frame once for their grids, which are then kept for the next region of the same frame and values. A region outside the frame throws a `RangeError`. Rejects with `EngineRequestError` for a request that breaks the schema, and with `CameraProfileError` for a `cameraProfile` this original has no usable blob for (never Camera default instead). |
+| `frameSize(image, request)` | `{ width, height }` of the full-size frame: the cropped, turned size the request's `crop` gives; without `request`, the photograph after its orientation (the size `GET /original` reports). A `region` is given in this frame. Immediate: lens correction never changes the frame's size. |
+| `validRegion(image, request)` | Resolves (it may load a Lensfun maker's file) to the part of the turned photograph that has pixels after lens correction, as a polygon of turned-photograph fractions, for "Keep photo in frame" and keeping a crop inside. With no lens correction it is the whole rectangle. |
+| `setLensProfile(image, profile, blob)` | Gives an opened original the blob `GET /lens-profile` served, for `profile` (`{ source: 'adobe', file, digest }`). |
+| `lensfunMakers()`, `lensfunLenses(maker)` | Lensfun's catalogue, from the bundle's own converted data (loaded per maker on first use): `lensfunMakers()` resolves to `[{ maker, lenses }]`, `lensfunLenses(maker)` to `[{ maker, model, mounts, cropFactor }]` (a lens fits several mounts). |
+| `builtInLens(image)` | What `GET /original`'s `lens` says of the original itself (its lens fields and `builtIn`), read from the opened original's file. |
+| `LensError` | `code` `lens-unavailable` (no blob set, unknown Lensfun lens, no built-in data) or `lens-invalid` (a blob refused). `render` and `validRegion` reject with it; the engine never renders without the correction. |
 | `filmHalation(stockId)` | Resolves to a film's own halation in the Effects panel's numbers, `{ amount, radius, colour }` (`effects.halation`), read from its pack: what the panel starts from when a film is set. Rejects for a film the bundle does not carry. |
 
 The scene pass (noise reduction, texture, clarity, dehaze, sharpening, the Effects panel's halation,
