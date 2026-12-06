@@ -13,3 +13,6 @@ export * from './sync.js';
 export * from './preset.js';
 export * from './preset-naming.js';
 export * from './maker.js';
+export * from './crop.js';
+export * from './crop-request.js';
+export * from './lightroom/crop.js';

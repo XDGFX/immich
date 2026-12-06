@@ -33,3 +33,4 @@ real, because the import keys on them.
 | `renamed-copy-2.xmp`         | A `X-2.xmp` whose `crs:RawFileName` names a `X-2.NEF` that does not exist                                                       |
 | `raw-file-name-mismatch.xmp` | An `X.xmp` whose `crs:RawFileName` is `X.CR2`, beside `X-2.CR2`                                                                 |
 | `no-settings.xmp`            | A sidecar with no `crs:HasSettings`: not a Lightroom edit                                                                       |
+| `straightened-crop.xmp`      | A crop straightened by a few degrees, with Lightroom's crop bookkeeping                                                         |

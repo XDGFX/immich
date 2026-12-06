@@ -17,6 +17,7 @@ import {
   type Edit,
   type Parts,
 } from '../edit.js';
+import { importCrop } from './crop.js';
 import type { CrsSettings } from './crs.js';
 import { crsDigest } from './digest.js';
 import { AS_SHOT, relativeWhiteBalance, TINT_TO_EDIT, type Chromaticity } from './white-balance.js';
@@ -87,6 +88,10 @@ export type ImportReason =
   | { code: 'legacy-unused' }
   | { code: 'legacy-dropped' }
   | { code: 'upright-off' }
+  /** A crop setting copied across (`limitedTo` when beyond the part's range), or ignored as the crop is off. */
+  | { code: 'crop'; limitedTo: number | null }
+  | { code: 'crop-off' }
+  | { code: 'crop-empty' }
   | { code: 'not-yet'; feature: MissingFeature }
   | { code: 'unknown' };
 
@@ -250,7 +255,6 @@ const NOT_YET: { test: RegExp; feature: MissingFeature }[] = [
   { test: /^(Texture|Clarity2012|Dehaze)$/, feature: 'presence' },
   { test: /^(LensProfile|LensManual|AutoLateralCA|Defringe|Vignette(Amount|Midpoint))/, feature: 'lens' },
   { test: /^(Perspective|Upright)/, feature: 'transform' },
-  { test: /^(HasCrop|Crop)/, feature: 'crop' },
   { test: /^PostCropVignette/, feature: 'vignette' },
   {
     test: /^(PaintBasedCorrections|GradientBasedCorrections|CircularGradientBasedCorrections|MaskGroupBasedCorrections)$/,
@@ -429,6 +433,10 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
   const profile = cameraProfile(settings, context.raw);
   parts.cameraProfile.name = profile.name;
   for (const item of profile.flags) {
+    flag(item.setting, item.kind, item.reason);
+  }
+
+  for (const item of importCrop(settings, parts)) {
     flag(item.setting, item.kind, item.reason);
   }
 

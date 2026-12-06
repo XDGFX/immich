@@ -48,11 +48,10 @@ export const PART_SCHEMAS = {
     name: optionalString(),
   },
   /**
-   * Crop mode's part, in Lightroom's parameters (ADR 0003), applied after lens corrections. The edges
-   * are fractions of the photo as its original is oriented, before `quarterTurns` and `mirror`: the
-   * crop rectangle, turned by `angle` about its centre, has its top-left corner at (left, top) and its
-   * bottom-right at (right, bottom), as Lightroom's `crs:CropLeft`… do. The quarter turns and the
-   * mirror apply to the cropped photo.
+   * Crop mode's part, in Lightroom's parameters (ADR 0003). Order, as the engine's request version 4
+   * has it: lens correction, the quarter turns, the mirror, then straighten and crop. The edges are
+   * Lightroom's `crs:CropLeft`… copied across: fractions of the turned and mirrored photograph,
+   * measured along the crop rectangle before `angle` turns it about its own centre.
    */
   crop: {
     top: number(0, 0, 1, 0.0001),

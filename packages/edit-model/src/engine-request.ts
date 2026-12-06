@@ -3,6 +3,7 @@
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
 
+import { cropField, type CropRequest } from './crop-request.js';
 import type { Edit } from './edit.js';
 
 export const ENGINE_REQUEST_VERSION = 2;
@@ -30,6 +31,8 @@ export type EngineRequest = {
   seed: number;
   /** Adobe's camera profile by name; absent is Camera default. */
   cameraProfile?: string;
+  /** From request version 4, and only when the edit crops, turns or mirrors. */
+  crop?: CropRequest;
 };
 
 export type EngineRequestOptions = {
@@ -74,13 +77,14 @@ export const grainSeed = (editId: string) => {
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
 export const toEngineRequest = (
-  { id, processVersion, parts: { cameraProfile, film, light, colour, grade, grain } }: Edit,
+  { id, processVersion, parts: { cameraProfile, crop, film, light, colour, grade, grain } }: Edit,
   options: EngineRequestOptions = {},
 ): EngineRequest => {
   const profile = options.cameraProfile === undefined ? cameraProfile.name : options.cameraProfile;
   return {
     ...baseRequest(id, processVersion, { film, light, colour, grade, grain }),
     ...(profile ? { cameraProfile: profile } : {}),
+    ...cropField(crop, ENGINE_REQUEST_VERSION),
   };
 };
 
