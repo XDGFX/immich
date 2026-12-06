@@ -19,6 +19,8 @@
     process,
     previewFallback,
     lensFallback = null,
+    serverLensFallback = null,
+    copyLensFallback = null,
     flags,
     importStale,
     onhold,
@@ -40,6 +42,10 @@
     previewFallback: { profile: string; reason: ProfileFallbackReason } | null;
     /** The Adobe lens profile the edit keeps that is not available, and what corrects the lens instead. */
     lensFallback?: LensFallback | null;
+    /** The lens correction Immich's files were rendered without, and what corrected the lens instead. */
+    serverLensFallback?: RenderedLensFallback | null;
+    /** The lens correction the rendered copy was written without, and what corrected the lens instead. */
+    copyLensFallback?: RenderedLensFallback | null;
     /** The import flags of the edit shown. */
     flags: ImportFlag[];
     /** The edit was imported from a Lightroom edit that has changed since, so its flags are gone. */
@@ -74,6 +80,16 @@
 
   const rows = $derived(flagRows(flags));
 
+  /** `profile` is null when the edit asked for the photograph's own correction data. */
+  type RenderedLensFallback = { profile: string | null; used: string; usedName: string | null; reason: string };
+  const renderedLens = ({ profile, used, usedName, reason }: RenderedLensFallback) => ({
+    asked: profile === null ? 'built-in' : 'profile',
+    profile: profile ?? '',
+    used,
+    name: usedName ?? '',
+    reason,
+  });
+
   const count = $derived(
     Number(!!unreadable) +
       Number(!!renderFailure) +
@@ -81,7 +97,7 @@
       Number(!!followFailure) +
       Number(!!process) +
       Number(!!previewFallback) +
-      Number(!!lensFallback) +
+      Number(!!(lensFallback || serverLensFallback || copyLensFallback)) +
       Number(!!(serverFallback || copyFallback)) +
       rows.length +
       Number(importStale),
@@ -201,19 +217,31 @@
             {/if}
           </section>
         {/if}
-        {#if lensFallback}
+        {#if lensFallback || serverLensFallback || copyLensFallback}
           <section
             data-section="lens"
             data-testid="darkroom-lens-fallback"
             data-kind="approximated"
-            data-used={lensFallback.used}
+            data-used={lensFallback?.used}
           >
             <p class="t"><span class="mark"></span>{$t('darkroom_status_lens')}</p>
-            <p class="d">
-              {$t('darkroom_lens_fallback', {
-                values: { profile: lensFallback.profile, used: lensFallback.used, name: lensFallback.usedName ?? '' },
-              })}
-            </p>
+            {#if lensFallback}
+              <p class="d">
+                {$t('darkroom_lens_fallback', {
+                  values: { profile: lensFallback.profile, used: lensFallback.used, name: lensFallback.usedName ?? '' },
+                })}
+              </p>
+            {/if}
+            {#if serverLensFallback}
+              <p class="d" data-testid="darkroom-lens-fallback-server" data-used={serverLensFallback.used}>
+                {$t('darkroom_lens_fallback_server', { values: renderedLens(serverLensFallback) })}
+              </p>
+            {/if}
+            {#if copyLensFallback}
+              <p class="d" data-testid="darkroom-lens-fallback-copy" data-used={copyLensFallback.used}>
+                {$t('darkroom_lens_fallback_copy', { values: renderedLens(copyLensFallback) })}
+              </p>
+            {/if}
           </section>
         {/if}
         {#if rows.length > 0 || importStale}

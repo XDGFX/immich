@@ -105,6 +105,19 @@ const ProfileFallbackSchema = z
   })
   .meta({ id: 'FotufilmProfileFallback' });
 
+const LensFallbackSchema = z
+  .object({
+    profile: z
+      .string()
+      .nullable()
+      .describe("The lens profile the current edit asks for; null when it asks for the original's own data"),
+    used: z.enum(['built-in', 'adobe', 'lensfun', 'none']).describe('What corrected the lens in its place'),
+    usedName: z.string().nullable().describe('The lens profile used in its place, when one was'),
+    code: z.string().describe('immich-render error code, such as lens-unavailable'),
+    reason: z.string().describe('What immich-render said'),
+  })
+  .meta({ id: 'FotufilmLensFallback' });
+
 const FotufilmEditsResponseSchema = z
   .object({
     edits: z.array(EditSchema).describe('Every saved edit of the original, oldest first'),
@@ -119,11 +132,17 @@ const FotufilmEditsResponseSchema = z
     profileFallback: ProfileFallbackSchema.nullable().describe(
       "The camera profile the last render could not use, so Immich's files show Camera default",
     ),
+    lensFallback: LensFallbackSchema.nullable().describe(
+      "The lens correction the last render could not use, so Immich's files show what was used in its place",
+    ),
     renderedCopyFailure: RenderFailureSchema.nullable().describe(
       "Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is",
     ),
     renderedCopyProfileFallback: ProfileFallbackSchema.nullable().describe(
       'The camera profile the rendered copy could not be rendered with, so it shows Camera default',
+    ),
+    renderedCopyLensFallback: LensFallbackSchema.nullable().describe(
+      'The lens correction the rendered copy could not be rendered with, and what was used in its place',
     ),
     followFailure: z
       .object({

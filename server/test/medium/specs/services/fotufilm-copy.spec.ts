@@ -597,6 +597,30 @@ describe('the rendered copy', () => {
     expect(existsSync(renderedCopyPathFor(originalPath))).toBe(true);
     await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({ renderedCopyProfileFallback: fallback });
   });
+
+  it('is still written when its lens profile has gone, and says what corrected the lens in its place', async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-copy-'));
+    const { editor, copies, ctx, render } = setup();
+    const { auth, asset, originalPath } = await newOriginal(ctx, folder.path);
+    const lensFallback = {
+      profile: 'Adobe (EXAMPLE 55-200mm F4-5.6 TELE)',
+      used: 'none' as const,
+      usedName: null,
+      code: 'lens-unavailable' as const,
+      reason: 'no such lens profile',
+    };
+    render.render.mockImplementation(async ({ edit }) => ({
+      image: await renderOf(edit),
+      profileFallback: null,
+      lensFallback,
+    }));
+    await editor.saveEdit(auth, asset.id, { edit: lookedAt(0.5) });
+
+    await expect(copies.handleWrite({ id: asset.id, reason: 'settled' })).resolves.toBe(JobStatus.Success);
+
+    expect(existsSync(renderedCopyPathFor(originalPath))).toBe(true);
+    await expect(editor.getEdits(auth, asset.id)).resolves.toMatchObject({ renderedCopyLensFallback: lensFallback });
+  });
 });
 
 /** A JPEG of the copy's name that the fork did not write: another app's, or Cal's own. */

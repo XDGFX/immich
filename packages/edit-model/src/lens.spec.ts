@@ -5,6 +5,7 @@ import {
   automaticLens,
   lensfunUsable,
   lensProfileOf,
+  lensRefusalSteps,
   lensToRender,
   toRequestLens,
   uncorrectedLens,
@@ -174,6 +175,71 @@ describe('lensToRender', () => {
     const { lens } = lensToRender({ ...lensPart(), builtIn: true }, original());
 
     expect(lens.builtIn).toBe(false);
+  });
+});
+
+describe('lensRefusalSteps', () => {
+  const RW2 = { kind: 'rw2-distortion', chromaticAberration: false, vignetting: false } as const;
+  /** What each step asks of the host, and what it records. */
+  const asked = (steps: ReturnType<typeof lensRefusalSteps>) =>
+    steps.map(({ lens, fallback }) => {
+      const { builtIn, profile } = toRequestLens(lens);
+      return { builtIn, profile: profile && 'file' in profile ? profile.file : (profile?.model ?? null), fallback };
+    });
+
+  it("goes from a profile the host refused to the original's own data, then to no correction", () => {
+    const part = withLensChoice(lensPart(), { builtIn: true, profile: adobe(TELE) });
+
+    expect(asked(lensRefusalSteps(part, original({ builtIn: RW2 })))).toEqual([
+      { builtIn: true, profile: null, fallback: { profile: TELE.name, used: 'built-in', usedName: null } },
+      { builtIn: false, profile: null, fallback: { profile: TELE.name, used: 'none', usedName: null } },
+    ]);
+  });
+
+  it('takes the automatic choice for the original when the refused profile was for another lens', () => {
+    const part = withLensChoice(lensPart(), { builtIn: false, profile: adobe(TELE) });
+    const folder = original({ adobe: [{ ...ZOOM, matches: true }] });
+
+    expect(asked(lensRefusalSteps(part, folder))).toEqual([
+      { builtIn: false, profile: ZOOM.file, fallback: { profile: TELE.name, used: 'adobe', usedName: ZOOM.name } },
+      { builtIn: false, profile: null, fallback: { profile: TELE.name, used: 'none', usedName: null } },
+    ]);
+  });
+
+  it('never asks again for what was refused: a profile the folder lists and the host still refuses is dropped', () => {
+    const part = withLensChoice(lensPart(), { builtIn: false, profile: adobe(ZOOM) });
+    const folder = original({ adobe: [{ ...ZOOM, matches: true }] });
+
+    expect(asked(lensRefusalSteps(part, folder))).toEqual([
+      { builtIn: false, profile: null, fallback: { profile: ZOOM.name, used: 'none', usedName: null } },
+    ]);
+  });
+
+  it('for built-in correction the original has no data for, takes the automatic choice, then none', () => {
+    const part = withLensChoice(lensPart(), { builtIn: true, profile: null });
+    const folder = original({ adobe: [{ ...ZOOM, matches: true }] });
+
+    expect(asked(lensRefusalSteps(part, folder))).toEqual([
+      { builtIn: false, profile: ZOOM.file, fallback: { profile: null, used: 'adobe', usedName: ZOOM.name } },
+      { builtIn: false, profile: null, fallback: { profile: null, used: 'none', usedName: null } },
+    ]);
+  });
+
+  it("when the host cannot be asked about the original, falls back to the edit's own built-in choice, then none", () => {
+    const part = withLensChoice(lensPart(), { builtIn: true, profile: adobe(TELE) });
+
+    expect(asked(lensRefusalSteps(part, null)).map(({ builtIn, profile }) => ({ builtIn, profile }))).toEqual([
+      { builtIn: true, profile: null },
+      { builtIn: false, profile: null },
+    ]);
+  });
+
+  it('keeps the manual sliders and the scales in every step', () => {
+    const part = { ...withLensChoice(lensPart(), { builtIn: false, profile: adobe(TELE) }), manualDistortion: -8 };
+
+    for (const { lens } of lensRefusalSteps(part, original())) {
+      expect(lens.manualDistortion).toBe(-8);
+    }
   });
 });
 

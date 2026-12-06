@@ -684,6 +684,8 @@
           ? { profile: darkroom.edit.parts.cameraProfile.name ?? '', reason: preview.fallback }
           : null}
         {lensFallback}
+        serverLensFallback={response?.lensFallback ?? null}
+        copyLensFallback={response?.renderedCopyLensFallback ?? null}
         flags={imports.flags}
         importStale={imports.stale}
         onhold={(holding) => darkroom && (darkroom.processPreview = holding ? currentProcess : null)}

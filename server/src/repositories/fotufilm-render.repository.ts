@@ -1,4 +1,12 @@
-import { readOriginalLens, toEngineRequest, type Edit, type OriginalLens } from '@immich/edit-model';
+import {
+  lensRefusalSteps,
+  readOriginalLens,
+  toEngineRequest,
+  type Edit,
+  type EngineRequestOptions,
+  type LensRefusalStep,
+  type OriginalLens,
+} from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -7,7 +15,14 @@ export type RenderRequest = { originalPath: string; edit: Edit };
 /** The camera profile an edit asked for and the render could not use, and why: Camera default was rendered. */
 export type ProfileFallback = { profile: string; code: RenderErrorCode; reason: string };
 
-export type RenderResult = { image: Buffer; profileFallback: ProfileFallback | null };
+/**
+The lens correction an edit asked for and immich-render refused, what was rendered in its place, and
+why. `profile` is the lens profile asked for, or null when it was the original's own correction data.
+*/
+export type LensFallback = LensRefusalStep['fallback'] & { code: RenderErrorCode; reason: string };
+
+/** `lensFallback` is there only when the lens correction fell back. */
+export type RenderResult = { image: Buffer; profileFallback: ProfileFallback | null; lensFallback?: LensFallback };
 
 /** What immich-render reports about an original (`GET /original`). */
 export type OriginalInfo = {
@@ -110,8 +125,9 @@ export class FotufilmRenderRepository {
 
   /**
   A lossless 16-bit Display P3 PNG of the original with the edit applied, upright and full size. An
-  edit whose camera profile immich-render cannot serve is rendered with Camera default, and the
-  result says so: the fallback is recorded, never silent.
+  edit whose camera profile immich-render cannot serve is rendered with Camera default, and one whose
+  lens correction it refuses with the next it can make; the result says so: a fallback is recorded,
+  never silent.
   */
   render(request: RenderRequest): Promise<RenderResult> {
     const result = this.tail.then(() => this.renderWithFallback(request));
@@ -175,36 +191,71 @@ export class FotufilmRenderRepository {
   /**
   An edit with a camera profile is sent with it only when immich-render lists that profile for the
   original: a container without profiles, or one that does not know the field, renders Camera
-  default instead, and the result says so.
+  default instead, and the result says so. A lens correction is sent as the edit has it; when
+  immich-render refuses it (a profile gone from its folder, built-in data the original lacks), the
+  render is made with what the edit model says comes next, and the result says that too.
   */
   private async renderWithFallback({ originalPath, edit }: RenderRequest): Promise<RenderResult> {
     const profile = edit.parts.cameraProfile.name;
+    let options: EngineRequestOptions = {};
+    let profileFallback: ProfileFallback | null = null;
+    let lensFallback: LensFallback | undefined;
+    /** What to render in place of a lens correction immich-render refuses, found out when it first does. */
+    let lensSteps: LensRefusalStep[] | undefined;
+    let original: OriginalInfo | undefined;
     if (profile) {
-      const { cameraProfiles } = await this.withRetry(() => this.original(originalPath));
-      if (!cameraProfiles.includes(profile)) {
-        return {
-          image: await this.renderNow(originalPath, edit, null),
-          profileFallback: {
-            profile,
-            code: 'profile-unavailable',
-            reason: `immich-render lists no ${profile} for this original`,
-          },
+      original = await this.withRetry(() => this.original(originalPath));
+      if (!original.cameraProfiles.includes(profile)) {
+        options = { cameraProfile: null };
+        profileFallback = {
+          profile,
+          code: 'profile-unavailable',
+          reason: `immich-render lists no ${profile} for this original`,
         };
       }
     }
-    try {
-      return { image: await this.renderNow(originalPath, edit), profileFallback: null };
-    } catch (error) {
-      if (!(error instanceof RenderError) || error.code !== 'profile-unavailable' || !profile) {
+    for (;;) {
+      try {
+        const image = await this.renderNow(originalPath, edit, options);
+        return { image, profileFallback, ...(lensFallback ? { lensFallback } : {}) };
+      } catch (error) {
+        if (!(error instanceof RenderError)) {
+          throw error;
+        }
+        if (error.code === 'profile-unavailable' && profile && options.cameraProfile === undefined) {
+          options = { ...options, cameraProfile: null };
+          profileFallback = { profile, code: error.code, reason: error.detail };
+          continue;
+        }
+        if (error.code === 'lens-unavailable') {
+          // The steps end at no correction, which needs nothing of immich-render, so a render never fails for its lens.
+          lensSteps ??= lensRefusalSteps(edit.parts.lens, await this.lensOf(originalPath, original));
+          const step = lensSteps.shift();
+          if (step) {
+            options = { ...options, lens: step.lens };
+            lensFallback = { ...step.fallback, code: error.code, reason: error.detail };
+            continue;
+          }
+        }
         throw error;
       }
-      const image = await this.renderNow(originalPath, edit, null);
-      return { image, profileFallback: { profile, code: error.code, reason: error.detail } };
     }
   }
 
-  private renderNow(originalPath: string, edit: Edit, cameraProfile?: null): Promise<Buffer> {
-    const request = toEngineRequest(edit, cameraProfile === undefined ? {} : { cameraProfile });
+  /** What immich-render says of the original's lens; null when it cannot say. */
+  private async lensOf(originalPath: string, known: OriginalInfo | undefined): Promise<OriginalLens | null> {
+    try {
+      return (known ?? (await this.withRetry(() => this.original(originalPath)))).lens;
+    } catch (error) {
+      if (error instanceof RenderError) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  private renderNow(originalPath: string, edit: Edit, options: EngineRequestOptions): Promise<Buffer> {
+    const request = toEngineRequest(edit, options);
     const body = JSON.stringify({ original: toRenderPath(originalPath), request });
     return this.withRetry(() => this.post(body));
   }

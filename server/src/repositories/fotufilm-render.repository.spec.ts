@@ -1,4 +1,4 @@
-import { newEdit, toEngineRequest } from '@immich/edit-model';
+import { newEdit, toEngineRequest, withLensChoice } from '@immich/edit-model';
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createServer as createTcpServer, type AddressInfo } from 'node:net';
@@ -67,17 +67,52 @@ const withProfile = () => {
   return profiled;
 };
 
-/** A container answering GET /original with `profiles` (absent when undefined) and renders with `render`. */
+// An invented lens profile, shaped as GET /original lists it.
+const TELE = {
+  name: 'Adobe (EXAMPLE 55-200mm F4-5.6 TELE)',
+  file: 'EXAMPLE CAM (EXAMPLE 55-200mm F4-5.6 TELE) - RAW.lcp',
+  digest: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+  maker: 'Example',
+  model: 'EXAMPLE 55-200mm F4-5.6 TELE',
+};
+
+/** An edit corrected with the Adobe profile, and with the original's own data should the profile go. */
+const withLens = () => {
+  const corrected = newEdit({ id: 'edit-3', name: 'n' });
+  corrected.parts.lens = {
+    ...withLensChoice(corrected.parts.lens, { builtIn: true, profile: { source: 'adobe', ...TELE } }),
+    enabled: true,
+  };
+  return corrected;
+};
+
+/** GET /original's `lens` for an original with its own correction data and an empty profiles folder. */
+const ownData = {
+  make: 'Example',
+  model: TELE.model,
+  focalLength: 55,
+  aperture: 4,
+  distance: null,
+  builtIn: { kind: 'rw2-distortion', chromaticAberration: false, vignetting: false },
+  adobe: [],
+  lensfun: [],
+};
+
+/**
+A container answering GET /original with `profiles` (absent when undefined) and `lens`, and renders
+with `render`.
+*/
 const container = (
   profiles: string[] | undefined,
   render: (request: Record<string, unknown>, response: ServerResponse) => void,
+  lens?: unknown,
 ) => {
   const seen: { originals: number; requests: Record<string, unknown>[] } = { originals: 0, requests: [] };
   const ready = listen((request, body, response) => {
     if (request.url?.startsWith('/original')) {
       seen.originals++;
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null, cameraProfiles: profiles }));
+      response.end(JSON.stringify({ width: 10, height: 10, asShotWhite: null, cameraProfiles: profiles, lens }));
       return;
     }
     const { request: engineRequest } = JSON.parse(body) as { request: Record<string, unknown> };
@@ -249,6 +284,84 @@ describe(FotufilmRenderRepository.name, () => {
 
     await expect(repository().render({ originalPath: '/photos/a.jpg', edit })).rejects.toMatchObject({
       code: 'unexpected-response',
+    });
+  });
+
+  describe('lens corrections', () => {
+    type Lens = { builtIn: boolean; profile: { file: string } | null } | undefined;
+    /** What each render asked of the lens: its profile's file, the original's own data, or nothing. */
+    const lenses = (requests: Record<string, unknown>[]) =>
+      requests.map(({ lens }) => (lens as Lens)?.profile?.file ?? ((lens as Lens)?.builtIn ? 'built-in' : 'none'));
+
+    it("renders with the original's own data when its lens profile has gone, and says so", async () => {
+      const { seen, ready } = container(
+        undefined,
+        (request, response) =>
+          (request.lens as Lens)?.profile
+            ? failure(response, 422, 'lens-unavailable')
+            : png(response, Buffer.from('own data')),
+        ownData,
+      );
+      await ready;
+
+      const result = await repository().render({ originalPath: '/photos/a.RW2', edit: withLens() });
+
+      expect(lenses(seen.requests)).toEqual([TELE.file, 'built-in']);
+      expect(result).toEqual({
+        image: Buffer.from('own data'),
+        profileFallback: null,
+        lensFallback: {
+          profile: TELE.name,
+          used: 'built-in',
+          usedName: null,
+          code: 'lens-unavailable',
+          reason: 'lens-unavailable in this test',
+        },
+      });
+    });
+
+    it('renders uncorrected rather than fail when immich-render refuses every correction', async () => {
+      // No `lens` in GET /original: a container that cannot say what the original has.
+      const { seen, ready } = container(undefined, (request, response) =>
+        request.lens ? failure(response, 422, 'lens-unavailable') : png(response, Buffer.from('uncorrected')),
+      );
+      await ready;
+
+      const result = await repository().render({ originalPath: '/photos/a.RW2', edit: withLens() });
+
+      expect(lenses(seen.requests)).toEqual([TELE.file, 'built-in', 'none']);
+      expect(result).toMatchObject({
+        image: Buffer.from('uncorrected'),
+        lensFallback: { profile: TELE.name, used: 'none', usedName: null, code: 'lens-unavailable' },
+      });
+    });
+
+    it('falls back for the camera profile and the lens in one render', async () => {
+      const both = withLens();
+      both.parts.cameraProfile.name = 'Adobe Standard';
+      const { seen, ready } = container(
+        ['Adobe Standard'],
+        (request, response) => {
+          if (request.cameraProfile) {
+            return failure(response, 422, 'profile-unavailable');
+          }
+          return (request.lens as Lens)?.profile
+            ? failure(response, 422, 'lens-unavailable')
+            : png(response, Buffer.from('both'));
+        },
+        ownData,
+      );
+      await ready;
+
+      const result = await repository().render({ originalPath: '/photos/a.RW2', edit: both });
+
+      expect(seen.requests.at(-1)).not.toHaveProperty('cameraProfile');
+      expect(lenses(seen.requests)).toEqual([TELE.file, TELE.file, 'built-in']);
+      expect(result).toMatchObject({
+        image: Buffer.from('both'),
+        profileFallback: { profile: 'Adobe Standard', code: 'profile-unavailable' },
+        lensFallback: { profile: TELE.name, used: 'built-in' },
+      });
     });
   });
 

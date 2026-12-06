@@ -401,6 +401,25 @@ test.describe('darkroom', () => {
     await expect(page.getByTestId('darkroom-profile-fallback-server')).toHaveCount(0);
   });
 
+  test("says when Immich's files were rendered without the edit's lens profile", async ({ page, app, data }) => {
+    data.setFotufilmEdits(photos[1].id, {
+      ...data.getFotufilmEdits(photos[1].id),
+      lensFallback: {
+        profile: 'Adobe (EXAMPLE 55-200mm F4-5.6 TELE)',
+        used: 'built-in',
+        usedName: null,
+        code: 'lens-unavailable',
+        reason: 'no such lens profile',
+      },
+    });
+
+    await openEditor(page, app);
+    await darkroom(page).status.click();
+
+    await expect(page.getByTestId('darkroom-lens-fallback-server')).toHaveAttribute('data-used', 'built-in');
+    await expect(page.getByTestId('darkroom-lens-fallback-copy')).toHaveCount(0);
+  });
+
   test('tells the server it is open, as one session along the filmstrip', async ({ page, app, api }) => {
     await openEditor(page, app);
     const beats = () =>

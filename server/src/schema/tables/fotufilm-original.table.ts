@@ -5,6 +5,14 @@ export type RenderFailure = { code: string; message: string };
 export type LightroomSeen = Record<string, string>;
 export type FollowFailure = { problems: Array<{ file: string; reason: string }> };
 export type ProfileFallbackRecord = { profile: string; code: string; reason: string };
+/** `profile` is the lens profile asked for (null: the original's own data); `used` what corrected in its place. */
+export type LensFallbackRecord = {
+  profile: string | null;
+  used: 'built-in' | 'adobe' | 'lensfun' | 'none';
+  usedName: string | null;
+  code: string;
+  reason: string;
+};
 
 /** Immich fork: what the fork knows about an original's sidecar, beside its cached edits. */
 @Table('fotufilm_original')
@@ -36,6 +44,10 @@ export class FotufilmOriginalTable {
   @Column({ type: 'jsonb', nullable: true })
   profileFallback!: ProfileFallbackRecord | null;
 
+  /** The lens correction the current edit's last render could not use, and what was rendered in its place. */
+  @Column({ type: 'jsonb', nullable: true })
+  lensFallback!: LensFallbackRecord | null;
+
   /** When an edit was last saved, by the editor or by sync: the settle rules count from here. */
   @Column({ type: 'timestamp with time zone', nullable: true })
   lastSavedAt!: Timestamp | null;
@@ -55,6 +67,10 @@ export class FotufilmOriginalTable {
   /** The camera profile the rendered copy's render could not use, so it shows Camera default. */
   @Column({ type: 'jsonb', nullable: true })
   copyProfileFallback!: ProfileFallbackRecord | null;
+
+  /** The lens correction the rendered copy's render could not use, and what was rendered in its place. */
+  @Column({ type: 'jsonb', nullable: true })
+  copyLensFallback!: LensFallbackRecord | null;
 
   /** The original's followers that could not go with it when Immich last moved it, and why. */
   @Column({ type: 'jsonb', nullable: true })

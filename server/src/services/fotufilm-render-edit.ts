@@ -6,7 +6,8 @@ import type { FotufilmEditRepository } from 'src/repositories/fotufilm-edit.repo
 import type { FotufilmRenderRepository } from 'src/repositories/fotufilm-render.repository.js';
 
 /**
-immich-render's image of the current edit, recording the camera profile it fell back from, if any.
+immich-render's image of the current edit, recording the camera profile and the lens correction it
+fell back from, if any.
 Nothing for an original with no edit of ours, nor for Camera original saved as current: Immich then
 shows the original, with no edited files.
 */
@@ -23,9 +24,11 @@ export const renderCurrentEdit = async (
   }
   if (isUnedited(edit)) {
     await edits.setProfileFallback(asset.id, null);
+    await edits.setLensFallback(asset.id, null);
     return;
   }
-  const { image, profileFallback } = await render.render({ originalPath: asset.originalPath, edit });
+  const { image, profileFallback, lensFallback } = await render.render({ originalPath: asset.originalPath, edit });
   await edits.setProfileFallback(asset.id, profileFallback);
+  await edits.setLensFallback(asset.id, lensFallback ?? null);
   return image;
 };

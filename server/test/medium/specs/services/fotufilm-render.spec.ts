@@ -219,6 +219,30 @@ describe('the render seam', () => {
     await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ profileFallback: null });
   });
 
+  it("records a lens correction immich-render could not use, and clears it once a render uses the edit's own", async () => {
+    await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
+    const { sut, ctx } = setup();
+    const { asset } = await editedOriginal(ctx, folder.path);
+    const render = ctx.getMock(FotufilmRenderRepository).render;
+    const lensFallback = {
+      profile: 'Adobe (EXAMPLE 55-200mm F4-5.6 TELE)',
+      used: 'built-in' as const,
+      usedName: null,
+      code: 'lens-unavailable' as const,
+      reason: 'No such lens profile',
+    };
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null, lensFallback });
+
+    await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
+
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ lensFallback });
+    expect(await editedFiles(ctx, asset.id)).toHaveLength(3);
+
+    render.mockResolvedValue({ image: await rendered(), profileFallback: null });
+    await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+    await expect(ctx.get(FotufilmEditRepository).getState(asset.id)).resolves.toMatchObject({ lensFallback: null });
+  });
+
   it('removes the edited files without asking immich-render once Camera original is current', async () => {
     await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-render-'));
     const { sut, ctx } = setup();

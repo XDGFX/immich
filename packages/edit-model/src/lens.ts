@@ -299,6 +299,54 @@ export const toRequestLens = (part: LensPart): RequestLens => {
   };
 };
 
+/** A lens part to render in place of one a host refused, and what to record of it. */
+export type LensRefusalStep = {
+  lens: LensPart;
+  /** `profile` is the lens profile that was asked for, or null when it was the original's own data. */
+  fallback: { profile: string | null; used: LensChoiceKind; usedName: string | null };
+};
+
+/**
+ * What to render, in turn, when a host has refused a lens correction (`lens-unavailable`): the
+ * profile as the host's folder names it, then the automatic choice for the original, then the
+ * original's own data alone, then no correction, each only if it asks the host for something else
+ * than what it has refused already. The last always renders: the manual sliders need nothing of the
+ * host. `original` is null when the host could not be asked.
+ */
+export const lensRefusalSteps = (part: LensPart, original: OriginalLens | null): LensRefusalStep[] => {
+  const inUse = lensProfileInUse(part) ? lensProfileOf(part) : null;
+  const ownData = part.builtIn && (original === null || original.builtIn.kind !== null);
+  const candidates = [
+    ...(original && inUse ? [lensToRender(part, original).lens] : []),
+    ...(original ? [withLensChoice(part, automaticLens(original))] : []),
+    { ...part, enabled: false, builtIn: ownData },
+    { ...part, enabled: false, builtIn: false },
+  ];
+  const asked = (lens: LensPart) => {
+    const { builtIn, profile } = toRequestLens(lens);
+    return JSON.stringify({ builtIn, profile });
+  };
+  const refused = new Set([asked(part)]);
+  const steps: LensRefusalStep[] = [];
+  for (const lens of candidates) {
+    if (refused.has(asked(lens))) {
+      continue;
+    }
+    refused.add(asked(lens));
+    const sent = toRequestLens(lens);
+    const profile = sent.profile ? lensProfileOf(lens) : null;
+    steps.push({
+      lens,
+      fallback: {
+        profile: inUse ? profileLabel(inUse) : null,
+        used: lensChoiceKind({ builtIn: sent.builtIn, profile }),
+        usedName: profile ? profileLabel(profile) : null,
+      },
+    });
+  }
+  return steps;
+};
+
 /** Whether a `lens` group corrects anything: one that does not is left out of the request. */
 export const lensCorrects = ({ builtIn, profile, manualDistortion, vignetteAmount }: RequestLens) =>
   builtIn || profile !== null || manualDistortion !== 0 || vignetteAmount !== 0;

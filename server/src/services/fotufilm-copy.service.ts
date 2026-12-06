@@ -8,7 +8,11 @@ import { AuthDto } from 'src/dtos/auth.dto.js';
 import { FotufilmEditorPresenceDto, FotufilmRenderedCopiesDto } from 'src/dtos/fotufilm.dto.js';
 import { AssetType, ImmichWorker, JobName, JobStatus, Permission, QueueName } from 'src/enum.js';
 import { RenderError } from 'src/repositories/fotufilm-render.repository.js';
-import type { ProfileFallbackRecord, RenderFailure } from 'src/schema/tables/fotufilm-original.table.js';
+import type {
+  LensFallbackRecord,
+  ProfileFallbackRecord,
+  RenderFailure,
+} from 'src/schema/tables/fotufilm-original.table.js';
 import { BaseService } from 'src/services/base.service.js';
 import {
   CopyFailureCode,
@@ -139,7 +143,7 @@ export class FotufilmCopyService extends BaseService {
         return JobStatus.Skipped;
       }
 
-      const { image, profileFallback } = await this.fotufilmRenderRepository.render({
+      const { image, profileFallback, lensFallback } = await this.fotufilmRenderRepository.render({
         originalPath: asset.originalPath,
         edit,
       });
@@ -154,7 +158,7 @@ export class FotufilmCopyService extends BaseService {
         this.logger.log(`Dropped the rendered copy of ${asset.originalPath}: its edit changed while it rendered`);
         return JobStatus.Skipped;
       }
-      await this.recordCopy(id, reason, savedAt, null, profileFallback);
+      await this.recordCopy(id, reason, savedAt, null, { profileFallback, lensFallback: lensFallback ?? null });
       return JobStatus.Success;
     } catch (error) {
       return this.failed(asset, reason, savedAt, error);
@@ -167,13 +171,13 @@ export class FotufilmCopyService extends BaseService {
     reason: 'settled' | 'job',
     savedAt: Date | null,
     failure: RenderFailure | null,
-    profileFallback: ProfileFallbackRecord | null = null,
+    fallbacks: { profileFallback?: ProfileFallbackRecord | null; lensFallback?: LensFallbackRecord | null } = {},
   ) {
     if (failure && reason === 'job') {
       await this.fotufilmEditRepository.setCopyFailure(id, failure);
       return;
     }
-    await this.fotufilmEditRepository.markCopy(id, savedAt, failure, { profileFallback });
+    await this.fotufilmEditRepository.markCopy(id, savedAt, failure, fallbacks);
   }
 
   private async failed(

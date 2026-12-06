@@ -6,6 +6,7 @@ import { AssetType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import type {
   FollowFailure,
+  LensFallbackRecord,
   LightroomSeen,
   ProfileFallbackRecord,
   RenderFailure,
@@ -17,10 +18,12 @@ export type OriginalStateRead = OriginalState & {
   renderFailure: RenderFailure | null;
   lightroomSeen: LightroomSeen;
   profileFallback: ProfileFallbackRecord | null;
+  lensFallback: LensFallbackRecord | null;
   lastSavedAt: Date | null;
   copySavedAt: Date | null;
   copyFailure: RenderFailure | null;
   copyProfileFallback: ProfileFallbackRecord | null;
+  copyLensFallback: LensFallbackRecord | null;
   followFailure: FollowFailure | null;
 };
 
@@ -107,10 +110,12 @@ export class FotufilmEditRepository {
         'renderFailure',
         'lightroomSeen',
         'profileFallback',
+        'lensFallback',
         'lastSavedAt',
         'copySavedAt',
         'copyFailure',
         'copyProfileFallback',
+        'copyLensFallback',
         'followFailure',
       ])
       .where('assetId', '=', assetId)
@@ -122,10 +127,12 @@ export class FotufilmEditRepository {
         renderFailure: row.renderFailure,
         lightroomSeen: row.lightroomSeen ?? {},
         profileFallback: row.profileFallback,
+        lensFallback: row.lensFallback,
         lastSavedAt: row.lastSavedAt as Date | null,
         copySavedAt: row.copySavedAt as Date | null,
         copyFailure: row.copyFailure,
         copyProfileFallback: row.copyProfileFallback,
+        copyLensFallback: row.copyLensFallback,
         followFailure: row.followFailure,
       }
     );
@@ -151,6 +158,20 @@ export class FotufilmEditRepository {
       .insertInto('fotufilm_original')
       .values({ assetId, profileFallback })
       .onConflict((oc) => oc.column('assetId').doUpdateSet({ profileFallback }))
+      .execute();
+  }
+
+  /** Records the lens correction the last render fell back from, or clears it (null). */
+  async setLensFallback(assetId: string, lensFallback: LensFallbackRecord | null): Promise<void> {
+    if (lensFallback === null) {
+      // Clearing never creates a row for an original the fork knows nothing else about.
+      await this.db.updateTable('fotufilm_original').set({ lensFallback }).where('assetId', '=', assetId).execute();
+      return;
+    }
+    await this.db
+      .insertInto('fotufilm_original')
+      .values({ assetId, lensFallback })
+      .onConflict((oc) => oc.column('assetId').doUpdateSet({ lensFallback }))
       .execute();
   }
 
@@ -195,13 +216,17 @@ export class FotufilmEditRepository {
     assetId: string,
     savedAt: Date | null,
     failure: RenderFailure | null,
-    { profileFallback = null }: { profileFallback?: ProfileFallbackRecord | null } = {},
+    {
+      profileFallback = null,
+      lensFallback = null,
+    }: { profileFallback?: ProfileFallbackRecord | null; lensFallback?: LensFallbackRecord | null } = {},
   ): Promise<void> {
     const values = {
       copySavedAt: savedAt,
       copyFailure: failure,
       copyAttempts: 0,
       copyProfileFallback: profileFallback,
+      copyLensFallback: lensFallback,
     };
     await this.db
       .insertInto('fotufilm_original')
