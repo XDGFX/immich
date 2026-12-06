@@ -73,7 +73,12 @@ then its key moves into `EXACT_WHEN_MOVED`.
 | `ProcessVersion` | none | exact from 6.7 (Process 2012); approximated before | Only Process 2012 sliders are read |
 | Process 2010 sliders (`Exposure`, `Contrast`, `FillLight`, …) | none | exact in a Process 2012 edit (unused); dropped when moved in an older one | |
 | Lightroom's records (`Version`, `HasSettings`, `RawFileName`, `CameraProfileDigest`, curve and lens profile names, …) | none | exact | Not part of the look |
-| Curves, HSL, black-and-white mix, colour grading, calibration, sharpening and noise reduction, texture, clarity and dehaze, lens corrections, transform and Upright, crop, post-crop vignette, masks, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
+| Curves, HSL, black-and-white mix, colour grading, calibration, sharpening and noise reduction, texture, clarity and dehaze, lens corrections, transform and Upright, crop, post-crop vignette, spot removal | none | exact at Lightroom's default; dropped when moved | Not in the editor yet; each later ticket maps its own |
+| Local corrections: `MaskGroupBasedCorrections`, and Process 2012's `PaintBasedCorrections`, `GradientBasedCorrections`, `CircularGradientBasedCorrections` | `masks`: one mask per correction, with its brush, linear and radial components, their operations, Amount and local sliders (`lightroom/masks-import.ts`) | approximated | The local sliders and the fall-offs are the editor's own. Positions are the sensor's in Lightroom and are turned by the original's orientation; a turned radial gradient needs the photo's shape |
+| A range component of a mask (colour, luminance, depth) | left out of its mask | dropped, one flag per mask and kind | The mask then selects more than it did |
+| An AI selection (`Mask/Image`) | the mask is imported empty, with its sliders kept | dropped, one flag per mask | The selection cannot be found again here |
+| A mask's local sliders with no counterpart (`LocalGrain`, a mask's curves, point colour) | none | dropped, one flag per mask | |
+| A mask's Amount above 100 | `amount` 100 | approximated | The editor's Amount stops at 100 |
 | Anything else | none | exact at its default; dropped when moved | Unknown to the editor |
 
 ## Adding a mapping for a new control

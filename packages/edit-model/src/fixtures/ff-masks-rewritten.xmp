@@ -1,0 +1,86 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00        ">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+    xmlns:ff="https://github.com/XDGFX/immich/ns/fotufilm/1/"
+   crs:Version="16.0"
+   crs:HasSettings="True">
+   <ff:Edits>
+    <rdf:Seq>
+     <rdf:li>
+      <rdf:Description
+       ff:Current="True"
+       ff:ProcessVersion="1"
+       ff:FormatVersion="1"
+       ff:Name="6 Dec 2026"
+       ff:Id="7c1d7f0a-52a1-4b0c-9f4e-0c8a6f1b2d33">
+      <ff:Masks>
+       <rdf:Seq>
+        <rdf:li>
+         <rdf:Description
+          ff:Amount="80"
+          ff:Visible="false"
+          ff:Name="Sky &amp; sea"
+          ff:Id="m1">
+         <ff:Adj
+          ff:Dehaze="20"
+          ff:Exposure="-0.5"/>
+         <ff:Comps>
+          <rdf:Seq>
+           <rdf:li
+            ff:B="0.5,0.6"
+            ff:A="0.5,0.2"
+            ff:Invert="False"
+            ff:Op="add"
+            ff:Kind="linear"
+            ff:Id="c1"/>
+           <rdf:li>
+            <rdf:Description
+             ff:Invert="True"
+             ff:Op="subtract"
+             ff:Kind="brush"
+             ff:Id="c2">
+            <ff:Strokes>
+             <rdf:Seq>
+              <rdf:li
+               ff:Pts="0.2,0.3 0.25,0.32 0.3,0.36"
+               ff:Erase="False"
+               ff:Density="80"
+               ff:Flow="50"
+               ff:Feather="60"
+               ff:Size="12.5"/>
+             </rdf:Seq>
+            </ff:Strokes>
+            </rdf:Description>
+           </rdf:li>
+           <rdf:li
+            ff:Feather="35"
+            ff:Angle="-30"
+            ff:Ry="0.15"
+            ff:Rx="0.1"
+            ff:C="0.4,0.55"
+            ff:Invert="False"
+            ff:Op="intersect"
+            ff:Kind="radial"
+            ff:Id="c3"/>
+          </rdf:Seq>
+         </ff:Comps>
+         </rdf:Description>
+        </rdf:li>
+        <rdf:li
+         ff:Amount="100"
+         ff:Visible="True"
+         ff:Name="Empty"
+         ff:Id="m2">
+         <ff:Adj/>
+         <ff:Comps/>
+        </rdf:li>
+       </rdf:Seq>
+      </ff:Masks>
+      </rdf:Description>
+     </rdf:li>
+    </rdf:Seq>
+   </ff:Edits>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

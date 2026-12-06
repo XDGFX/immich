@@ -17,8 +17,10 @@ import {
   type Edit,
   type Parts,
 } from '../edit.js';
+import type { PhotoSize } from '../masks.js';
 import type { CrsSettings } from './crs.js';
 import { crsDigest } from './digest.js';
+import { importMasks, type RangeKind } from './masks-import.js';
 import { AS_SHOT, relativeWhiteBalance, TINT_TO_EDIT, type Chromaticity } from './white-balance.js';
 
 export type FlagKind = 'exact' | 'approximated' | 'dropped';
@@ -88,6 +90,18 @@ export type ImportReason =
   | { code: 'legacy-dropped' }
   | { code: 'upright-off' }
   | { code: 'not-yet'; feature: MissingFeature }
+  /** A container of local corrections imported as `count` masks, whose adjustments approximate Lightroom's. */
+  | { code: 'masks'; count: number }
+  /** A range component (colour, luminance, depth) left out of a mask, which then selects more. */
+  | { code: 'mask-range'; mask: string; range: RangeKind }
+  /** A mask with an AI selection: imported empty, with its sliders kept. */
+  | { code: 'mask-ai'; mask: string }
+  | { code: 'mask-shape'; mask: string; shape: string }
+  /** Local sliders of a mask the editor has no control for. */
+  | { code: 'mask-settings'; mask: string; settings: string[] }
+  | { code: 'mask-amount'; mask: string; amount: number; limitedTo: number }
+  /** A turned radial gradient placed without the photo's shape. */
+  | { code: 'mask-photo-size'; mask: string }
   | { code: 'unknown' };
 
 /** What became of one Lightroom setting. `setting` is its `crs:` name (a struct's, for Look). */
@@ -107,6 +121,10 @@ export type ImportContext = {
   raw: boolean;
   /** The original's as-shot white, from the engine (`asShotWhite`, `GET /original`); null when unknown. */
   asShotWhite: Chromaticity | null;
+  /** The turned photograph's size, for a mask's turned radial gradient; only its shape matters. */
+  photo?: PhotoSize | null;
+  /** The EXIF orientation (1–8) from the sensor's image to the turned photograph, for mask positions. */
+  orientation?: number | null;
 };
 
 /** Whether a sidecar's or file's `crs:` is a Lightroom edit at all. */
@@ -252,10 +270,6 @@ const NOT_YET: { test: RegExp; feature: MissingFeature }[] = [
   { test: /^(Perspective|Upright)/, feature: 'transform' },
   { test: /^(HasCrop|Crop)/, feature: 'crop' },
   { test: /^PostCropVignette/, feature: 'vignette' },
-  {
-    test: /^(PaintBasedCorrections|GradientBasedCorrections|CircularGradientBasedCorrections|MaskGroupBasedCorrections)$/,
-    feature: 'masks',
-  },
   { test: /^(RetouchAreas|RetouchInfo|RedEyeInfo)$/, feature: 'retouch' },
 ];
 
@@ -490,6 +504,12 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
     }
   }
 
+  const local = importMasks(settings, context);
+  parts.masks = local.masks;
+  for (const item of local.flags) {
+    flag(item.setting, item.kind, item.reason);
+  }
+
   if (settings.values.GrainSeed !== undefined) {
     const on = parts.grain.amount > 0;
     flag('GrainSeed', on ? 'approximated' : 'exact', { code: on ? 'grain-pattern' : 'grain-off' });
@@ -515,9 +535,11 @@ export const importLightroom = (settings: CrsSettings, context: ImportContext): 
   }
 
   const order = settingKeys(settings);
+  // A mask's own flags (`Container[n]…`) follow their container's.
+  const position = (setting: string) => order.indexOf(setting.replace(/\[.*$/, ''));
   return {
     parts,
-    flags: [...flags.values()].sort((a, b) => order.indexOf(a.setting) - order.indexOf(b.setting)),
+    flags: [...flags.values()].sort((a, b) => position(a.setting) - position(b.setting)),
     digest: crsDigest(settings),
   };
 };

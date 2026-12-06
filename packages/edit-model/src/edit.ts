@@ -2,6 +2,8 @@
 // Each part's schema is the single source for its fields' defaults and ranges: the sidecar codec,
 // the engine request and the editor's sliders all read it.
 
+import type { MasksPart } from './masks.js';
+
 /** The `ff:` layout this build writes. Older layouts are migrated on read (migrations.ts). */
 export const FORMAT_VERSION = 1;
 
@@ -107,7 +109,8 @@ type ValueOf<F> = F extends NumberField ? number : F extends BooleanField ? bool
 export type Part<P extends PartName> = {
   -readonly [K in keyof (typeof PART_SCHEMAS)[P]]: ValueOf<(typeof PART_SCHEMAS)[P][K]>;
 };
-export type Parts = { [P in PartName]: Part<P> };
+/** Every part with a schema, and the masks: a list, with its own shape and codec (masks.ts). */
+export type Parts = { [P in PartName]: Part<P> } & { masks: MasksPart };
 
 export type CameraProfilePart = Part<'cameraProfile'>;
 export type FilmPart = Part<'film'>;
@@ -129,8 +132,10 @@ export type Edit = {
 export const defaultPart = <P extends PartName>(name: P): Part<P> =>
   Object.fromEntries(Object.entries(PART_SCHEMAS[name]).map(([key, field]) => [key, field.default])) as Part<P>;
 
-export const defaultParts = (): Parts =>
-  Object.fromEntries(PART_NAMES.map((name) => [name, defaultPart(name)])) as Parts;
+export const defaultParts = (): Parts => ({
+  ...(Object.fromEntries(PART_NAMES.map((name) => [name, defaultPart(name)])) as { [P in PartName]: Part<P> }),
+  masks: [],
+});
 
 export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?: Parts }): Edit => ({
   id,
@@ -146,6 +151,7 @@ export const newEdit = ({ id, name, parts }: { id: string; name: string; parts?:
  * made current again, so Immich shows the original unedited.
  */
 export const isUnedited = (edit: Pick<Edit, 'parts'>) =>
+  (edit.parts.masks ?? []).length === 0 &&
   PART_NAMES.every((name) =>
     Object.entries(PART_SCHEMAS[name]).every(
       ([key, field]) => (edit.parts[name] as Record<string, unknown>)[key] === field.default,

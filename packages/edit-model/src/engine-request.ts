@@ -73,6 +73,7 @@ export const grainSeed = (editId: string) => {
 /** Divides by 100 without the float noise of `x / 100` (35 / 100 is 0.35, not 0.35000000000000003). */
 const percent = (value: number) => Number((value / 100).toPrecision(12));
 
+// TODO(#35 engine half): send `masks: toEngineMasks(parts.masks)` (masks-request.ts) once the contract has the group.
 export const toEngineRequest = (
   { id, processVersion, parts: { cameraProfile, film, light, colour, grade, grain } }: Edit,
   options: EngineRequestOptions = {},
@@ -87,7 +88,7 @@ export const toEngineRequest = (
 const baseRequest = (
   id: string,
   processVersion: number,
-  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile'>,
+  { film, light, colour, grade, grain }: Omit<Edit['parts'], 'cameraProfile' | 'masks'>,
 ): EngineRequest => ({
   requestVersion: ENGINE_REQUEST_VERSION,
   processVersion,

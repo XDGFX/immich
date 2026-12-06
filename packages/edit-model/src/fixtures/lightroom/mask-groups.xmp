@@ -1,0 +1,221 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00        ">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:Version="16.0"
+   crs:ProcessVersion="15.4"
+   crs:WhiteBalance="As Shot"
+   crs:Exposure2012="0.00"
+   crs:HasSettings="True"
+   crs:AlreadyApplied="False"
+   crs:RawFileName="FRAME_0140.RW2">
+   <crs:MaskGroupBasedCorrections>
+    <rdf:Seq>
+     <rdf:li>
+      <rdf:Description
+       crs:What="Correction"
+       crs:CorrectionAmount="1"
+       crs:CorrectionActive="true"
+       crs:CorrectionName="Sky"
+       crs:CorrectionSyncID="00000000000000000000000000000101"
+       crs:LocalExposure="0"
+       crs:LocalExposure2012="-0.125"
+       crs:LocalContrast2012="0.2"
+       crs:LocalHighlights2012="-0.4"
+       crs:LocalTemperature="-0.15"
+       crs:LocalDehaze="0.3"
+       crs:LocalLuminanceNoise="0.25"
+       crs:LocalCurveRefineSaturation="100">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li
+          crs:What="Mask/Gradient"
+          crs:MaskActive="true"
+          crs:MaskName="Linear Gradient 1"
+          crs:MaskBlendMode="0"
+          crs:MaskInverted="false"
+          crs:MaskSyncID="00000000000000000000000000000102"
+          crs:MaskValue="1"
+          crs:ZeroX="0.5"
+          crs:ZeroY="0.6"
+          crs:FullX="0.5"
+          crs:FullY="0.2"/>
+         <rdf:li>
+          <rdf:Description
+           crs:What="Mask/RangeMask"
+           crs:MaskActive="true"
+           crs:MaskName="Luminance Range 1"
+           crs:MaskBlendMode="1"
+           crs:MaskInverted="true"
+           crs:MaskSyncID="00000000000000000000000000000103"
+           crs:MaskValue="1">
+           <crs:CorrectionRangeMask
+            crs:Version="3"
+            crs:Type="2"
+            crs:Invert="false"
+            crs:SampleType="0"
+            crs:LumRange="0.55 0.7 1 1"
+            crs:LuminanceDepthSampleInfo="0 0.5 0.5"/>
+          </rdf:Description>
+         </rdf:li>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+     <rdf:li>
+      <rdf:Description
+       crs:What="Correction"
+       crs:CorrectionAmount="1"
+       crs:CorrectionActive="true"
+       crs:CorrectionName="Subject 1"
+       crs:CorrectionSyncID="00000000000000000000000000000201"
+       crs:LocalExposure2012="0.1"
+       crs:LocalClarity2012="0.15"
+       crs:LocalToningHue="40"
+       crs:LocalToningSaturation="0.3">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li
+          crs:What="Mask/Image"
+          crs:MaskActive="true"
+          crs:MaskName="Subject 1"
+          crs:MaskBlendMode="0"
+          crs:MaskInverted="false"
+          crs:MaskSyncID="00000000000000000000000000000202"
+          crs:MaskValue="1"
+          crs:MaskVersion="1"
+          crs:MaskSubType="1"
+          crs:ReferencePoint="0.5 0.5"
+          crs:InputDigest="00000000000000000000000000000203"
+          crs:MaskDigest="00000000000000000000000000000204"
+          crs:ErrorReason="0"/>
+         <rdf:li
+          crs:What="Mask/CircularGradient"
+          crs:MaskActive="true"
+          crs:MaskName="Radial Gradient 1"
+          crs:MaskBlendMode="1"
+          crs:MaskInverted="false"
+          crs:MaskSyncID="00000000000000000000000000000205"
+          crs:MaskValue="1"
+          crs:Top="0.2"
+          crs:Left="0.2"
+          crs:Bottom="0.4"
+          crs:Right="0.4"
+          crs:Angle="0"
+          crs:Midpoint="50"
+          crs:Roundness="0"
+          crs:Feather="35"
+          crs:Flipped="true"
+          crs:Version="2"/>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+     <rdf:li>
+      <rdf:Description
+       crs:What="Correction"
+       crs:CorrectionAmount="1.5"
+       crs:CorrectionActive="false"
+       crs:CorrectionName="Dodge"
+       crs:CorrectionSyncID="00000000000000000000000000000301"
+       crs:LocalExposure2012="0.25"
+       crs:LocalShadows2012="0.35"
+       crs:LocalHue="0.5"
+       crs:LocalSharpness="0.4"
+       crs:LocalGrain="0.2">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li>
+          <rdf:Description
+           crs:What="Mask/Aggregate"
+           crs:MaskActive="true"
+           crs:MaskName="Brush 1"
+           crs:MaskBlendMode="0"
+           crs:MaskInverted="false"
+           crs:MaskSyncID="00000000000000000000000000000302"
+           crs:MaskValue="1">
+           <crs:Masks>
+            <rdf:Seq>
+             <rdf:li>
+              <rdf:Description
+               crs:What="Mask/Paint"
+               crs:MaskActive="true"
+               crs:MaskName="Brush 1"
+               crs:MaskBlendMode="0"
+               crs:MaskInverted="false"
+               crs:MaskSyncID="00000000000000000000000000000303"
+               crs:MaskValue="0.8"
+               crs:Radius="0.05"
+               crs:Flow="0.5"
+               crs:CenterWeight="0.16214">
+               <crs:Dabs>
+                <rdf:Seq>
+                 <rdf:li>d 0.2 0.3</rdf:li>
+                 <rdf:li>d 0.25 0.32</rdf:li>
+                 <rdf:li>d 0.3 0.36</rdf:li>
+                </rdf:Seq>
+               </crs:Dabs>
+              </rdf:Description>
+             </rdf:li>
+             <rdf:li>
+              <rdf:Description
+               crs:What="Mask/Paint"
+               crs:MaskActive="true"
+               crs:MaskName="Brush 1"
+               crs:MaskBlendMode="1"
+               crs:MaskInverted="false"
+               crs:MaskSyncID="00000000000000000000000000000304"
+               crs:MaskValue="0"
+               crs:Radius="0.025"
+               crs:Flow="1"
+               crs:CenterWeight="1">
+               <crs:Dabs>
+                <rdf:Seq>
+                 <rdf:li>d 0.24 0.31</rdf:li>
+                 <rdf:li>d 0.26 0.33</rdf:li>
+                </rdf:Seq>
+               </crs:Dabs>
+              </rdf:Description>
+             </rdf:li>
+            </rdf:Seq>
+           </crs:Masks>
+          </rdf:Description>
+         </rdf:li>
+         <rdf:li
+          crs:What="Mask/CircularGradient"
+          crs:MaskActive="true"
+          crs:MaskName="Radial Gradient 1"
+          crs:MaskBlendMode="1"
+          crs:MaskInverted="false"
+          crs:MaskSyncID="00000000000000000000000000000305"
+          crs:MaskValue="1"
+          crs:Top="0.3"
+          crs:Left="0.4"
+          crs:Bottom="0.7"
+          crs:Right="0.6"
+          crs:Angle="90"
+          crs:Midpoint="50"
+          crs:Roundness="0"
+          crs:Feather="20"
+          crs:Flipped="true"
+          crs:Version="2"/>
+         <rdf:li
+          crs:What="Mask/Gradient"
+          crs:MaskActive="true"
+          crs:MaskName="Linear Gradient 1"
+          crs:MaskBlendMode="1"
+          crs:MaskInverted="true"
+          crs:MaskSyncID="00000000000000000000000000000306"
+          crs:MaskValue="1"
+          crs:ZeroX="0.9"
+          crs:ZeroY="0.5"
+          crs:FullX="0.1"
+          crs:FullY="0.5"/>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+    </rdf:Seq>
+   </crs:MaskGroupBasedCorrections>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

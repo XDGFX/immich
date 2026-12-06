@@ -9,3 +9,8 @@ export * from './lightroom/digest.js';
 export * from './lightroom/import.js';
 export * from './lightroom/white-balance.js';
 export * from './presence.js';
+export * from './masks.js';
+export * from './masks-codec.js';
+export * from './mask-frame.js';
+export * from './masks-request.js';
+export * from './lightroom/masks-import.js';
