@@ -10,7 +10,9 @@
 //   - in tiles of 17 × 13 pixels, in place, which must equal the whole frame bit for bit;
 //   - as rectangles at several places, each grown by the reach the plan reports, whose interiors
 //     must equal the whole frame bit for bit.
+// First, the plan (DetailPlan.h) alone: no grid of a 30-megapixel frame is at full resolution.
 #include "FotufilmImmichDetail.h"
+#include "Immich/DetailPlan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +45,20 @@ int main(int argc, char **argv) {
     std::ifstream list(dir + "/detail.txt");
     std::string line;
     int failed = 0, cases = 0;
+    // A 30-megapixel frame never gets a full-resolution grid, whatever the halation radius.
+    {
+        ++cases;
+        int least = 1 << 30;
+        for (int radius = 0; radius <= 1000; ++radius) {
+            float values[fotufilm::immich::kDetailFieldCount] = {};
+            values[fotufilm::immich::kHalationAmount] = 0.5f;
+            values[fotufilm::immich::kHalationRadius] = float(radius);
+            const auto plan = fotufilm::immich::plan_detail(values, fotufilm::immich::kDetailFieldCount, 1.0f, 6708, 4472);
+            least = std::min({least, plan.halation.stride, plan.clarity.stride, plan.dehaze.stride});
+        }
+        failed += least < 2;
+        std::printf("%s grids at 30 MP: every stride %d or more\n", least < 2 ? "FAIL" : "ok", least);
+    }
     char error[256] = {};
     while (std::getline(list, line)) {
         if (line.empty()) continue;

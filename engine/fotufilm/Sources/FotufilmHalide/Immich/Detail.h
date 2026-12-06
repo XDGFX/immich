@@ -224,8 +224,10 @@ private:
         Expr threshold = 0.3f * v(kSharpenMasking);
         Expr mask = Halide::select(v(kSharpenMasking) > 0.0f,
                                    smoothstep((slope - threshold) / Halide::max(threshold, 1.0e-3f)), 1.0f);
+        // Both high-passes soft-limited (the raw one at a stop), so a pixel beside clipped black,
+        // whose log2 luminance is at the floor, moves by at most a stop × the amount.
         Expr detail = v(kSharpenDetail);
-        Expr sharpen_step = v(kSharpenAmount) * mask * (detail * high + (1.0f - detail) * soft(high, 0.15f));
+        Expr sharpen_step = v(kSharpenAmount) * mask * (detail * soft(high, 1.0f) + (1.0f - detail) * soft(high, 0.15f));
         Expr stops = Halide::select(v(kTexture) != 0.0f, texture_step, 0.0f)
             + Halide::select(v(kClarity) != 0.0f, clarity_step, 0.0f)
             + Halide::select(v(kSharpenAmount) > 0.0f, sharpen_step, 0.0f);

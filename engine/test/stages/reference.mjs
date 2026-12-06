@@ -66,16 +66,24 @@ export function hsl(slots, rgb) {
   const shift = (banded(slots, hue, SLOTS.hsl, 3) * Math.PI) / 180
   const scale = 1 + banded(slots, hue, SLOTS.hsl + 1, 3)
   const stops = banded(slots, hue, SLOTS.hsl + 2, 3) * 1.5 * saturation
-  // A rotation about the grey axis, then the luminance put back.
+  // Turned in the plane across the grey axis, in an orthonormal basis of it (red's direction, and
+  // green less blue), positive from red toward yellow.
   const mean = (rgb[0] + rgb[1] + rgb[2]) / 3
+  const e1 = [2, -1, -1].map((v) => v / Math.sqrt(6)), e2 = [0, 1, -1].map((v) => v / Math.SQRT2)
   const d = rgb.map((v) => v - mean)
-  const k = 1 / Math.sqrt(3)
-  const cross = [k * (d[2] - d[1]), k * (d[0] - d[2]), k * (d[1] - d[0])]
-  const turned = d.map((v, i) => mean + v * Math.cos(shift) + cross[i] * Math.sin(shift))
-  const y = luminance(P3, rgb), yt = luminance(P3, turned)
-  const keep = yt > 1e-20 ? y / yt : 1
-  return turned.map((v) => (y + (v * keep - y) * scale) * 2 ** stops)
+  const a = dot(d, e1), b = dot(d, e2)
+  const [a2, b2] = [a * Math.cos(shift) - b * Math.sin(shift), a * Math.sin(shift) + b * Math.cos(shift)]
+  const turned = e1.map((_, i) => mean + a2 * e1[i] + b2 * e2[i])
+  // Moved along the grey axis to the colour's own luminance.
+  const y = luminance(P3, rgb)
+  const level = turned.map((v) => v + y - luminance(P3, turned))
+  // Its chroma about y cut back, only as far as lifts its lowest channel to the floor.
+  const floor = Math.min(0, ...rgb), lowest = Math.min(...level)
+  const fit = lowest < floor ? (y - floor) / (y - lowest) : 1
+  return level.map((v) => (y + (v - y) * fit * scale) * 2 ** stops)
 }
+
+const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
 
 export function blackAndWhite(slots, rgb) {
   if (!slots[SLOTS.mixOn]) return rgb
@@ -260,13 +268,13 @@ export function scenePass(rgba, width, height, scale, values) {
       const slope = Math.hypot((at(x + 1, yy) - at(x - 1, yy)) / 2, (at(x, yy + 1) - at(x, yy - 1)) / 2) * Math.max(sigma, 1)
       const mask = v('sharpenMasking') > 0 ? smoothstep((slope - threshold) / Math.max(threshold, 1e-3)) : 1
       const d = v('sharpenDetail')
-      stops[i] += v('sharpenAmount') * mask * (d * high + (1 - d) * soft(high, 0.15))
+      stops[i] += v('sharpenAmount') * mask * (d * soft(high, 1) + (1 - d) * soft(high, 0.15))
     }
   }
   shaped = shaped.map((plane) => plane.map((value, i) => value * 2 ** stops[i]))
   // Halation, from the frame's own grid of each channel.
   if (v('halationAmount') > 0) {
-    const sigma = Math.max(0.5, ((v('halationRadius') / 1000) * shortest) / 24)
+    const sigma = Math.max(2, ((v('halationRadius') / 1000) * shortest) / 24)
     const kept = v('halationColour')
     const weights = [1, 0.05 + 0.95 * kept, 0.01 + 0.99 * kept]
     shaped = shaped.map((plane, c) => {

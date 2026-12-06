@@ -189,8 +189,11 @@ inline RGB tone_curve(Halide::ImageParam &configuration, RGB in, bool approximat
 }
 
 /// Lightroom's HSL, on linear Display P3. A colour's hue picks its bands; hue turns it about the
-/// neutral axis by the bands' shift (degrees), its luminance kept; saturation scales its chroma
-/// about its luminance; luminance moves its light by up to 1.5 stops, scaled by its saturation.
+/// neutral axis by the bands' shift (degrees), then moves it along the axis (the same amount on
+/// every channel, so its HSV hue stays) to keep its luminance, and where that leaves a channel below
+/// the lower of 0 and the colour's own lowest channel, its chroma about its luminance is scaled down
+/// just enough to lift it there; saturation scales its chroma about its luminance; luminance moves
+/// its light by up to 1.5 stops, scaled by its saturation.
 inline RGB hsl(Halide::ImageParam &configuration, RGB in, bool approximate) {
     using Halide::Expr;
     detail::Hue hue = detail::hue_of(in);
@@ -203,13 +206,18 @@ inline RGB hsl(Halide::ImageParam &configuration, RGB in, bool approximate) {
     Expr c = detail::series_cos(shift), s = detail::series_sin(shift) * 0.57735027f;
     RGB turned{mean + dr * c + (db - dg) * s, mean + dg * c + (dr - db) * s, mean + db * c + (dg - dr) * s};
     Expr y = detail::p3_luminance(in);
-    Expr yt = detail::p3_luminance(turned);
-    Expr keep = Halide::select(yt > 1.0e-20f, y / Halide::max(yt, 1.0e-20f), 1.0f);
+    Expr lift = y - detail::p3_luminance(turned);
+    RGB level{turned.r + lift, turned.g + lift, turned.b + lift};
+    Expr floor = Halide::min(0.0f, Halide::min(in.r, Halide::min(in.g, in.b)));
+    Expr lowest = Halide::min(level.r, Halide::min(level.g, level.b));
+    // Within 0–1, and 1 where the floor is kept: no division can blow up.
+    Expr fit = Halide::select(lowest < floor,
+                              Halide::clamp((y - floor) / Halide::max(y - lowest, 1.0e-20f), 0.0f, 1.0f), 1.0f);
     Expr gain = fs_exp(stops * 0.6931472f, approximate);
-    auto finish = [&](Expr turned_channel) {
-        return (y + (turned_channel * keep - y) * chroma_scale) * gain;
+    auto finish = [&](Expr level_channel) {
+        return (y + (level_channel - y) * (fit * chroma_scale)) * gain;
     };
-    RGB out{finish(turned.r), finish(turned.g), finish(turned.b)};
+    RGB out{finish(level.r), finish(level.g), finish(level.b)};
     return detail::chosen(slot(configuration, slots::kHslOn) != 0.0f, out, in);
 }
 

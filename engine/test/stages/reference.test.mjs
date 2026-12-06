@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseEngineRequest } from '../../request/engine-request.mjs'
-import { BAND_CENTRES, SLOTS, detailParameters, kernelSlots } from '../../request/immich-controls.mjs'
-import { bandWeights, blur, calibrate, finish, hsl, hueOf, scenePass, splitToning, vignette } from './reference.mjs'
+import { BANDS, BAND_CENTRES, CURVE_SAMPLES, SLOTS, curveTables, detailParameters, kernelSlots } from '../../request/immich-controls.mjs'
+import { bandWeights, blur, calibrate, finish, hsl, hueOf, scenePass, splitToning, toneCurve, vignette } from './reference.mjs'
+import { gamutPath, srgbDecode, srgbEncode } from './samples.mjs'
 
 const near = (a, b, tolerance, label = '') =>
   [a].flat().forEach((v, i) => assert.ok(Math.abs(v - [b].flat()[i]) <= tolerance, `${label} ${a} against ${b}`))
@@ -31,6 +32,46 @@ test('HSL: red’s hue +100 turns pure red 30° toward yellow; greys never move'
   const grey = hsl(slotsFor({ hsl: { saturation: { green: -100 } } }), [0.1, 0.6, 0.1])
   near(grey[0], grey[1], 1e-12)
   near(luma(grey), luma([0.1, 0.6, 0.1]), 1e-12)
+})
+
+test('HSL hue keeps every colour’s luminance and stays finite, continuous and above its floor', () => {
+  for (const amount of [100, -100, 60]) {
+    const slots = slotsFor({ hsl: { hue: Object.fromEntries(BANDS.map((b) => [b, amount])) } })
+    const path = gamutPath(), out = path.map((rgb) => hsl(slots, rgb))
+    out.forEach((rgb, i) => {
+      assert.ok(rgb.every(Number.isFinite), `${path[i]}`)
+      near(luma(rgb), luma(path[i]), 1e-12, `${path[i]}`)
+      assert.ok(Math.min(...rgb) >= Math.min(0, ...path[i]) - 1e-12, `${path[i]} gives ${rgb}`)
+      // Lipschitz: no step moves the output more than ten times as far as it moved the input.
+      if (i) near(rgb, out[i - 1], 10 * Math.hypot(...path[i].map((v, c) => v - path[i - 1][c])), `${path[i - 1]} to ${path[i]}`)
+    })
+  }
+  // The review's cases: deep blues turned +100 and a red turned −100 neither blow up nor jump.
+  const blue = slotsFor({ hsl: { hue: { blue: 100 } } }), red = slotsFor({ hsl: { hue: { red: -100 } } })
+  for (const t of [0.03, 0.021, 0.015]) assert.ok(hsl(blue, [t, t, 1]).every((v) => v >= 0 && v <= 1), `${t}`)
+  assert.ok(hsl(red, [1, 0.05, 0.05]).every((v) => v >= 0 && v <= 1))
+})
+
+test('the tone curve goes through its points, falling ones included', () => {
+  for (const rgb of [[[0, 0], [64, 120], [128, 60], [192, 200], [255, 255]], [[0, 255], [255, 0]], [[0, 30], [90, 200], [255, 40]]]) {
+    const slots = slotsFor({ curve: { point: { rgb } } })
+    for (const [x, y] of rgb) near(curveAt(slots, x / 255), y / 255, 0.1 / 255, `${x}`)
+  }
+})
+
+/** The tone curve on a grey, read back in encoded values. */
+const curveAt = (slots, encoded) => {
+  const v = srgbDecode(encoded)
+  return srgbEncode(toneCurve(slots, [v, v, v])[1])
+}
+
+test('the parametric curve raises (or lowers) its regions only, and keeps black and white', () => {
+  for (const sign of [1, -1]) {
+    const table = curveTables(parseEngineRequest({ curve: { parametric: { shadows: 80 * sign, darks: 60 * sign, lights: 70 * sign, highlights: 90 * sign } } }).curve)[0]
+    table.forEach((v, i) => assert.ok(sign * (v - i / (CURVE_SAMPLES - 1)) >= -1e-12, `${i}`))
+    assert.ok(table.some((v, i) => Math.abs(v - i / (CURVE_SAMPLES - 1)) > 0.02))
+    near([table[0], table[CURVE_SAMPLES - 1]], [0, 1], 1e-12)
+  }
 })
 
 test('split toning keeps a grey’s luminance and tints it', () => {
@@ -96,6 +137,13 @@ test('colour noise reduction keeps every pixel’s Rec. 2020 luminance', () => {
   const out = scenePass(rgba, 40, 30, 1, values({ noiseReduction: { colour: 90 } }))
   const rec2020 = (p, i) => 0.2627 * p[4 * i] + 0.678 * p[4 * i + 1] + 0.0593 * p[4 * i + 2]
   for (let i = 0; i < 40 * 30; i++) near(rec2020(out, i), rec2020(rgba, i), 1e-12)
+})
+
+test('sharpening moves light by at most its amount in stops, even beside clipped black', () => {
+  const width = 30, height = 20
+  const rgba = new Float64Array(width * height * 4).map((_, i) => (i % 4 === 3 ? 1 : (Math.floor(i / 4) * 7) % 3 === 0 ? 0 : 0.001 + 0.0005 * (i % 4)))
+  const out = scenePass(rgba, width, height, 1, values({ sharpening: { amount: 150, detail: 100 } }))
+  rgba.forEach((v, i) => i % 4 !== 3 && v > 0 && assert.ok(Math.abs(Math.log2(out[i] / v)) <= 1.5 + 1e-9, `${i}: ${v} to ${out[i]}`))
 })
 
 test('sharpening raises an edge’s contrast; negative texture lowers it', () => {
