@@ -126,7 +126,7 @@ describe("Lightroom's crop on a turned original", () => {
 
     const { parts } = importLightroom(
       { ...settings({ HasSettings: 'True' }), orientation: 6 },
-      { raw: true, asShotWhite: null, orientation: 1 },
+      { raw: true, asShotWhite: null, cameraOrientation: 1 },
     );
     expect(parts.crop.quarterTurns).toBe(1);
   });

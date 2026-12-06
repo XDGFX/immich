@@ -12,12 +12,13 @@
 // Lightroom's positions are fractions of the image in the sensor's orientation, before its EXIF
 // orientation (engine/request/README.md, "Version 4: geometry"; immich-raw's reading). Ours are
 // fractions of the turned photograph, so each mask is read as Lightroom wrote it and then turned
-// and mirrored by the original's orientation. A brush's Radius is a fraction of the longer edge, as
-// ours is. Range components are dropped and AI selections leave a mask empty with its sliders kept;
+// and mirrored as Lightroom shows it (orientation.ts). A brush's Radius is a fraction of the longer
+// edge, as ours is. Range components are dropped and AI selections leave a mask empty with its sliders kept;
 // each is flagged.
 
 import { mirrorMasks, turnMasks } from '../mask-frame.js';
 import { limitPassed } from '../mask-limits.js';
+import { turnsOf, type Turns } from '../orientation.js';
 import { UNRENDERED_LOCALS } from '../masks-request.js';
 import {
   brushSize,
@@ -49,22 +50,10 @@ export type MasksImportContext = {
   /** The turned photograph's size (only its shape matters): a turned radial gradient needs it. */
   photo?: PhotoSize | null;
   /**
-   * The EXIF orientation (1–8) that takes the sensor's image to the turned photograph: the
-   * original's own, with any turns the edit's crop adds. Without it the image is taken as upright.
+   * What takes the sensor's image to the turned photograph: how Lightroom shows it (`lightroomTurns`'s
+   * `shown`). Without it the image is taken as upright.
    */
-  orientation?: number | null;
-};
-
-/** An EXIF orientation as clockwise quarter turns, then a mirror left to right. */
-export const ORIENTATION_TURNS: Record<number, { turns: number; mirror: boolean }> = {
-  1: { turns: 0, mirror: false },
-  2: { turns: 0, mirror: true },
-  3: { turns: 2, mirror: false },
-  4: { turns: 2, mirror: true },
-  5: { turns: 1, mirror: true },
-  6: { turns: 1, mirror: false },
-  7: { turns: 3, mirror: true },
-  8: { turns: 3, mirror: false },
+  turns?: Turns;
 };
 
 export type MasksImport = { masks: Mask[]; flags: ImportFlag[] };
@@ -533,7 +522,7 @@ const convert = (
  * Pure and deterministic: a mask's id comes from where it sits in the sidecar.
  */
 export const importMasks = (settings: Pick<CrsSettings, 'structs'>, context: MasksImportContext = {}): MasksImport => {
-  const { turns, mirror } = ORIENTATION_TURNS[context.orientation ?? 1] ?? ORIENTATION_TURNS[1];
+  const { turns, mirror } = context.turns ?? turnsOf(1);
   // Lightroom's numbers are the sensor's: a turned radial needs the sensor image's shape.
   const turned = context.photo ?? null;
   const sensor = turned && turns % 2 === 1 ? { width: turned.height, height: turned.width } : turned;

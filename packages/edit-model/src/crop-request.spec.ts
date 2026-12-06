@@ -52,10 +52,18 @@ describe('the crop in the engine request', () => {
     expect(cropField(defaultParts().crop, CROP_REQUEST_VERSION)).toEqual({});
   });
 
-  it('follows the request version toEngineRequest sends', () => {
+  it("is in toEngineRequest's request, whose version takes it", () => {
     const edit = newEdit({ id: 'e', name: 'n' });
     edit.parts.crop = cropped();
 
-    expect('crop' in toEngineRequest(edit)).toBe(ENGINE_REQUEST_VERSION >= CROP_REQUEST_VERSION);
+    expect(ENGINE_REQUEST_VERSION).toBeGreaterThanOrEqual(CROP_REQUEST_VERSION);
+    expect(toEngineRequest(edit).crop).toEqual(cropRequest(cropped()));
+  });
+
+  it('is left out for crop mode, which draws its frame over the whole photograph', () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    edit.parts.crop = { ...cropped(), quarterTurns: 1, mirror: true };
+
+    expect(toEngineRequest(edit, { crop: false })).not.toHaveProperty('crop');
   });
 });

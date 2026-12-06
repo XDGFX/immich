@@ -193,6 +193,40 @@ export const automaticLens = (original: OriginalLens | null): LensChoice => {
   };
 };
 
+const sameProfile = (a: LensProfile | null, b: LensProfile | null) =>
+  JSON.stringify(a && requestProfile(a)) === JSON.stringify(b && requestProfile(b));
+
+/**
+ * Whether the part's profile was picked by hand for this original: it is not the one the automatic
+ * choice makes. With `original` unknown, any profile counts as picked and none as not.
+ */
+export const lensPickedByHand = (part: LensPart, original: OriginalLens | null) => {
+  const profile = lensProfileOf(part);
+  return original ? !sameProfile(profile, automaticLens(original).profile) : profile !== null;
+};
+
+/**
+ * The part without what was chosen for its own photograph: its built-in correction, and a profile
+ * that was not picked by hand. What a preset keeps of a lens part, a preset being of no photograph.
+ */
+export const lensSetByHand = (part: LensPart, original: OriginalLens | null): LensPart =>
+  withLensChoice(part, { builtIn: false, profile: lensPickedByHand(part, original) ? lensProfileOf(part) : null });
+
+/**
+ * A lens part carried onto another photograph (sync, a preset): the switch, the scales and the
+ * manual values go across, and so does a profile picked by hand. Built-in correction and a profile
+ * chosen for the first photograph's lens never do: the automatic choice is made again for `to`.
+ * `from` is the first photograph's lens, or null when the part is no photograph's (a preset, already
+ * through `lensSetByHand`) or its lens is unknown.
+ */
+export const carryLens = (part: LensPart, from: OriginalLens | null, to: OriginalLens | null): LensPart => {
+  const own = automaticLens(to);
+  return withLensChoice(part, {
+    builtIn: own.builtIn,
+    profile: lensPickedByHand(part, from) ? lensProfileOf(part) : own.profile,
+  });
+};
+
 /**
  * Why nothing corrects an original's lens by itself, for the Lens panel to say: Lensfun has the
  * lens but the photograph records no focal length for a zoom, or nothing matches the lens at all.

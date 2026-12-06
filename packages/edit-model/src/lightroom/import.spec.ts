@@ -602,7 +602,7 @@ describe('masks', () => {
     const upright = importLightroom(fixture('mask-groups'), {
       ...raw,
       photo: { width: 2000, height: 3000 },
-      orientation: 6,
+      cameraOrientation: 6,
     });
     const [sky, , dodge] = upright.parts.masks;
 
@@ -620,9 +620,26 @@ describe('masks', () => {
     expect(linear).toMatchObject({ a: { x: 0.5, y: 0.1 }, b: { x: 0.5, y: 0.9 } });
 
     // A mirrored orientation flips left and right after its turns: orientation 2 is the mirror alone.
-    const mirrored = importLightroom(fixture('mask-groups'), { ...raw, photo: PHOTO, orientation: 2 });
+    const mirrored = importLightroom(fixture('mask-groups'), { ...raw, photo: PHOTO, cameraOrientation: 2 });
     expect(mirrored.parts.masks[2].comps[2]).toMatchObject({ a: { x: 0.9, y: 0.5 }, b: { x: 0.1, y: 0.5 } });
     expect(mirrored.parts.masks[2].comps[1]).toMatchObject({ angle: -90 });
+  });
+
+  it('places masks as Lightroom shows a photograph turned there, and gives that turn to the crop', () => {
+    // The camera wrote orientation 1 and Lightroom shows 6: the engine's photograph is the sensor's.
+    const turnedThere = importLightroom(
+      { ...fixture('mask-groups'), orientation: 6 },
+      { ...raw, photo: { width: 3000, height: 2000 }, cameraOrientation: 1 },
+    );
+    const turnedByCamera = importLightroom(fixture('mask-groups'), {
+      ...raw,
+      photo: { width: 2000, height: 3000 },
+      cameraOrientation: 6,
+    });
+
+    expect(turnedThere.parts.crop).toMatchObject({ quarterTurns: 1, mirror: false });
+    expect(turnedByCamera.parts.crop).toMatchObject({ quarterTurns: 0, mirror: false });
+    expect(turnedThere.parts.masks).toEqual(turnedByCamera.parts.masks);
   });
 
   it('an edit without local corrections has no masks', () => {

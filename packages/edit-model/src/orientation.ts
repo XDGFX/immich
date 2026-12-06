@@ -29,6 +29,22 @@ export const turnPoint = ({ turns, mirror }: Turns, x: number, y: number): [numb
   return [mirror ? 1 - tx : tx, ty];
 };
 
+/**
+ * How Lightroom shows a photograph, and what that adds to the orientation the engine's decode
+ * applied. `lightroomOrientation` is the sidecar's `tiff:Orientation`, absent when it has none;
+ * `cameraOrientation` the engine's, null when unknown, and Lightroom's is then taken as the camera's.
+ * Lightroom's crop corners and mask positions are of the sensor's image: `shown` turns both into the
+ * photograph as Lightroom shows it, and `added` is the crop part's own turns and mirror.
+ */
+export const lightroomTurns = (
+  lightroomOrientation: number | undefined,
+  cameraOrientation: number | null,
+): { shown: Turns; added: Turns } => {
+  const shown = turnsOf(lightroomOrientation ?? cameraOrientation);
+  const camera = cameraOrientation === null ? shown : turnsOf(cameraOrientation);
+  return { shown, added: turnsAfter(camera, shown) };
+};
+
 const PROBES: [number, number][] = [
   [0.1, 0.2],
   [0.7, 0.4],

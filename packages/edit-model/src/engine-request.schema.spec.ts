@@ -170,6 +170,30 @@ describe('the engine request against engine/request/schema.json', () => {
     });
   });
 
+  describe('crop (request version 4)', () => {
+    const cropped = (crop: Partial<Edit['parts']['crop']>) => {
+      const edit = newEdit({ id: 'x', name: 'n' });
+      edit.parts.crop = { ...edit.parts.crop, ...crop };
+      return edit;
+    };
+    const { angle } = PART_SCHEMAS.crop;
+
+    it.each([
+      ['a crop straightened as far as it goes', cropped({ left: 0.2, top: 0.3, right: 0.8, bottom: 0.7, angle: angle.max })],
+      ['two corners given the other way round', cropped({ left: 0.8, top: 0.7, right: 0.2, bottom: 0.3, angle: angle.min })],
+      ['three quarter turns and a mirror, uncropped', cropped({ quarterTurns: 3, mirror: true })],
+    ])('accepts %s, and sends it', (_, edit) => {
+      expect(toEngineRequest(edit)).toHaveProperty('crop');
+      expect(errorsOf(edit)).toEqual([]);
+    });
+
+    it('needs request version 4 at least: an older request carrying a crop is refused', () => {
+      const request = toEngineRequest(cropped({ quarterTurns: 1 }));
+
+      expect(validate({ ...request, requestVersion: 3 })).toBe(false);
+    });
+  });
+
   describe('masks (request version 5)', () => {
     const stroke = (points: number, size = 20) => ({
       ...defaultBrush(),

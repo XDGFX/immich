@@ -83,6 +83,33 @@ const EPSILON = 1e-9;
 export const wholePhoto = ({ x, y }: Point) =>
   x >= -EPSILON && x <= 1 + EPSILON && y >= -EPSILON && y <= 1 + EPSILON;
 
+/**
+ * Where a polygon of the turned photograph's fractions has pixels (the bundle's `validRegion`): a
+ * point inside it or on its edge.
+ */
+export const withinPolygon =
+  (polygon: readonly (readonly [number, number])[]) =>
+  ({ x, y }: Point) => {
+    let inside = false;
+    for (let index = 0; index < polygon.length; index++) {
+      const [ax, ay] = polygon[index];
+      const [bx, by] = polygon[(index + 1) % polygon.length];
+      const onLine = Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) <= EPSILON;
+      const between =
+        x >= Math.min(ax, bx) - EPSILON &&
+        x <= Math.max(ax, bx) + EPSILON &&
+        y >= Math.min(ay, by) - EPSILON &&
+        y <= Math.max(ay, by) + EPSILON;
+      if (onLine && between) {
+        return true;
+      }
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+
 /** Whether the turned frame lies on the photograph: no empty corner shows. */
 export const fitsInRotated = (frame: Frame, aspect: number, hasPixels: (point: Point) => boolean = wholePhoto) =>
   corners(frame, aspect).every((point) => hasPixels(point));

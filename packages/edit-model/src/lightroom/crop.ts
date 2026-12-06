@@ -4,7 +4,7 @@
 // `tiff:Orientation`, else the camera's), and a mirror reverses the angle's sense. Turns made in
 // Lightroom, the part of that orientation beyond the camera's, become the part's turns and mirror.
 import { PART_SCHEMAS, type Parts } from '../edit.js';
-import { turnPoint, turnsAfter, turnsOf } from '../orientation.js';
+import { lightroomTurns, turnPoint } from '../orientation.js';
 import type { CrsSettings } from './crs.js';
 import type { ImportFlag } from './import.js';
 
@@ -24,16 +24,14 @@ export const ORIENTATION_SETTING = 'tiff:Orientation';
 
 /**
  * Sets `parts.crop` from a Lightroom edit; one flag per crop setting it holds. `cameraOrientation` is
- * the original's own EXIF orientation; unknown, Lightroom's orientation is taken to be the camera's.
+ * the EXIF orientation the engine's decode applied; unknown, Lightroom's is taken to be the camera's.
  */
 export const importCrop = (
   settings: CrsSettings,
   parts: Parts,
   cameraOrientation: number | null = null,
 ): ImportFlag[] => {
-  const shown = turnsOf(settings.orientation ?? cameraOrientation);
-  const camera = cameraOrientation === null ? shown : turnsOf(cameraOrientation);
-  const added = turnsAfter(camera, shown);
+  const { shown, added } = lightroomTurns(settings.orientation, cameraOrientation);
   const flags: ImportFlag[] = [];
   if (added.turns !== 0 || added.mirror) {
     parts.crop = { ...parts.crop, quarterTurns: added.turns, mirror: added.mirror };

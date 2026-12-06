@@ -19,6 +19,7 @@ import {
   straighten,
   turned,
   turnFrame,
+  withinPolygon,
   type Frame,
 } from './crop.js';
 import { defaultParts } from './edit.js';
@@ -252,6 +253,27 @@ describe('frameRule', () => {
 
     expect(rule(whole)).toBe(false);
     expect(rule({ ...whole, cx: 0.45, w: 0.9 })).toBe(true);
+  });
+
+  it("keeps a frame inside the polygon a lens correction leaves, its edge included", () => {
+    // The corrected photograph has lost a twentieth at each side and its corners.
+    const hasPixels = withinPolygon([
+      [0.1, 0.05],
+      [0.9, 0.05],
+      [0.95, 0.1],
+      [0.95, 0.9],
+      [0.9, 0.95],
+      [0.1, 0.95],
+      [0.05, 0.9],
+      [0.05, 0.1],
+    ]);
+    const rule = frameRule({ keepInFrame: true, aspect: 1, hasPixels });
+
+    expect(rule(whole)).toBe(false);
+    // Its corners sit on the cut corners' edges.
+    expect(rule({ ...whole, w: 0.85, h: 0.85 })).toBe(true);
+    expect(rule({ ...whole, w: 0.87, h: 0.87 })).toBe(false);
+    expect(frameRule({ keepInFrame: false, aspect: 1, hasPixels })(whole)).toBe(true);
   });
 });
 
