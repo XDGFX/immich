@@ -199,10 +199,14 @@ if (!reuse) docker('stop', CONTAINER)
 // The camera profile cases: the container reads a profiles folder select-profiles.mjs made from
 // Camera Raw's (checked to give what the whole folder gives), so the selection is under test too.
 const profileCameras = [...new Set(cases.filter((c) => c.request.cameraProfile).map((c) => c.cameraModel))]
+// An Adobe lens profile case: the same folder carries the .lcp it names, and the browser is handed
+// the blob the container serves for it (GET /lens-profile), as the app does.
+const adobeLens = (c) => (c.request.lens?.enabled !== false && c.request.lens?.profile?.source === 'adobe' ? c.request.lens.profile : null)
+const lensProfiles = cases.map(adobeLens).filter(Boolean).map(({ file, digest }) => ({ file, digest }))
 let profiles = null
-if (profileCameras.length && !reuse) {
+if ((profileCameras.length || lensProfiles.length) && !reuse) {
   try {
-    profiles = await selectedProfiles(profileCameras)
+    profiles = await selectedProfiles(profileCameras, lensProfiles)
   } catch (error) {
     fail(error.message)
   }
@@ -351,6 +355,18 @@ try {
       )
       blob = Buffer.from(await served.arrayBuffer()).toString('base64')
     }
+    let lensBlob = null
+    const lensProfile = adobeLens(c)
+    if (lensProfile) {
+      const query = new URLSearchParams({ path: containerPath(c), ...(lensProfile.file ? { file: lensProfile.file } : {}), ...(lensProfile.digest ? { digest: lensProfile.digest } : {}) })
+      const served = await fetch(`${renderUrl}/lens-profile?${query}`)
+      if (!served.ok) {
+        console.log(`FAIL ${c.name}: immich-render serves no lens profile (${served.status})`)
+        failed++
+        continue
+      }
+      lensBlob = Buffer.from(await served.arrayBuffer()).toString('base64')
+    }
     for (const backend of BACKENDS) {
       const key = `${c.name}--${backend}`
       // The engine starts on the CPU and moves to WebGPU once its warm-up has compiled the kernel
@@ -360,12 +376,13 @@ try {
       for (let attempt = 0; attempt < 30; attempt++) {
         results.delete(key)
         browserSide = await pages[backend].evaluate(
-          async ({ key, original, request, blob, region, corner }) => {
+          async ({ key, original, request, blob, lensBlob, region, corner }) => {
             const engine = await import('/engine/immich-engine.js')
             globalThis.session ??= engine.createSession()
             const bytes = await (await fetch(original)).blob()
             const image = await engine.openOriginal(new File([bytes], original.split('/').pop()))
             if (blob) engine.setCameraProfile(image, request.cameraProfile, Uint8Array.from(atob(blob), (ch) => ch.charCodeAt(0)))
+            if (lensBlob) engine.setLensProfile(image, request.lens.profile, Uint8Array.from(atob(lensBlob), (ch) => ch.charCodeAt(0)))
             if (corner) {
               const frame = engine.frameSize(image, request)
               region = { x: frame.width - corner.width, y: frame.height - corner.height, ...corner }
@@ -377,7 +394,7 @@ try {
               await fetch(`/result/${key}`, { method: 'POST', body: raw.slice(at, at + (8 << 20)) })
             return { width: rendered.width, height: rendered.height, backend: rendered.backend, white: engine.asShotWhite(image), orientation: engine.orientation(image), region }
           },
-          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, region: c.region ?? null, corner: c.corner ?? null },
+          { key, original: c.synthetic ? `/extra/${c.original}` : `/originals/${c.original}`, request: c.request, blob, lensBlob, region: c.region ?? null, corner: c.corner ?? null },
         )
         if (browserSide.backend === backend) break
         await new Promise((r) => setTimeout(r, 2000))
