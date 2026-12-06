@@ -114,6 +114,24 @@ describe(FotufilmService.name, () => {
       expect(tags).toMatchObject({ Rating: 4, Subject: ['beach', 'dusk'] });
     });
 
+    it('reads an edit cached by a build with fewer parts with each missing part and field at its default', async () => {
+      await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-'));
+      const { sut, ctx } = setup();
+      const { auth, asset } = await newOriginal(ctx, folder.path, 'P1000009.RW2');
+      const saved = sessionEdit('session-1', 0.5);
+      await sut.saveEdit(auth, asset.id, { edit: saved });
+      // The row as a build before the Detail and Effects panels wrote it.
+      const { detail: _detail, effects: _effects, ...olderParts } = saved.parts;
+      const { texture: _texture, curveRgb: _curveRgb, ...olderLight } = olderParts.light;
+      const older = { ...saved, parts: { ...olderParts, light: olderLight } } as unknown as Edit;
+      await ctx.database.updateTable('fotufilm_edit').set({ edit: older }).where('assetId', '=', asset.id).execute();
+
+      const response = await sut.getEdits(auth, asset.id);
+
+      expect(response.edits).toEqual([saved]);
+      await expect(ctx.get(FotufilmEditRepository).getCurrent(asset.id)).resolves.toEqual(saved);
+    });
+
     it('replaces the edit on a save in the same session, and adds one in a later session', async () => {
       await using folder = await mkdtempDisposable(join(tmpdir(), 'fotufilm-'));
       const { sut, ctx } = setup();

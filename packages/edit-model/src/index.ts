@@ -1,4 +1,5 @@
 export * from './edit.js';
+export * from './complete.js';
 export {
   CURVE_MAX,
   CURVE_MAX_POINTS,

@@ -177,7 +177,12 @@ describe('detail, presence, the vignette and colour grading from a Lightroom edi
   const { parts, flags } = importLightroom(fixture('detail-vignette-grade'), raw);
 
   it('copies sharpening: amount, radius, detail and masking', () => {
-    expect(parts.detail).toMatchObject({ sharpenAmount: 60, sharpenRadius: 1.3, sharpenDetail: 35, sharpenMasking: 20 });
+    expect(parts.detail).toMatchObject({
+      sharpenAmount: 60,
+      sharpenRadius: 1.3,
+      sharpenDetail: 35,
+      sharpenMasking: 20,
+    });
     expect(flagsFor(flags, /^Sharp/)).toEqual({
       Sharpness: moved('sharpening'),
       SharpenRadius: moved('sharpening'),

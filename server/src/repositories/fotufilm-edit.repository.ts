@@ -1,4 +1,4 @@
-import type { Edit } from '@immich/edit-model';
+import { completeEdit, type Edit } from '@immich/edit-model';
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
@@ -25,7 +25,11 @@ export class FotufilmEditRepository {
       .where('assetId', '=', assetId)
       .orderBy('sequence', 'asc')
       .execute();
-    return { edits: rows.map((row) => row.edit), currentId: rows.find((row) => row.isCurrent)?.edit.id ?? null };
+    // A row may be from a build with fewer parts: what it lacks reads as its default, as from a sidecar.
+    return {
+      edits: rows.map((row) => completeEdit(row.edit)),
+      currentId: rows.find((row) => row.isCurrent)?.edit.id ?? null,
+    };
   }
 
   async hasCurrent(assetId: string): Promise<boolean> {
@@ -45,7 +49,7 @@ export class FotufilmEditRepository {
       .where('assetId', '=', assetId)
       .where('isCurrent', '=', true)
       .executeTakeFirst();
-    return row?.edit;
+    return row ? completeEdit(row.edit) : undefined;
   }
 
   /** Replaces an original's cached edits with what its sidecar holds, in its order. */

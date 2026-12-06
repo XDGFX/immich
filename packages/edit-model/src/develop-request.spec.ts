@@ -272,7 +272,12 @@ describe("the Effects panel's halation", () => {
   it('works with Film off', () => {
     const edit = edited();
     edit.parts.film.enabled = false;
-    Object.assign(edit.parts.effects, { ownHalation: true, halationAmount: 12, halationRadius: 300, halationColour: 1 });
+    Object.assign(edit.parts.effects, {
+      ownHalation: true,
+      halationAmount: 12,
+      halationRadius: 300,
+      halationColour: 1,
+    });
 
     expect(toEngineRequest(edit)).toMatchObject({
       film: { enabled: false },

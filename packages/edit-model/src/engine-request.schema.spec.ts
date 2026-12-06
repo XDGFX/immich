@@ -82,10 +82,10 @@ describe('the engine request against engine/request/schema.json', () => {
       [128, 40],
       [255, 0],
     ];
-    edit.parts.light.curveRed = Array.from(
-      { length: CURVE_MAX_POINTS },
-      (_, index): Point => [index * 8, 255 - index * 8],
-    );
+    edit.parts.light.curveRed = Array.from({ length: CURVE_MAX_POINTS }, (_, index): Point => [
+      index * 8,
+      255 - index * 8,
+    ]);
     expect(errorsOf(edit)).toEqual([]);
   });
 
