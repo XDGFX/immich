@@ -16,12 +16,13 @@ const LIGHTROOM = [
   [0.9816231768437623, 0.012918187322607189, 0.001853511321096235, 0.002172803559371772],
 ]
 
-test('the GH5 tag by ExifTool’s formula lands within 0.03 px of Lightroom’s own warp of that frame (green)', () => {
+test('the GH5 tag by ExifTool’s formula lands within 0.031 px of Lightroom’s own warp of that frame (green), as Cal accepted', () => {
   const ours = rw2DistortionModel({ ...GH5, words: TAG })
   const lightroom = dngWarpModel({ ...GH5, centre: [0.5, 0.5], planes: LIGHTROOM })
   let worst = 0
   for (let r = 0; r <= Math.hypot(2592, 1944); r += 2) worst = Math.max(worst, Math.abs(ours.source(1, r) - lightroom.source(1, r)))
-  assert.ok(worst <= 0.035, `${worst} px`)
+  // 0.031 px at the figure's precision (measured 0.03114); the ticket's 0.02 is finer than the tag (README "Version 4").
+  assert.ok(worst <= 0.0312, `${worst} px`)
   // Without our unit (the half-diagonal alone), it misses by over half a pixel in the corners.
   const plain = rw2DistortionModel({ ...GH5, words: TAG.map((w, i) => (i === 2 ? 0 : w)) })
   assert.ok(Math.abs(plain.source(1, 3240) - lightroom.source(1, 3240)) > 0.5)
@@ -68,6 +69,6 @@ test('the 0.031 px left is within the tag’s own precision: half a step of one 
     const moved = rw2DistortionModel({ ...GH5, words: TAG.map((w, j) => (j === i ? w + 0.5 : w)) })
     let most = 0
     for (let r = 0; r <= reach; r += 8) most = Math.max(most, Math.abs(moved.source(1, r) - ours.source(1, r)))
-    assert.ok(most > 0.035, `word ${i}: ${most} px`)
+    assert.ok(most > 0.0312, `word ${i}: ${most} px`)
   }
 })

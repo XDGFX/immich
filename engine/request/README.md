@@ -207,8 +207,10 @@ Lightroom's `AutoLateralCA` and defringe are not in version 4.
 **How close a GH5's built-in correction comes to Lightroom's** (checked 6 Dec 2026,
 `lens-model.test.mjs`). The ticket asked for 0.02 px on a fixture. Measured against Lightroom's own
 warp of that frame (the WarpRectilinear in the DNG Lightroom made from it), the tag by ExifTool's
-formula lands within **0.031 px** on the green plane, worst at a radius of 3112 px. The test holds it
-at 0.035. 0.02 is not reachable in a defensible way, for three reasons:
+formula lands within **0.031 px** on the green plane (0.03114), worst at a radius of 3112 px.
+**Decided 6 Dec 2026: Cal accepts 0.031 px** in place of the ticket's 0.02, because half a step of
+the tag's own 16-bit rounding moves the corner by up to 0.053 px. The test holds 0.0312, which is
+0.031 at the figure's precision. 0.02 is not reachable in a defensible way, for three reasons:
 - **The tag's own precision is coarser than 0.02.** Each coefficient is a 16-bit word over 32768.
   Half a step of rounding in any one of words 4, 5, 8 or 11 moves the corner by up to 0.053 px.
 - **The radius unit is inferred**, the half-diagonal × (1 − word 2 / 32768); ExifTool's formula names
