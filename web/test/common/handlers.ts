@@ -167,6 +167,7 @@ export const createHandlers = (data: MockData): Handlers => {
       json: { message: 'No profiles folder', code: 'lens-unavailable' },
     }),
     startFotufilmSync: ({ body }) => ({ status: 201, json: data.startFotufilmSync(body) }),
+    previewFotufilmSync: ({ body }) => ({ json: data.previewFotufilmSync(body) }),
     getFotufilmSyncs: () => ({ json: data.getFotufilmSyncs() }),
     getFotufilmSync: ({ params }) => {
       const sync = data.getFotufilmSync(params.id);

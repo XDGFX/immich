@@ -1244,6 +1244,7 @@
   "darkroom_sync_edited": "{count, plural, =0 {None of them has an edit yet.} one {# already has an edit: the ticked parts replace its own, and the rest are kept.} other {# already have edits: the ticked parts replace theirs, and the rest are kept.}}",
   "darkroom_sync_finished": "Synced to {count, plural, one {# photo} other {# photos}}",
   "darkroom_sync_intro": "From {file} to {count, plural, one {# selected photo} other {# selected photos}}.",
+  "darkroom_sync_lightroom_only": "{count, plural, one {# has only a Lightroom edit: the sync starts from it and saves the result as an edit here.} other {# have only a Lightroom edit: the sync starts from each and saves the result as an edit here.}}",
   "darkroom_sync_part_crop": "Crop",
   "darkroom_sync_part_masks": "Masks",
   "darkroom_sync_progress": "Syncing {done} of {total}",

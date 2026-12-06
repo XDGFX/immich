@@ -224,6 +224,30 @@ test.describe('darkroom sync', () => {
     await expect(room.dialog).toBeHidden();
   });
 
+  test('the checklist says how many targets have only a Lightroom edit, which the sync would save as an edit', async ({
+    page,
+    app,
+    api,
+    data,
+  }) => {
+    const settings = { values: { HasSettings: 'True', Exposure2012: '+0.50' }, lists: {}, structs: {} };
+    // An unedited frame of the shoot that Lightroom has edited.
+    const unedited = photos.find((photo) => photo.id !== source.id && !photo.isEdited)!;
+    data.setFotufilmEdits(unedited.id, {
+      ...data.getFotufilmEdits(unedited.id),
+      lightroom: [{ source: 'IMG.xmp', kind: 'sidecar', digest: 'crs-0123456789abcdef', changed: false, settings }],
+    });
+    const room = await openEditor(page, app);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+Shift+s');
+    await expect(room.dialog).toBeVisible();
+
+    await expect(page.getByTestId('darkroom-sync-lightroom')).toHaveAttribute('data-count', '1');
+    // Only the targets Immich does not show as edited are asked about.
+    const asked = photos.filter((photo) => photo.id !== source.id && !photo.isEdited).map((photo) => photo.id);
+    expect(api.previewFotufilmSync).toHaveBeenCalledWith({ body: { assetIds: asked } });
+  });
+
   test('progress marks each target and the status line; a finished sync is one history entry, and its Undo toast reverses it and removes the entry', async ({
     page,
     app,

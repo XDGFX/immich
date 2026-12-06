@@ -7706,6 +7706,257 @@
         "x-immich-permission": "asset.read"
       }
     },
+    "/fotufilm/maker-logos/{slug}": {
+      "get": {
+        "description": "From the server's private logos folder; 404 when it has none. Logos are never shipped publicly.",
+        "operationId": "getFotufilmMakerLogo",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "description": "The maker's name, lower-cased, other characters as hyphens",
+            "schema": {
+              "pattern": "^[a-z0-9-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get a film maker’s logo",
+        "tags": [
+          "FotufilmPreset"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      }
+    },
+    "/fotufilm/presets": {
+      "get": {
+        "description": "Your presets, each with the parts it sets.",
+        "operationId": "getFotufilmPresets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FotufilmPresetResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List presets",
+        "tags": [
+          "FotufilmPreset"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      },
+      "post": {
+        "description": "Saves a whole edit or chosen parts of one as a preset. Without a typed name, one is generated once.",
+        "operationId": "createFotufilmPreset",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmPresetCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmPresetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Create a preset",
+        "tags": [
+          "FotufilmPreset"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/fotufilm/presets/{id}": {
+      "delete": {
+        "description": "Edits it was applied to keep their settings: applying a preset copies them.",
+        "operationId": "deleteFotufilmPreset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Delete a preset",
+        "tags": [
+          "FotufilmPreset"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      },
+      "put": {
+        "description": "Renames it, saves new parts (the name stays), or makes it the default preset.",
+        "operationId": "updateFotufilmPreset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmPresetUpdateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmPresetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Update a preset",
+        "tags": [
+          "FotufilmPreset"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
     "/fotufilm/rendered-copies": {
       "post": {
         "description": "Starts a job that writes the rendered copy of every original of yours in a folder or date range, including originals with only a Lightroom edit.",
@@ -7738,6 +7989,306 @@
           }
         ],
         "summary": "Write rendered copies",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/fotufilm/syncs": {
+      "get": {
+        "description": "Your syncs that are running or being undone, or ended in the last day, newest first.",
+        "operationId": "getFotufilmSyncs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FotufilmSyncResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "List recent syncs",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      },
+      "post": {
+        "description": "Copies the ticked parts of an edit onto each target, keeping the targets' other parts, as a background job that survives the editor closing.",
+        "operationId": "startFotufilmSync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmSyncCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmSyncResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Start a sync",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/fotufilm/syncs/preview": {
+      "post": {
+        "description": "Counts the targets whose only edit is Lightroom's: a sync starts each from that edit and saves it as an edit of ours.",
+        "operationId": "previewFotufilmSync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FotufilmSyncPreviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmSyncPreviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Say what a sync would write over",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      }
+    },
+    "/fotufilm/syncs/{id}": {
+      "get": {
+        "description": "Its status and where each target is.",
+        "operationId": "getFotufilmSync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmSyncResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get a sync",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.get"
+      }
+    },
+    "/fotufilm/syncs/{id}/cancel": {
+      "post": {
+        "description": "Stops it; the originals already synced keep the sync.",
+        "operationId": "cancelFotufilmSync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmSyncResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Cancel a sync",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v3.4.2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create"
+      }
+    },
+    "/fotufilm/syncs/{id}/undo": {
+      "post": {
+        "description": "Restores every target as it was before the sync, in one step.",
+        "operationId": "undoFotufilmSync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotufilmSyncResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Undo a sync",
         "tags": [
           "Assets"
         ],
@@ -23983,6 +24534,59 @@
         ],
         "type": "object"
       },
+      "FotufilmCropPart": {
+        "properties": {
+          "angle": {
+            "format": "double",
+            "maximum": 45,
+            "minimum": -45,
+            "type": "number"
+          },
+          "bottom": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "left": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "mirror": {
+            "type": "boolean"
+          },
+          "quarterTurns": {
+            "format": "double",
+            "maximum": 3,
+            "minimum": 0,
+            "type": "number"
+          },
+          "right": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "top": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "angle",
+          "bottom",
+          "left",
+          "mirror",
+          "quarterTurns",
+          "right",
+          "top"
+        ],
+        "type": "object"
+      },
       "FotufilmCrsSettings": {
         "description": "Its crs: settings, which the editor imports with the edit model",
         "properties": {
@@ -23994,6 +24598,12 @@
               "type": "array"
             },
             "type": "object"
+          },
+          "orientation": {
+            "description": "The packet's tiff:Orientation: how Lightroom shows the photograph",
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
           },
           "structs": {
             "additionalProperties": {
@@ -24196,6 +24806,15 @@
           "followFailure": {
             "$ref": "#/components/schemas/FotufilmFollowFailure"
           },
+          "lensFallback": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FotufilmLensFallback"
+              }
+            ],
+            "description": "The lens correction the last render could not use, so Immich's files show what was used in its place",
+            "nullable": true
+          },
           "lightroom": {
             "description": "The original's Lightroom edits, derived from its sidecars and its own XMP on every request",
             "items": {
@@ -24236,6 +24855,15 @@
             "description": "Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is",
             "nullable": true
           },
+          "renderedCopyLensFallback": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FotufilmLensFallback"
+              }
+            ],
+            "description": "The lens correction the rendered copy could not be rendered with, and what was used in its place",
+            "nullable": true
+          },
           "renderedCopyProfileFallback": {
             "allOf": [
               {
@@ -24255,11 +24883,13 @@
           "currentId",
           "edits",
           "followFailure",
+          "lensFallback",
           "lightroom",
           "processVersion",
           "profileFallback",
           "renderFailure",
           "renderedCopyFailure",
+          "renderedCopyLensFallback",
           "renderedCopyProfileFallback",
           "unreadableReason"
         ],
@@ -24517,6 +25147,46 @@
           "enabled",
           "roughness",
           "size"
+        ],
+        "type": "object"
+      },
+      "FotufilmLensFallback": {
+        "properties": {
+          "code": {
+            "description": "immich-render error code, such as lens-unavailable",
+            "type": "string"
+          },
+          "profile": {
+            "description": "The lens profile the current edit asks for; null when it asks for the original's own data",
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "What immich-render said",
+            "type": "string"
+          },
+          "used": {
+            "description": "What corrected the lens in its place",
+            "enum": [
+              "built-in",
+              "adobe",
+              "lensfun",
+              "none"
+            ],
+            "type": "string"
+          },
+          "usedName": {
+            "description": "The lens profile used in its place, when one was",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "profile",
+          "reason",
+          "used",
+          "usedName"
         ],
         "type": "object"
       },
@@ -25143,18 +25813,42 @@
             },
             "type": "array"
           },
+          "height": {
+            "description": "The photograph's height, as `width`",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          },
           "lens": {
             "$ref": "#/components/schemas/FotufilmOriginalLens"
           },
+          "orientation": {
+            "description": "The EXIF orientation immich-render's decode applied, which a sidecar's tag never changes; null when it reports none",
+            "maximum": 8,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "problem": {
             "$ref": "#/components/schemas/FotufilmRenderProblem"
+          },
+          "width": {
+            "description": "The photograph's width as immich-render decodes it, turned by `orientation`; null when unknown",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
           }
         },
         "required": [
           "asShotWhite",
           "cameraProfiles",
+          "height",
           "lens",
-          "problem"
+          "orientation",
+          "problem",
+          "width"
         ],
         "type": "object"
       },
@@ -25166,6 +25860,9 @@
           },
           "colour": {
             "$ref": "#/components/schemas/FotufilmColourPart"
+          },
+          "crop": {
+            "$ref": "#/components/schemas/FotufilmCropPart"
           },
           "detail": {
             "$ref": "#/components/schemas/FotufilmDetailPart"
@@ -25200,6 +25897,7 @@
         "required": [
           "cameraProfile",
           "colour",
+          "crop",
           "detail",
           "effects",
           "film",
@@ -25208,6 +25906,136 @@
           "lens",
           "light"
         ],
+        "type": "object"
+      },
+      "FotufilmPresetCreateDto": {
+        "properties": {
+          "isDefault": {
+            "description": "Make it the default preset, in place of any other",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "A typed name; without one a name is generated once",
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/FotufilmPresetParts"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "type": "object"
+      },
+      "FotufilmPresetParts": {
+        "description": "The parts the preset sets; a part left out is kept from the edit it is applied to",
+        "properties": {
+          "cameraProfile": {
+            "$ref": "#/components/schemas/FotufilmCameraProfilePart"
+          },
+          "colour": {
+            "$ref": "#/components/schemas/FotufilmColourPart"
+          },
+          "crop": {
+            "$ref": "#/components/schemas/FotufilmCropPart"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/FotufilmDetailPart"
+          },
+          "effects": {
+            "$ref": "#/components/schemas/FotufilmEffectsPart"
+          },
+          "film": {
+            "$ref": "#/components/schemas/FotufilmFilmPart"
+          },
+          "grade": {
+            "$ref": "#/components/schemas/FotufilmGradePart"
+          },
+          "grain": {
+            "$ref": "#/components/schemas/FotufilmGrainPart"
+          },
+          "lens": {
+            "$ref": "#/components/schemas/FotufilmLensPart"
+          },
+          "light": {
+            "$ref": "#/components/schemas/FotufilmLightPart"
+          },
+          "masks": {
+            "default": [],
+            "description": "Masks, in order",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmMask"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "FotufilmPresetResponseDto": {
+        "properties": {
+          "createdAt": {
+            "description": "When it was created, ISO 8601",
+            "type": "string"
+          },
+          "description": {
+            "description": "What the preset does, recomputed on every save",
+            "type": "string"
+          },
+          "id": {
+            "description": "Preset ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "isDefault": {
+            "description": "Applied to an original with no edit when it is first opened",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Preset name",
+            "type": "string"
+          },
+          "nameTyped": {
+            "description": "The name was typed, not generated",
+            "type": "boolean"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/FotufilmPresetParts"
+          },
+          "updatedAt": {
+            "description": "When it was last saved, ISO 8601",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "description",
+          "id",
+          "isDefault",
+          "name",
+          "nameTyped",
+          "parts",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "FotufilmPresetUpdateDto": {
+        "properties": {
+          "isDefault": {
+            "description": "Make it the default preset, or stop it being the default",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "A typed name, kept as typed",
+            "minLength": 1,
+            "type": "string"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/FotufilmPresetParts"
+          }
+        },
         "type": "object"
       },
       "FotufilmProfileFallback": {
@@ -25289,6 +26117,196 @@
           }
         },
         "type": "object"
+      },
+      "FotufilmSyncCreateDto": {
+        "properties": {
+          "assetIds": {
+            "description": "The originals to copy it onto",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "edit": {
+            "$ref": "#/components/schemas/FotufilmEdit",
+            "description": "The source edit as the editor shows it, saved or not"
+          },
+          "parts": {
+            "description": "The ticked parts: they replace the targets' own, every other part is kept",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmSyncPart"
+            },
+            "type": "array"
+          },
+          "sourceId": {
+            "description": "The original whose edit is copied",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetIds",
+          "edit",
+          "parts",
+          "sourceId"
+        ],
+        "type": "object"
+      },
+      "FotufilmSyncPart": {
+        "description": "A part of the edit to copy, or one field of the film",
+        "enum": [
+          "film.stock",
+          "film.strength",
+          "film.grain",
+          "film.halation",
+          "cameraProfile",
+          "lens",
+          "light",
+          "colour",
+          "detail",
+          "grade",
+          "grain",
+          "effects",
+          "masks",
+          "crop"
+        ],
+        "type": "string"
+      },
+      "FotufilmSyncPreviewDto": {
+        "properties": {
+          "assetIds": {
+            "description": "The originals a sync would copy onto",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "assetIds"
+        ],
+        "type": "object"
+      },
+      "FotufilmSyncPreviewResponseDto": {
+        "properties": {
+          "lightroomOnly": {
+            "description": "How many of them have no edit of ours and a Lightroom edit, which a sync would save as an edit of ours",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lightroomOnly"
+        ],
+        "type": "object"
+      },
+      "FotufilmSyncResponseDto": {
+        "properties": {
+          "createdAt": {
+            "description": "When it started, ISO 8601",
+            "type": "string"
+          },
+          "done": {
+            "description": "Targets saved so far",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "id": {
+            "description": "Sync ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "parts": {
+            "description": "The parts copied",
+            "items": {
+              "$ref": "#/components/schemas/FotufilmSyncPart"
+            },
+            "type": "array"
+          },
+          "sourceId": {
+            "description": "The original whose edit is copied",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FotufilmSyncStatus"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/FotufilmSyncTarget"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Number of targets",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "createdAt",
+          "done",
+          "id",
+          "parts",
+          "sourceId",
+          "status",
+          "targets",
+          "total"
+        ],
+        "type": "object"
+      },
+      "FotufilmSyncStatus": {
+        "description": "Where the sync is",
+        "enum": [
+          "running",
+          "finished",
+          "cancelled",
+          "undoing",
+          "undone"
+        ],
+        "type": "string"
+      },
+      "FotufilmSyncTarget": {
+        "properties": {
+          "assetId": {
+            "description": "Target original ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/FotufilmSyncTargetState"
+          }
+        },
+        "required": [
+          "assetId",
+          "state"
+        ],
+        "type": "object"
+      },
+      "FotufilmSyncTargetState": {
+        "description": "Where this original is",
+        "enum": [
+          "queued",
+          "rendering",
+          "done",
+          "skipped",
+          "failed",
+          "undone"
+        ],
+        "type": "string"
       },
       "HlsVideoResolution": {
         "description": "HLS video resolution",
@@ -25527,7 +26545,9 @@
           "IntegrityDeleteReportType",
           "IntegrityDeleteReports",
           "FotufilmRenderedCopyWrite",
-          "FotufilmRenderedCopyQueueAll"
+          "FotufilmRenderedCopyQueueAll",
+          "FotufilmSyncStep",
+          "FotufilmSyncUndo"
         ],
         "type": "string"
       },

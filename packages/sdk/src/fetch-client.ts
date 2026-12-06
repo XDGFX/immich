@@ -1829,6 +1829,15 @@ export type FotufilmColourPart = {
     splitShadowSaturation: number;
     vibrance: number;
 };
+export type FotufilmCropPart = {
+    angle: number;
+    bottom: number;
+    left: number;
+    mirror: boolean;
+    quarterTurns: number;
+    right: number;
+    top: number;
+};
 export type FotufilmDetailPart = {
     enabled: boolean;
     noiseColour: number;
@@ -1975,6 +1984,7 @@ export type FotufilmMask = {
 export type FotufilmParts = {
     cameraProfile: FotufilmCameraProfilePart;
     colour: FotufilmColourPart;
+    crop: FotufilmCropPart;
     detail: FotufilmDetailPart;
     effects: FotufilmEffectsPart;
     film: FotufilmFilmPart;
@@ -2005,10 +2015,24 @@ export type FotufilmFollowFailure = {
         reason: string;
     }[];
 } | null;
+export type FotufilmLensFallback = {
+    /** immich-render error code, such as lens-unavailable */
+    code: string;
+    /** The lens profile the current edit asks for; null when it asks for the original's own data */
+    profile: string | null;
+    /** What immich-render said */
+    reason: string;
+    /** What corrected the lens in its place */
+    used: Used;
+    /** The lens profile used in its place, when one was */
+    usedName: string | null;
+};
 export type FotufilmCrsSettings = {
     lists: {
         [key: string]: string[];
     };
+    /** The packet's tiff:Orientation: how Lightroom shows the photograph */
+    orientation?: number;
     structs: {
         [key: string]: any[];
     };
@@ -2046,6 +2070,8 @@ export type FotufilmEditsResponseDto = {
     /** Every saved edit of the original, oldest first */
     edits: FotufilmEdit[];
     followFailure: FotufilmFollowFailure;
+    /** The lens correction the last render could not use, so Immich's files show what was used in its place */
+    lensFallback: (FotufilmLensFallback) | null;
     /** The original's Lightroom edits, derived from its sidecars and its own XMP on every request */
     lightroom: FotufilmLightroomSource[];
     /** The current process version: an edit on an older one can be updated */
@@ -2056,6 +2082,8 @@ export type FotufilmEditsResponseDto = {
     renderFailure: (FotufilmRenderFailure) | null;
     /** Why the current edit's rendered copy could not be written, such as an original too large to render or a file of its name Immich did not write; null once one is */
     renderedCopyFailure: (FotufilmRenderFailure) | null;
+    /** The lens correction the rendered copy could not be rendered with, and what was used in its place */
+    renderedCopyLensFallback: (FotufilmLensFallback) | null;
     /** The camera profile the rendered copy could not be rendered with, so it shows Camera default */
     renderedCopyProfileFallback: (FotufilmProfileFallback) | null;
     /** Why the sidecar's ff: could not be read; the cached edits are shown until the next save */
@@ -2124,8 +2152,59 @@ export type FotufilmOriginalResponseDto = {
     asShotWhite: FotufilmChromaticity;
     /** Adobe's camera profiles available for this original; none without a profiles folder */
     cameraProfiles: string[];
+    /** The photograph's height, as `width` */
+    height: number | null;
     lens: FotufilmOriginalLens;
+    /** The EXIF orientation immich-render's decode applied, which a sidecar's tag never changes; null when it reports none */
+    orientation: number | null;
     problem: FotufilmRenderProblem;
+    /** The photograph's width as immich-render decodes it, turned by `orientation`; null when unknown */
+    width: number | null;
+};
+export type FotufilmPresetParts = {
+    cameraProfile?: FotufilmCameraProfilePart;
+    colour?: FotufilmColourPart;
+    crop?: FotufilmCropPart;
+    detail?: FotufilmDetailPart;
+    effects?: FotufilmEffectsPart;
+    film?: FotufilmFilmPart;
+    grade?: FotufilmGradePart;
+    grain?: FotufilmGrainPart;
+    lens?: FotufilmLensPart;
+    light?: FotufilmLightPart;
+    /** Masks, in order */
+    masks?: FotufilmMask[];
+};
+export type FotufilmPresetResponseDto = {
+    /** When it was created, ISO 8601 */
+    createdAt: string;
+    /** What the preset does, recomputed on every save */
+    description: string;
+    /** Preset ID */
+    id: string;
+    /** Applied to an original with no edit when it is first opened */
+    isDefault: boolean;
+    /** Preset name */
+    name: string;
+    /** The name was typed, not generated */
+    nameTyped: boolean;
+    parts: FotufilmPresetParts;
+    /** When it was last saved, ISO 8601 */
+    updatedAt: string;
+};
+export type FotufilmPresetCreateDto = {
+    /** Make it the default preset, in place of any other */
+    isDefault?: boolean;
+    /** A typed name; without one a name is generated once */
+    name?: string | null;
+    parts: FotufilmPresetParts;
+};
+export type FotufilmPresetUpdateDto = {
+    /** Make it the default preset, or stop it being the default */
+    isDefault?: boolean;
+    /** A typed name, kept as typed */
+    name?: string;
+    parts?: FotufilmPresetParts;
 };
 export type FotufilmRenderedCopiesDto = {
     /** A folder of originals, as Immich's paths have it; its subfolders too */
@@ -2134,6 +2213,45 @@ export type FotufilmRenderedCopiesDto = {
     takenAfter?: string;
     /** Originals taken before this time */
     takenBefore?: string;
+};
+export type FotufilmSyncTarget = {
+    /** Target original ID */
+    assetId: string;
+    state: FotufilmSyncTargetState;
+};
+export type FotufilmSyncResponseDto = {
+    /** When it started, ISO 8601 */
+    createdAt: string;
+    /** Targets saved so far */
+    done: number;
+    /** Sync ID */
+    id: string;
+    /** The parts copied */
+    parts: FotufilmSyncPart[];
+    /** The original whose edit is copied */
+    sourceId: string;
+    status: FotufilmSyncStatus;
+    targets: FotufilmSyncTarget[];
+    /** Number of targets */
+    total: number;
+};
+export type FotufilmSyncCreateDto = {
+    /** The originals to copy it onto */
+    assetIds: string[];
+    /** The source edit as the editor shows it, saved or not */
+    edit: FotufilmEdit;
+    /** The ticked parts: they replace the targets' own, every other part is kept */
+    parts: FotufilmSyncPart[];
+    /** The original whose edit is copied */
+    sourceId: string;
+};
+export type FotufilmSyncPreviewDto = {
+    /** The originals a sync would copy onto */
+    assetIds: string[];
+};
+export type FotufilmSyncPreviewResponseDto = {
+    /** How many of them have no edit of ours and a Lightroom edit, which a sync would save as an edit of ours */
+    lightroomOnly: number;
 };
 export type QueueStatisticsDto = {
     /** Number of active jobs */
@@ -6113,6 +6231,72 @@ export function getFotufilmOriginal({ id }: {
     }));
 }
 /**
+ * Get a film maker’s logo
+ */
+export function getFotufilmMakerLogo({ slug }: {
+    slug: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchBlob<{
+        status: 200;
+        data: Blob;
+    }>(`/fotufilm/maker-logos/${encodeURIComponent(slug)}`, {
+        ...opts
+    }));
+}
+/**
+ * List presets
+ */
+export function getFotufilmPresets(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmPresetResponseDto[];
+    }>("/fotufilm/presets", {
+        ...opts
+    }));
+}
+/**
+ * Create a preset
+ */
+export function createFotufilmPreset({ fotufilmPresetCreateDto }: {
+    fotufilmPresetCreateDto: FotufilmPresetCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: FotufilmPresetResponseDto;
+    }>("/fotufilm/presets", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: fotufilmPresetCreateDto
+    })));
+}
+/**
+ * Delete a preset
+ */
+export function deleteFotufilmPreset({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/fotufilm/presets/${encodeURIComponent(id)}`, {
+        ...opts,
+        method: "DELETE"
+    }));
+}
+/**
+ * Update a preset
+ */
+export function updateFotufilmPreset({ id, fotufilmPresetUpdateDto }: {
+    id: string;
+    fotufilmPresetUpdateDto: FotufilmPresetUpdateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmPresetResponseDto;
+    }>(`/fotufilm/presets/${encodeURIComponent(id)}`, oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: fotufilmPresetUpdateDto
+    })));
+}
+/**
  * Write rendered copies
  */
 export function writeFotufilmRenderedCopies({ fotufilmRenderedCopiesDto }: {
@@ -6123,6 +6307,88 @@ export function writeFotufilmRenderedCopies({ fotufilmRenderedCopiesDto }: {
         method: "POST",
         body: fotufilmRenderedCopiesDto
     })));
+}
+/**
+ * List recent syncs
+ */
+export function getFotufilmSyncs(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto[];
+    }>("/fotufilm/syncs", {
+        ...opts
+    }));
+}
+/**
+ * Start a sync
+ */
+export function startFotufilmSync({ fotufilmSyncCreateDto }: {
+    fotufilmSyncCreateDto: FotufilmSyncCreateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 201;
+        data: FotufilmSyncResponseDto;
+    }>("/fotufilm/syncs", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: fotufilmSyncCreateDto
+    })));
+}
+/**
+ * Say what a sync would write over
+ */
+export function previewFotufilmSync({ fotufilmSyncPreviewDto }: {
+    fotufilmSyncPreviewDto: FotufilmSyncPreviewDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncPreviewResponseDto;
+    }>("/fotufilm/syncs/preview", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: fotufilmSyncPreviewDto
+    })));
+}
+/**
+ * Get a sync
+ */
+export function getFotufilmSync({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto;
+    }>(`/fotufilm/syncs/${encodeURIComponent(id)}`, {
+        ...opts
+    }));
+}
+/**
+ * Cancel a sync
+ */
+export function cancelFotufilmSync({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto;
+    }>(`/fotufilm/syncs/${encodeURIComponent(id)}/cancel`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
+ * Undo a sync
+ */
+export function undoFotufilmSync({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: FotufilmSyncResponseDto;
+    }>(`/fotufilm/syncs/${encodeURIComponent(id)}/undo`, {
+        ...opts,
+        method: "POST"
+    }));
 }
 /**
  * Retrieve queue counts and status
@@ -9055,9 +9321,46 @@ export enum FotufilmMaskOp {
     Subtract = "subtract",
     Intersect = "intersect"
 }
+export enum Used {
+    BuiltIn = "built-in",
+    Adobe = "adobe",
+    Lensfun = "lensfun",
+    None = "none"
+}
 export enum FotufilmLightroomSourceKind {
     Sidecar = "sidecar",
     Embedded = "embedded"
+}
+export enum FotufilmSyncPart {
+    FilmStock = "film.stock",
+    FilmStrength = "film.strength",
+    FilmGrain = "film.grain",
+    FilmHalation = "film.halation",
+    CameraProfile = "cameraProfile",
+    Lens = "lens",
+    Light = "light",
+    Colour = "colour",
+    Detail = "detail",
+    Grade = "grade",
+    Grain = "grain",
+    Effects = "effects",
+    Masks = "masks",
+    Crop = "crop"
+}
+export enum FotufilmSyncStatus {
+    Running = "running",
+    Finished = "finished",
+    Cancelled = "cancelled",
+    Undoing = "undoing",
+    Undone = "undone"
+}
+export enum FotufilmSyncTargetState {
+    Queued = "queued",
+    Rendering = "rendering",
+    Done = "done",
+    Skipped = "skipped",
+    Failed = "failed",
+    Undone = "undone"
 }
 export enum ManualJobName {
     PersonCleanup = "person-cleanup",
@@ -9210,7 +9513,9 @@ export enum JobName {
     IntegrityDeleteReportType = "IntegrityDeleteReportType",
     IntegrityDeleteReports = "IntegrityDeleteReports",
     FotufilmRenderedCopyWrite = "FotufilmRenderedCopyWrite",
-    FotufilmRenderedCopyQueueAll = "FotufilmRenderedCopyQueueAll"
+    FotufilmRenderedCopyQueueAll = "FotufilmRenderedCopyQueueAll",
+    FotufilmSyncStep = "FotufilmSyncStep",
+    FotufilmSyncUndo = "FotufilmSyncUndo"
 }
 export enum SearchOrderField {
     FileCreatedAt = "fileCreatedAt",

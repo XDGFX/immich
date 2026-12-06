@@ -3,6 +3,7 @@
 // the turned photograph. So each corner is turned by the orientation Lightroom shows (its sidecar's
 // `tiff:Orientation`, else the camera's), and a mirror reverses the angle's sense. Turns made in
 // Lightroom, the part of that orientation beyond the camera's, become the part's turns and mirror.
+import { isEmptyCrop } from '../crop.js';
 import { PART_SCHEMAS, type Parts } from '../edit.js';
 import { lightroomTurns, turnPoint } from '../orientation.js';
 import type { CrsSettings } from './crs.js';
@@ -75,9 +76,7 @@ export const importCrop = (
 
   // The numbers are two opposite corners (engine/request/README.md, "Version 4: geometry"): corners
   // that meet, or an unturned box with no width or height, enclose nothing, so nothing can render it.
-  const meet = sensor.left === sensor.right && sensor.top === sensor.bottom;
-  const flat = sensor.angle === 0 && (sensor.left === sensor.right || sensor.top === sensor.bottom);
-  if (meet || flat) {
+  if (isEmptyCrop(sensor)) {
     return [
       ...flags,
       ...cropFlags.map((flag): ImportFlag => ({ ...flag, kind: 'dropped', reason: { code: 'crop-empty' } })),

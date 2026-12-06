@@ -74,8 +74,21 @@ export const corners = (frame: Frame, aspect: number): Point[] =>
 /** The frame's pixel ratio, width ÷ height. */
 export const ratioOf = (frame: Frame, aspect: number) => (frame.w * aspect) / frame.h;
 
+/**
+ * Corners that enclose nothing: they meet, or with no straighten they share a side. Nothing can
+ * render such a crop, and the engine refuses it.
+ */
+export const isEmptyCrop = ({
+  left,
+  top,
+  right,
+  bottom,
+  angle,
+}: Pick<CropPart, 'left' | 'top' | 'right' | 'bottom' | 'angle'>) =>
+  (left === right && top === bottom) || (angle === 0 && (left === right || top === bottom));
+
 /** The rendered frame's size in pixels on a turned photograph of `width` × `height`, as the engine makes it. */
-export const frameSize = (crop: CropPart, width: number, height: number) => {
+export const croppedSize = (crop: CropPart, width: number, height: number) => {
   const frame = frameOf(crop, width / height);
   return { width: Math.round(frame.w * width), height: Math.round(frame.h * height) };
 };

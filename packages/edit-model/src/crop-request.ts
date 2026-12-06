@@ -1,7 +1,7 @@
 // The crop part as the engine's request takes it (engine/request/README.md, "Version 4: geometry").
 // The one place for any conversion of sign or space between the edit and the engine: today none,
 // both take Lightroom's parameters in the turned photograph.
-import { isUncropped } from './crop.js';
+import { isEmptyCrop, isUncropped } from './crop.js';
 import type { CropPart } from './edit.js';
 
 /** The first request version with a `crop` group. */
@@ -23,8 +23,11 @@ export type CropRequest = {
 };
 
 /** The crop for the engine, or null when the part is at its defaults (the whole photograph). */
-export const cropRequest = (part: CropPart): CropRequest | null =>
-  isUncropped(part)
+export const cropRequest = (crop: CropPart): CropRequest | null => {
+  // Corners that enclose nothing (a sidecar written by hand; the editor and the import make none)
+  // would be refused whole: the photograph renders uncropped instead, turned as the part says.
+  const part = isEmptyCrop(crop) ? { ...crop, left: 0, top: 0, right: 1, bottom: 1, angle: 0 } : crop;
+  return isUncropped(part)
     ? null
     : {
         enabled: true,
@@ -36,6 +39,7 @@ export const cropRequest = (part: CropPart): CropRequest | null =>
         right: part.right,
         bottom: part.bottom,
       };
+};
 
 /** The request's `crop` field for a request of `requestVersion`: absent before version 4 or with no crop. */
 export const cropField = (part: CropPart, requestVersion: number): { crop?: CropRequest } => {

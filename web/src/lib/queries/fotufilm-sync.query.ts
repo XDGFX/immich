@@ -4,6 +4,7 @@ import {
   cancelFotufilmSync,
   getFotufilmSync,
   getFotufilmSyncs,
+  previewFotufilmSync,
   startFotufilmSync,
   undoFotufilmSync,
 } from '@immich/sdk';
@@ -21,6 +22,14 @@ export const getFotufilmSyncQuery = (id: string) =>
   queryOptions({
     queryKey: ['fotufilm', 'syncs', id],
     queryFn: ({ signal }) => getFotufilmSync({ id }, { signal }),
+    staleTime: 0,
+  });
+
+/** What a sync over these originals would start from that the filmstrip cannot say: how many have only a Lightroom edit. */
+export const previewFotufilmSyncQuery = (assetIds: string[]) =>
+  queryOptions({
+    queryKey: ['fotufilm', 'syncs', 'preview', assetIds],
+    queryFn: ({ signal }) => previewFotufilmSync({ fotufilmSyncPreviewDto: { assetIds } }, { signal }),
     staleTime: 0,
   });
 

@@ -5,6 +5,8 @@
   import { syncTargets, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import { SyncJob, rememberSyncParts, rememberedSyncParts } from '#lib/darkroom/sync.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { queryClient } from '#lib/queries/client.ts';
+  import { previewFotufilmSyncQuery } from '#lib/queries/fotufilm-sync.query.ts';
   import { websocketEvents } from '#lib/stores/websocket.ts';
   import type { SyncLeaf } from '@immich/edit-model';
   import type { AssetResponseDto, FotufilmEdit } from '@immich/sdk';
@@ -68,6 +70,26 @@
     ),
   );
   const edited = $derived(frames.filter((frame) => targets.includes(frame.id) && frame.isEdited).length);
+
+  /** The targets with no edit of ours and a Lightroom edit, which only the server can count. */
+  let lightroomOnly = $state(0);
+  $effect(() => {
+    lightroomOnly = 0;
+    // Asked each time the dialog opens: a photo may have been edited in Lightroom since.
+    const unedited = frames.filter((frame) => targets.includes(frame.id) && !frame.isEdited).map((frame) => frame.id);
+    if (!dialogOpen || unedited.length === 0) {
+      return;
+    }
+    let current = true;
+    queryClient
+      .fetchQuery(previewFotufilmSyncQuery(unedited))
+      .then((preview) => current && (lightroomOnly = preview.lightroomOnly))
+      // The dialog then says nothing of Lightroom edits; the sync itself is unchanged.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  });
 
   export const canSync = () => !!darkroom && targets.length > 0 && job.status !== 'running';
 
@@ -134,6 +156,7 @@
     file={asset.originalFileName}
     targets={targets.length}
     {edited}
+    {lightroomOnly}
     initial={rememberedSyncParts(userId())}
     onconfirm={start}
     oncancel={() => (dialogOpen = false)}

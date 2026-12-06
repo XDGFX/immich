@@ -462,7 +462,10 @@
     if (defaultPreset && room) {
       const profiles = described && !described.problem ? described.cameraProfiles : null;
       room.replace(
-        withPreset($state.snapshot(room.edit) as Edit, defaultPreset, profiles),
+        withPreset($state.snapshot(room.edit) as Edit, defaultPreset, {
+          cameraProfiles: profiles,
+          lens: described && !described.problem ? (described.lens as OriginalLens | null) : null,
+        }),
         presetStep(defaultPreset.name, { isDefault: true }),
         'preset',
       );

@@ -13,11 +13,11 @@ import { Auth, Authenticated, FileResponse } from 'src/middleware/auth.guard.js'
 import { FotufilmPresetService } from 'src/services/fotufilm-preset.service.js';
 import { UUIDParamDto } from 'src/validation.js';
 
-/** Immich fork: presets, and the film makers' logos the film browser heads its sections with. */
-@ApiTags(ApiTag.Assets)
 /** What a logo's response may do when a browser opens it as a page: nothing but show itself. */
 export const LOGO_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 
+/** Immich fork: presets, and the film makers' logos the film browser heads its sections with. */
+@ApiTags(ApiTag.Assets)
 @Controller('fotufilm')
 export class FotufilmPresetController {
   constructor(private service: FotufilmPresetService) {}

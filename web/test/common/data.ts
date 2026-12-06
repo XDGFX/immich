@@ -253,6 +253,12 @@ export class MockData {
     return found;
   }
 
+  /** Immich fork: as the server counts them, the targets with a Lightroom edit and no current edit of ours. */
+  previewFotufilmSync({ assetIds }: { assetIds: string[] }): ResponseOf<'previewFotufilmSync'> {
+    const edits = assetIds.map((id) => this.getFotufilmEdits(id));
+    return { lightroomOnly: edits.filter((item) => item.currentId === null && item.lightroom.length > 0).length };
+  }
+
   /** Immich fork: a sync as the server starts it, every target queued. Specs move it on with `setFotufilmSync`. */
   startFotufilmSync(body: Pick<ResponseOf<'getFotufilmSync'>, 'sourceId' | 'parts'> & { assetIds: string[] }) {
     const sync: ResponseOf<'getFotufilmSync'> = {

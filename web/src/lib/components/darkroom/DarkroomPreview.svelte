@@ -99,7 +99,7 @@
     return canvas;
   };
 
-  let renderer: PreviewRenderer<EngineRender> | undefined;
+  let renderer: PreviewRenderer<EngineRender & { whole: boolean }> | undefined;
 
   onMount(async () => {
     try {

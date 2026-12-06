@@ -76,7 +76,7 @@ describe('presets', () => {
 
       const parts = presetPartsFrom(edit);
 
-      expect(Object.keys(parts).toSorted()).toEqual(PART_NAMES.filter((name) => name !== 'crop').toSorted());
+      expect(Object.keys(parts).sort()).toEqual(PART_NAMES.filter((name) => name !== 'crop').sort());
       expect(isPartialPreset(parts)).toBe(false);
       expect(onlyPresetParts(edit.parts)).toEqual(presetPartsFrom(edit, undefined, { lens: null }));
     });

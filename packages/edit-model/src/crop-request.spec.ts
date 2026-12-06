@@ -60,6 +60,13 @@ describe('the crop in the engine request', () => {
     expect(toEngineRequest(edit).crop).toEqual(cropRequest(cropped()));
   });
 
+  it('is the whole photograph, still turned, for corners that enclose nothing', () => {
+    const empty = { ...cropped(), left: 0.4, right: 0.4, top: 0.7, bottom: 0.7, quarterTurns: 3 };
+
+    expect(cropRequest(empty)).toMatchObject({ quarterTurns: 3, angle: 0, left: 0, top: 0, right: 1, bottom: 1 });
+    expect(cropRequest({ ...empty, quarterTurns: 0, mirror: false })).toBeNull();
+  });
+
   it('is left out for crop mode, which draws its frame over the whole photograph', () => {
     const edit = newEdit({ id: 'e', name: 'n' });
     edit.parts.crop = { ...cropped(), quarterTurns: 1, mirror: true };

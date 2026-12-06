@@ -184,7 +184,7 @@ describe('lensRefusalSteps', () => {
   const asked = (steps: ReturnType<typeof lensRefusalSteps>) =>
     steps.map(({ lens, fallback }) => {
       const { builtIn, profile } = toRequestLens(lens);
-      return { builtIn, profile: profile && 'file' in profile ? profile.file : (profile?.model ?? null), fallback };
+      return { builtIn, profile: profile?.source === 'adobe' ? profile.file : (profile?.model ?? null), fallback };
     });
 
   it("goes from a profile the host refused to the original's own data, then to no correction", () => {

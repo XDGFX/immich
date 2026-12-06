@@ -7,7 +7,7 @@ import {
   fitsInRotated,
   frameOf,
   frameRule,
-  frameSize,
+  croppedSize,
   isUncropped,
   largestFrame,
   limit,
@@ -76,7 +76,7 @@ describe('a crop part as a frame', () => {
       expect(frame.cy * H).toBeCloseTo(raw.cy, 6);
       expect(frame.w * W).toBeCloseTo(raw.w, 6);
       expect(frame.h * H).toBeCloseTo(raw.h, 6);
-      expect(frameSize(crop, W, H)).toEqual({ width: Math.round(raw.w), height: Math.round(raw.h) });
+      expect(croppedSize(crop, W, H)).toEqual({ width: Math.round(raw.w), height: Math.round(raw.h) });
       // Either diagonal states the same frame, so writing it back (to six places) gives the same frame.
       const back = frameOf({ ...crop, ...edgesOf(frame, W / H) }, W / H);
       for (const key of ['cx', 'cy', 'w', 'h', 'angle'] as const) {
@@ -113,7 +113,7 @@ describe('a crop part as a frame', () => {
 
   it('gives the frame size the engine renders, half rounding up', () => {
     const crop = { ...defaultParts().crop, left: 0, top: 0.25, right: 0.5, bottom: 0.75 };
-    expect(frameSize(crop, 1001, 800)).toEqual({ width: 501, height: 400 });
+    expect(croppedSize(crop, 1001, 800)).toEqual({ width: 501, height: 400 });
   });
 
   it('is uncropped only at every default', () => {

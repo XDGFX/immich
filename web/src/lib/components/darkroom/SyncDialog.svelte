@@ -9,6 +9,7 @@
     file,
     targets,
     edited,
+    lightroomOnly,
     initial,
     onconfirm,
     oncancel,
@@ -18,6 +19,8 @@
     targets: number;
     /** How many of the targets already have edits. */
     edited: number;
+    /** How many of the targets have no edit of ours and a Lightroom edit, which the sync saves as one of ours. */
+    lightroomOnly: number;
     initial: readonly SyncLeaf[];
     onconfirm: (leaves: SyncLeaf[]) => void;
     oncancel: () => void;
@@ -121,6 +124,11 @@
     <p class="edited" data-testid="darkroom-sync-edited" data-edited={edited}>
       {$t('darkroom_sync_edited', { values: { count: edited } })}
     </p>
+    {#if lightroomOnly > 0}
+      <p class="edited" data-testid="darkroom-sync-lightroom" data-count={lightroomOnly}>
+        {$t('darkroom_sync_lightroom_only', { values: { count: lightroomOnly } })}
+      </p>
+    {/if}
     <div class="buttons">
       <button type="button" class="cancel" onclick={oncancel}>{$t('darkroom_sync_cancel')}</button>
       <button type="button" class="go" disabled={ticked.size === 0} onclick={confirm}
