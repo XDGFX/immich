@@ -1,13 +1,14 @@
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
+import { blockEngine, lastRender, recorded, useStandInEngine } from '#test/medium/stand-in-engine.ts';
 import { crsDigest, newEdit, type CrsSettings, type OriginalLens } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Page } from '@playwright/test';
 
-// Immich fork: the Lens panel. The engine is blocked, so these check what the panel lists, shows
-// and saves for what immich-render says of the original's lens. Lenses, profiles and files are
-// invented. The UI runs in the dev locale, so text is located by its i18n key.
+// Immich fork: the Lens panel. Most specs block the engine and check what the panel lists, shows
+// and saves for what immich-render says of the original's lens; the one about what the preview
+// renders loads the stand-in engine. Lenses, profiles and files are invented. The UI runs in the dev locale, so text is located by its i18n key.
 
 const ZOOM = {
   name: 'Adobe (EXAMPLE 12-60mm F3.5-5.6)',
@@ -99,10 +100,9 @@ test.describe('darkroom lens panel', () => {
   const openEditor = async (
     page: Page,
     app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+    { engine = false }: { engine?: boolean } = {},
   ) => {
-    await page.route('**/engine/**', (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
-    );
+    await (engine ? useStandInEngine(page) : blockEngine(page));
     await page.goto(Route.viewAsset({ id: photo.id }));
     await app.viewer.waitForAsset(photo);
     await page.keyboard.press('e');
@@ -166,6 +166,47 @@ test.describe('darkroom lens panel', () => {
     await expect(page.getByTestId('darkroom-lens-uncorrected')).toHaveAttribute('data-reason', 'no-focal-length');
   });
 
+  test('the preview renders the lens correction the panel shows: built-in first, then a profile once the engine has it, and built-in again with the profile off', async ({
+    page,
+    app,
+    api,
+    data,
+  }) => {
+    const blob = new Uint8Array([1, 2, 3, 4, 5]);
+    api.on({ getFotufilmLensProfile: () => ({ body: blob, contentType: 'application/octet-stream' }) });
+    data.setFotufilmOriginal(photo.id, {
+      asShotWhite: null,
+      cameraProfiles: [],
+      lens: lens({ builtIn: RW2 }),
+      problem: null,
+    });
+    await openEditor(page, app, { engine: true });
+    const room = ui(page);
+    const rendered = async () => (await lastRender(page, 'frame'))?.request.lens;
+
+    await expect(room.builtIn).toBeVisible();
+    await expect.poll(rendered).toMatchObject({ builtIn: true, profile: null });
+
+    await room.model.click();
+    await room.models.filter({ hasText: TELE.model }).getByRole('button').click();
+
+    await expect
+      .poll(rendered)
+      .toMatchObject({
+        enabled: true,
+        builtIn: false,
+        profile: { source: 'adobe', file: TELE.file, digest: TELE.digest },
+      });
+    // The profile's numbers came through the server and were given to the engine before a request named it.
+    expect((await recorded(page)).lensProfiles).toEqual([
+      [{ source: 'adobe', file: TELE.file, digest: TELE.digest }, blob.length],
+    ]);
+
+    await room.switch.click();
+
+    await expect.poll(rendered).toMatchObject({ enabled: false, builtIn: true, profile: null });
+  });
+
   test('the Model menu shows the detected lens beside the lens chosen; a profile picked by hand replaces built-in correction until it is switched off', async ({
     page,
     app,
@@ -225,7 +266,12 @@ test.describe('darkroom lens panel', () => {
     app,
     data,
   }) => {
-    data.setFotufilmOriginal(photo.id, { asShotWhite: null, cameraProfiles: [], lens: lens({ adobe: [] }), problem: null });
+    data.setFotufilmOriginal(photo.id, {
+      asShotWhite: null,
+      cameraProfiles: [],
+      lens: lens({ adobe: [] }),
+      problem: null,
+    });
     await openEditor(page, app);
     const room = ui(page);
 
@@ -282,7 +328,12 @@ test.describe('darkroom lens panel', () => {
     await expect(room.status).toHaveCount(0);
 
     // The same edit on a server with no profiles folder.
-    data.setFotufilmOriginal(photo.id, { asShotWhite: null, cameraProfiles: [], lens: lens({ adobe: [] }), problem: null });
+    data.setFotufilmOriginal(photo.id, {
+      asShotWhite: null,
+      cameraProfiles: [],
+      lens: lens({ adobe: [] }),
+      problem: null,
+    });
     await page.keyboard.press('Escape');
     await expect(room.root).toHaveCount(0);
     await page.keyboard.press('e');

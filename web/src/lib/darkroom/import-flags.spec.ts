@@ -1,5 +1,5 @@
 import { flagRows } from '#lib/darkroom/import-flags.ts';
-import { importLightroom, type CrsSettings } from '@immich/edit-model';
+import { importLightroom, type CrsSettings, type XmpValue } from '@immich/edit-model';
 
 const imported = (values: Record<string, string>) =>
   importLightroom({ values: { HasSettings: 'True', ...values }, lists: {}, structs: {} } satisfies CrsSettings, {
@@ -130,7 +130,7 @@ describe('flagRows', () => {
       CenterWeight: '0',
       Dabs: ['d 0.2 0.3', 'd 0.3 0.3'],
     };
-    const corrections = [
+    const corrections: XmpValue[] = [
       { CorrectionName: 'Sky', CorrectionAmount: '1.5', LocalGrain: '0.2', CorrectionMasks: [paint] },
       {
         CorrectionName: 'Face',

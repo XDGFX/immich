@@ -1,11 +1,20 @@
 import { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
 import { MaskSession, OVERLAY_COLOURS, SCROLL_RATE, SIZE_STEP } from '#lib/darkroom/masks.svelte.ts';
-import { BRUSH_FIELDS, defaultBrush, newEdit, type Edit, type Mask, type MaskComp } from '@immich/edit-model';
+import {
+  BRUSH_FIELDS,
+  MASK_LIMITS,
+  defaultBrush,
+  newEdit,
+  type Edit,
+  type Mask,
+  type MaskComp,
+  type MaskLimits,
+} from '@immich/edit-model';
 
-const session = (edit: Edit = newEdit({ id: 'e', name: 'n' })) => {
+const session = (edit: Edit = newEdit({ id: 'e', name: 'n' }), limits?: MaskLimits) => {
   const room = new Darkroom(edit, { key: 'original', newId: 'e' });
   let next = 0;
-  const masking = new MaskSession(room, { newId: () => `id${next++}` });
+  const masking = new MaskSession(room, { newId: () => `id${next++}`, limits });
   return { room, masking, masks: () => $state.snapshot(room.edit.parts.masks) as Mask[] };
 };
 
@@ -404,6 +413,125 @@ describe('the overlay', () => {
       seen.push(OVERLAY_COLOURS[masking.overlayColour]);
     }
     expect(seen).toEqual(['#e0533d', '#4fbf6a', '#4f86e0', '#f2f2f2', '#e0533d']);
+  });
+});
+
+describe("the engine's limits", () => {
+  /** Limits small enough to reach by hand; the session's rules are the same at any size. */
+  const SMALL: MaskLimits = { masks: 2, comps: 2, strokes: 2, points: 3, totalStrokes: 3, totalPoints: 7 };
+  const line = (points: number) => Array.from({ length: points }, (_, index) => ({ x: 0.1 + index / 100, y: 0.5 }));
+
+  it('makes no mask beyond what an edit may hold, records no step for it, and says which limit', () => {
+    const { room, masking, masks } = session(undefined, SMALL);
+    masking.newMask();
+    masking.newMask();
+    expect(masking.limitHit).toBeNull();
+
+    masking.newMask();
+
+    expect(masks()).toHaveLength(SMALL.masks);
+    expect(room.steps).toHaveLength(SMALL.masks);
+    expect(masking.limitHit).toBe('masks');
+  });
+
+  it("holds the contract's own limits unless told otherwise", () => {
+    const { masking, masks } = session();
+    for (let count = 0; count <= MASK_LIMITS.masks; count++) {
+      masking.newMask();
+    }
+
+    expect(masks()).toHaveLength(MASK_LIMITS.masks);
+    expect(masking.limitHit).toBe('masks');
+  });
+
+  it('starts no gradient in a mask that is full of components, and leaves the one selected as it was', () => {
+    const { masking, masks } = session(undefined, SMALL);
+    masking.pick('linear');
+    gradient(masking);
+    masking.pick('linear');
+    gradient(masking);
+    const before = masks();
+
+    masking.pick('linear');
+    const started = masking.startGradient({ x: 0.1, y: 0.1 });
+
+    // Nothing started: the stage has no gesture to carry on, so no drag reshapes the selected one.
+    expect(started).toBe(false);
+    expect(masking.gesturing).toBe(false);
+    expect(masks()).toEqual(before);
+    expect(masks()[0].comps).toHaveLength(SMALL.comps);
+    expect(masking.limitHit).toBe('comps');
+  });
+
+  it('stops a stroke where it has all the points a stroke may have, and keeps what was painted', () => {
+    const { masking, masks } = session(undefined, SMALL);
+    masking.pick('brush');
+
+    expect(stroke(masking, line(6))).toBe(true);
+
+    expect((masks()[0].comps[0] as Brush).strokes[0].pts).toHaveLength(SMALL.points);
+    expect(masking.limitHit).toBe('points');
+  });
+
+  it('gives a stroke only the points the whole edit has left', () => {
+    const { masking, masks } = session(undefined, SMALL);
+    masking.pick('brush');
+    stroke(masking, line(3));
+    stroke(masking, line(3));
+    masking.newMask();
+
+    stroke(masking, line(3));
+
+    const strokes = masks().flatMap((mask) => mask.comps.flatMap((comp) => (comp as Brush).strokes));
+    expect(strokes.map(({ pts }) => pts.length)).toEqual([3, 3, SMALL.totalPoints - 6]);
+  });
+
+  it('starts no stroke in a brush that is full of strokes, until one is removed', () => {
+    const { masking, masks } = session(undefined, SMALL);
+    masking.pick('brush');
+    stroke(masking, line(2));
+    stroke(masking, line(2));
+
+    expect(stroke(masking, line(2))).toBe(false);
+    expect((masks()[0].comps[0] as Brush).strokes).toHaveLength(SMALL.strokes);
+    expect(masking.limitHit).toBe('strokes');
+
+    masking.deleteComp(masks()[0].comps[0].id);
+
+    expect(masking.limitHit).toBeNull();
+    expect(stroke(masking, line(2))).toBe(true);
+  });
+
+  it('makes no copy of a mask that would not fit', () => {
+    const { masking, masks } = session(undefined, SMALL);
+    masking.pick('brush');
+    stroke(masking, line(3));
+    stroke(masking, line(3));
+
+    masking.duplicate(masks()[0].id);
+
+    expect(masks()).toHaveLength(1);
+    expect(masking.limitHit).toBe('strokes');
+  });
+
+  it('says when masks that came from elsewhere are already past a limit', () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    const { masking } = session(edit, SMALL);
+    expect(masking.overLimit).toBeNull();
+
+    const { masking: full, room } = session(newEdit({ id: 'f', name: 'n' }), SMALL);
+    room.update((draft) => {
+      draft.parts.masks = ['a', 'b', 'c'].map((id) => ({
+        id,
+        name: id,
+        visible: true,
+        amount: 100,
+        comps: [],
+        adj: {},
+      }));
+    });
+
+    expect(full.overLimit).toBe('masks');
   });
 });
 

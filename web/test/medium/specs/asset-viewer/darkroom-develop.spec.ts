@@ -1,9 +1,16 @@
-import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import type { MockApi } from '#test/common/dispatcher.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
-import { CURVE_MAX, FILM_HALATION_OFF, HSL_BANDS, newEdit, type Edit, type EngineRequest } from '@immich/edit-model';
+import {
+  blockEngine,
+  lastRender,
+  recorded,
+  regionRenders,
+  useStandInEngine as serveStandInEngine,
+  type Region,
+} from '#test/medium/stand-in-engine.ts';
+import { CURVE_MAX, FILM_HALATION_OFF, HSL_BANDS, newEdit, type Edit } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Locator, Page } from '@playwright/test';
 
@@ -19,42 +26,8 @@ const FRAME = { width: 6000, height: 4000 };
 const FILM_HALATION = { amount: 3.0732, radius: 152.4, colour: 0.0349 };
 const FILM_ON_SLIDERS = { amount: 3.1, radius: 152, colour: 0.03 };
 
-/**
-A stand-in for the browser engine bundle: it draws nothing, records each render's request and
-region (window.__engine.renders), and takes window.__engine.delay milliseconds over a region.
-*/
-const standInEngine = `
-  globalThis.__engine = { renders: [], delay: 0 };
-  export const ENGINE_API_VERSION = ${ENGINE_API_VERSION};
-  export const stocks = async () => [];
-  export const openOriginal = async () => ({});
-  export const asShotWhite = () => null;
-  export const createSession = () => ({});
-  export const setCameraProfile = async () => {};
-  export const frameSize = () => (${JSON.stringify(FRAME)});
-  export const filmHalation = async () => (${JSON.stringify(FILM_HALATION)});
-  export const render = async (session, image, request, options = {}) => {
-    const region = options.region ?? null;
-    globalThis.__engine.renders.push({ request, region });
-    if (region && globalThis.__engine.delay) {
-      await new Promise((resolve) => setTimeout(resolve, globalThis.__engine.delay));
-    }
-    const canvas = document.createElement('canvas');
-    canvas.width = region ? region.width : 4;
-    canvas.height = region ? region.height : 3;
-    const pixels = new Uint8ClampedArray(canvas.width * canvas.height * 4);
-    return { canvas, pixels, width: canvas.width, height: canvas.height, backend: 'simd' };
-  };
-`;
-
-type Region = { x: number; y: number; width: number; height: number };
-type Render = { request: EngineRequest; region: Region | null };
-const renders = (page: Page) =>
-  page.evaluate(() => (globalThis as unknown as { __engine: { renders: Render[] } }).__engine.renders);
-/** The last render of the whole frame (the preview), or of a region (the 1:1 view). */
-const lastRender = async (page: Page, kind: 'frame' | 'region') =>
-  (await renders(page)).findLast((render) => (render.region !== null) === (kind === 'region'));
-const regionRenders = async (page: Page) => (await renders(page)).filter((render) => render.region !== null);
+/** The stand-in engine (stand-in-engine.ts) with this spec's frame and film halation. */
+const useStandInEngine = (page: Page) => serveStandInEngine(page, { frame: FRAME, filmHalation: FILM_HALATION });
 
 const ui = (page: Page) => {
   const root = page.getByTestId('darkroom');
@@ -132,15 +105,6 @@ test.describe('darkroom develop controls', () => {
     await page.keyboard.press('e');
     await expect(ui(page).root).toHaveAttribute('data-ready', 'true');
   };
-
-  const blockEngine = (page: Page) =>
-    page.route('**/engine/**', (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
-    );
-  const useStandInEngine = (page: Page) =>
-    page.route('**/engine/immich-engine.js', (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: standInEngine }),
-    );
 
   /** Presses Save and checks the edit it sends: each part given, whole. */
   const saveAndExpect = async (page: Page, api: MockApi, parts: Partial<Edit['parts']>) => {
@@ -396,6 +360,8 @@ test.describe('darkroom develop controls', () => {
       expect(first?.region).toEqual(region);
       // The 1:1 view and the preview render one request.
       expect(first?.request).toEqual((await lastRender(page, 'frame'))?.request);
+      // The frame the region lies in is that request's: what a crop leaves, once there are crops.
+      expect((await recorded(page)).frameRequests.at(-1)).toEqual(first?.request);
 
       await slide(room.slider('detail', 'darkroom_control_amount'), 80);
       await slide(room.slider('detail', 'darkroom_control_luminance'), 35);

@@ -37,8 +37,16 @@ export type Engine = {
     request: object,
     options?: { maxEdge?: number; onProgress?: (text: string) => void; region?: EngineRegion },
   ): Promise<EngineRender>;
-  /** The size of an opened original's full-size render: the frame a region is given in. */
-  frameSize(image: unknown): { width: number; height: number };
+  /**
+   * The size of the frame a request renders at full size, cropped and turned, which a region is
+   * given in; without a request, the photograph's.
+   */
+  frameSize(image: unknown, request?: object): { width: number; height: number };
+  /**
+   * The part of the turned photograph that has pixels after the request's lens correction, a polygon
+   * of `[x, y]` in turned-photograph fractions: what a crop must stay inside.
+   */
+  validRegion(image: unknown, request: object): Promise<[x: number, y: number][]>;
   /** A film's own halation in the Effects panel's numbers; rejects for a film the bundle lacks. */
   filmHalation(stockId: string): Promise<{ amount: number; radius: number; colour: number }>;
 };

@@ -49,7 +49,10 @@
   let pause: ReturnType<typeof setTimeout> | undefined;
 
   const ratio = () => globalThis.devicePixelRatio || 1;
-  const frame = $derived(source ? source.engine.frameSize(source.image) : undefined);
+  /** The preview's own request for the edit as it stands. */
+  const request = $derived(source ? source.requestFor($state.snapshot(room.edit) as Edit) : undefined);
+  /** The frame the request renders: the photograph, or what a crop leaves of it. */
+  const frame = $derived(source && request ? source.engine.frameSize(source.image, request) : undefined);
   const region = $derived(frame && size.width > 0 ? regionAt(frame, size, centre) : undefined);
   const status = $derived(failed ? 'failed' : source ? (frames > 0 ? 'ready' : 'rendering') : 'waiting');
   /** Until the region wanted is drawn, the last one drawn slides with the pan. */
@@ -111,10 +114,10 @@
   };
 
   $effect(() => {
-    if (!active || !renderer || !region || !source) {
+    if (!active || !renderer || !region || !request) {
       return;
     }
-    wanted = { request: source.requestFor($state.snapshot(room.edit) as Edit), region };
+    wanted = { request, region };
     asked += 1;
     clearTimeout(pause);
     // While a slider or the view itself is being dragged, wait for it to end or to rest.

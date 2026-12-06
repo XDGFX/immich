@@ -102,8 +102,7 @@
       if (masking.startStroke(frac(point))) {
         begin(event, { kind: 'paint' });
       }
-    } else if (masking.tool) {
-      masking.startGradient(frac(point));
+    } else if (masking.tool && masking.startGradient(frac(point))) {
       begin(event, { kind: 'new', from: point });
     }
   };

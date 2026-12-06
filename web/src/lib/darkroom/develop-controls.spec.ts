@@ -13,9 +13,10 @@ const controlsOf = (part: string) =>
 const control = (part: string, key: string) => controlsOf(part).find((item) => item.key === key)!;
 
 describe('the develop panels', () => {
-  it('are in engine order, with Detail after Colour and Effects after Grain', () => {
+  it('are in engine order, with Lens after Film, Detail after Colour and Effects after Grain', () => {
     expect(DEVELOP_PANELS.map((panel) => panel.part)).toEqual([
       'film',
+      'lens',
       'light',
       'colour',
       'detail',

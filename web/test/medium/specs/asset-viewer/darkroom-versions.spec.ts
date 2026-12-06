@@ -1,15 +1,15 @@
-import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
+import { blockEngine, recorded, useStandInEngine } from '#test/medium/stand-in-engine.ts';
 import { crsDigest, importLightroom, newEdit, type CrsSettings, type Edit } from '@immich/edit-model';
 import type { AssetResponseDto } from '@immich/sdk';
 import type { Page } from '@playwright/test';
 
 // Immich fork: the darkroom's versions, status popover and camera profile. Most specs block the
 // engine, so they check what the editor loads, saves and says; those about what the preview renders
-// load a stand-in engine (fakeEngine) that records every request it is asked to render. The UI runs
-// in the dev locale, so text is located by its i18n key.
+// load a stand-in engine (stand-in-engine.ts) that records every request it is asked to render. The
+// UI runs in the dev locale, so text is located by its i18n key.
 
 /** A Lightroom edit: a VSCO profile (approximated as Adobe Standard), moved sliders and a transform (dropped). */
 const settings: CrsSettings = {
@@ -45,31 +45,6 @@ const saved = (id: string, name: string, exposure: number): Edit => {
 
 const defaults = newEdit({ id: 'x', name: '' }).parts;
 
-/**
-A stand-in for the browser engine bundle: it renders nothing but records each request it is given
-(window.__engine.requests) and each camera profile (window.__engine.profiles).
-*/
-const fakeEngine = (version: number) => `
-  globalThis.__engine = { requests: [], profiles: [] };
-  export const ENGINE_API_VERSION = ${version};
-  export const stocks = async () => [];
-  export const openOriginal = async () => ({});
-  export const asShotWhite = () => null;
-  export const createSession = () => ({});
-  export const frameSize = () => ({ width: 3000, height: 2000 });
-  export const filmHalation = async () => ({ amount: 0, radius: 150, colour: 0 });
-  export const setCameraProfile = async (image, name, bytes) => { globalThis.__engine.profiles.push([name, bytes.length]); };
-  export const render = async (session, image, request) => {
-    globalThis.__engine.requests.push(request);
-    const canvas = document.createElement('canvas');
-    canvas.width = 4;
-    canvas.height = 3;
-    return { canvas, pixels: new Uint8ClampedArray(48), width: 4, height: 3, backend: 'simd' };
-  };
-`;
-
-type Recorded = { requests: { processVersion: number; cameraProfile?: string }[]; profiles: [string, number][] };
-const recorded = (page: Page) => page.evaluate(() => (globalThis as unknown as { __engine: Recorded }).__engine);
 /** The last request the stand-in engine was asked to render. */
 const lastProcessVersion = async (page: Page) => {
   const { requests } = await recorded(page);
@@ -105,16 +80,6 @@ const slide = async (slider: ReturnType<ReturnType<typeof ui>['slider']>, value:
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, value);
 };
-
-const blockEngine = (page: Page) =>
-  page.route('**/engine/**', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
-  );
-
-const useFakeEngine = (page: Page) =>
-  page.route('**/engine/immich-engine.js', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: fakeEngine(ENGINE_API_VERSION) }),
-  );
 
 test.describe('darkroom versions', () => {
   let photo: AssetResponseDto;
@@ -451,7 +416,7 @@ test.describe('darkroom versions', () => {
     data,
   }) => {
     // A synthetic process version 2: the server says which process is current.
-    await useFakeEngine(page);
+    await useStandInEngine(page);
     data.setFotufilmEdits(photo.id, {
       ...data.getFotufilmEdits(photo.id),
       edits: [saved('old', 'Portra 400 · 4 Dec 2026', 0.5)],
@@ -528,7 +493,7 @@ test.describe('darkroom camera profile', () => {
   });
 
   test('gives the engine the profile through the server and renders with it', async ({ page, app, data, api }) => {
-    await useFakeEngine(page);
+    await useStandInEngine(page);
     const blob = new Uint8Array([1, 2, 3, 4, 5, 6, 7]);
     api.on({ getFotufilmCameraProfile: () => ({ body: blob, contentType: 'application/octet-stream' }) });
     data.setFotufilmOriginal(photo.id, { asShotWhite: null, cameraProfiles: ['Adobe Standard'], problem: null });

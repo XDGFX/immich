@@ -9,11 +9,13 @@
   import { type MaskSession, type MaskTool } from '#lib/darkroom/masks.svelte.ts';
   import {
     BRUSH_FIELDS,
+    MASK_LIMITS,
     RADIAL_FEATHER,
     localValue,
     type BrushSettings,
     type Mask,
     type MaskKind,
+    type MaskLimit,
     type MaskOp,
   } from '@immich/edit-model';
   import {
@@ -58,6 +60,14 @@
     linear: 'darkroom_mask_tool_linear',
     radial: 'darkroom_mask_tool_radial',
   };
+  /** What to say when the masks have all the engine can render of something. */
+  const LIMIT_TEXT: Record<MaskLimit, { key: Translations; count?: number }> = {
+    masks: { key: 'darkroom_mask_limit_masks', count: MASK_LIMITS.masks },
+    comps: { key: 'darkroom_mask_limit_comps', count: MASK_LIMITS.comps },
+    strokes: { key: 'darkroom_mask_limit_strokes' },
+    points: { key: 'darkroom_mask_limit_points' },
+  };
+  const limit = $derived(masking.limitHit ?? masking.overLimit);
   const OP_MARKS: Record<MaskOp, string> = { add: '+', subtract: '−', intersect: '∩' };
   const OP_LABELS: Record<MaskOp, Translations> = {
     add: 'darkroom_mask_op_add',
@@ -152,6 +162,11 @@
       </button>
     {/each}
   </div>
+  {#if limit}
+    <p class="limit" role="status" data-testid="darkroom-mask-limit" data-limit={limit}>
+      {$t(LIMIT_TEXT[limit].key, { values: { count: LIMIT_TEXT[limit].count ?? 0 } })}
+    </p>
+  {/if}
 
   <!-- The settings of the tool in hand sit with the tools, so they never read as develop sliders. -->
   {#if showBrush}
@@ -389,6 +404,11 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
+  }
+  .limit {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
   }
   /* Square option buttons: lifted faintly on hover, raised when chosen. */
   .tool {

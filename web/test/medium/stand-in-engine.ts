@@ -1,0 +1,99 @@
+import { ENGINE_API_VERSION } from '#lib/engine/engine.ts';
+import type { EngineRequest } from '@immich/edit-model';
+import type { Page } from '@playwright/test';
+
+// Immich fork: a stand-in for the browser engine bundle, for specs about what the editor asks the
+// engine to render. It has every export of the real bundle's API (engine/request/README.md, "The
+// browser bundle"), draws nothing, and records what it is asked on window.__engine.
+
+export type Region = { x: number; y: number; width: number; height: number };
+export type Render = { request: EngineRequest; region: Region | null };
+
+/** What the stand-in recorded, in the order it was asked. */
+export type Recorded = {
+  /** Every render's request: the preview's whole frames and the 1:1 view's regions alike. */
+  requests: EngineRequest[];
+  renders: Render[];
+  /** Camera profiles given: name and the blob's length. */
+  profiles: [string, number][];
+  /** Lens profiles given: the profile named and the blob's length. */
+  lensProfiles: [{ source: string; file?: string; digest?: string }, number][];
+  /** The request each `frameSize` call was given; null for the photograph's own size. */
+  frameRequests: (EngineRequest | null)[];
+  /** Milliseconds a region render takes, for specs about renders that overlap. */
+  delay: number;
+};
+
+type Options = {
+  version?: number;
+  /** The full-size frame's size. */
+  frame?: { width: number; height: number };
+  /** A film's own halation, as `filmHalation` gives it. */
+  filmHalation?: { amount: number; radius: number; colour: number };
+  /** Lensfun's catalogue: each maker's lens models. */
+  lensfun?: Record<string, string[]>;
+};
+
+/** The stand-in bundle's source. */
+export const standInEngine = ({
+  version = ENGINE_API_VERSION,
+  frame = { width: 3000, height: 2000 },
+  filmHalation = { amount: 0, radius: 150, colour: 0 },
+  lensfun = {},
+}: Options = {}) => `
+  const recorded = { requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], delay: 0 };
+  globalThis.__engine = recorded;
+  const lensfun = ${JSON.stringify(lensfun)};
+  export const ENGINE_API_VERSION = ${version};
+  export const stocks = async () => [];
+  export const openOriginal = async () => ({});
+  export const asShotWhite = () => null;
+  export const createSession = () => ({});
+  export const setCameraProfile = async (image, name, bytes) => { recorded.profiles.push([name, bytes.length]); };
+  export const setLensProfile = async (image, profile, bytes) => { recorded.lensProfiles.push([profile, bytes.length]); };
+  export const lensfunMakers = async () =>
+    Object.entries(lensfun).map(([maker, models]) => ({ maker, lenses: models.length }));
+  export const lensfunLenses = async (maker) =>
+    (lensfun[maker] ?? []).map((model) => ({ maker, model, mounts: [], cropFactor: 1 }));
+  export const builtInLens = () => null;
+  export const frameSize = (image, request) => {
+    recorded.frameRequests.push(request ?? null);
+    return ${JSON.stringify(frame)};
+  };
+  export const validRegion = async () => [[0, 0], [1, 0], [1, 1], [0, 1]];
+  export const filmHalation = async () => (${JSON.stringify(filmHalation)});
+  export const render = async (session, image, request, options = {}) => {
+    const region = options.region ?? null;
+    recorded.requests.push(request);
+    recorded.renders.push({ request, region });
+    if (region && recorded.delay) {
+      await new Promise((resolve) => setTimeout(resolve, recorded.delay));
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = region ? region.width : 4;
+    canvas.height = region ? region.height : 3;
+    const pixels = new Uint8ClampedArray(canvas.width * canvas.height * 4);
+    return { canvas, pixels, width: canvas.width, height: canvas.height, backend: 'simd' };
+  };
+`;
+
+/** Serves the stand-in as the engine bundle. */
+export const useStandInEngine = (page: Page, options?: Options) =>
+  page.route('**/engine/immich-engine.js', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: standInEngine(options) }),
+  );
+
+/** Answers every engine request with a module that throws: the editor then works without a preview. */
+export const blockEngine = (page: Page) =>
+  page.route('**/engine/**', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: "throw new Error('No engine in this test');" }),
+  );
+
+export const recorded = (page: Page) => page.evaluate(() => (globalThis as unknown as { __engine: Recorded }).__engine);
+
+/** The last render of the whole frame (the preview), or of a region (the 1:1 view). */
+export const lastRender = async (page: Page, kind: 'frame' | 'region') =>
+  (await recorded(page)).renders.findLast((render) => (render.region !== null) === (kind === 'region'));
+
+export const regionRenders = async (page: Page) =>
+  (await recorded(page)).renders.filter((render) => render.region !== null);

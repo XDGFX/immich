@@ -9,18 +9,26 @@ import {
   BRUSH_FIELDS,
   LOCAL_ADJUSTMENTS,
   MASK_AMOUNT,
+  MASK_LIMITS,
   RADIAL_FEATHER,
   defaultBrush,
   duplicateMask,
   invertMask,
   isDeveloped,
+  limitOnComp,
+  limitOnCopy,
+  limitOnMask,
+  limitPassed,
   newMask,
   nextOp,
   roundPt,
   settleOps,
+  strokeRoom,
   type BrushSettings,
   type Mask,
   type MaskComp,
+  type MaskLimit,
+  type MaskLimits,
   type MaskOp,
   type Pt,
 } from '@immich/edit-model';
@@ -57,6 +65,8 @@ export type MaskSessionOptions = {
   /** The name a new mask takes, from how many there will be. */
   maskName?: (count: number) => string;
   copyName?: (name: string) => string;
+  /** How much the engine takes of masks; the session stops a mask growing there. */
+  limits?: MaskLimits;
 };
 
 export class MaskSession {
@@ -77,8 +87,16 @@ export class MaskSession {
   overlayColour = $state(0);
   /** A pin or thumbnail under the pointer shows that mask's overlay, whatever `overlayOn` says. */
   hoverMask = $state<string | null>(null);
+  /**
+   * What the last gesture ran out of room for (the engine refuses a request past its mask limits,
+   * so nothing is added there); null again once something is added or removed.
+   */
+  limitHit = $state<MaskLimit | null>(null);
 
   #draft = $state<Mask[] | null>(null);
+  /** Points the stroke in hand may still take. */
+  #pointsLeft = 0;
+  readonly #limits: MaskLimits;
   readonly #darkroom: Darkroom;
   readonly #newId: () => string;
   readonly #maskName: (count: number) => string;
@@ -89,6 +107,18 @@ export class MaskSession {
     this.#newId = options.newId ?? (() => crypto.randomUUID());
     this.#maskName = options.maskName ?? ((count) => `Mask ${count}`);
     this.#copyName = options.copyName ?? ((name) => `${name} copy`);
+    this.#limits = options.limits ?? MASK_LIMITS;
+  }
+
+  /** The limit the edit's masks are already past, as an import or a sync can leave them; null when they fit. */
+  get overLimit(): MaskLimit | null {
+    return limitPassed(this.masks, this.#limits);
+  }
+
+  /** Whether there is room for it: records the limit in the way, or clears the last one. */
+  #room(limit: MaskLimit | null) {
+    this.limitHit = limit;
+    return limit === null;
   }
 
   /** The masks as they are now: the gesture in hand, else the edit's. An older edit has no masks part. */
@@ -199,45 +229,65 @@ export class MaskSession {
     return mask;
   }
 
-  /** A new, empty mask; the next drag with a tool fills it. */
+  /** A new, empty mask; the next drag with a tool fills it. Nothing when the edit has all the masks it can. */
   newMask() {
+    if (!this.#room(limitOnMask(this.masks, this.#limits))) {
+      return;
+    }
     this.#apply({ key: 'darkroom_step_mask_new' }, (masks) => this.#addMask(masks));
     this.overlayOn = true;
   }
 
-  /** Adds a component to the selected mask, or to a new one. The first component always adds. */
+  /**
+   * Adds a component to the selected mask, or to a new one. The first component always adds. False,
+   * with nothing added, when the mask has all the components it can (or the edit all its masks).
+   */
   #place(comp: NewComp, op: MaskOp) {
+    if (!this.#room(limitOnComp(this.masks, this.mask ?? undefined, this.#limits))) {
+      return false;
+    }
     const masks = this.#begin();
     const mask = this.#draftMask() ?? this.#addMask(masks);
     const placed = { ...comp, id: this.#newId(), op: mask.comps.length > 0 ? op : 'add', invert: false } as MaskComp;
     mask.comps.push(placed);
     this.selectedComp = placed.id;
+    return true;
   }
 
   /**
    * Starts a stroke at a point of the turned photograph. The brush paints into the selected brush
    * component, or adds one; the eraser erases from the selected brush component, or subtracts a new
-   * brush from a mask that has none selected. With nothing to erase from, it does nothing.
+   * brush from a mask that has none selected. With nothing to erase from, or no room for another
+   * stroke, it does nothing.
    */
   startStroke(point: Pt) {
     const erasing = this.erasing;
     const settings = { ...this.settings };
     const first = roundPt(point);
-    if (this.comp?.kind === 'brush') {
-      const comp = this.#draftComp() as Extract<MaskComp, { kind: 'brush' }>;
-      comp.strokes.push({ ...settings, erase: erasing, pts: [first] });
-      return true;
-    }
-    if (erasing && !this.mask?.comps.length) {
+    const into = this.comp?.kind === 'brush' ? this.comp : undefined;
+    if (!into && erasing && !this.mask?.comps.length) {
       return false;
     }
-    this.#place(
-      { kind: 'brush', strokes: [{ ...settings, erase: false, pts: [first] }] },
-      erasing ? 'subtract' : 'add',
-    );
+    const room = strokeRoom(this.masks, into, this.#limits);
+    if (!this.#room(room.limit)) {
+      return false;
+    }
+    if (into) {
+      const comp = this.#draftComp() as Extract<MaskComp, { kind: 'brush' }>;
+      comp.strokes.push({ ...settings, erase: erasing, pts: [first] });
+    } else if (
+      !this.#place(
+        { kind: 'brush', strokes: [{ ...settings, erase: false, pts: [first] }] },
+        erasing ? 'subtract' : 'add',
+      )
+    ) {
+      return false;
+    }
+    this.#pointsLeft = room.points - 1;
     return true;
   }
 
+  /** Adds a point to the stroke in hand; a stroke that has all the points it can stops where it is. */
   extendStroke(point: Pt) {
     const comp = this.#draft && this.#draftComp();
     if (!comp || comp.kind !== 'brush') {
@@ -246,9 +296,15 @@ export class MaskSession {
     const pts = comp.strokes.at(-1)!.pts;
     const next = roundPt(point);
     const last = pts.at(-1)!;
-    if (next.x !== last.x || next.y !== last.y) {
-      pts.push(next);
+    if (next.x === last.x && next.y === last.y) {
+      return;
     }
+    if (this.#pointsLeft <= 0) {
+      this.limitHit = 'points';
+      return;
+    }
+    pts.push(next);
+    this.#pointsLeft -= 1;
   }
 
   endStroke() {
@@ -257,14 +313,19 @@ export class MaskSession {
     this.#end({ key: erased ? 'darkroom_step_mask_erase' : 'darkroom_step_mask_brush' });
   }
 
-  /** Starts a gradient with the tool in hand, doing what the modifiers held say. */
+  /**
+   * Starts a gradient with the tool in hand, doing what the modifiers held say. False when nothing
+   * was started: there is then no gesture to carry on.
+   */
   startGradient(point: Pt) {
     const at = roundPt(point);
     if (this.tool === 'linear') {
-      this.#place({ kind: 'linear', a: at, b: at }, this.op);
-    } else if (this.tool === 'radial') {
-      this.#place({ kind: 'radial', c: at, rx: 0, ry: 0, angle: 0, feather: RADIAL_FEATHER.default }, this.op);
+      return this.#place({ kind: 'linear', a: at, b: at }, this.op);
     }
+    if (this.tool === 'radial') {
+      return this.#place({ kind: 'radial', c: at, rx: 0, ry: 0, angle: 0, feather: RADIAL_FEATHER.default }, this.op);
+    }
+    return false;
   }
 
   /** Reshapes the selected component while it is dragged: a new gradient, or one by its handles. */
@@ -319,6 +380,7 @@ export class MaskSession {
     if (!mask) {
       return;
     }
+    this.limitHit = null;
     this.#apply({ key: 'darkroom_step_mask_delete_component' }, () => {
       const draft = this.#draftMask()!;
       draft.comps = settleOps(draft.comps.filter((comp) => comp.id !== compId));
@@ -329,6 +391,7 @@ export class MaskSession {
   }
 
   deleteMask(maskId: string) {
+    this.limitHit = null;
     this.#apply({ key: 'darkroom_step_mask_delete' }, (masks) => {
       masks.splice(
         masks.findIndex((mask) => mask.id === maskId),
@@ -346,6 +409,10 @@ export class MaskSession {
   }
 
   duplicate(maskId: string) {
+    const original = this.masks.find((mask) => mask.id === maskId);
+    if (!original || !this.#room(limitOnCopy(this.masks, original, this.#limits))) {
+      return;
+    }
     this.#apply({ key: 'darkroom_step_mask_duplicate' }, (masks) => {
       const source = masks.find((mask) => mask.id === maskId);
       if (!source) {
