@@ -19,6 +19,11 @@ engine/scripts/render.sh run immich-render 3010 /path/to/photos [/path/to/profil
 curl -s localhost:3010/health
 ```
 
+Deploy a new `immich-render` image beside the server image whenever `engine/request/` or the host
+changes: the server asks it to describe originals (lens data, camera profiles) and to render saves,
+so an old one keeps describing originals as the old code did (`render.sh save` writes the image as a
+tarball for `docker load` on the server's host).
+
 `render.sh run` is what a deployment does, as one `docker run`:
 
 ```sh
