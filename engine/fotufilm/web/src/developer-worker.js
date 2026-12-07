@@ -9,6 +9,7 @@ import {
   gpuFamily as family,
   gpuCompatible,
 } from "./gpu-warmup.js";
+import { createPresenter } from "./canvas-present.js";
 
 let cpu,
   gpu,
@@ -19,6 +20,8 @@ let cpu,
   nextRead = 0,
   // The two sources last sent to keep, newest first: a slider's drag frame and the full one.
   kept = [];
+// Draws frames into the canvas the page hands over ({ kind: "canvas" }), on the GPU.
+const presenter = createPresenter();
 const readyFamilies = new Set(),
   reads = new Map();
 // Startup owns the GPU until every family has compiled. CPU work has a separate
@@ -30,6 +33,7 @@ async function warm() {
       (state) => self.postMessage({ kind: "warmup-progress", ...state }),
       readyFamilies,
     );
+    gpu?.presentWith?.(presenter);
   } catch (error) {
     console.warn("GPU warm-up failed; continuing on the CPU:", error);
   } finally {
@@ -70,6 +74,10 @@ self.onmessage = async ({ data }) => {
         ? read?.resolve(held.pixels)
         : read?.reject(new Error("The worker no longer holds this source."));
     else read?.resolve(data.pixels);
+    return;
+  }
+  if (data.kind === "canvas") {
+    presenter.setCanvas(data.canvas);
     return;
   }
   if (data.kind === "cancel") {
