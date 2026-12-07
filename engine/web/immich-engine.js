@@ -169,6 +169,11 @@ export const orientation = (image) => (Number.isInteger(image?.orientation) && i
 
 export const createSession = () => new RenderSession()
 
+/// Hands `canvas` (an OffscreenCanvas, from a page canvas's transferControlToOffscreen) to the
+/// session's developer, for renders with `present` to be drawn into on the GPU. Resolves whether it
+/// took it.
+export const presentTo = (session, canvas) => session.presentTo(canvas)
+
 /// The size, in pixels, of an opened original's full-size render for `request`: its crop's frame
 /// (README.md, "Version 4: geometry"), or without one the photograph. A `region` is in this frame.
 export function frameSize(image, request = null) {
@@ -258,19 +263,22 @@ function applyProfile(image, name, blob) {
 /// profile this original has no usable blob for, with a CameraProfileError. An 8-bit render is in the
 /// colour space a page canvas shows (sRGB where it has no Display P3, as in Firefox), or
 /// `colorSpace` if given; the developer encodes sRGB itself, so its clipped highlights differ from
-/// Display P3 converted afterwards. The result names its colour space (`colorSpace`).
-export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, colorSpace } = {}) {
+/// Display P3 converted afterwards. The result names its colour space (`colorSpace`). With `present`,
+/// a plain 8-bit preview the WebGPU developer can draw is drawn into the session's canvas
+/// (`presentTo`) on the GPU instead: the result's `presented` is the frame's size there, it has no
+/// canvas, and its pixels are a small sample of the frame (512 px on the long edge at most).
+export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, colorSpace, present = false } = {}) {
   // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
   globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
   try {
     const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? pageCanvasColorSpace())
-    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace: space })
+    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace: space, present })
   } finally {
     globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })
   }
 }
 
-async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace }) {
+async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace, present }) {
   const parsed = parseEngineRequest(request)
   const { cameraProfile } = parsed
   const frame = frameSize(image, request)
@@ -311,8 +319,19 @@ async function renderMarked(session, image, request, { maxEdge, onProgress, bitD
     onProgress,
     scenePass,
     geometry,
+    present: present && !region,
   })
   if (!result) throw Object.assign(new Error('The render was superseded.'), { superseded: true })
+  if (result.presented)
+    return {
+      canvas: null,
+      presented: { width: result.width, height: result.height },
+      pixels: result.printPixels,
+      width: result.printWidth,
+      height: result.printHeight,
+      backend: result.backend,
+      colorSpace,
+    }
   if (bitDepth === 16)
     return { canvas: null, pixels: result.pixels, width: result.width, height: result.height, backend: result.backend, colorSpace }
   return {

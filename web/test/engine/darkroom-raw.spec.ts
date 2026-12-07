@@ -14,9 +14,17 @@ const bundle = new URL('../../static/engine/immich-engine.js', import.meta.url);
 const fixtures = process.env.IMMICH_ENGINE_FIXTURES || join(homedir(), '.cache', 'immich-engine-fixtures');
 const RAW = 'originals/d3200.nef';
 
-/** The mean level and the count of distinct levels of a canvas's pixels: a black or blank one fails. */
+/**
+The mean level and the count of distinct levels of a canvas's pixels, drawn into a 2D canvas (the
+preview's may be a GPU canvas, which has no 2D context): a black or blank one fails.
+*/
 const drawn = (canvas: HTMLCanvasElement) => {
-  const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  const context = copy.getContext('2d')!;
+  context.drawImage(canvas, 0, 0);
+  const { data } = context.getImageData(0, 0, copy.width, copy.height);
   let sum = 0;
   const levels = new Set<number>();
   for (let index = 0; index < data.length; index += 4) {

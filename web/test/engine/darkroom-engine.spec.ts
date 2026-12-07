@@ -36,7 +36,12 @@ const frameAfter = async (page: Page, after: number) => {
     frames = now;
   }
   const drawn = await page.locator('canvas[data-view="after"]').evaluate((canvas: HTMLCanvasElement) => {
-    const context = canvas.getContext('2d')!;
+    // Drawn into a 2D canvas: the preview's may be a GPU canvas, which has no 2D context.
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const context = copy.getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
     return {
       width: canvas.width,
       height: canvas.height,
