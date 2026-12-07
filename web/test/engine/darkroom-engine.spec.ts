@@ -238,8 +238,15 @@ test.describe('the darkroom with the real engine', () => {
       await expect(page.getByTestId('darkroom-stock')).toHaveAttribute('data-stock', stock);
       const patches = page.getByTestId('darkroom-stock-patches').locator('i');
       await expect(patches).toHaveCount(6, { timeout: 240_000 });
+      // The patches are the engine's Display P3, named as color(display-p3 r g b) in 0–1: read in levels.
       return patches.evaluateAll((items) =>
-        items.map((item) => (getComputedStyle(item).backgroundColor.match(/\d+/g) ?? []).slice(0, 3).map(Number)),
+        items.map((item) => {
+          const css = getComputedStyle(item).backgroundColor;
+          const numbers = (css.replace('color(display-p3', '').match(/[\d.]+/g) ?? []).map(Number);
+          return css.startsWith('color(')
+            ? numbers.slice(0, 3).map((value) => Math.round(value * 255))
+            : numbers.slice(0, 3);
+        }),
       );
     };
     const colour = await patchColours('portra400');
