@@ -42,8 +42,25 @@ export function preferredCanvasColorSpace() {
 // Immich fork (Apache-2.0 §4(b) change notice): Display P3 asked of a browser without P3 canvases
 // (Firefox) gets an sRGB one: drawing into it is colour-managed, and P3 pixels are converted
 // (p3ToSrgbPixels) rather than read as sRGB.
-const withoutP3 = (colorSpace) =>
-  colorSpace === 'display-p3' && preferredCanvasColorSpace() !== 'display-p3'
+// The test is a page canvas's, as these draw into: WebKit's OffscreenCanvas reports no colour space,
+// so preferredCanvasColorSpace() says sRGB where page canvases show P3.
+let pageCanvasP3
+const pageCanvasesShowP3 = () => {
+  if (pageCanvasP3 === undefined) {
+    try {
+      pageCanvasP3 =
+        typeof document !== 'undefined' &&
+        contextColorSpace(
+          document.createElement('canvas').getContext('2d', { colorSpace: 'display-p3' }),
+        ) === 'display-p3' &&
+        new ImageData(1, 1, { colorSpace: 'display-p3' }).colorSpace === 'display-p3'
+    } catch {
+      pageCanvasP3 = false
+    }
+  }
+  return pageCanvasP3
+}
+const withoutP3 = (colorSpace) => colorSpace === 'display-p3' && !pageCanvasesShowP3()
 export function colorContext(
   canvas,
   colorSpace = preferredCanvasColorSpace(),
