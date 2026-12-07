@@ -154,7 +154,8 @@ from their pixels, like these fingerprints, may be committed. Their originals an
 
 ## Browsers
 
-Checked 8 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both):
+Checked 8 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both). Firefox here is
+Playwright's, which is Nightly (157); release Firefox has not been shown on WebGPU yet.
 - **Chromium, Safari and Firefox develop on WebGPU.** No kernel binds more than 8 storage buffers,
   WebGPU's default per shader stage, so any adapter can build them. `web/bundle.mjs` checks the
   built module against `WEBGPU_STORAGE_BUFFERS` (`fotufilm/web/src/runtime-assets.js`), and an
@@ -176,6 +177,16 @@ Checked 8 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both):
   before and after on one frame pack.
 - **Any browser:** the editor needs a secure context (HTTPS, or `localhost`). Elsewhere the darkroom
   says so and shows the photo unedited (`EngineInsecureContextError`).
+- **Whether the GPU took over** is said on the page's console, once a session: `[engine] the GPU is
+  ready…`, or `[engine] developing on the CPU: <why>` (no WebGPU, no JSPI, too few storage buffers,
+  the engine failed to start), or `[engine] <stock> develops on the CPU: <why>` for a film the WebGPU
+  kernels cannot develop (Layered halation, the legacy annular halation). A session's first frames
+  are drawn on the CPU while the GPU warms up; the preview is drawn again once it is.
+- **On a deployed server** (opt-in, after each deploy): `engine/scripts/check-production.mjs` opens
+  the darkroom on a running Immich, the build its image serves, and fails unless the preview reaches
+  WebGPU within 60 s with no input. Credentials come on stdin, never on the command line:
+  `ssh <host> cat <admin.json> | node engine/scripts/check-production.mjs --asset <id> [--base
+  http://127.0.0.1:2283] [--browser firefox]`. Chromium is the default; Firefox runs headed.
 
 ## How the web app loads the engine
 
