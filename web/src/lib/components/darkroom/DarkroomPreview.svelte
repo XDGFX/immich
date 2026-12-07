@@ -61,7 +61,8 @@
     /** The original, once the engine has opened it, for whatever else renders the edit (the 1:1 view). */
     onsource?: (source: PreviewSource) => void;
     /** An Adobe lens profile the engine could not be given or refused: the photo shows without it. */
-    onlensfailed?: (profile: string) => void;
+    /** The lens correction the engine refused: a profile's name, or null for the file's built-in correction. */
+    onlensfailed?: (profile: string | null) => void;
     /** Drawn over the edited photo when it shows alone: masking mode's stage. */
     overlay?: Snippet;
   } = $props();
@@ -272,7 +273,7 @@
           // An edit that asks for the file's built-in correction where it has none: show the photo
           // without it and say so, never a black frame.
           builtInFailed = true;
-          onlensfailed?.($t('darkroom_lens_profile_built_in'));
+          onlensfailed?.(null);
         }
       });
     }

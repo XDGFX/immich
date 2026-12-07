@@ -394,6 +394,29 @@ describe(FotufilmRenderRepository.name, () => {
       });
     });
 
+    it('renders uncorrected when a saved edit asks for built-in correction the original lacks, and says so', async () => {
+      // A RW2 whose distortion tag switches no correction on: GET /original says it has no built-in data.
+      const builtInOnly = newEdit({ id: 'edit-5', name: 'n' });
+      builtInOnly.parts.lens = withLensChoice(builtInOnly.parts.lens, { builtIn: true, profile: null });
+      const { seen, ready } = container(
+        undefined,
+        (request, response) =>
+          (request.lens as Lens)?.builtIn
+            ? failure(response, 422, 'lens-unavailable')
+            : png(response, Buffer.from('uncorrected')),
+        { ...ownData, builtIn: { kind: null, chromaticAberration: false, vignetting: false } },
+      );
+      await ready;
+
+      const result = await repository().render({ originalPath: '/photos/a.RW2', edit: builtInOnly });
+
+      expect(lenses(seen.requests)).toEqual(['built-in', 'none']);
+      expect(result).toMatchObject({
+        image: Buffer.from('uncorrected'),
+        lensFallback: { profile: null, used: 'none', usedName: null, code: 'lens-unavailable' },
+      });
+    });
+
     it('falls back for the camera profile and the lens in one render', async () => {
       const both = withLens();
       both.parts.cameraProfile.name = 'Adobe Standard';
