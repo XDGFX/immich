@@ -39,12 +39,18 @@ export function preferredCanvasColorSpace() {
   }
   return preferred
 }
+// Immich fork (Apache-2.0 §4(b) change notice): Display P3 asked of a browser without P3 canvases
+// (Firefox) gets an sRGB one: drawing into it is colour-managed, and P3 pixels are converted
+// (p3ToSrgbPixels) rather than read as sRGB.
+const withoutP3 = (colorSpace) =>
+  colorSpace === 'display-p3' && preferredCanvasColorSpace() !== 'display-p3'
 export function colorContext(
   canvas,
   colorSpace = preferredCanvasColorSpace(),
   options = {},
 ) {
   validateColorSpace(colorSpace)
+  if (withoutP3(colorSpace)) colorSpace = 'srgb'
   const context = canvas.getContext('2d', { ...options, colorSpace })
   if (!context || contextColorSpace(context) !== colorSpace)
     throw new Error(
@@ -55,12 +61,51 @@ export function colorContext(
 export function pixelsCanvas(pixels, width, height, colorSpace = 'srgb') {
   const canvas = document.createElement('canvas')
   Object.assign(canvas, { width, height })
+  if (withoutP3(colorSpace)) {
+    colorContext(canvas, 'srgb').putImageData(new ImageData(p3ToSrgbPixels(pixels), width, height), 0, 0)
+    return canvas
+  }
   colorContext(canvas, colorSpace).putImageData(
     new ImageData(pixels, width, height, { colorSpace }),
     0,
     0,
   )
   return canvas
+}
+// Immich fork: linear Display P3 to linear sRGB, both D65: CSS Color 4's exact matrices (P3 to XYZ,
+// XYZ to sRGB), multiplied once.
+const P3_TO_XYZ = [
+  [608311 / 1250200, 189793 / 714400, 198249 / 1000160],
+  [35783 / 156275, 247089 / 357200, 198249 / 2500400],
+  [0, 32229 / 714400, 5220557 / 5000800],
+]
+const XYZ_TO_SRGB = [
+  [12831 / 3959, -329 / 214, -1974 / 3959],
+  [-851781 / 878810, 1648619 / 878810, 36519 / 878810],
+  [705 / 12673, -2585 / 12673, 705 / 667],
+]
+export const P3_TO_SRGB = XYZ_TO_SRGB.map((row) =>
+  [0, 1, 2].map((j) => row.reduce((sum, value, k) => sum + value * P3_TO_XYZ[k][j], 0)),
+)
+let p3Decoded
+const encodeSrgb = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+/**
+ * 8-bit Display P3 RGBA as 8-bit sRGB RGBA: each sample decoded (both use the sRGB curve), the colour
+ * taken through P3_TO_SRGB, clipped to sRGB's gamut and encoded again; alpha kept.
+ */
+export function p3ToSrgbPixels(pixels) {
+  p3Decoded ??= Float64Array.from({ length: 256 }, (_, v) => decode(v / 255))
+  const out = new Uint8ClampedArray(pixels.length)
+  const [[a, b, c], [d, e, f], [g, h, k]] = P3_TO_SRGB
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = p3Decoded[pixels[i]], gr = p3Decoded[pixels[i + 1]], bl = p3Decoded[pixels[i + 2]]
+    const sr = a * r + b * gr + c * bl, sg = d * r + e * gr + f * bl, sb = g * r + h * gr + k * bl
+    out[i] = Math.round(255 * encodeSrgb(Math.min(1, Math.max(0, sr))))
+    out[i + 1] = Math.round(255 * encodeSrgb(Math.min(1, Math.max(0, sg))))
+    out[i + 2] = Math.round(255 * encodeSrgb(Math.min(1, Math.max(0, sb))))
+    out[i + 3] = pixels[i + 3]
+  }
+  return out
 }
 // Deep source canvases avoid quantizing a browser-decoded image during geometry.
 // Delivery canvases remain explicitly 8-bit; TIFF samples never pass through Canvas.
