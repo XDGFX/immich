@@ -18,7 +18,10 @@ export async function createBackgroundDeveloper(
   let active,
     currentPack = pack,
     uploadedPack = pack,
-    closed = false;
+    closed = false,
+    // The array last sent for the worker to keep, and its token.
+    sent = null,
+    sends = 0;
   const ready = new Promise((resolve, reject) => {
     active = { resolve, reject, onProgress };
   });
@@ -104,6 +107,37 @@ export async function createBackgroundDeveloper(
       if (job.stale?.()) worker.postMessage({ kind: "cancel" });
       else job.onProgress(data.text);
     } else if (data.kind === "read") {
+      // Immich fork (Apache-2.0 §4(b) change notice): a source that hands back the same array for
+      // a region while it stands is sent once; after that the worker is told to use what it kept,
+      // and the WebGPU developer finds its input still on the device (decodeRegion).
+      const { source } = job;
+      if (
+        source.resident &&
+        data.x === 0 &&
+        data.y === 0 &&
+        data.width === source.width &&
+        data.height === source.height
+      ) {
+        try {
+          const pixels = source.read(0, 0, source.width, source.height);
+          // The worker names what it holds: a restarted worker holds nothing.
+          const kept =
+            sent?.pixels === pixels && data.held === sent.token;
+          globalThis.performance?.mark?.("engine:sent", {
+            detail: { bytes: kept ? 0 : pixels.byteLength },
+          });
+          if (kept)
+            reply({ kind: "pixels", id: data.id, token: sent.token, kept: true });
+          else {
+            sent = { pixels, token: ++sends };
+            reply({ kind: "pixels", id: data.id, token: sent.token, pixels, keep: true });
+          }
+        } catch (error) {
+          if (!closed)
+            reply({ kind: "pixels", id: data.id, error: error.message });
+        }
+        return;
+      }
       try {
         const { x, y, width, height } = data;
         let pixels;

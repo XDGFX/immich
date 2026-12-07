@@ -16,7 +16,8 @@ let cpu,
   preferGpu,
   warming = false,
   cancelled = false,
-  nextRead = 0;
+  nextRead = 0,
+  kept = null;
 const readyFamilies = new Set(),
   reads = new Map();
 // Startup owns the GPU until every family has compiled. CPU work has a separate
@@ -58,7 +59,14 @@ self.onmessage = async ({ data }) => {
   if (data.kind === "pixels") {
     const read = reads.get(data.id);
     reads.delete(data.id);
+    // Immich fork (Apache-2.0 §4(b) change notice): the array a resident source was sent as is
+    // kept, and handed back (the same object) when the page says it still stands.
+    if (data.keep) kept = { token: data.token, pixels: data.pixels };
     if (data.error) read?.reject(new Error(data.error));
+    else if (data.kept)
+      kept?.token === data.token
+        ? read?.resolve(kept.pixels)
+        : read?.reject(new Error("The worker no longer holds this source."));
     else read?.resolve(data.pixels);
     return;
   }
@@ -88,7 +96,7 @@ self.onmessage = async ({ data }) => {
           const id = ++nextRead;
           return new Promise((resolve, reject) => {
             reads.set(id, { resolve, reject });
-            self.postMessage({ kind: "read", id, x, y, width, height });
+            self.postMessage({ kind: "read", id, x, y, width, height, held: kept?.token });
           });
         },
       };

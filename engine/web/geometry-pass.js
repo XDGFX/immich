@@ -41,6 +41,8 @@ export function createGeometryPass(send, decode) {
     return {
       width,
       height,
+      // A read of the whole area hands back the same array, so a worker is sent it once.
+      resident: true,
       read(x, y, w, h) {
         if (x < area.x || y < area.y || x + w > area.x + area.width || y + h > area.y + area.height)
           throw new Error('The geometry stage was not run over this part of the frame.')

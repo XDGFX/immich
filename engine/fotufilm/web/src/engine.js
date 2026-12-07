@@ -653,6 +653,9 @@ export function pixelSource({ data, width, height }) {
   return {
     width,
     height,
+    // Immich fork (Apache-2.0 §4(b) change notice): a whole read hands back the same array while
+    // the source stands, so a background developer sends it to its worker once (background-developer.js).
+    resident: true,
     read(x, y, w, h) {
       if (x === 0 && y === 0 && w === width && h === height) return data
       const out = new data.constructor(w * h * 4)
