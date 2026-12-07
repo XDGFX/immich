@@ -16,7 +16,7 @@ import {
   runtimeAssetUrl,
   createRuntimeLoader,
   webgpuRuntimeShortfall,
-  webgpuAdapterSuffices,
+  webgpuAdapterShortfall,
 } from './runtime-assets.js'
 import {
   packedGrade,
@@ -1453,9 +1453,9 @@ export async function createDeveloper(
   let fallback = !preferGpu
     ? 'the GPU was not asked for'
     : (webgpuRuntimeShortfall(navigator.gpu, WebAssembly) ?? gpuShortfall(pack))
-  // Immich fork (Apache-2.0 §4(b) change notice): an adapter that cannot hold the kernels' bindings.
-  if (!fallback && !(await webgpuAdapterSuffices(navigator.gpu)))
-    fallback = 'the WebGPU adapter allows too few storage buffers per kernel, or there is none'
+  // Immich fork (Apache-2.0 §4(b) change notice): no adapter, a software one, or one that cannot
+  // hold the kernels' bindings.
+  if (!fallback) fallback = await webgpuAdapterShortfall(navigator.gpu)
   if (!fallback) {
     let developer
     try {

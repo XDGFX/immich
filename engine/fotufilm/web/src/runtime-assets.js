@@ -31,25 +31,34 @@ export function webgpuRuntimeShortfall(gpu, wasm) {
 // not build the pipelines, so the engine would go to the CPU before loading the module rather than
 // fail in its warm-up.
 export const WEBGPU_STORAGE_BUFFERS = 8
-let adapterSuffices
-/** Resolves whether `gpu`'s adapter allows the engine's kernels; asks once. */
-export function webgpuAdapterSuffices(gpu) {
-  adapterSuffices ??= (async () => {
+let adapterShortfall
+/**
+ * Resolves why `gpu`'s adapter will not do for the engine's kernels, in words, or null when it will;
+ * asks once. A fallback adapter (software, such as SwiftShader in a browser without GPU access)
+ * would develop slower than the CPU's own kernels, and take minutes to warm up.
+ */
+export function webgpuAdapterShortfall(gpu) {
+  adapterShortfall ??= (async () => {
     try {
       const adapter = await gpu?.requestAdapter()
-      const allowed = adapter?.limits?.maxStorageBuffersPerShaderStage ?? 0
-      if (!adapter) console.info('WebGPU offers no adapter here: developing on the CPU.')
-      else if (allowed < WEBGPU_STORAGE_BUFFERS)
-        console.info(
-          `WebGPU here allows ${allowed} storage buffers per kernel and the engine's need ` +
-            `${WEBGPU_STORAGE_BUFFERS}: developing on the CPU.`,
-        )
-      return !!adapter && allowed >= WEBGPU_STORAGE_BUFFERS
-    } catch {
-      return false
+      if (!adapter) return 'WebGPU offers no adapter here'
+      const info = adapter.info ?? {}
+      if (info.isFallbackAdapter ?? adapter.isFallbackAdapter)
+        return `the only WebGPU adapter is a software one (${[info.vendor, info.architecture].filter(Boolean).join(' ') || 'a fallback adapter'}), slower than the CPU`
+      const allowed = adapter.limits?.maxStorageBuffersPerShaderStage ?? 0
+      if (allowed < WEBGPU_STORAGE_BUFFERS)
+        return `the WebGPU adapter allows ${allowed} storage buffers per kernel and the engine needs ${WEBGPU_STORAGE_BUFFERS}`
+      return null
+    } catch (error) {
+      return `asking WebGPU for an adapter failed (${error?.message ?? error})`
     }
   })()
-  return adapterSuffices
+  return adapterShortfall
+}
+
+/** Resolves whether `gpu`'s adapter will do for the engine's kernels (webgpuAdapterShortfall). */
+export async function webgpuAdapterSuffices(gpu) {
+  return !(await webgpuAdapterShortfall(gpu))
 }
 
 export function createRuntimeLoader(resolveUrl, importModule = url => import(/* @vite-ignore */ url)) {
