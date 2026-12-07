@@ -1,8 +1,8 @@
 // Immich fork: a render on a session that already holds the frame (kept in the developer's worker
 // and on the device, background-developer.js) comes out as a fresh session renders it. One session
 // renders the D3200 raw at one exposure, another, then the first again; the last must match a
-// new session's render of the first sample for sample. Chromium develops on WebGPU, Firefox on the
-// CPU. Needs the bundle and originals/d3200.nef in the fixtures directory.
+// new session's render of the first sample for sample, on WebGPU in Chromium and Firefox. Needs the
+// bundle and originals/d3200.nef in the fixtures directory.
 import { expect, test } from '#test/medium/fixtures.ts';
 import { newEdit, toEngineRequest } from '@immich/edit-model';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ const bundle = new URL('../../static/engine/immich-engine.js', import.meta.url);
 const fixtures = process.env.IMMICH_ENGINE_FIXTURES || join(homedir(), '.cache', 'immich-engine-fixtures');
 const RAW = 'originals/d3200.nef';
 
-test('a render on a session that holds its frame matches a fresh one', async ({ page, browserName }) => {
+test('a render on a session that holds its frame matches a fresh one', async ({ page }) => {
   test.setTimeout(600_000);
   expect(existsSync(bundle), `No engine bundle at ${bundle.pathname}: copy or build static/engine`).toBe(true);
   expect(existsSync(join(fixtures, RAW)), `No ${RAW} in ${fixtures}: fetch the fixtures`).toBe(true);
@@ -74,13 +74,12 @@ test('a render on a session that holds its frame matches a fresh one', async ({ 
         againFromFresh: differing(again, fresh),
       };
     },
-    { first: at(0), second: at(1), expected: browserName === 'firefox' ? 'simd' : 'webgpu' },
+    { first: at(0), second: at(1), expected: 'webgpu' },
   );
 
-  const backend = browserName === 'firefox' ? 'simd' : 'webgpu';
-  expect(outcome.backends).toEqual([backend, backend, backend, backend]);
-  // WebGPU develops this frame as one tile, so it is kept; the CPU's tiles are read a piece at a time.
-  expect(outcome.sent).toEqual(browserName === 'firefox' ? [] : [0, 0, 0]);
+  expect(outcome.backends).toEqual(['webgpu', 'webgpu', 'webgpu', 'webgpu']);
+  // WebGPU develops this frame as one tile, so it is kept and sent nothing again.
+  expect(outcome.sent).toEqual([0, 0, 0]);
   expect(outcome.size[0]).toBe(outcome.size[2]);
   expect(outcome.size[1]).toBe(outcome.size[3]);
   // The second exposure changed the frame, so the third render did not simply repeat the last.

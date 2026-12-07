@@ -154,20 +154,26 @@ from their pixels, like these fingerprints, may be committed. Their originals an
 
 ## Browsers
 
-Checked 7 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both):
-- **Chromium and Safari:** Display P3 canvases; WebGPU where the adapter allows the kernels.
-- **Firefox:** no Display P3 canvases. The engine still renders Display P3 pixels (what the bundle
-  returns), and anything drawn into a canvas is converted to sRGB (CSS Color 4's matrix, clipped),
-  never read as sRGB.
-- **Firefox develops on the CPU** (wasm SIMD). Two kernels (the film's inhibition, colour and
-  black-and-white) bind 10 storage buffers. Cal's Firefox failed to build the colour one ("Unable to
-  derive an implicit layout"). Measured in Firefox 157 on this Mac (headed; headless offers no
-  adapter): its adapter allows 9 storage buffers per shader stage. The engine needs the adapter's
-  limit to be at least `WEBGPU_STORAGE_BUFFERS`
-  (`fotufilm/web/src/runtime-assets.js`, checked against the built module by `web/bundle.mjs`). So
-  it goes to the CPU before loading the WebGPU module and says why in the console.
-  - Explicit bind group layouts would meet the same device limit.
-  - Firefox on WebGPU would need those kernels split to bind 8 or fewer.
+Checked 8 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both):
+- **Chromium, Safari and Firefox develop on WebGPU.** No kernel binds more than 8 storage buffers,
+  WebGPU's default per shader stage, so any adapter can build them. `web/bundle.mjs` checks the
+  built module against `WEBGPU_STORAGE_BUFFERS` (`fotufilm/web/src/runtime-assets.js`), and an
+  adapter that allowed fewer would send the engine to the CPU before it loads the module.
+  - The film's inhibition kernels bound 10 until December 2026 (Firefox 157 allows 9): the
+    monochrome kernel compiled a donor layer it never uses, the film and donor curves were two
+    tables, and the donor's released value was a frame of its own.
+  - Headless Firefox offers no adapter on this Mac, so the engine config runs Firefox headed.
+- **Chromium and Safari:** Display P3 canvases; the engine renders Display P3.
+- **Firefox:** no Display P3 canvases. An 8-bit render is sRGB, encoded by the developer
+  (`immich-engine.js` `render`, which names the colour space it returns); the app draws it, names
+  the film panel's patches and labels the scopes in that space. Its clipped highlights differ
+  slightly from Display P3 converted afterwards (`web/test/engine/engine-color-space.spec.ts`).
+- **Fotufilm's own Metal host is not checked here.** Changes to the shared Halide pipeline are
+  proved on the hosts we ship (WebGPU, wasm SIMD, `immich-render` on Linux: goldens and parity),
+  not on Metal. This Mac has no Xcode (so no XCTest; its Command Line Tools' SwiftPM fails to load),
+  and no macOS Halide, without which Fotufilm's Metal tests skip. A check would need a macOS Halide
+  of the pinned LLVM and `fotufilm/tools/benchmark-native-metal.sh` changed to write its output, run
+  before and after on one frame pack.
 - **Any browser:** the editor needs a secure context (HTTPS, or `localhost`). Elsewhere the darkroom
   says so and shows the photo unedited (`EngineInsecureContextError`).
 

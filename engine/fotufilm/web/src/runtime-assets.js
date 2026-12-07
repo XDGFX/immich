@@ -18,10 +18,11 @@ export function supportsWebgpuRuntime(gpu, wasm) {
 }
 
 // Immich fork (Apache-2.0 §4(b) change notice): the most storage buffers one of the WebGPU module's
-// kernels binds (the film's inhibition kernels; engine/web/bundle.mjs checks it against the built
-// module). An adapter that allows fewer (Firefox 157's allows 9) cannot build those pipelines, so the
-// engine goes to the CPU before loading the module rather than failing in its warm-up.
-export const WEBGPU_STORAGE_BUFFERS = 10
+// kernels may bind: WebGPU's default per-stage limit, which every adapter allows
+// (engine/web/bundle.mjs checks the built module against it). An adapter that allowed fewer could
+// not build the pipelines, so the engine would go to the CPU before loading the module rather than
+// fail in its warm-up.
+export const WEBGPU_STORAGE_BUFFERS = 8
 let adapterSuffices
 /** Resolves whether `gpu`'s adapter allows the engine's kernels; asks once. */
 export function webgpuAdapterSuffices(gpu) {

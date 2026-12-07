@@ -1,7 +1,7 @@
 // Immich fork: a camera raw in the darkroom with the real engine, in each browser of the engine
 // config (Chromium and Firefox): the preview, the 1:1 view and the scopes draw, and nothing fails.
-// Firefox has no Display P3 canvases (the engine renders sRGB for it) and its WebGPU allows
-// fewer storage buffers than the kernels bind, so it develops on the CPU. Needs the bundle and
+// Firefox has no Display P3 canvases (the engine renders sRGB for it); it develops on WebGPU, as the
+// kernels bind no more storage buffers than WebGPU's default. Needs the bundle and
 // originals/d3200.nef in the fixtures directory, as darkroom-camera-profile.spec.ts does.
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
@@ -64,9 +64,9 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
   expect(shown.width).toBeGreaterThan(100);
   expect(shown.mean, `the preview is black: ${JSON.stringify(shown)}`).toBeGreaterThan(20);
   expect(shown.levels).toBeGreaterThan(50);
-  // Firefox develops on the CPU; Chromium with the WebGPU launch flags moves to the GPU once warm,
+  // Both develop on WebGPU (Firefox headed: headless offers no adapter here) once the GPU is warm,
   // which shows in the frames after it: exposure is nudged until one comes from the expected backend.
-  const expected = browserName === 'firefox' ? 'simd' : (process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu');
+  const expected = process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu';
   const exposure = page
     .locator('[data-panel="light"]')
     .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });

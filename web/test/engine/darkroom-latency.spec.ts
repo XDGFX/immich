@@ -55,8 +55,8 @@ test('a slider change, from input to the preview painted, and where its time goe
       input.dispatchEvent(new Event('change', { bubbles: true }));
       return { at, wall: Date.now() };
     }, value);
-  // Warm: until the backend settles (Chromium moves to WebGPU), then a few unmeasured changes.
-  const expected = browserName === 'firefox' ? 'simd' : (process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu');
+  // Warm: until the backend settles (each browser moves to WebGPU), then a few unmeasured changes.
+  const expected = process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu';
   for (let warm = 0; warm < 40 && (await preview.getAttribute('data-backend')) !== expected; warm++) {
     const frames = Number(await preview.getAttribute('data-frames'));
     await change(warm % 2 ? 0.05 : 0);
