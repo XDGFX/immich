@@ -967,6 +967,7 @@
   "darkroom_drag_split": "Drag to move the split",
   "darkroom_editor": "Editor",
   "darkroom_engine_failed": "The preview engine could not open this original, so it is shown unedited. Saving still works: the server renders the edit.",
+  "darkroom_engine_insecure": "The editor needs a secure connection: open Immich over HTTPS, or at localhost. Over plain http the photo is shown unedited.",
   "darkroom_engine_missing": "The preview engine is not installed, so the photo is shown unedited. Saving still works: the server renders the edit.",
   "darkroom_engine_wrong_version": "The preview engine is version {found} and this editor needs version {needed}, so the photo is shown unedited. Saving still works: the server renders the edit.",
   "darkroom_film_browser_all": "All",

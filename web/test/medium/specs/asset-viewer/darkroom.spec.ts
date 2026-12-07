@@ -274,6 +274,29 @@ test.describe('darkroom', () => {
     expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
   });
 
+  test('outside a secure context (plain http), says the editor needs HTTPS or localhost, loads no engine, still saves', async ({
+    page,
+    app,
+    api,
+  }) => {
+    await page.addInitScript(() => Object.defineProperty(globalThis, 'isSecureContext', { value: false }));
+    const loaded: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/engine/immich-engine.js')) {
+        loaded.push(request.url());
+      }
+    });
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await expect(room.preview).toHaveAttribute('data-engine', 'insecure');
+    await expect(page.getByTestId('darkroom-engine-notice')).toHaveText('darkroom_engine_insecure');
+    await expect(room.preview.locator('img[data-view="after"]')).toBeVisible();
+    expect(loaded).toEqual([]);
+    await room.save.click();
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+  });
+
   test('compares before and after in place, split and side by side', async ({ page, app }) => {
     await openEditor(page, app);
     const room = darkroom(page);

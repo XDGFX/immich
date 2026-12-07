@@ -11,6 +11,7 @@
   import { giveCameraProfile, isCameraProfileError, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
   import {
     ENGINE_API_VERSION,
+    EngineInsecureContextError,
     EngineVersionError,
     type Engine,
     type EngineBackend,
@@ -67,7 +68,7 @@
   let profileFailed = $state(false);
 
   /** Without a version-2 bundle the photo shows unedited and saving still works (the server renders). */
-  type Status = 'loading' | 'ready' | 'missing' | 'wrong-version' | 'failed';
+  type Status = 'loading' | 'ready' | 'missing' | 'wrong-version' | 'insecure' | 'failed';
   let status = $state<Status>('loading');
   let after = $state.raw<HTMLCanvasElement>();
   let before = $state.raw<HTMLCanvasElement>();
@@ -108,6 +109,8 @@
       if (error instanceof EngineVersionError) {
         foundVersion = String(error.found);
         status = 'wrong-version';
+      } else if (error instanceof EngineInsecureContextError) {
+        status = 'insecure';
       } else {
         status = 'missing';
       }
@@ -305,10 +308,12 @@
   data-profile-failed={profileFailed}
   data-process-preview={darkroom.processPreview ?? ''}
 >
-  {#if ['missing', 'wrong-version', 'failed'].includes(status)}
+  {#if ['missing', 'wrong-version', 'insecure', 'failed'].includes(status)}
     <p class="notice" role="status" data-testid="darkroom-engine-notice">
       {#if status === 'missing'}
         {$t('darkroom_engine_missing')}
+      {:else if status === 'insecure'}
+        {$t('darkroom_engine_insecure')}
       {:else if status === 'wrong-version'}
         {$t('darkroom_engine_wrong_version', { values: { found: foundVersion ?? '?', needed: ENGINE_API_VERSION } })}
       {:else}
