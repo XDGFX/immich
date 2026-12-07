@@ -72,6 +72,8 @@ export class Darkroom {
   open = $state(Object.fromEntries(PANEL_PART_NAMES.map((name) => [name, true])) as Record<PanelPartName, boolean>);
   /** A slider is being dragged: the preview may drop resolution to keep up. */
   dragging = $state(false);
+  /** The preview is drawing a change: the 1:1 view waits for it rather than share the engine. */
+  previewing = $state(false);
   /** While "Hold to compare" is held: the process version the preview renders the edit with. */
   processPreview = $state<number | null>(null);
   /** While a stock or preset is hovered: the edit the preview shows instead, never saved. */

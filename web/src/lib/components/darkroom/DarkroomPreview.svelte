@@ -231,8 +231,11 @@
   $effect(() => {
     const request = requestFor($state.snapshot(darkroom.hover ?? darkroom.edit));
     const dragging = darkroom.dragging;
-    if (status === 'ready') {
-      renderer?.request(request, dragging).catch((error: unknown) => {
+    if (status === 'ready' && renderer) {
+      darkroom.previewing = true;
+      const drawn = renderer.request(request, dragging);
+      void drawn.finally(() => (darkroom.previewing = false)).catch(() => {});
+      drawn.catch((error: unknown) => {
         console.warn('[darkroom] preview failed', error);
         // The bundle refused the profile (profile-unavailable or profile-invalid): show Camera default and say so.
         if (isCameraProfileError(error) && request.cameraProfile) {

@@ -124,6 +124,10 @@
     wanted = { request, region };
     asked += 1;
     clearTimeout(pause);
+    // The preview draws a change first; this runs again once it has.
+    if (room.previewing) {
+      return;
+    }
     // While a slider or the view itself is being dragged, wait for it to end or to rest.
     if (room.dragging || panning) {
       pause = setTimeout(render, LOUPE_PAUSE_MS);
