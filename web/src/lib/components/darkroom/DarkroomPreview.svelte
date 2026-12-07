@@ -5,10 +5,10 @@
   // engine bundle it shows Immich's preview, unedited, so the editor still works.
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
-  import { mark } from '#lib/darkroom/timing.ts';
   import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
+  import { mark } from '#lib/darkroom/timing.ts';
   import { giveCameraProfile, isCameraProfileError, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
   import {
     ENGINE_API_VERSION,

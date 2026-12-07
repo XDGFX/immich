@@ -48,7 +48,10 @@ describe('PreviewRenderer', () => {
   it('draws a drag at full resolution on a screen smaller than the interactive edge', async () => {
     const edges: number[] = [];
     const renderer = new PreviewRenderer({
-      render: (_, maxEdge) => Promise.resolve(edges.push(maxEdge)),
+      render: (_, maxEdge) => {
+        edges.push(maxEdge);
+        return Promise.resolve(maxEdge);
+      },
       fullEdge: () => 1200,
       onFrame: () => {},
       now: () => 0,

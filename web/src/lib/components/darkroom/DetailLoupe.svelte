@@ -7,9 +7,9 @@
   // been overtaken is not drawn.
   import type { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { LOUPE_PAUSE_MS, panned, regionAt, type Centre, type Size } from '#lib/darkroom/detail-region.ts';
-  import { mark } from '#lib/darkroom/timing.ts';
   import { PreviewRenderer } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
+  import { mark } from '#lib/darkroom/timing.ts';
   import type { EngineRegion, EngineRender } from '#lib/engine/engine.ts';
   import type { Edit, EngineRequest } from '@immich/edit-model';
   import { t } from 'svelte-i18n';

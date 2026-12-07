@@ -40,7 +40,9 @@ test('a slider change, from input to the preview painted, and where its time goe
   await page.keyboard.press('e');
   const preview = page.getByTestId('darkroom-preview');
   await expect(preview).toHaveAttribute('data-engine', 'ready', { timeout: 300_000 });
-  await expect.poll(async () => Number(await preview.getAttribute('data-frames')), { timeout: 300_000 }).toBeGreaterThan(0);
+  await expect
+    .poll(async () => Number(await preview.getAttribute('data-frames')), { timeout: 300_000 })
+    .toBeGreaterThan(0);
   const exposure = page
     .locator('[data-panel="light"]')
     .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
@@ -58,13 +60,17 @@ test('a slider change, from input to the preview painted, and where its time goe
   for (let warm = 0; warm < 40 && (await preview.getAttribute('data-backend')) !== expected; warm++) {
     const frames = Number(await preview.getAttribute('data-frames'));
     await change(warm % 2 ? 0.05 : 0);
-    await expect.poll(async () => Number(await preview.getAttribute('data-frames')), { timeout: 120_000 }).toBeGreaterThan(frames);
+    await expect
+      .poll(async () => Number(await preview.getAttribute('data-frames')), { timeout: 120_000 })
+      .toBeGreaterThan(frames);
     await page.waitForTimeout(1000);
   }
   for (const value of [0.05, 0]) {
     const frames = Number(await preview.getAttribute('data-frames'));
     await change(value);
-    await expect.poll(async () => Number(await preview.getAttribute('data-frames')), { timeout: 120_000 }).toBeGreaterThan(frames);
+    await expect
+      .poll(async () => Number(await preview.getAttribute('data-frames')), { timeout: 120_000 })
+      .toBeGreaterThan(frames);
     await page.waitForTimeout(2000);
   }
 
@@ -73,7 +79,9 @@ test('a slider change, from input to the preview painted, and where its time goe
     const sent = requests.length;
     const { at, wall } = await change(value);
     await expect
-      .poll(() => page.evaluate(() => performance.getEntriesByName('darkroom:preview:painted').length), { timeout: 120_000 })
+      .poll(() => page.evaluate(() => performance.getEntriesByName('darkroom:preview:painted').length), {
+        timeout: 120_000,
+      })
       .toBeGreaterThan(0);
     // Whatever else the change sets off (the 1:1 view after its pause) is caught in the next 3 s.
     await page.waitForTimeout(3000);
@@ -97,7 +105,7 @@ test('a slider change, from input to the preview painted, and where its time goe
       requests: requests.slice(sent).map((r) => `${r.at - wall} ${r.url}`),
     });
   }
-  const painted = results.map((r) => r.painted ?? Number.NaN).toSorted((a, b) => a - b);
+  const painted = results.map((r) => r.painted ?? NaN).toSorted((a, b) => a - b);
   const screen = await preview.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     return `${innerWidth}x${innerHeight}@${devicePixelRatio} preview=${Math.round(rect.width)}x${Math.round(rect.height)}`;
@@ -113,9 +121,9 @@ test('a slider change, from input to the preview painted, and where its time goe
   // A drag with the mouse, as a person makes one: about 60 moves a second for 1.5 s. For each input,
   // the lag is the time until a frame whose render began after it is painted.
   await exposure.evaluate((input: HTMLInputElement) => {
-    const inputs: number[] = [];
-    (globalThis as unknown as { inputs: number[] }).inputs = inputs;
-    input.addEventListener('input', () => inputs.push(performance.now()));
+    input.addEventListener('input', () => {
+      performance.mark('latency:input');
+    });
     performance.clearMarks();
   });
   await exposure.scrollIntoViewIfNeeded();
@@ -132,9 +140,9 @@ test('a slider change, from input to the preview painted, and where its time goe
   await page.mouse.up();
   await page.waitForTimeout(4000);
   const drag = await page.evaluate(() => {
-    const inputs = (globalThis as unknown as { inputs: number[] }).inputs;
     const marks = performance.getEntriesByType('mark');
     const at = (name: string) => marks.filter((m) => m.name === name).map((m) => m.startTime);
+    const inputs = at('latency:input');
     const renders = at('darkroom:preview:render');
     const painted = at('darkroom:preview:painted');
     const sizes = marks
@@ -143,7 +151,7 @@ test('a slider change, from input to the preview painted, and where its time goe
     const lags = inputs.map((input) => {
       const render = renders.find((r) => r >= input);
       const paint = render === undefined ? undefined : painted.find((p) => p >= render);
-      return paint === undefined ? Number.NaN : paint - input;
+      return paint === undefined ? NaN : paint - input;
     });
     const sorted = lags.toSorted((a, b) => a - b);
     const lastInput = inputs.at(-1) ?? 0;
@@ -152,8 +160,8 @@ test('a slider change, from input to the preview painted, and where its time goe
       frames: painted.filter((p) => p >= (inputs[0] ?? 0)).length,
       lagMedian: Math.round(sorted[Math.floor(sorted.length / 2)]),
       lagP90: Math.round(sorted[Math.floor(sorted.length * 0.9)]),
-      lagMax: Math.round(sorted.at(-1) ?? Number.NaN),
-      settled: Math.round((painted.at(-1) ?? Number.NaN) - lastInput),
+      lagMax: Math.round(sorted.at(-1) ?? NaN),
+      settled: Math.round((painted.at(-1) ?? NaN) - lastInput),
       sizes: [...new Set(sizes)],
       loupeRenders: at('darkroom:loupe:render').length,
       engineRenders: at('engine:render').length,
