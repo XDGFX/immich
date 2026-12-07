@@ -167,7 +167,13 @@ export const asShotWhite = (image) =>
 /// GET /original's `orientation` (README.md, "What the hosts report and serve for geometry").
 export const orientation = (image) => (Number.isInteger(image?.orientation) && image.orientation >= 1 && image.orientation <= 8 ? image.orientation : 1)
 
-export const createSession = () => new RenderSession()
+/// A render session. `onGpuReady` is called once its developer has warmed the GPU: frames drawn on
+/// the CPU until then are worth drawing again.
+export const createSession = ({ onGpuReady } = {}) => {
+  const session = new RenderSession()
+  if (onGpuReady) session.onRendererReady = onGpuReady
+  return session
+}
 
 /// Hands `canvas` (an OffscreenCanvas, from a page canvas's transferControlToOffscreen) to the
 /// session's developer, for renders with `present` to be drawn into on the GPU. Resolves whether it

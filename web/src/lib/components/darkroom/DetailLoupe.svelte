@@ -48,6 +48,8 @@
   /** Counts what has been asked for: a result with an older count is stale. */
   let asked = 0;
   let pause: ReturnType<typeof setTimeout> | undefined;
+  /** Counts the session's GPU warming up: the view is drawn again then. */
+  let gpuReady = $state(0);
 
   const ratio = () => globalThis.devicePixelRatio || 1;
   /** The preview's own request for the edit as it stands. */
@@ -82,7 +84,7 @@
       return;
     }
     const { engine, image } = source;
-    const session = engine.createSession();
+    const session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
     renderer = new PreviewRenderer<Drawn>({
       render: async (request) => {
         const started = { region: wanted!.region, asked };
@@ -118,6 +120,8 @@
   };
 
   $effect(() => {
+    // Drawn again once the GPU is warm.
+    void gpuReady;
     if (!active || !renderer || !region || !request) {
       return;
     }
