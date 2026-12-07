@@ -21,7 +21,7 @@ const encode = (value: number) => (value <= 0.0031308 ? 12.92 * value : 1.055 * 
 let decoded: Float64Array | undefined;
 
 /** 8-bit Display P3 RGBA as 8-bit sRGB RGBA, alpha kept. */
-export const p3ToSrgb = (pixels: Uint8ClampedArray | Uint8Array): Uint8ClampedArray => {
+export const p3ToSrgb = (pixels: Uint8ClampedArray | Uint8Array): Uint8ClampedArray<ArrayBuffer> => {
   decoded ??= Float64Array.from({ length: 256 }, (_, value) => decode(value / 255));
   const out = new Uint8ClampedArray(pixels.length);
   const [[a, b, c], [d, e, f], [g, h, k]] = P3_TO_SRGB;
