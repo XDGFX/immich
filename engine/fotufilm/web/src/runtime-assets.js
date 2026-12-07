@@ -17,6 +17,32 @@ export function supportsWebgpuRuntime(gpu, wasm) {
   return !!gpu && typeof wasm?.Suspending === 'function' && typeof wasm?.promising === 'function'
 }
 
+// Immich fork (Apache-2.0 §4(b) change notice): the most storage buffers one of the WebGPU module's
+// kernels binds (the film's inhibition kernels; engine/web/bundle.mjs checks it against the built
+// module). An adapter that allows fewer (Firefox's, at 8) cannot build those pipelines, so the
+// engine goes to the CPU before loading the module rather than failing in its warm-up.
+export const WEBGPU_STORAGE_BUFFERS = 10
+let adapterSuffices
+/** Resolves whether `gpu`'s adapter allows the engine's kernels; asks once. */
+export function webgpuAdapterSuffices(gpu) {
+  adapterSuffices ??= (async () => {
+    try {
+      const adapter = await gpu?.requestAdapter()
+      const allowed = adapter?.limits?.maxStorageBuffersPerShaderStage ?? 0
+      if (!adapter) console.info('WebGPU offers no adapter here: developing on the CPU.')
+      else if (allowed < WEBGPU_STORAGE_BUFFERS)
+        console.info(
+          `WebGPU here allows ${allowed} storage buffers per kernel and the engine's need ` +
+            `${WEBGPU_STORAGE_BUFFERS}: developing on the CPU.`,
+        )
+      return !!adapter && allowed >= WEBGPU_STORAGE_BUFFERS
+    } catch {
+      return false
+    }
+  })()
+  return adapterSuffices
+}
+
 export function createRuntimeLoader(resolveUrl, importModule = url => import(/* @vite-ignore */ url)) {
   const promises = new Map(), aborted = new WeakSet()
   return {

@@ -16,6 +16,7 @@ import {
   runtimeAssetUrl,
   createRuntimeLoader,
   supportsWebgpuRuntime,
+  webgpuAdapterSuffices,
 } from './runtime-assets.js'
 import {
   packedGrade,
@@ -1437,7 +1438,9 @@ export async function createDeveloper(
     preferGpu &&
     supportsWebgpuRuntime(navigator.gpu, WebAssembly) &&
     !pack.transport &&
-    !(pack.featureMask & (1 << 28))
+    !(pack.featureMask & (1 << 28)) &&
+    // Immich fork (Apache-2.0 §4(b) change notice): an adapter that cannot hold the kernels' bindings.
+    (await webgpuAdapterSuffices(navigator.gpu))
   ) {
     let developer
     try {
