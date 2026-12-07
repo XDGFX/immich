@@ -180,6 +180,8 @@ export class RenderSession {
     this.activeWork = null
     this.packs = new Map()
     this.developer = null
+    // Whether the developer has a canvas to draw `present` previews into (presentTo).
+    this.presenting = false
     this.sources = []
     this.scaledImages = []
     this.scenePacks = new WeakMap()
@@ -296,6 +298,14 @@ export class RenderSession {
         throw error
       })
     return this.developerReady
+  }
+  /** Hands `canvas`, an OffscreenCanvas, to the developer to draw `present` previews into. */
+  async presentTo(canvas) {
+    const developer = await this.renderer(null)
+    if (!developer?.presentTo) return false
+    developer.presentTo(canvas)
+    this.presenting = true
+    return true
   }
   async prepare(onProgress) {
     this.onWarmupProgress = onProgress
@@ -574,6 +584,11 @@ export class RenderSession {
     geometry = null,
     // Develops the grey ramp of tone-curve.js as this photograph would develop, for its curve.
     toneCurve = false,
+    // Draws a plain preview into the canvas given to presentTo, on the GPU, rather than reading it
+    // back: the result then has no canvas, and its printPixels are a small sample of the frame.
+    // A frame the developer cannot draw there (on the CPU, in tiles, a print frame, a selection) is
+    // read back as before.
+    present = false,
     stale = () => false,
     onProgress = () => {},
   }) {
@@ -689,8 +704,9 @@ export class RenderSession {
         stageMark('prepared', marked)
         // Immich fork: the frame, from the photograph by our geometry stage (for a viewport, its region
         // and a margin for what later stages read around it: the film's apron and the scene pass's reach).
+        // Not named `framed`, which says whether the picture takes a print frame.
         const photographEdge = geometry ? Math.max(geometry.photograph.width, geometry.photograph.height) : 1
-        const framed = async (photograph, rect = null) => {
+        const geometryFramed = async (photograph, rect = null) => {
           if (!geometry) return photograph
           const plan = geometry.planFor(Math.max(photograph.width, photograph.height) / photographEdge)
           if (!plan) return photograph
@@ -702,7 +718,7 @@ export class RenderSession {
           const x = Math.max(0, r.x - by), y = Math.max(0, r.y - by)
           return { x, y, width: Math.min(width, r.x + r.width + by) - x, height: Math.min(height, r.y + r.height + by) - y }
         }
-        const whole = await framed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
+        const whole = await geometryFramed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
         if (!whole || stale()) return null
         stageMark('framed', marked)
         // A film border shows the part of the photograph its aperture fills, and the rest of the
@@ -824,7 +840,7 @@ export class RenderSession {
             : prepared
         if (!meter || stale()) return null
         // Immich fork: the meter reads the frame after our pass, as the Linux host's does.
-        const meterScene = meter === prepared ? scene(whole) : scene(await framed(meter.source))
+        const meterScene = meter === prepared ? scene(whole) : scene(await geometryFramed(meter.source))
         // A viewport that meters nothing reads no meter: never the scene pass over its whole frame,
         // which for a region of a cropped frame does not exist beyond the region's margin.
         const meterSource = !detail || (viewport && !needsMeter)
@@ -914,11 +930,41 @@ export class RenderSession {
           stageMark('scene-passed', marked)
         }
         stageMark('develop', marked)
+        const presentable =
+          present && this.presenting && bitDepth === 8 && !viewport && !cropMode && stage === null &&
+          !difference && !encode && !comparison && !framePlan && !negative && !edit.selective?.sample
         const developed = developer
-          ? await developer.develop(developing, controls, rendering, stale, output)
+          ? await developer.develop(developing, controls, rendering, stale, { ...output, present: presentable })
           : await developNormal(developing, controls, rendering, stale, output)
         if (!developed || stale()) return null
-        stageMark('developed', marked)
+        stageMark('developed', { ...marked, ...developed.timing })
+        if (developed.presented) {
+          return {
+            viewport,
+            framePlan,
+            colorSpace,
+            presented: true,
+            sceneSource: frameCrop ? scene(whole) : source,
+            scanSource: whole,
+            // A small sample of the frame on the canvas, for what reads its pixels.
+            printPixels: developed.pixels,
+            printWidth: developed.presented.width,
+            printHeight: developed.presented.height,
+            printInset: null,
+            edit,
+            negativeRequest: null,
+            negativeMeasure,
+            canvas: null,
+            blob: null,
+            original: null,
+            elapsed: developed.elapsed,
+            renderMilliseconds: performance.now() - started,
+            delta: null,
+            backend: developer.backend,
+            width: outputWidth,
+            height: outputHeight,
+          }
+        }
         let { pixels, elapsed } = developed
         if (edit.selective?.sample && !cropMode && stage === null && !negative) {
           report('Developing selection')

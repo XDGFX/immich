@@ -19,8 +19,8 @@ export async function createBackgroundDeveloper(
     currentPack = pack,
     uploadedPack = pack,
     closed = false,
-    // The array last sent for the worker to keep, and its token.
-    sent = null,
+    // The two arrays last sent for the worker to keep, newest first, and their tokens.
+    sent = [],
     sends = 0;
   const ready = new Promise((resolve, reject) => {
     active = { resolve, reject, onProgress };
@@ -33,6 +33,10 @@ export async function createBackgroundDeveloper(
     },
     get isAborted() {
       return closed;
+    },
+    /** Hands the worker an OffscreenCanvas to draw frames asked to be presented into, on the GPU. */
+    presentTo(canvas) {
+      if (!closed) worker.postMessage({ kind: "canvas", canvas }, [canvas]);
     },
     develop(
       source,
@@ -135,16 +139,18 @@ export async function createBackgroundDeveloper(
         try {
           const pixels = source.read(0, 0, source.width, source.height);
           // The worker names what it holds: a restarted worker holds nothing.
-          const kept =
-            sent?.pixels === pixels && data.held === sent.token;
+          const kept = sent.find(
+            (item) => item.pixels === pixels && data.held?.includes(item.token),
+          );
           globalThis.performance?.mark?.("engine:sent", {
             detail: { bytes: kept ? 0 : pixels.byteLength },
           });
           if (kept)
-            reply({ kind: "pixels", id: data.id, token: sent.token, kept: true });
+            reply({ kind: "pixels", id: data.id, token: kept.token, kept: true });
           else {
-            sent = { pixels, token: ++sends };
-            reply({ kind: "pixels", id: data.id, token: sent.token, pixels, keep: true });
+            const entry = { pixels, token: ++sends };
+            sent = [entry, ...sent].slice(0, 2);
+            reply({ kind: "pixels", id: data.id, token: entry.token, pixels, keep: true });
           }
         } catch (error) {
           if (!closed)

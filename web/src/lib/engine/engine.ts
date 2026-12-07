@@ -22,6 +22,18 @@ export type EngineRender = {
   colorSpace?: EngineColorSpace;
 };
 
+/**
+A render drawn into the session's canvas on the GPU (`present`, after `presentTo`): no canvas of its
+own, and its pixels are a small sample of the frame (512 px on the long edge at most), for the scopes.
+*/
+export type EnginePresented = Omit<EngineRender, 'canvas'> & {
+  canvas: null;
+  /** The frame's size on the canvas. */
+  presented: { width: number; height: number };
+};
+
+type RenderOptions = { maxEdge?: number; onProgress?: (text: string) => void; region?: EngineRegion };
+
 export type Engine = {
   ENGINE_API_VERSION: number;
   stocks(): Promise<{ id: string; name: string }[]>;
@@ -41,13 +53,28 @@ export type Engine = {
   orientation?(image: unknown): number;
   /** `onGpuReady`: called once the session's GPU is warm, when frames drawn on the CPU are worth redrawing. */
   createSession(options?: { onGpuReady?: () => void }): unknown;
+  /**
+  Hands the session's developer a canvas (a page canvas's transferControlToOffscreen) to draw renders
+  asked to `present` into, on the GPU; resolves whether it took it. Absent from older bundles.
+  */
+  presentTo?(session: unknown, canvas: OffscreenCanvas): Promise<boolean>;
   /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
   render(
     session: unknown,
     image: unknown,
     request: object,
-    options?: { maxEdge?: number; onProgress?: (text: string) => void; region?: EngineRegion },
+    options?: RenderOptions & { present?: false },
   ): Promise<EngineRender>;
+  /**
+  With `present`, a plain preview the WebGPU developer can draw goes to the session's canvas
+  (`presentTo`); one it cannot is rendered as without.
+  */
+  render(
+    session: unknown,
+    image: unknown,
+    request: object,
+    options: RenderOptions & { present: true },
+  ): Promise<EngineRender | EnginePresented>;
   /**
   The size of the frame a request renders at full size, cropped and turned, which a region is
   given in; without a request, the photograph's.

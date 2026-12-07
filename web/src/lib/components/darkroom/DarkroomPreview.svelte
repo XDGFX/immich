@@ -4,6 +4,7 @@
   // place, a draggable split, or side by side. `\` lays the before view over any of them. Without an
   // engine bundle it shows Immich's preview, unedited, so the editor still works.
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
+  import { hasP3Canvas } from '#lib/darkroom/display-pixels.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
   import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
@@ -16,6 +17,7 @@
     EngineVersionError,
     type Engine,
     type EngineBackend,
+    type EnginePresented,
     type EngineRender,
   } from '#lib/engine/engine.ts';
   import { giveLensProfile, isLensError, supportsLensProfiles } from '#lib/engine/lens.ts';
@@ -82,6 +84,11 @@
   let foundVersion = $state<string>();
   let engine: Engine | undefined;
   let image: unknown;
+  let session: unknown;
+  /** The engine draws frames into the after view's GPU canvas (presentTo took it). */
+  let presenting = false;
+  /** The last frame went to the GPU canvas, which shows; otherwise the 2D canvas shows. */
+  let presented = $state(false);
   /** Counts the session's GPU warming up: the preview is drawn again then. */
   let gpuReady = $state(0);
   /** The edit the before view was drawn from; another version picked draws it again. */
@@ -96,7 +103,7 @@
     return Math.round(Math.max(rect?.width ?? 1600, rect?.height ?? 1600) * (globalThis.devicePixelRatio || 1));
   };
 
-  let renderer: PreviewRenderer<EngineRender & { whole: boolean }> | undefined;
+  let renderer: PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }> | undefined;
 
   onMount(async () => {
     try {
@@ -120,11 +127,16 @@
       }
       image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
       onprofile({ engine: supportsCameraProfiles(engine), failed: false });
-      const session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
-      renderer = new PreviewRenderer<EngineRender & { whole: boolean }>({
+      session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
+      renderer = new PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }>({
         render: async (request, maxEdge) => {
           mark('preview:render', { maxEdge });
-          const result = await engine!.render(session, image, request, { maxEdge });
+          // Drawn on the GPU canvas where it can be, except in crop mode: the crop overlay paints
+          // the whole frame's own pixels, not a sample of them.
+          const result =
+            presenting && darkroom.mode !== 'crop'
+              ? await engine!.render(session, image, request, { maxEdge, present: true })
+              : await engine!.render(session, image, request, { maxEdge });
           mark('preview:rendered');
           return { ...result, whole: !('crop' in request) };
         },
@@ -133,13 +145,17 @@
           resolution = drawn;
           backend = result.backend;
           frames += 1;
+          presented = result.canvas === null;
           // Each render's canvas is its own, so it is drawn on the stage as it is, not copied first.
-          after = result.canvas;
+          if (result.canvas) {
+            after = result.canvas;
+          }
           onframe(
             { pixels: result.pixels, width: result.width, height: result.height, colorSpace: result.colorSpace },
             result.whole,
           );
-          mark('preview:frame', { width: result.width, height: result.height });
+          const size = result.canvas ? result : result.presented;
+          mark('preview:frame', { width: size.width, height: size.height });
           requestAnimationFrame(() => mark('preview:painted'));
         },
       });
@@ -280,8 +296,9 @@
       if (!next) {
         return;
       }
-      // Resizing reallocates the canvas; a frame the same size reuses it, cleared.
-      const context = canvas.getContext('2d');
+      // Resizing reallocates the canvas; a frame the same size reuses it, cleared. A Display P3
+      // context where the browser has one, so a P3 render is shown in P3, not clipped to sRGB.
+      const context = canvas.getContext('2d', hasP3Canvas() ? { colorSpace: 'display-p3' } : undefined);
       if (canvas.width === next.width && canvas.height === next.height) {
         context?.clearRect(0, 0, canvas.width, canvas.height);
       } else {
@@ -292,6 +309,15 @@
     };
     update(source);
     return { update };
+  };
+
+  /** Hands the after view's GPU canvas to the engine, which draws frames into it on the GPU. */
+  const presentHere = (canvas: HTMLCanvasElement) => {
+    if (!engine?.presentTo || !session || typeof canvas.transferControlToOffscreen !== 'function') {
+      return;
+    }
+    const offscreen = canvas.transferControlToOffscreen();
+    void engine.presentTo(session, offscreen).then((took) => (presenting = took));
   };
 
   const dragSplit = (event: PointerEvent) => {
@@ -311,8 +337,14 @@
 </script>
 
 {#snippet view(which: 'before' | 'after')}
-  {#if status === 'ready'}
-    <canvas class="photo" data-view={which} use:paint={which === 'before' ? before : after}></canvas>
+  {#if status === 'ready' && which === 'after'}
+    <!-- Frames the engine draws on the GPU go to the first; frames it reads back, to the second. -->
+    <canvas class="photo" class:hidden={!presented} data-view={presented ? 'after' : 'after-gpu'} use:presentHere
+    ></canvas>
+    <canvas class="photo" class:hidden={presented} data-view={presented ? 'after-2d' : 'after'} use:paint={after}
+    ></canvas>
+  {:else if status === 'ready'}
+    <canvas class="photo" data-view={which} use:paint={before}></canvas>
   {:else}
     <img class="photo" data-view={which} src={fallback} alt={asset.originalFileName} draggable="false" />
   {/if}
@@ -403,6 +435,9 @@
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
+  }
+  .photo.hidden {
+    display: none;
   }
   .split .layer {
     position: absolute;

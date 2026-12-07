@@ -57,11 +57,15 @@ const settledPixels = async (page: Page, after = 0) => {
     }
     frames = now;
   }
-  const pixels = await page
-    .locator('canvas[data-view="after"]')
-    .evaluate((canvas: HTMLCanvasElement) => [
-      ...canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data,
-    ]);
+  const pixels = await page.locator('canvas[data-view="after"]').evaluate((canvas: HTMLCanvasElement) => {
+    // Drawn into a 2D canvas: the preview's may be a GPU canvas, which has no 2D context.
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const context = copy.getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
+    return [...context.getImageData(0, 0, copy.width, copy.height).data];
+  });
   return { frames, pixels };
 };
 
