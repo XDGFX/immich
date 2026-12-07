@@ -3,6 +3,7 @@
 // app loads at runtime (web/src/lib/engine/engine.ts). Developing runs in workers; the path it took
 // (WebGPU or the CPU's wasm SIMD) is logged to the console and returned with each render.
 import { assetUrl, decodeRGBA, loadPack } from '../fotufilm/web/src/engine.js'
+import { pageCanvasColorSpace } from '../fotufilm/web/src/canvas-color.js'
 import { CONFIG } from '../fotufilm/web/src/engine-constants.js'
 import { isRawFile } from '../fotufilm/web/src/media-types.js'
 import { importPhoto } from '../fotufilm/web/src/photo-import.js'
@@ -254,14 +255,15 @@ function applyProfile(image, name, blob) {
 /// canvas. With `region` ({ x, y, width, height } in the full-size frame, `frameSize`), only that
 /// part of the full-size render, at full size (`maxEdge` is then not read): the 1:1 view. A request
 /// that breaks the schema rejects with an EngineRequestError naming the field; one naming a camera
-/// profile this original has no usable blob for, with a CameraProfileError. An 8-bit render may ask
-/// for `colorSpace: 'srgb'`, which the developer encodes itself (its highlights differ from Display
-/// P3 converted afterwards); the result names its colour space (`colorSpace`).
+/// profile this original has no usable blob for, with a CameraProfileError. An 8-bit render is in the
+/// colour space a page canvas shows (sRGB where it has no Display P3, as in Firefox), or
+/// `colorSpace` if given; the developer encodes sRGB itself, so its clipped highlights differ from
+/// Display P3 converted afterwards. The result names its colour space (`colorSpace`).
 export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, colorSpace } = {}) {
   // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
   globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
   try {
-    const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? 'display-p3')
+    const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? pageCanvasColorSpace())
     return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace: space })
   } finally {
     globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })

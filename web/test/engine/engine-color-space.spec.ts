@@ -1,4 +1,5 @@
-// Immich fork: a render names its colour space, Display P3 unless sRGB is asked for, and an 8-bit
+// Immich fork: a render names its colour space, that of a page canvas (sRGB in Firefox) unless one is
+// asked for, and an 8-bit
 // sRGB render (the developer's own encoding) is the Display P3 render as the app converts it
 // (display-pixels.ts p3ToSrgb) but for highlights clipped in P3, which it maps otherwise: on the
 // D3200, 0.4% of values more than one level apart, at most 15 (a clipped yellow-white). It prints
@@ -84,7 +85,7 @@ test('a render names its space, and an sRGB one is the Display P3 one converted 
   }, request);
 
   console.log(`${browserName}: ${JSON.stringify(outcome)}`);
-  expect(outcome.spaces).toEqual(['display-p3', 'display-p3', 'srgb']);
+  expect(outcome.spaces).toEqual([browserName === 'firefox' ? 'srgb' : 'display-p3', 'display-p3', 'srgb']);
   expect(outcome.backends[0]).toBe(outcome.backends[1]);
   // More than one level apart: under 1% of values.
   expect(Number(outcome.overShares[0])).toBeLessThan(0.01);

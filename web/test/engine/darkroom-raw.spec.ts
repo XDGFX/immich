@@ -1,6 +1,6 @@
 // Immich fork: a camera raw in the darkroom with the real engine, in each browser of the engine
 // config (Chromium and Firefox): the preview, the 1:1 view and the scopes draw, and nothing fails.
-// Firefox has no Display P3 canvases (the engine's P3 is converted to sRGB) and its WebGPU allows
+// Firefox has no Display P3 canvases (the engine renders sRGB for it) and its WebGPU allows
 // fewer storage buffers than the kernels bind, so it develops on the CPU. Needs the bundle and
 // originals/d3200.nef in the fixtures directory, as darkroom-camera-profile.spec.ts does.
 import { Route } from '#lib/route.ts';
@@ -113,9 +113,9 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
       return lit;
     });
   expect(scopes, 'the scopes drew nothing').toBeGreaterThan(100);
-  // They name the space of the values they read: the engine's Display P3, in either browser.
+  // They name the space of the values they read: the engine renders sRGB where canvases have no P3.
   await expect(page.locator('[aria-label="darkroom_develop"]').getByTestId('scope-color-space')).toHaveText(
-    'darkroom_scope_space_p3',
+    browserName === 'firefox' ? 'darkroom_scope_space_srgb' : 'darkroom_scope_space_p3',
   );
 
   expect(failures, failures.join('\n')).toEqual([]);

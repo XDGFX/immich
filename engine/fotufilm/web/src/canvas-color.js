@@ -61,6 +61,8 @@ const pageCanvasesShowP3 = () => {
   return pageCanvasP3
 }
 const withoutP3 = (colorSpace) => colorSpace === 'display-p3' && !pageCanvasesShowP3()
+/** The colour space a page canvas shows: Display P3 where the browser has it, else sRGB (Firefox). */
+export const pageCanvasColorSpace = () => (pageCanvasesShowP3() ? 'display-p3' : 'srgb')
 export function colorContext(
   canvas,
   colorSpace = preferredCanvasColorSpace(),
