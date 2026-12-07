@@ -916,7 +916,7 @@ export class RenderSession {
           ? await developer.develop(developing, controls, rendering, stale, output)
           : await developNormal(developing, controls, rendering, stale, output)
         if (!developed || stale()) return null
-        stageMark('developed', marked)
+        stageMark('developed', { ...marked, ...developed.timing })
         let { pixels, elapsed } = developed
         if (edit.selective?.sample && !cropMode && stage === null && !negative) {
           report('Developing selection')

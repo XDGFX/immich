@@ -912,6 +912,17 @@ class Developer {
     stale = () => false,
     { bitDepth = 8, colorSpace = 'srgb', region = null, toneGrid = null } = {},
   ) {
+    // Immich fork (Apache-2.0 §4(b) change notice): where the develop's time goes, in ms, returned
+    // with the pixels for the darkroom's latency spec: before the tiles (controls, tone), reading
+    // the source (from the page, for a background developer), decoding it, the backend's calls
+    // (upload, kernels and readback), and copying the result out.
+    const timing = { setup: 0, read: 0, decode: 0, run: 0, out: 0 }
+    let clock = performance.now()
+    const lap = (step) => {
+      const now = performance.now()
+      timing[step] += now - clock
+      clock = now
+    }
     validateColorSpace(colorSpace)
     if (
       source.width !== this.width ||
@@ -987,14 +998,16 @@ class Developer {
       onProgress(`${operation} · tile ${t + 1} of ${this.tiles.length}`)
       // Let a long CPU tile show its current operation before it occupies the main thread.
       if (this.tiles.length > 1) await yieldToBrowser()
-      this.decodeRegion(
-        await source.read(region.x, region.y, region.width, region.height),
-        region,
-      )
+      lap('setup')
+      const read = await source.read(region.x, region.y, region.width, region.height)
+      lap('read')
+      this.decodeRegion(read, region)
+      lap('decode')
       if (stale()) return null
       const started = performance.now()
       const status = await this.run(region, codeValues ? undefined : { bitDepth, colorSpace })
       elapsed += performance.now() - started
+      lap('run')
       if (status === -2)
         throw new Error('no kernel was built for this stock at this size')
       if (status !== 0) throw new Error(`engine returned ${status}`)
@@ -1027,9 +1040,10 @@ class Developer {
           codeValues,
         )
       }
+      lap('out')
       if (t + 1 < this.tiles.length) await yieldToBrowser()
     }
-    return { pixels, elapsed }
+    return { pixels, elapsed, timing }
   }
 
   get isAborted() {

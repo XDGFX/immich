@@ -1,7 +1,10 @@
 // Immich fork: where a slider change's time goes in the darkroom, on the D3200 raw with the real
 // engine, in the engine config's latency projects (with LATENCY set). It reads the performance marks the darkroom
 // (lib/darkroom/timing.ts) and the engine (immich-engine.js, render-session.js) leave, and prints a
-// breakdown per change. It measures; it asserts only that every change was painted.
+// breakdown per change and the median of each step. LATENCY_CONTROL names the slider changed
+// (exposure, the default; temperature, a colour-only change; luminance, noise reduction, a scene-pass
+// change) and LATENCY_SAMPLES how many changes are measured (6). It measures; it asserts only that
+// every change was painted.
 import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
@@ -11,7 +14,43 @@ import { join } from 'node:path';
 
 const fixtures = process.env.IMMICH_ENGINE_FIXTURES || join(homedir(), '.cache', 'immich-engine-fixtures');
 const RAW = 'originals/d3200.nef';
-const CHANGES = [0.3, 0.6, 0.2, 0.5, 0.1, 0.4];
+const SPREAD = [0.3, 0.6, 0.2, 0.5, 0.1, 0.4];
+const CHANGES = Array.from({ length: Number(process.env.LATENCY_SAMPLES ?? 6) }, (_, index) => SPREAD[index % 6]);
+const CONTROL = process.env.LATENCY_CONTROL ?? 'exposure';
+
+/** The median of each step, from one change's marks (the preview's, not the 1:1 view's). */
+const steps = (marks: Mark[]) => {
+  const preview = marks.filter((m) => m.detail?.region !== true);
+  const at = (name: string) => preview.find((m) => m.name === name);
+  const between = (from: string, to: string) => {
+    const [start, end] = [at(from), at(to)];
+    return start && end ? end.at - start.at : NaN;
+  };
+  const developed = at('engine:developed')?.detail ?? {};
+  const worker = ['setup', 'read', 'decode', 'run', 'out'].map((step) => Number(developed[step] ?? NaN));
+  const inWorker = worker.reduce((sum, value) => sum + value, 0);
+  return {
+    schedule: at('darkroom:preview:render')?.at ?? NaN,
+    prepare: between('engine:render', 'engine:prepared'),
+    geometry: between('engine:prepared', 'engine:framed'),
+    scene: between('engine:framed', 'engine:scene-passed'),
+    toDevelop: between('engine:scene-passed', 'engine:develop'),
+    workerSetup: worker[0],
+    sourceRead: worker[1],
+    decode: worker[2],
+    gpuRun: worker[3],
+    copyOut: worker[4],
+    transfer: between('engine:develop', 'engine:developed') - inWorker,
+    canvas: between('engine:developed', 'engine:canvas'),
+    toFrame: between('engine:canvas', 'darkroom:preview:rendered'),
+    paint: between('darkroom:preview:rendered', 'darkroom:preview:painted'),
+    sent: Number(at('engine:sent')?.detail?.bytes ?? 0),
+  };
+};
+const median = (values: number[]) => {
+  const sorted = values.filter((value) => !Number.isNaN(value)).toSorted((a, b) => a - b);
+  return sorted.length > 0 ? Math.round(sorted[Math.floor(sorted.length / 2)] * 10) / 10 : NaN;
+};
 
 type Mark = { name: string; at: number; detail: Record<string, unknown> | null };
 
@@ -46,8 +85,8 @@ test('a slider change, from input to the preview painted, and where its time goe
   const exposure = page
     .locator('[data-panel="light"]')
     .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
-  const change = (value: number) =>
-    exposure.evaluate((input: HTMLInputElement, next) => {
+  const set = (slider: typeof exposure, value: number) =>
+    slider.evaluate((input: HTMLInputElement, next) => {
       performance.clearMarks();
       const at = performance.now();
       input.value = String(next);
@@ -55,6 +94,14 @@ test('a slider change, from input to the preview painted, and where its time goe
       input.dispatchEvent(new Event('change', { bubbles: true }));
       return { at, wall: Date.now() };
     }, value);
+  const change = (value: number) => set(exposure, value);
+  // The slider measured: exposure in stops as given, any other at that share of its range.
+  const measured =
+    CONTROL === 'exposure'
+      ? exposure
+      : page.getByRole('slider', { name: `darkroom_control_${CONTROL}`, exact: true }).first();
+  const range = await measured.evaluate((input: HTMLInputElement) => [Number(input.min), Number(input.max)]);
+  const valueAt = (share: number) => (CONTROL === 'exposure' ? share : range[0] + share * (range[1] - range[0]));
   // Warm: until the backend settles (each browser moves to WebGPU), then a few unmeasured changes.
   const expected = process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu';
   for (let warm = 0; warm < 40 && (await preview.getAttribute('data-backend')) !== expected; warm++) {
@@ -75,9 +122,10 @@ test('a slider change, from input to the preview painted, and where its time goe
   }
 
   const results = [];
-  for (const value of CHANGES) {
+  for (const share of CHANGES) {
+    const value = valueAt(share);
     const sent = requests.length;
-    const { at, wall } = await change(value);
+    const { at, wall } = await set(measured, value);
     await expect
       .poll(() => page.evaluate(() => performance.getEntriesByName('darkroom:preview:painted').length), {
         timeout: 120_000,
@@ -100,6 +148,7 @@ test('a slider change, from input to the preview painted, and where its time goe
     const first = (name: string) => marks.find((m) => m.name === name)?.at ?? null;
     results.push({
       value,
+      steps: steps(marks),
       painted: first('darkroom:preview:painted'),
       marks: marks.map((m) => `${m.at} ${m.name}${m.detail ? ' ' + JSON.stringify(m.detail) : ''}`),
       requests: requests.slice(sent).map((r) => `${r.at - wall} ${r.url}`),
@@ -111,8 +160,14 @@ test('a slider change, from input to the preview painted, and where its time goe
     return `${innerWidth}x${innerHeight}@${devicePixelRatio} preview=${Math.round(rect.width)}x${Math.round(rect.height)}`;
   });
   console.log(
-    `LATENCY ${browserName} ${screen} backend=${await preview.getAttribute('data-backend')} median=${painted[Math.floor(painted.length / 2)]} ms ` +
+    `LATENCY ${browserName} ${screen} ${CONTROL} backend=${await preview.getAttribute('data-backend')} median=${painted[Math.floor(painted.length / 2)]} ms ` +
       `all=${painted.join(',')}\n${JSON.stringify(results, null, 1)}`,
+  );
+  const names = Object.keys(results[0].steps) as (keyof ReturnType<typeof steps>)[];
+  console.log(
+    `BREAKDOWN ${browserName} ${screen} ${CONTROL} ${JSON.stringify(
+      Object.fromEntries(names.map((name) => [name, median(results.map((result) => result.steps[name]))])),
+    )}`,
   );
   for (const result of results) {
     expect(result.painted).not.toBeNull();
