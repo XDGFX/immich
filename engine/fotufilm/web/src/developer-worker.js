@@ -19,7 +19,8 @@ let cpu,
   warming = false,
   cancelled = false,
   nextRead = 0,
-  // The two sources last sent to keep, newest first: a slider's drag frame and the full one.
+  // The three sources last sent to keep, newest first: a drag's frame, its half-size fallback and
+  // the full one it returns to.
   kept = [];
 // Draws frames into the canvas the page hands over ({ kind: "canvas" }), on the GPU.
 const presenter = createPresenter();
@@ -72,7 +73,7 @@ self.onmessage = async ({ data }) => {
     reads.delete(data.id);
     // Immich fork (Apache-2.0 §4(b) change notice): the array a resident source was sent as is
     // kept, and handed back (the same object) when the page says it still stands.
-    if (data.keep) kept = [{ token: data.token, pixels: data.pixels }, ...kept].slice(0, 2);
+    if (data.keep) kept = [{ token: data.token, pixels: data.pixels }, ...kept].slice(0, 3);
     const held = data.kept && kept.find((item) => item.token === data.token);
     if (data.error) read?.reject(new Error(data.error));
     else if (data.kept)

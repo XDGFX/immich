@@ -19,7 +19,7 @@ export async function createBackgroundDeveloper(
     currentPack = pack,
     uploadedPack = pack,
     closed = false,
-    // The two arrays last sent for the worker to keep, newest first, and their tokens.
+    // The three arrays last sent for the worker to keep, newest first, and their tokens.
     sent = [],
     sends = 0;
   const ready = new Promise((resolve, reject) => {
@@ -149,7 +149,7 @@ export async function createBackgroundDeveloper(
             reply({ kind: "pixels", id: data.id, token: kept.token, kept: true });
           else {
             const entry = { pixels, token: ++sends };
-            sent = [entry, ...sent].slice(0, 2);
+            sent = [entry, ...sent].slice(0, 3);
             reply({ kind: "pixels", id: data.id, token: entry.token, pixels, keep: true });
           }
         } catch (error) {
