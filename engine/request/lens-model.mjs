@@ -80,9 +80,12 @@ export function dngWarpModel({ width, height, centre, planes }) {
  * is ours (ExifTool's formula names no unit); it matches the warp Lightroom wrote for a GH5 frame
  * to 0.03 px (lens-model.test.mjs). Null when the tag says correction is off.
  */
+/** Whether a RW2's distortion words switch a correction on: a lens that reports none clears these bits. */
+export const rw2CorrectsDistortion = (words) => (words[7] & 0xf) !== 0
+
 export function rw2DistortionModel({ width, height, words }) {
   const w = (i) => words[i] / 32768
-  if ((words[7] & 0xf) === 0) return null
+  if (!rw2CorrectsDistortion(words)) return null
   const a = w(8), b = w(4), c = w(11), scale = 1 / (1 + w(5))
   const unit = Math.hypot(width / 2, height / 2) * (1 - w(2))
   const forward = (rd) => scale * (rd + a * rd ** 3 + b * rd ** 5 + c * rd ** 7)

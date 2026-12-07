@@ -168,6 +168,8 @@
   /** Adobe lens profiles given to the engine for this original, and the profiles it refused or that could not be had. */
   let givenLenses = $state<string[]>([]);
   let failedLenses = $state<string[]>([]);
+  /** The engine refused the edit's built-in lens correction: the file carries none it can use. */
+  let builtInFailed = $state(false);
   const lensKey = (profile: LensProfile) =>
     profile.source === 'adobe'
       ? `adobe:${(profile.digest ?? profile.file ?? '').toLowerCase()}`
@@ -186,7 +188,9 @@
   photo shows with built-in correction or none rather than not at all; a refusal is reported.
   */
   const lensFor = (edit: typeof darkroom.edit) => {
-    const { lens } = lensToRender(edit.parts.lens, originalLens);
+    const rendered = lensToRender(edit.parts.lens, originalLens).lens;
+    // Once the engine has found no built-in correction in the file, it is not asked for again.
+    const lens = builtInFailed ? { ...rendered, builtIn: false } : rendered;
     const profile = profileToRender(edit.parts.lens);
     const waiting = profile?.source === 'adobe' && !givenLenses.includes(lensKey(profile));
     return profile && (waiting || failedLenses.includes(lensKey(profile))) ? { ...lens, enabled: false } : lens;
@@ -244,6 +248,11 @@
         if (refused && !failedLenses.includes(lensKey(refused))) {
           failedLenses = [...failedLenses, lensKey(refused)];
           onlensfailed?.(lensName(refused));
+        } else if (isLensError(error) && !refused && request.lens?.builtIn && !builtInFailed) {
+          // An edit that asks for the file's built-in correction where it has none: show the photo
+          // without it and say so, never a black frame.
+          builtInFailed = true;
+          onlensfailed?.($t('darkroom_lens_profile_built_in'));
         }
       });
     }

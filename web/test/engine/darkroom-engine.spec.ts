@@ -303,6 +303,27 @@ test.describe('the darkroom with the real engine', () => {
     expect(upright.width / upright.height).toBeCloseTo(SIZE.height / SIZE.width, 2);
   });
 
+  test('an edit asking for a built-in lens correction the file lacks draws the photo without it, and says so', async ({
+    page,
+    data,
+    api,
+    app,
+  }) => {
+    const plain = await openOn(page, { data, api, app }, { name: 'plain.png' });
+
+    // A PNG carries no built-in correction: the engine refuses one (LensUnavailableError). Before the
+    // fallback no frame was ever drawn, and openOn waited for one in vain.
+    const asked = await openOn(
+      page,
+      { data, api, app },
+      { name: 'asked-built-in.png', edit: editWith('built-in', (edit) => (edit.parts.lens.builtIn = true)) },
+    );
+    expect([asked.width, asked.height]).toEqual([plain.width, plain.height]);
+    expect(Math.abs(mean(asked.pixels) - mean(plain.pixels))).toBeLessThan(1);
+    await page.getByTestId('darkroom-status').click();
+    await expect(page.getByTestId('darkroom-lens-fallback')).toHaveAttribute('data-used', 'none');
+  });
+
   test('renders a lens correction, and a mask only where it selects', async ({ page, data, api, app }) => {
     const plain = await openOn(page, { data, api, app }, { name: 'plain.png' });
 

@@ -97,6 +97,14 @@ test('a RW2’s tag 0x0119 is read as sixteen int16 words, under its own magic',
   assert.ok(builtInModel(data.builtIn, 5184, 3888).distortion)
 })
 
+test('a RW2 whose tag 0x0119 switches no correction on carries no built-in correction', () => {
+  // A lens that reports none (an adapted or manual one) leaves the tag with its enable bits clear.
+  const words = [-5880, 4737, 139, 644, -69, -600, 563, -11264, -423, 590, 434, -45, 3240, 1090, 19858, -10069]
+  assert.equal(words[7] & 0xf, 0)
+  const file = tiff([{ tag: 0x0119, type: 8, values: words }, { tag: 271, type: 2, bytes: new Uint8Array([80, 0]) }], 0x55)
+  assert.equal(readLensData(file).builtIn, null)
+})
+
 test('a file with no lens data, and not a TIFF at all, give none', () => {
   assert.equal(readLensData(tiff([{ tag: 274, type: 3, values: [1] }])).builtIn, null)
   assert.equal(readLensData(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])).builtIn, null)

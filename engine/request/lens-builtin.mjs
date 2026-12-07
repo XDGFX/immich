@@ -3,7 +3,7 @@
 // DNG's WarpRectilinear and FixVignetteRadial in OpcodeList3), read from the file's bytes. Plain
 // JavaScript with no Node APIs, so the browser (from the opened file) and immich-render (from the
 // original on disk) read the same numbers.
-import { dngWarpModel, rw2DistortionModel } from './lens-model.mjs'
+import { dngWarpModel, rw2CorrectsDistortion, rw2DistortionModel } from './lens-model.mjs'
 
 const TAG = {
   subIFDs: 330, exif: 34665, orientation: 274, make: 271, model: 272, newSubfileType: 254,
@@ -136,7 +136,8 @@ export function readLensData(bytes) {
     const raw = file.raw(panasonic)
     const view = new DataView(raw.buffer, raw.byteOffset, 32)
     for (let i = 0; i < 16; i++) words[i] = view.getInt16(2 * i, true)
-    out.builtIn = { kind: 'rw2-distortion', words: Array.from(words) }
+    // A tag that switches no correction on is no built-in correction: a new edit must not ask for it.
+    if (rw2CorrectsDistortion(words)) out.builtIn = { kind: 'rw2-distortion', words: Array.from(words) }
     // A RW2 keeps its EXIF (focal length, lens) in the JPEG preview it embeds.
     const preview = all[0].get(TAG.panasonicJpgFromRaw)
     if (preview) Object.assign(out, exifOfJPEG(file.raw(preview), out))
