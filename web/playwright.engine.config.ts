@@ -20,9 +20,19 @@ export default defineConfig({
   use: {
     ...base.use,
     baseURL,
-    // WebGPU in headless Chromium, as engine/README.md launches it.
-    launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] },
   },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        browserName: 'chromium',
+        // WebGPU in headless Chromium, as engine/README.md launches it.
+        launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] },
+      },
+    },
+    // Firefox: no Display P3 canvases, and a WebGPU too small for the kernels, so the CPU.
+    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /darkroom-raw\.spec\.ts/ },
+  ],
   webServer: {
     command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort --logLevel silent`,
     url: baseURL,

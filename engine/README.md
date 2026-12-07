@@ -152,6 +152,23 @@ source `782462715729d608`.
 The fixture photos were chosen by Cal to be public (AGENTS.md), so their renders and data derived
 from their pixels, like these fingerprints, may be committed. Their originals and metadata may not.
 
+## Browsers
+
+Checked 7 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both):
+- **Chromium and Safari:** Display P3 canvases; WebGPU where the adapter allows the kernels.
+- **Firefox:** no Display P3 canvases. The engine still renders Display P3 pixels (what the bundle
+  returns), and anything drawn into a canvas is converted to sRGB (CSS Color 4's matrix, clipped),
+  never read as sRGB.
+- **Firefox develops on the CPU** (wasm SIMD). Its WebGPU adapter allows 8 storage buffers per
+  shader stage, but two kernels (the film's inhibition, colour and black-and-white) bind 10, and the
+  engine needs the adapter's limit to be at least `WEBGPU_STORAGE_BUFFERS`
+  (`fotufilm/web/src/runtime-assets.js`, checked against the built module by `web/bundle.mjs`). So
+  it goes to the CPU before loading the WebGPU module and says why in the console.
+  - Explicit bind group layouts would meet the same device limit.
+  - Firefox on WebGPU would need those kernels split to bind 8 or fewer.
+- **Any browser:** the editor needs a secure context (HTTPS, or `localhost`). Elsewhere the darkroom
+  says so and shows the photo unedited (`EngineInsecureContextError`).
+
 ## How the web app loads the engine
 
 `engine/scripts/build-wasm.sh` bundles `engine/web/immich-engine.js` with Fotufilm's browser engine
