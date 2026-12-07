@@ -1,3 +1,4 @@
+import { p3Colour } from '#lib/darkroom/display-pixels.ts';
 import { PATCHES, RAMP_STEPS, SIGNATURE_SIZE, readSignature, signaturePixels } from '#lib/darkroom/film-signature.ts';
 
 describe('film signature', () => {
@@ -7,10 +8,10 @@ describe('film signature', () => {
 
     const signature = readSignature({ pixels, width, height });
 
-    expect(signature.patches).toEqual(PATCHES.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
+    expect(signature.patches).toEqual(PATCHES.map(([r, g, b]) => p3Colour(r, g, b)));
     expect(signature.ramp).toHaveLength(RAMP_STEPS);
-    expect(signature.ramp.at(0)).toBe('rgb(0 0 0)');
-    expect(signature.ramp.at(-1)).toBe('rgb(255 255 255)');
+    expect(signature.ramp.at(0)).toBe(p3Colour(0, 0, 0));
+    expect(signature.ramp.at(-1)).toBe(p3Colour(255, 255, 255));
   });
 
   it('reads a rendering at another size by proportion', () => {
@@ -29,7 +30,7 @@ describe('film signature', () => {
     }
 
     expect(readSignature({ pixels: half, width: halfWidth, height: halfHeight }).patches).toEqual(
-      PATCHES.map(([r, g, b]) => `rgb(${r} ${g} ${b})`),
+      PATCHES.map(([r, g, b]) => p3Colour(r, g, b)),
     );
   });
 });

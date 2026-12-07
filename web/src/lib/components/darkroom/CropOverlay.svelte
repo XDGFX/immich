@@ -3,6 +3,7 @@
   // upright on screen and the photograph turns under it by the straighten angle; the quarter turns
   // and mirror are shown too. Edges and corners resize, the inside moves; the thirds show while dragging.
   import type { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
+  import { paintEnginePixels } from '#lib/darkroom/display-pixels.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { limit, move, ratioOf, resize, type Frame, type Handle } from '@immich/edit-model';
@@ -59,11 +60,7 @@
       if (!next) {
         return;
       }
-      canvas.width = next.width;
-      canvas.height = next.height;
-      canvas
-        .getContext('2d')
-        ?.putImageData(new ImageData(new Uint8ClampedArray(next.pixels), next.width, next.height), 0, 0);
+      paintEnginePixels(canvas, next);
     };
     update(source);
     return { update };

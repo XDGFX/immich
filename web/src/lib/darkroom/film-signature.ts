@@ -1,6 +1,7 @@
 // Immich fork: a film's signature for the Film panel, six colour patches and a grey ramp as that
 // film renders them. The engine develops a small source image laid out here, and the panel reads
 // the patches and the ramp back out of the result.
+import { p3Colour } from '#lib/darkroom/display-pixels.ts';
 import type { Pixels } from '#lib/darkroom/scopes.ts';
 
 /** Skin, sky, foliage, red, yellow and blue, as sRGB. */
@@ -38,9 +39,10 @@ export const signaturePixels = () => {
   return { pixels, ...SIGNATURE_SIZE };
 };
 
+/** A pixel of the engine's rendering (Display P3) as a CSS colour. */
 const colourAt = ({ pixels, width, height }: Pixels, fx: number, fy: number) => {
   const at = (Math.floor(fy * height) * width + Math.floor(fx * width)) * 4;
-  return `rgb(${pixels[at]} ${pixels[at + 1]} ${pixels[at + 2]})`;
+  return p3Colour(pixels[at], pixels[at + 1], pixels[at + 2]);
 };
 
 /** Reads the patches and ramp from a rendering of the source, at any size. */
