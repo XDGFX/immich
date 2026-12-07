@@ -1670,8 +1670,9 @@ export function linearSource(source) {
 }
 
 // Geometry and color conversion must yield while preparing a detailed preview.
+// Immich fork: up to 16 MP (from 4 MP), so a 5K screen's preview is prepared, not re-sampled per read.
 export async function prepareLinearSource(source, stale = () => false) {
-  if (source.width * source.height > 4_000_000) return source
+  if (source.width * source.height > 16_000_000) return source
   const data = new Float32Array(source.width * source.height * 4)
   const rows = Math.max(1, Math.floor(32768 / source.width))
   for (let y = 0; y < source.height; y += rows) {

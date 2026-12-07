@@ -8,6 +8,9 @@ import { createBackgroundDeveloper } from './background-developer.js'
 // Immich fork (Apache-2.0 §4(b) change notice): performance marks at a render's stages, `engine:<stage>`,
 // for the darkroom's latency spec; a mark costs microseconds.
 const stageMark = (stage, detail) => globalThis.performance?.mark?.(`engine:${stage}`, { detail })
+// Immich fork: the prepared sources a session keeps, in pixels (16 bytes each): a 5K screen's
+// preview and the reduced one a drag draws, about 260 MB.
+const SOURCE_CACHE_PIXELS = 16_000_000
 import { loadPerspective } from './perspective.js'
 import { cropSource, frameRenderEdit, stripSource } from './print-frame.js'
 import { loadPrintFrame } from './backend/browser-print-frame.js'
@@ -385,9 +388,15 @@ export class RenderSession {
     )
     if (!source) return null
     const entry = { image, key, canvas, source, original: null }
-    if (cacheSource && maxEdge <= 2400) {
+    // Immich fork: kept within a budget of pixels rather than an edge, so a 5K screen's preview is
+    // prepared once, not re-sampled from the raw on every change.
+    if (cacheSource && source.width * source.height <= SOURCE_CACHE_PIXELS) {
       this.sources.unshift(entry)
-      this.sources.length = Math.min(3, this.sources.length)
+      let pixels = 0
+      this.sources = this.sources.filter((item, index) => {
+        pixels += item.source.width * item.source.height
+        return index < 3 && (index === 0 || pixels <= SOURCE_CACHE_PIXELS)
+      })
     }
     return entry
   }
