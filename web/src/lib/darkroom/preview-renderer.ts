@@ -1,10 +1,13 @@
 // Immich fork: when the preview renders and at what size. It draws at screen resolution; while a
-// slider is dragged and the last frame missed its budget it draws at half, and the frame after the
-// slider is let go is full again. Requests that arrive during a frame collapse into the latest.
+// slider is dragged it draws no larger than INTERACTIVE_EDGE, and at half that if the last frame
+// missed its budget; the frame after the slider is let go is full again. Requests that arrive
+// during a frame collapse into the latest.
 import type { EngineRequest } from '@immich/edit-model';
 
-/** A preview frame slower than this drops resolution while a slider is dragged. */
+/** A preview frame slower than this drops resolution further while a slider is dragged. */
 export const FRAME_BUDGET_MS = 50;
+/** The long edge a drag's frames draw at most: Fotufilm Desktop's `maxInteractiveEdge`. */
+export const INTERACTIVE_EDGE = 1600;
 
 export type Resolution = 'full' | 'reduced';
 
@@ -34,10 +37,12 @@ export class PreviewRenderer<R> {
     while (this.#next) {
       const { request, dragging } = this.#next;
       this.#next = undefined;
-      const resolution: Resolution = dragging && this.#slow ? 'reduced' : 'full';
-      const edge = this.options.fullEdge();
+      const full = this.options.fullEdge();
+      const interactive = Math.min(full, INTERACTIVE_EDGE);
+      const edge = dragging ? (this.#slow ? Math.round(interactive / 2) : interactive) : full;
+      const resolution: Resolution = edge < full ? 'reduced' : 'full';
       const started = now();
-      const result = await this.options.render(request, resolution === 'reduced' ? Math.round(edge / 2) : edge);
+      const result = await this.options.render(request, edge);
       this.#slow = now() - started > FRAME_BUDGET_MS;
       this.options.onFrame(result, resolution);
     }

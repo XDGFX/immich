@@ -1,4 +1,4 @@
-import { FRAME_BUDGET_MS, PreviewRenderer } from '#lib/darkroom/preview-renderer.ts';
+import { FRAME_BUDGET_MS, INTERACTIVE_EDGE, PreviewRenderer } from '#lib/darkroom/preview-renderer.ts';
 import { newEdit, toEngineRequest } from '@immich/edit-model';
 
 const FULL_EDGE = 2000;
@@ -25,24 +25,38 @@ const withFrameTimes = (...times: number[]) => {
 };
 
 describe('PreviewRenderer', () => {
-  it('drops to half resolution while dragging once a frame misses its budget, and returns to full on release', async () => {
+  it('draws a drag at the interactive edge, halves it once a frame misses its budget, and returns to full on release', async () => {
     const { renderer, edges, resolutions } = withFrameTimes(FRAME_BUDGET_MS + 30, FRAME_BUDGET_MS + 30, 10);
 
     await renderer.request(request, true);
     await renderer.request(request, true);
     await renderer.request(request, false);
 
-    expect(edges).toEqual([FULL_EDGE, FULL_EDGE / 2, FULL_EDGE]);
-    expect(resolutions).toEqual(['full', 'reduced', 'full']);
+    expect(edges).toEqual([INTERACTIVE_EDGE, INTERACTIVE_EDGE / 2, FULL_EDGE]);
+    expect(resolutions).toEqual(['reduced', 'reduced', 'full']);
   });
 
-  it('stays at full resolution while dragging when frames keep to their budget', async () => {
+  it('stays at the interactive edge while dragging when frames keep to their budget', async () => {
     const { renderer, edges } = withFrameTimes(FRAME_BUDGET_MS - 10, FRAME_BUDGET_MS - 10);
 
     await renderer.request(request, true);
     await renderer.request(request, true);
 
-    expect(edges).toEqual([FULL_EDGE, FULL_EDGE]);
+    expect(edges).toEqual([INTERACTIVE_EDGE, INTERACTIVE_EDGE]);
+  });
+
+  it('draws a drag at full resolution on a screen smaller than the interactive edge', async () => {
+    const edges: number[] = [];
+    const renderer = new PreviewRenderer({
+      render: (_, maxEdge) => Promise.resolve(edges.push(maxEdge)),
+      fullEdge: () => 1200,
+      onFrame: () => {},
+      now: () => 0,
+    });
+
+    await renderer.request(request, true);
+
+    expect(edges).toEqual([1200]);
   });
 
   it('renders only the latest request when several arrive during a frame', async () => {
