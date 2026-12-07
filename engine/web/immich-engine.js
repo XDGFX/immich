@@ -256,6 +256,16 @@ function applyProfile(image, name, blob) {
 /// that breaks the schema rejects with an EngineRequestError naming the field; one naming a camera
 /// profile this original has no usable blob for, with a CameraProfileError.
 export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null } = {}) {
+  // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
+  globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
+  try {
+    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region })
+  } finally {
+    globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })
+  }
+}
+
+async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region }) {
   const parsed = parseEngineRequest(request)
   const { cameraProfile } = parsed
   const frame = frameSize(image, request)

@@ -5,6 +5,9 @@ import {
   validateColorSpace,
 } from './canvas-color.js'
 import { createBackgroundDeveloper } from './background-developer.js'
+// Immich fork (Apache-2.0 §4(b) change notice): performance marks at a render's stages, `engine:<stage>`,
+// for the darkroom's latency spec; a mark costs microseconds.
+const stageMark = (stage, detail) => globalThis.performance?.mark?.(`engine:${stage}`, { detail })
 import { loadPerspective } from './perspective.js'
 import { cropSource, frameRenderEdit, stripSource } from './print-frame.js'
 import { loadPrintFrame } from './backend/browser-print-frame.js'
@@ -671,6 +674,8 @@ export class RenderSession {
           viewport ? (geometry ? geometry.photograph : { width: viewport.width, height: viewport.height }) : null,
         )
         if (!prepared || stale()) return null
+        const marked = { purpose, region: !!region }
+        stageMark('prepared', marked)
         // Immich fork: the frame, from the photograph by our geometry stage (for a viewport, its region
         // and a margin for what later stages read around it: the film's apron and the scene pass's reach).
         const photographEdge = geometry ? Math.max(geometry.photograph.width, geometry.photograph.height) : 1
@@ -688,6 +693,7 @@ export class RenderSession {
         }
         const whole = await framed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
         if (!whole || stale()) return null
+        stageMark('framed', marked)
         // A film border shows the part of the photograph its aperture fills, and the rest of the
         // render is of that part.
         const framePlan = framed && !viewport
@@ -757,6 +763,7 @@ export class RenderSession {
         const plainSource = scene(scan)
         const source = detail && !region ? await passed(plainSource) : plainSource
         if (!source || stale()) return null
+        stageMark('scene-passed', marked)
         // The light over the whole strip, the photograph's own continued past its edges.
         const film = strip ? stripSource(source, strip) : source
         const sourceCanvas = plain || frameCrop ? null : prepared.canvas
@@ -893,11 +900,14 @@ export class RenderSession {
           })()
           developing = await passed(film, rect)
           if (!developing || stale()) return null
+          stageMark('scene-passed', marked)
         }
+        stageMark('develop', marked)
         const developed = developer
           ? await developer.develop(developing, controls, rendering, stale, output)
           : await developNormal(developing, controls, rendering, stale, output)
         if (!developed || stale()) return null
+        stageMark('developed', marked)
         let { pixels, elapsed } = developed
         if (edit.selective?.sample && !cropMode && stage === null && !negative) {
           report('Developing selection')
@@ -999,6 +1009,7 @@ export class RenderSession {
         }
         report(`Encoding ${purpose} image`)
         let canvas = pixelsCanvas(pixels, outputWidth, outputHeight, colorSpace)
+        stageMark('canvas', marked)
         if (framePlan) {
           report('Finishing print frame')
           canvas = await renderPrintFrame(

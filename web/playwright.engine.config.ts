@@ -7,6 +7,16 @@ import base from './playwright.config.ts';
 
 const port = 3102;
 const baseURL = `http://127.0.0.1:${port}`;
+// WebGPU in headless Chromium, as engine/README.md launches it.
+const chromium = {
+  browserName: 'chromium' as const,
+  launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] },
+};
+// The latency spec runs on a laptop's screen (a 16-inch MacBook Pro's) unless LATENCY_SCREEN names
+// another as `<width>x<height>@<ratio>` (2560x1440@2 for a 27-inch 5K display).
+const [, width, height, ratio] = /^(\d+)x(\d+)@(\d+)$/.exec(process.env.LATENCY_SCREEN ?? '1728x1117@2') ?? [];
+const laptop = { viewport: { width: Number(width), height: Number(height) }, deviceScaleFactor: Number(ratio) };
+const latency = /darkroom-latency\.spec\.ts/;
 
 export default defineConfig({
   ...base,
@@ -22,16 +32,12 @@ export default defineConfig({
     baseURL,
   },
   projects: [
-    {
-      name: 'chromium',
-      use: {
-        browserName: 'chromium',
-        // WebGPU in headless Chromium, as engine/README.md launches it.
-        launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] },
-      },
-    },
+    { name: 'chromium', use: chromium, testIgnore: latency },
     // Firefox: no Display P3 canvases, and a WebGPU too small for the kernels, so the CPU.
     { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /darkroom-raw\.spec\.ts/ },
+    { name: 'chromium-latency', use: { ...chromium, ...laptop }, testMatch: latency },
+    { name: 'firefox-latency', use: { browserName: 'firefox', ...laptop }, testMatch: latency },
+    { name: 'webkit-latency', use: { browserName: 'webkit', ...laptop }, testMatch: latency },
   ],
   webServer: {
     command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort --logLevel silent`,

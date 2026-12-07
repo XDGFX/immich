@@ -7,6 +7,7 @@
   // been overtaken is not drawn.
   import type { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { LOUPE_PAUSE_MS, panned, regionAt, type Centre, type Size } from '#lib/darkroom/detail-region.ts';
+  import { mark } from '#lib/darkroom/timing.ts';
   import { PreviewRenderer } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { EngineRegion, EngineRender } from '#lib/engine/engine.ts';
@@ -85,7 +86,10 @@
     renderer = new PreviewRenderer<Drawn>({
       render: async (request) => {
         const started = { region: wanted!.region, asked };
-        return { ...started, result: await engine.render(session, image, request, { region: started.region }) };
+        mark('loupe:render', { ...started.region });
+        const result = await engine.render(session, image, request, { region: started.region });
+        mark('loupe:rendered');
+        return { ...started, result };
       },
       fullEdge: () => 0,
       onFrame: ({ result, region: rendered, asked: count }) => {
