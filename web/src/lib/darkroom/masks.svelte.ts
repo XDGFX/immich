@@ -5,6 +5,7 @@
 // A gesture (a stroke, a gradient dragged out, a slider held) works on a draft of the masks and
 // writes the edit once, when it ends: the preview renders the edit, and must not render per point.
 import type { Darkroom, StepLabel } from '#lib/darkroom/darkroom.svelte.ts';
+import { randomId } from '#lib/utils/random-id.ts';
 import {
   BRUSH_FIELDS,
   LOCAL_ADJUSTMENTS,
@@ -104,7 +105,7 @@ export class MaskSession {
 
   constructor(darkroom: Darkroom, options: MaskSessionOptions = {}) {
     this.#darkroom = darkroom;
-    this.#newId = options.newId ?? (() => crypto.randomUUID());
+    this.#newId = options.newId ?? randomId;
     this.#maskName = options.maskName ?? ((count) => `Mask ${count}`);
     this.#copyName = options.copyName ?? ((name) => `${name} copy`);
     this.#limits = options.limits ?? MASK_LIMITS;

@@ -39,6 +39,7 @@
     seeFotufilmLightroomEditMutation,
   } from '#lib/queries/fotufilm.query.ts';
   import { getServerErrorMessage } from '#lib/utils/handle-error.ts';
+  import { randomId } from '#lib/utils/random-id.ts';
   import '@fontsource-variable/hanken-grotesk';
   import {
     EDITOR_HEARTBEAT_MS,
@@ -343,7 +344,7 @@
 
   /** Shows a version. Picking one is a step in the history; only Save makes it current. */
   const show = (entry: VersionEntry) => {
-    const newId = crypto.randomUUID();
+    const newId = randomId();
     const edit = editForEntry(entry, { newId, processVersion: currentProcess });
     if (entry.kind === 'original') {
       edit.parts.lens = automaticLensPart(originalLens);
@@ -487,7 +488,7 @@
   One session for as long as the editor is open, moving along the filmstrip included: the server holds
   back the rendered copy of every original the session has had open.
   */
-  const presenceSession = crypto.randomUUID();
+  const presenceSession = randomId();
   $effect(() => {
     const id = asset.id;
     // A missed heartbeat only lets a rendered copy be written sooner.
@@ -518,11 +519,11 @@
         applyResponse(next);
         const key = `saved:${edit.id}`;
         if (load) {
-          room.pick(edit, { key, newId: crypto.randomUUID() }, stepLabel({ kind: 'saved', key, edit, current: true }));
+          room.pick(edit, { key, newId: randomId() }, stepLabel({ kind: 'saved', key, edit, current: true }));
         } else {
           room.edit.id = edit.id;
           room.edit.name = edit.name;
-          room.loaded = { key, newId: crypto.randomUUID() };
+          room.loaded = { key, newId: randomId() };
         }
       },
       onError: (error) => {
@@ -547,7 +548,7 @@
     });
     // A fresh id that an earlier save of this session has already used is not fresh any more.
     const used = entries.some((entry) => entry.key === `saved:${darkroom!.loaded.newId}`);
-    const newId = used ? crypto.randomUUID() : darkroom.loaded.newId;
+    const newId = used ? randomId() : darkroom.loaded.newId;
     const toSave = editToSave(edit, {
       loaded,
       newId,
@@ -569,7 +570,7 @@
     }
     darkroom.processPreview = null;
     const base = loaded.kind === 'saved' ? structuredClone(loaded.edit) : ($state.snapshot(darkroom.edit) as Edit);
-    const updated = updatedProcess(base, { id: crypto.randomUUID(), current: currentProcess });
+    const updated = updatedProcess(base, { id: randomId(), current: currentProcess });
     updated.name = editName({
       film: updated.parts.film.enabled ? stockName(updated.parts.film.stock) : undefined,
       date: new Date(),

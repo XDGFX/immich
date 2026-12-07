@@ -22,7 +22,8 @@
   const axis: MixerAxis = $derived(blackAndWhite ? 'mix' : hslAxis);
 
   const setTreatment = (next: 'colour' | 'black-and-white') => {
-    if ((next === 'black-and-white') !== blackAndWhite) {
+    const toBlackAndWhite = next === 'black-and-white';
+    if (toBlackAndWhite !== blackAndWhite) {
       room.change(
         'colour',
         'blackAndWhite',

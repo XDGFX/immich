@@ -116,6 +116,14 @@ export default defineConfig(
       ],
 
       curly: 2,
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'crypto',
+          property: 'randomUUID',
+          message: 'Use randomId() from #lib/utils/random-id.ts: crypto.randomUUID is missing over plain http.',
+        },
+      ],
       // navigation-target query params must be origin-checked at the read site, not at the goto/redirect sink
       'no-restricted-syntax': [
         'error',
@@ -208,6 +216,8 @@ export default defineConfig(
     files: ['test/**/*.ts', 'src/**/*.spec.ts'],
     rules: {
       'no-empty-pattern': 'off',
+      // Tests run on localhost, a secure context.
+      'no-restricted-properties': 'off',
       'unicorn/no-document-cookie': 'off',
       'compat/compat': 'off',
       'tscompat/tscompat': 'off',
