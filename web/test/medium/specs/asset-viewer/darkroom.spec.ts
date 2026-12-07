@@ -295,6 +295,7 @@ test.describe('darkroom', () => {
     expect(loaded).toEqual([]);
     await room.save.click();
     await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
   });
 
   test('compares before and after in place, split and side by side', async ({ page, app }) => {
