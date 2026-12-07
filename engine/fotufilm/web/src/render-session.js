@@ -687,8 +687,9 @@ export class RenderSession {
         stageMark('prepared', marked)
         // Immich fork: the frame, from the photograph by our geometry stage (for a viewport, its region
         // and a margin for what later stages read around it: the film's apron and the scene pass's reach).
+        // Not named `framed`, which says whether the picture takes a print frame.
         const photographEdge = geometry ? Math.max(geometry.photograph.width, geometry.photograph.height) : 1
-        const framed = async (photograph, rect = null) => {
+        const geometryFramed = async (photograph, rect = null) => {
           if (!geometry) return photograph
           const plan = geometry.planFor(Math.max(photograph.width, photograph.height) / photographEdge)
           if (!plan) return photograph
@@ -700,7 +701,7 @@ export class RenderSession {
           const x = Math.max(0, r.x - by), y = Math.max(0, r.y - by)
           return { x, y, width: Math.min(width, r.x + r.width + by) - x, height: Math.min(height, r.y + r.height + by) - y }
         }
-        const whole = await framed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
+        const whole = await geometryFramed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
         if (!whole || stale()) return null
         stageMark('framed', marked)
         // A film border shows the part of the photograph its aperture fills, and the rest of the
@@ -822,7 +823,7 @@ export class RenderSession {
             : prepared
         if (!meter || stale()) return null
         // Immich fork: the meter reads the frame after our pass, as the Linux host's does.
-        const meterScene = meter === prepared ? scene(whole) : scene(await framed(meter.source))
+        const meterScene = meter === prepared ? scene(whole) : scene(await geometryFramed(meter.source))
         // A viewport that meters nothing reads no meter: never the scene pass over its whole frame,
         // which for a region of a cropped frame does not exist beyond the region's margin.
         const meterSource = !detail || (viewport && !needsMeter)
