@@ -81,6 +81,8 @@
   let foundVersion = $state<string>();
   let engine: Engine | undefined;
   let image: unknown;
+  /** Counts the session's GPU warming up: the preview is drawn again then. */
+  let gpuReady = $state(0);
   /** The edit the before view was drawn from; another version picked draws it again. */
   let beforeOf: unknown;
 
@@ -117,7 +119,7 @@
       }
       image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
       onprofile({ engine: supportsCameraProfiles(engine), failed: false });
-      const session = engine.createSession();
+      const session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
       renderer = new PreviewRenderer<EngineRender & { whole: boolean }>({
         render: async (request, maxEdge) => {
           mark('preview:render', { maxEdge });
@@ -231,6 +233,8 @@
   $effect(() => {
     const request = requestFor($state.snapshot(darkroom.hover ?? darkroom.edit));
     const dragging = darkroom.dragging;
+    // Drawn again once the GPU is warm: the frame drawn on the CPU before then would stay.
+    void gpuReady;
     if (status === 'ready' && renderer) {
       darkroom.previewing = true;
       const drawn = renderer.request(request, dragging);

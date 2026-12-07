@@ -65,31 +65,10 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
   expect(shown.mean, `the preview is black: ${JSON.stringify(shown)}`).toBeGreaterThan(20);
   expect(shown.levels).toBeGreaterThan(50);
   // Both develop on WebGPU (Firefox headed: headless offers no adapter here) once the GPU is warm,
-  // which shows in the frames after it: exposure is nudged until one comes from the expected backend.
+  // and the preview is drawn again then by itself: nothing here touches a control, as a person who
+  // only looks would not.
   const expected = process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu';
-  const exposure = page
-    .locator('[data-panel="light"]')
-    .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
-  let nudge = 0;
-  await expect
-    .poll(
-      async () => {
-        const backendNow = await preview.getAttribute('data-backend');
-        if (backendNow !== expected) {
-          const frames = Number(await preview.getAttribute('data-frames'));
-          nudge = nudge === 0 ? 0.1 : 0;
-          await exposure.evaluate((input: HTMLInputElement, value) => {
-            input.value = String(value);
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-          }, nudge);
-          await expect.poll(async () => Number(await preview.getAttribute('data-frames'))).toBeGreaterThan(frames);
-        }
-        return backendNow;
-      },
-      { timeout: 300_000, intervals: [5000] },
-    )
-    .toBe(expected);
+  await expect(preview).toHaveAttribute('data-backend', expected, { timeout: 300_000 });
   const backend = expected;
 
   // The 1:1 view.

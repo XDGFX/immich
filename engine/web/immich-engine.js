@@ -167,7 +167,13 @@ export const asShotWhite = (image) =>
 /// GET /original's `orientation` (README.md, "What the hosts report and serve for geometry").
 export const orientation = (image) => (Number.isInteger(image?.orientation) && image.orientation >= 1 && image.orientation <= 8 ? image.orientation : 1)
 
-export const createSession = () => new RenderSession()
+/// A render session. `onGpuReady` is called once its developer has warmed the GPU: frames drawn on
+/// the CPU until then are worth drawing again.
+export const createSession = ({ onGpuReady } = {}) => {
+  const session = new RenderSession()
+  if (onGpuReady) session.onRendererReady = onGpuReady
+  return session
+}
 
 /// The size, in pixels, of an opened original's full-size render for `request`: its crop's frame
 /// (README.md, "Version 4: geometry"), or without one the photograph. A `region` is in this frame.

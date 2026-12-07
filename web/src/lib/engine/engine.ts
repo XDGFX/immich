@@ -39,7 +39,8 @@ export type Engine = {
   `GET /original` reports it. Absent from a bundle built before the export.
   */
   orientation?(image: unknown): number;
-  createSession(): unknown;
+  /** `onGpuReady`: called once the session's GPU is warm, when frames drawn on the CPU are worth redrawing. */
+  createSession(options?: { onGpuReady?: () => void }): unknown;
   /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
   render(
     session: unknown,
