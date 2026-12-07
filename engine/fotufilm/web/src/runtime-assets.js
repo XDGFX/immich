@@ -14,7 +14,15 @@ export function relatedAssetUrl(name, parent) {
 }
 
 export function supportsWebgpuRuntime(gpu, wasm) {
-  return !!gpu && typeof wasm?.Suspending === 'function' && typeof wasm?.promising === 'function'
+  return !webgpuRuntimeShortfall(gpu, wasm)
+}
+
+/** What this context lacks to run the WebGPU module, in words, or null when it lacks nothing. */
+export function webgpuRuntimeShortfall(gpu, wasm) {
+  if (!gpu) return 'no WebGPU here (navigator.gpu is missing)'
+  if (typeof wasm?.Suspending !== 'function' || typeof wasm?.promising !== 'function')
+    return 'no WebAssembly JSPI here (WebAssembly.Suspending and promising)'
+  return null
 }
 
 // Immich fork (Apache-2.0 §4(b) change notice): the most storage buffers one of the WebGPU module's
