@@ -1082,6 +1082,7 @@
   "darkroom_lens_detected_mark": "Detected",
   "darkroom_lens_enable": "Enable profile corrections",
   "darkroom_lens_fallback": "The lens profile {profile} isn't available, so {used, select, built-in {the photo's built-in correction is} none {no lens profile is} other {{name} is}} used in its place.",
+  "darkroom_lens_fallback_built_in": "The edit asks for the photo's built-in lens correction, but the photo carries none, so it shows with no lens correction.",
   "darkroom_lens_fallback_copy": "The rendered copy beside the original {used, select, built-in {uses the photo's built-in lens correction} none {has no lens correction} other {uses {name}}} in place of {asked, select, built-in {the photo's built-in correction} other {the lens profile {profile}}}: {reason}",
   "darkroom_lens_fallback_server": "Immich's files {used, select, built-in {use the photo's built-in lens correction} none {have no lens correction} other {use {name}}} in place of {asked, select, built-in {the photo's built-in correction} other {the lens profile {profile}}}: {reason}",
   "darkroom_lens_make": "Make",

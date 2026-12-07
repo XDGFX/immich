@@ -40,8 +40,11 @@
     /** The edit's process version and the current one, when the edit's is older. */
     process: { version: number; current: number } | null;
     previewFallback: { profile: string; reason: ProfileFallbackReason } | null;
-    /** The Adobe lens profile the edit keeps that is not available, and what corrects the lens instead. */
-    lensFallback?: LensFallback | null;
+    /**
+    The Adobe lens profile the edit keeps that is not available, and what corrects the lens instead;
+    `profile` null when it was the file's built-in correction the engine found none of.
+    */
+    lensFallback?: (Omit<LensFallback, 'profile'> & { profile: string | null }) | null;
     /** The lens correction Immich's files were rendered without, and what corrected the lens instead. */
     serverLensFallback?: RenderedLensFallback | null;
     /** The lens correction the rendered copy was written without, and what corrected the lens instead. */
@@ -225,7 +228,9 @@
             data-used={lensFallback?.used}
           >
             <p class="t"><span class="mark"></span>{$t('darkroom_status_lens')}</p>
-            {#if lensFallback}
+            {#if lensFallback?.profile === null}
+              <p class="d">{$t('darkroom_lens_fallback_built_in')}</p>
+            {:else if lensFallback}
               <p class="d">
                 {$t('darkroom_lens_fallback', {
                   values: { profile: lensFallback.profile, used: lensFallback.used, name: lensFallback.usedName ?? '' },

@@ -136,7 +136,8 @@
   let engineProfiles = $state<boolean>();
   let profileFailed = $state(false);
   /** An Adobe lens profile the preview's engine could not be given, so the preview shows the photo without it. */
-  let lensFailed = $state<string | null>(null);
+  /** The lens correction the engine refused: a profile's name, or null for the file's built-in correction. */
+  let lensFailed = $state<{ profile: string | null } | null>(null);
   let versionsOpen = $state(false);
   let statusOpen = $state(false);
   let saving = $state(false);
@@ -216,7 +217,7 @@
   const lensFallback = $derived(
     darkroom
       ? (lensToRender(darkroom.edit.parts.lens, originalLens).fallback ??
-          (lensFailed === null ? null : { profile: lensFailed, used: 'none' as const, usedName: null }))
+          (lensFailed === null ? null : { profile: lensFailed.profile, used: 'none' as const, usedName: null }))
       : null,
   );
   const preview = $derived(
@@ -921,7 +922,7 @@
                 engineProfiles = state.engine;
                 profileFailed = state.failed;
               }}
-              onlensfailed={(profile) => (lensFailed = profile)}
+              onlensfailed={(profile) => (lensFailed = { profile })}
             />
           {/key}
           {#if darkroom.mode === 'crop' && cropSession}

@@ -322,6 +322,7 @@ test.describe('the darkroom with the real engine', () => {
     expect(Math.abs(mean(asked.pixels) - mean(plain.pixels))).toBeLessThan(1);
     await page.getByTestId('darkroom-status').click();
     await expect(page.getByTestId('darkroom-lens-fallback')).toHaveAttribute('data-used', 'none');
+    await expect(page.getByTestId('darkroom-lens-fallback')).toContainText('darkroom_lens_fallback_built_in');
   });
 
   test('renders a lens correction, and a mask only where it selects', async ({ page, data, api, app }) => {
