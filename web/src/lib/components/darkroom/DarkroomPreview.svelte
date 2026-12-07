@@ -138,8 +138,12 @@
           resolution = drawn;
           backend = result.backend;
           frames += 1;
-          after = copy(result.canvas);
-          onframe({ pixels: result.pixels, width: result.width, height: result.height }, result.whole);
+          // Each render's canvas is its own, so it is drawn on the stage as it is, not copied first.
+          after = result.canvas;
+          onframe(
+            { pixels: result.pixels, width: result.width, height: result.height, colorSpace: result.colorSpace },
+            result.whole,
+          );
           mark('preview:frame', { width: result.width, height: result.height });
           requestAnimationFrame(() => mark('preview:painted'));
         },

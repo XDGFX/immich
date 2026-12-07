@@ -254,18 +254,21 @@ function applyProfile(image, name, blob) {
 /// canvas. With `region` ({ x, y, width, height } in the full-size frame, `frameSize`), only that
 /// part of the full-size render, at full size (`maxEdge` is then not read): the 1:1 view. A request
 /// that breaks the schema rejects with an EngineRequestError naming the field; one naming a camera
-/// profile this original has no usable blob for, with a CameraProfileError.
-export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null } = {}) {
+/// profile this original has no usable blob for, with a CameraProfileError. An 8-bit render may ask
+/// for `colorSpace: 'srgb'`, which the developer encodes itself (its highlights differ from Display
+/// P3 converted afterwards); the result names its colour space (`colorSpace`).
+export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, colorSpace } = {}) {
   // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
   globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
   try {
-    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region })
+    const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? 'display-p3')
+    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace: space })
   } finally {
     globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })
   }
 }
 
-async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region }) {
+async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace }) {
   const parsed = parseEngineRequest(request)
   const { cameraProfile } = parsed
   const frame = frameSize(image, request)
@@ -301,7 +304,7 @@ async function renderMarked(session, image, request, { maxEdge, onProgress, bitD
     viewport: region ? { width: frame.width, height: frame.height, region } : null,
     comparison: false,
     encode: false,
-    colorSpace: 'display-p3',
+    colorSpace,
     bitDepth,
     onProgress,
     scenePass,
@@ -309,12 +312,13 @@ async function renderMarked(session, image, request, { maxEdge, onProgress, bitD
   })
   if (!result) throw Object.assign(new Error('The render was superseded.'), { superseded: true })
   if (bitDepth === 16)
-    return { canvas: null, pixels: result.pixels, width: result.width, height: result.height, backend: result.backend }
+    return { canvas: null, pixels: result.pixels, width: result.width, height: result.height, backend: result.backend, colorSpace }
   return {
     canvas: result.canvas,
     pixels: result.printPixels,
     width: result.printWidth,
     height: result.printHeight,
     backend: result.backend,
+    colorSpace,
   }
 }

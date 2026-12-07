@@ -1,4 +1,4 @@
-import { P3_TO_SRGB, p3Colour, p3ToSrgb } from '#lib/darkroom/display-pixels.ts';
+import { P3_TO_SRGB, engineColour, p3ToSrgb, paintEnginePixels } from '#lib/darkroom/display-pixels.ts';
 
 describe('engine pixels where the browser has only sRGB canvases', () => {
   it('keeps white and neutral greys, and alpha', () => {
@@ -18,7 +18,20 @@ describe('engine pixels where the browser has only sRGB canvases', () => {
     expect([...p3ToSrgb(Uint8ClampedArray.from([0, 255, 0, 255]))]).toEqual([0, 255, 0, 255]);
   });
 
-  it('names a pixel as a Display P3 CSS colour, for the browser to convert', () => {
-    expect(p3Colour(255, 0, 51)).toBe('color(display-p3 1.0000 0.0000 0.2000)');
+  it('names a pixel as a CSS colour in its own space, for the browser to convert', () => {
+    expect(engineColour(255, 0, 51)).toBe('color(display-p3 1.0000 0.0000 0.2000)');
+    expect(engineColour(255, 0, 51, 'srgb')).toBe('color(srgb 1.0000 0.0000 0.2000)');
+  });
+
+  it('draws sRGB pixels as they are', () => {
+    const canvas = document.createElement('canvas');
+    paintEnginePixels(canvas, {
+      pixels: Uint8ClampedArray.from([200, 100, 50, 255]),
+      width: 1,
+      height: 1,
+      colorSpace: 'srgb',
+    });
+
+    expect([...canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data]).toEqual([200, 100, 50, 255]);
   });
 });

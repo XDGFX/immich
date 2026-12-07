@@ -9,12 +9,17 @@ export const ENGINE_API_VERSION = 6;
 /** Which developer ran a render: WebGPU, or the CPU's wasm SIMD (or its scalar reference). */
 export type EngineBackend = 'webgpu' | 'simd' | 'reference';
 
+/** The colour space of a render's pixels: Display P3, or sRGB where page canvases have no P3 (Firefox). */
+export type EngineColorSpace = 'display-p3' | 'srgb';
+
 export type EngineRender = {
   canvas: HTMLCanvasElement;
   pixels: Uint8ClampedArray;
   width: number;
   height: number;
   backend: EngineBackend;
+  /** Absent from a bundle older than this field: its pixels are Display P3. */
+  colorSpace?: EngineColorSpace;
 };
 
 export type Engine = {

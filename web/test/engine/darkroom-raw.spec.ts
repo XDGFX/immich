@@ -113,6 +113,10 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
       return lit;
     });
   expect(scopes, 'the scopes drew nothing').toBeGreaterThan(100);
+  // They name the space of the values they read: the engine's Display P3, in either browser.
+  await expect(page.locator('[aria-label="darkroom_develop"]').getByTestId('scope-color-space')).toHaveText(
+    'darkroom_scope_space_p3',
+  );
 
   expect(failures, failures.join('\n')).toEqual([]);
   // What it looked like, beside the test's results (test-results/, not committed).

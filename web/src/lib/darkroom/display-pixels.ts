@@ -1,6 +1,9 @@
-// The engine's pixels (EngineRender.pixels) are 8-bit Display P3. Drawn as they are on a Display P3
-// canvas where the browser has one; where it has only sRGB canvases (Firefox) they are converted,
-// never read as sRGB: decoded, taken through CSS Color 4's exact P3-to-sRGB matrix, clipped, encoded.
+// The engine's pixels (EngineRender.pixels) are 8-bit, in the colour space the render names: Display
+// P3 where page canvases have it, sRGB where they have not (Firefox; the engine encodes it). Drawn
+// as they are on a canvas of that space. Display P3 pixels on a browser with only sRGB canvases (a
+// bundle that predates the field) are converted, never read as sRGB: decoded, taken through CSS
+// Color 4's exact P3-to-sRGB matrix, clipped, encoded.
+import type { EngineColorSpace } from '#lib/engine/engine.ts';
 
 const P3_TO_XYZ = [
   [608_311 / 1_250_200, 189_793 / 714_400, 198_249 / 1_000_160],
@@ -58,11 +61,18 @@ export const hasP3Canvas = (): boolean => {
 /** Draws engine pixels into `canvas`, sized to them. */
 export const paintEnginePixels = (
   canvas: HTMLCanvasElement,
-  { pixels, width, height }: { pixels: Uint8ClampedArray | Uint8Array; width: number; height: number },
+  {
+    pixels,
+    width,
+    height,
+    colorSpace = 'display-p3',
+  }: { pixels: Uint8ClampedArray | Uint8Array; width: number; height: number; colorSpace?: EngineColorSpace },
 ) => {
   canvas.width = width;
   canvas.height = height;
-  if (hasP3Canvas()) {
+  if (colorSpace === 'srgb') {
+    canvas.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0);
+  } else if (hasP3Canvas()) {
     canvas
       .getContext('2d', { colorSpace: 'display-p3' })
       ?.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height, { colorSpace: 'display-p3' }), 0, 0);
@@ -71,6 +81,6 @@ export const paintEnginePixels = (
   }
 };
 
-/** One engine pixel as a CSS colour: the browser converts it. */
-export const p3Colour = (red: number, green: number, blue: number) =>
-  `color(display-p3 ${(red / 255).toFixed(4)} ${(green / 255).toFixed(4)} ${(blue / 255).toFixed(4)})`;
+/** One engine pixel as a CSS colour in its own space: the browser converts it. */
+export const engineColour = (red: number, green: number, blue: number, colorSpace: EngineColorSpace = 'display-p3') =>
+  `color(${colorSpace} ${(red / 255).toFixed(4)} ${(green / 255).toFixed(4)} ${(blue / 255).toFixed(4)})`;

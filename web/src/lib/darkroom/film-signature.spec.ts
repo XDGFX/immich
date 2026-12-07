@@ -1,4 +1,4 @@
-import { p3Colour } from '#lib/darkroom/display-pixels.ts';
+import { engineColour } from '#lib/darkroom/display-pixels.ts';
 import { PATCHES, RAMP_STEPS, SIGNATURE_SIZE, readSignature, signaturePixels } from '#lib/darkroom/film-signature.ts';
 
 describe('film signature', () => {
@@ -8,10 +8,19 @@ describe('film signature', () => {
 
     const signature = readSignature({ pixels, width, height });
 
-    expect(signature.patches).toEqual(PATCHES.map(([r, g, b]) => p3Colour(r, g, b)));
+    expect(signature.patches).toEqual(PATCHES.map(([r, g, b]) => engineColour(r, g, b)));
     expect(signature.ramp).toHaveLength(RAMP_STEPS);
-    expect(signature.ramp.at(0)).toBe(p3Colour(0, 0, 0));
-    expect(signature.ramp.at(-1)).toBe(p3Colour(255, 255, 255));
+    expect(signature.ramp.at(0)).toBe(engineColour(0, 0, 0));
+    expect(signature.ramp.at(-1)).toBe(engineColour(255, 255, 255));
+  });
+
+  it('names the patches in the colour space the rendering is in', () => {
+    const { width, height } = SIGNATURE_SIZE;
+    const { pixels } = signaturePixels();
+
+    const signature = readSignature({ pixels, width, height, colorSpace: 'srgb' });
+
+    expect(signature.patches).toEqual(PATCHES.map(([r, g, b]) => engineColour(r, g, b, 'srgb')));
   });
 
   it('reads a rendering at another size by proportion', () => {
@@ -30,7 +39,7 @@ describe('film signature', () => {
     }
 
     expect(readSignature({ pixels: half, width: halfWidth, height: halfHeight }).patches).toEqual(
-      PATCHES.map(([r, g, b]) => p3Colour(r, g, b)),
+      PATCHES.map(([r, g, b]) => engineColour(r, g, b)),
     );
   });
 });

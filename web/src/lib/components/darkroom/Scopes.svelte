@@ -128,6 +128,14 @@
   </div>
   <div class="screen">
     <canvas bind:this={canvas} width={WIDTH} height={HEIGHT}></canvas>
+    {#if frame}
+      <!-- The values read are the frame's own: Display P3, or sRGB where the browser has no P3 (Firefox). -->
+      <span class="readout space" data-testid="scope-color-space" title={$t('darkroom_scope_space')}>
+        {(frame.colorSpace ?? 'display-p3') === 'srgb'
+          ? $t('darkroom_scope_space_srgb')
+          : $t('darkroom_scope_space_p3')}
+      </span>
+    {/if}
     {#if clipped}
       <span class="readout shadows" class:clipped={clipped.shadows > 0} title={$t('darkroom_clipped_shadows')}>
         {formatShare(clipped.shadows)}
@@ -175,6 +183,11 @@
     left: 6px;
   }
   .highlights {
+    right: 6px;
+  }
+  .space {
+    top: 4px;
+    bottom: auto;
     right: 6px;
   }
 </style>

@@ -36,7 +36,11 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: chromium, testIgnore: latency },
     // Firefox: no Display P3 canvases, and a WebGPU too small for the kernels, so the CPU.
-    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /(darkroom-raw|engine-resident)\.spec\.ts/ },
+    {
+      name: 'firefox',
+      use: { browserName: 'firefox' },
+      testMatch: /(darkroom-raw|engine-resident|engine-color-space)\.spec\.ts/,
+    },
     ...(process.env.LATENCY
       ? [
           { name: 'chromium-latency', use: { ...chromium, ...laptop }, testMatch: latency },

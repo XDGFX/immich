@@ -1,8 +1,10 @@
 // Immich fork: what the scopes draw, from a preview's RGBA8 pixels. Pure, so it is tested alone.
+import type { EngineColorSpace } from '#lib/engine/engine.ts';
 
 export type ScopeKind = 'histogram' | 'waveform' | 'parade' | 'vectorscope';
 
-export type Pixels = { pixels: Uint8ClampedArray; width: number; height: number };
+/** RGBA8 pixels; an engine render's carry its colour space (absent: Display P3). */
+export type Pixels = { pixels: Uint8ClampedArray; width: number; height: number; colorSpace?: EngineColorSpace };
 
 /** Every pixel is read below this count; above it, pixels are sampled evenly. */
 export const SCOPE_SAMPLES = 250_000;
