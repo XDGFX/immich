@@ -93,14 +93,6 @@
     return Math.round(Math.max(rect?.width ?? 1600, rect?.height ?? 1600) * (globalThis.devicePixelRatio || 1));
   };
 
-  const copy = (source: HTMLCanvasElement) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = source.width;
-    canvas.height = source.height;
-    canvas.getContext('2d')?.drawImage(source, 0, 0);
-    return canvas;
-  };
-
   let renderer: PreviewRenderer<EngineRender & { whole: boolean }> | undefined;
 
   onMount(async () => {
@@ -266,7 +258,7 @@
     const session = engine!.createSession();
     void engine!
       .render(session, image, requestFor(darkroom.opened), { maxEdge: fullEdge() })
-      .then((result) => (before = copy(result.canvas)));
+      .then((result) => (before = result.canvas));
   });
 
   const paint = (canvas: HTMLCanvasElement, source: HTMLCanvasElement | undefined) => {
@@ -274,9 +266,15 @@
       if (!next) {
         return;
       }
-      canvas.width = next.width;
-      canvas.height = next.height;
-      canvas.getContext('2d')?.drawImage(next, 0, 0);
+      // Resizing reallocates the canvas; a frame the same size reuses it, cleared.
+      const context = canvas.getContext('2d');
+      if (canvas.width === next.width && canvas.height === next.height) {
+        context?.clearRect(0, 0, canvas.width, canvas.height);
+      } else {
+        canvas.width = next.width;
+        canvas.height = next.height;
+      }
+      context?.drawImage(next, 0, 0);
     };
     update(source);
     return { update };
