@@ -159,8 +159,10 @@ Checked 7 Dec 2026 (`web/test/engine/darkroom-raw.spec.ts` runs a raw in both):
 - **Firefox:** no Display P3 canvases. The engine still renders Display P3 pixels (what the bundle
   returns), and anything drawn into a canvas is converted to sRGB (CSS Color 4's matrix, clipped),
   never read as sRGB.
-- **Firefox develops on the CPU** (wasm SIMD). Its WebGPU adapter allows 8 storage buffers per
-  shader stage, but two kernels (the film's inhibition, colour and black-and-white) bind 10, and the
+- **Firefox develops on the CPU** (wasm SIMD). Two kernels (the film's inhibition, colour and
+  black-and-white) bind 10 storage buffers. Cal's Firefox failed to build the colour one ("Unable to
+  derive an implicit layout"), which fits an adapter allowing fewer than 10 per shader stage (the
+  specification's floor is 8; not measured here, since headless Firefox offers no adapter). The
   engine needs the adapter's limit to be at least `WEBGPU_STORAGE_BUFFERS`
   (`fotufilm/web/src/runtime-assets.js`, checked against the built module by `web/bundle.mjs`). So
   it goes to the CPU before loading the WebGPU module and says why in the console.
