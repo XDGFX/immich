@@ -40,7 +40,9 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
       engine.push(text);
     }
   });
-  page.on('pageerror', (error) => failures.push(error.message));
+  page.on('pageerror', (error) => {
+    failures.push(error.message);
+  });
 
   const bytes = new Uint8Array(readFileSync(join(fixtures, RAW)));
   const asset = factory.asset({ originalFileName: 'DSC_0001.NEF', originalPath: '/photos/DSC_0001.NEF' });
@@ -65,7 +67,9 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
   // Firefox develops on the CPU; Chromium with the WebGPU launch flags moves to the GPU once warm,
   // which shows in the frames after it: exposure is nudged until one comes from the expected backend.
   const expected = browserName === 'firefox' ? 'simd' : (process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu');
-  const exposure = page.locator('[data-panel="light"]').getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
+  const exposure = page
+    .locator('[data-panel="light"]')
+    .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
   let nudge = 0;
   await expect
     .poll(
@@ -113,5 +117,7 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
   expect(failures, failures.join('\n')).toEqual([]);
   // What it looked like, beside the test's results (test-results/, not committed).
   await page.screenshot({ path: test.info().outputPath(`darkroom-${browserName}.png`) });
-  console.log(`${browserName}: preview ${shown.width}x${shown.height} mean ${shown.mean.toFixed(1)}, 1:1 mean ${detail.mean.toFixed(1)}, backend ${backend}; ${engine.join(' | ')}`);
+  console.log(
+    `${browserName}: preview ${shown.width}x${shown.height} mean ${shown.mean.toFixed(1)}, 1:1 mean ${detail.mean.toFixed(1)}, backend ${backend}; ${engine.join(' | ')}`,
+  );
 });

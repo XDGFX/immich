@@ -37,7 +37,9 @@ describe('loadEngine outside a secure context', () => {
   it('refuses before loading anything: the editor needs HTTPS or localhost', async () => {
     vi.stubGlobal('isSecureContext', false);
     // A bundle that would load: the refusal comes first.
-    const error = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 6;')).catch((error_: unknown) => error_);
+    const error = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 6;')).catch(
+      (error_: unknown) => error_,
+    );
 
     expect(error).toBeInstanceOf(EngineInsecureContextError);
     expect((error as Error).message).toMatch(/HTTPS or on localhost/);

@@ -75,9 +75,9 @@ export class EngineVersionError extends Error {
 }
 
 /**
- * A page that is not a secure context (plain http to anything but localhost): the engine's workers
- * hash with `crypto.subtle` and WebGPU needs one, so the editor cannot run there.
- */
+A page that is not a secure context (plain http to anything but localhost): the engine's workers
+hash with `crypto.subtle` and WebGPU needs one, so the editor cannot run there.
+*/
 export class EngineInsecureContextError extends Error {
   constructor() {
     super('The editor needs a secure context: open Immich over HTTPS or on localhost.');
@@ -86,7 +86,7 @@ export class EngineInsecureContextError extends Error {
 }
 
 export const loadEngine = async (url = ENGINE_URL): Promise<Engine> => {
-  if (globalThis.isSecureContext === false) {
+  if (typeof isSecureContext === 'boolean' && !isSecureContext) {
     throw new EngineInsecureContextError();
   }
   let engine: Engine;

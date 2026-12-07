@@ -16,8 +16,8 @@ export const P3_TO_SRGB = XYZ_TO_SRGB.map((row) =>
   [0, 1, 2].map((column) => row.reduce((sum, value, k) => sum + value * P3_TO_XYZ[k][column], 0)),
 );
 
-const decode = (value: number) => (value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-const encode = (value: number) => (value <= 0.003_130_8 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
+const decode = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+const encode = (value: number) => (value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
 let decoded: Float64Array | undefined;
 
 /** 8-bit Display P3 RGBA as 8-bit sRGB RGBA, alpha kept. */
@@ -46,6 +46,7 @@ export const hasP3Canvas = (): boolean => {
       const context = document.createElement('canvas').getContext('2d', { colorSpace: 'display-p3' });
       p3Canvas =
         context?.getContextAttributes?.().colorSpace === 'display-p3' &&
+        // eslint-disable-next-line tscompat/tscompat -- the feature check itself: Firefox has no colorSpace.
         new ImageData(1, 1, { colorSpace: 'display-p3' }).colorSpace === 'display-p3';
     } catch {
       p3Canvas = false;
