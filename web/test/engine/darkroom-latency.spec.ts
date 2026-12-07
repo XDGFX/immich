@@ -1,5 +1,5 @@
 // Immich fork: where a slider change's time goes in the darkroom, on the D3200 raw with the real
-// engine, in each browser of the engine config. It reads the performance marks the darkroom
+// engine, in the engine config's latency projects (with LATENCY set). It reads the performance marks the darkroom
 // (lib/darkroom/timing.ts) and the engine (immich-engine.js, render-session.js) leave, and prints a
 // breakdown per change. It measures; it asserts only that every change was painted.
 import { Route } from '#lib/route.ts';

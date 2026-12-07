@@ -12,8 +12,10 @@ const chromium = {
   browserName: 'chromium' as const,
   launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] },
 };
-// The latency spec runs on a laptop's screen (a 16-inch MacBook Pro's) unless LATENCY_SCREEN names
-// another as `<width>x<height>@<ratio>` (2560x1440@2 for a 27-inch 5K display).
+// The latency spec measures rather than checks, so its projects exist only with LATENCY set
+// (`LATENCY=1 pnpm run test:engine --project chromium-latency`). It runs on a laptop's screen (a
+// 16-inch MacBook Pro's) unless LATENCY_SCREEN names another as `<width>x<height>@<ratio>`
+// (2560x1440@2 for a 27-inch 5K display). WebKit's page crashes on teardown, after the measurement.
 const [, width, height, ratio] = /^(\d+)x(\d+)@(\d+)$/.exec(process.env.LATENCY_SCREEN ?? '1728x1117@2') ?? [];
 const laptop = { viewport: { width: Number(width), height: Number(height) }, deviceScaleFactor: Number(ratio) };
 const latency = /darkroom-latency\.spec\.ts/;
@@ -35,9 +37,13 @@ export default defineConfig({
     { name: 'chromium', use: chromium, testIgnore: latency },
     // Firefox: no Display P3 canvases, and a WebGPU too small for the kernels, so the CPU.
     { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /darkroom-raw\.spec\.ts/ },
-    { name: 'chromium-latency', use: { ...chromium, ...laptop }, testMatch: latency },
-    { name: 'firefox-latency', use: { browserName: 'firefox', ...laptop }, testMatch: latency },
-    { name: 'webkit-latency', use: { browserName: 'webkit', ...laptop }, testMatch: latency },
+    ...(process.env.LATENCY
+      ? [
+          { name: 'chromium-latency', use: { ...chromium, ...laptop }, testMatch: latency },
+          { name: 'firefox-latency', use: { browserName: 'firefox' as const, ...laptop }, testMatch: latency },
+          { name: 'webkit-latency', use: { browserName: 'webkit' as const, ...laptop }, testMatch: latency },
+        ]
+      : []),
   ],
   webServer: {
     command: `pnpm exec vite dev --host 127.0.0.1 --port ${port} --strictPort --logLevel silent`,
