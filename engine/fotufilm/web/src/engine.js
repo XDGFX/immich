@@ -76,12 +76,14 @@ export async function measuredTone(
   balance = whiteBalanceGains(controls.temperature, controls.tint),
 ) {
   const key = JSON.stringify([controls.ev || 0, ...balance])
-  const cached = preparedSources.has(source)
-    ? toneMeasurements.get(source)
-    : null
+  // Immich fork (Apache-2.0 §4(b) change notice): a resident source (the scene pass's, the
+  // geometry stage's) never changes either, so a change that leaves exposure and balance alone
+  // does not meter it again.
+  const keeps = preparedSources.has(source) || source.resident === true
+  const cached = keeps ? toneMeasurements.get(source) : null
   if (cached?.key === key) return cached.grid
   const grid = await measureTone(source, controls, decodeRGBA, balance)
-  if (preparedSources.has(source)) toneMeasurements.set(source, { key, grid })
+  if (keeps) toneMeasurements.set(source, { key, grid })
   return grid
 }
 
