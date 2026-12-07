@@ -17,7 +17,8 @@ let cpu,
   warming = false,
   cancelled = false,
   nextRead = 0,
-  kept = null;
+  // The two sources last sent to keep, newest first: a slider's drag frame and the full one.
+  kept = [];
 const readyFamilies = new Set(),
   reads = new Map();
 // Startup owns the GPU until every family has compiled. CPU work has a separate
@@ -61,11 +62,12 @@ self.onmessage = async ({ data }) => {
     reads.delete(data.id);
     // Immich fork (Apache-2.0 §4(b) change notice): the array a resident source was sent as is
     // kept, and handed back (the same object) when the page says it still stands.
-    if (data.keep) kept = { token: data.token, pixels: data.pixels };
+    if (data.keep) kept = [{ token: data.token, pixels: data.pixels }, ...kept].slice(0, 2);
+    const held = data.kept && kept.find((item) => item.token === data.token);
     if (data.error) read?.reject(new Error(data.error));
     else if (data.kept)
-      kept?.token === data.token
-        ? read?.resolve(kept.pixels)
+      held
+        ? read?.resolve(held.pixels)
         : read?.reject(new Error("The worker no longer holds this source."));
     else read?.resolve(data.pixels);
     return;
@@ -96,7 +98,7 @@ self.onmessage = async ({ data }) => {
           const id = ++nextRead;
           return new Promise((resolve, reject) => {
             reads.set(id, { resolve, reject });
-            self.postMessage({ kind: "read", id, x, y, width, height, held: kept?.token });
+            self.postMessage({ kind: "read", id, x, y, width, height, held: kept.map((item) => item.token) });
           });
         },
       };
