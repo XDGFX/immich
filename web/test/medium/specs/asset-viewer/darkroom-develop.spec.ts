@@ -650,7 +650,10 @@ test.describe('darkroom develop controls', () => {
         return [request?.film.halation, request?.effects.halation];
       };
 
-      await room.panel('film').getByRole('combobox').selectOption('portra400');
+      await room
+        .panel('film')
+        .getByRole('combobox', { name: 'darkroom_film_stock', exact: true })
+        .selectOption('portra400');
       await expect(room.halation).toHaveAttribute('data-source', 'film');
       await expect(room.slider('effects', 'darkroom_control_halation_amount')).toHaveValue(
         String(FILM_ON_SLIDERS.amount),

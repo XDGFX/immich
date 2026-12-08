@@ -7,6 +7,7 @@ import {
   HSL_BANDS,
   PART_SCHEMAS,
   bandKey,
+  offers,
   sameValue,
   splitRange,
   type CurveChannel,
@@ -134,6 +135,17 @@ const split = (key: SplitKey, label: Translations): Control => ({
 
 /** The Film panel's sliders act through a stock: with No film they have nothing to change. */
 export const needsAFilm = (control: Control, parts: Parts) => control.part === 'film' && parts.film.stock === null;
+
+/**
+Whether a slider means anything for this edit: the film grain model's size and colour only with
+that model, and its colour only for a colour film. One that does not is not shown.
+*/
+export const offered = (control: Control, parts: Parts) => {
+  if (control.part !== 'film' || (control.key !== 'grainSize' && control.key !== 'colourGrain')) {
+    return true;
+  }
+  return parts.film.grainModel === 'film' && (control.key === 'grainSize' || offers(parts.film.stock).colourGrain);
+};
 
 const LIGHT_GROUPS: Panel['groups'] = [
   {

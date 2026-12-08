@@ -4,6 +4,7 @@ import {
   MIXER_CONTROLS,
   changedCount,
   needsAFilm,
+  offered,
 } from '#lib/darkroom/develop-controls.ts';
 import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
 
@@ -26,15 +27,18 @@ describe('the develop panels', () => {
     ]);
   });
 
-  it('give each group with an editor of its own that editor: curve, mixer, 1:1 view, vignette style, halation', () => {
+  it('give each group with an editor of its own that editor: development, paper, curve, mixer, 1:1 view, grain, vignette style, halation', () => {
     const editors = DEVELOP_PANELS.flatMap((panel) =>
       panel.groups.filter((group) => group.editor).map((group) => [panel.part, group.editor]),
     );
 
     expect(editors).toEqual([
+      ['film', 'film-development'],
+      ['film', 'film-paper'],
       ['light', 'curve'],
       ['colour', 'mixer'],
       ['detail', 'loupe'],
+      ['grain', 'film-grain'],
       ['effects', 'vignette-style'],
       ['effects', 'halation'],
     ]);
@@ -128,8 +132,11 @@ describe('where grain and halation are set', () => {
     expect(HALATION_CONTROLS.length).toBeGreaterThan(0);
   });
 
-  it('leaves the Film panel only what is the film itself', () => {
-    expect(placed.filter(({ panel }) => panel === 'film').map(({ at }) => at)).toEqual(['film.strength']);
+  it('leaves the Film panel only what is the film itself: its strength and how it was kept and developed', () => {
+    expect(placed.filter(({ panel }) => panel === 'film').map(({ at }) => at)).toEqual([
+      'film.strength',
+      'film.expired',
+    ]);
   });
 });
 
@@ -160,5 +167,31 @@ describe('needsAFilm', () => {
 
     edit.film.stock = 'portra400';
     expect(film.some((each) => needsAFilm(each, edit))).toBe(false);
+  });
+});
+
+describe('offered', () => {
+  const grainControl = (key: string) => controlsOf('grain').find((item) => item.part === 'film' && item.key === key)!;
+
+  it("shows the film grain model's size and colour only with that model, and colour only for a colour film", () => {
+    const edit = parts();
+    edit.film.stock = 'portra400';
+    expect([offered(grainControl('grain'), edit), offered(grainControl('grainSize'), edit)]).toEqual([true, false]);
+
+    edit.film.grainModel = 'film';
+    expect([offered(grainControl('grainSize'), edit), offered(grainControl('colourGrain'), edit)]).toEqual([
+      true,
+      true,
+    ]);
+
+    edit.film.stock = 'trix400';
+    expect([offered(grainControl('grainSize'), edit), offered(grainControl('colourGrain'), edit)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it('shows every control of another kind', () => {
+    expect(controlsOf('light').every((each) => offered(each, parts()))).toBe(true);
   });
 });

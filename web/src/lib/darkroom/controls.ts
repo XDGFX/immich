@@ -28,7 +28,8 @@ export type Panel = {
 };
 
 /** A group's own editor, drawn above its sliders (develop-controls.ts, DevelopGroupEditor.svelte). */
-export type GroupEditor = 'curve' | 'mixer' | 'vignette-style' | 'halation' | 'loupe';
+export type GroupEditor =
+  'curve' | 'mixer' | 'vignette-style' | 'halation' | 'loupe' | 'film-development' | 'film-paper' | 'film-grain';
 
 const SPECTRUM = ['#c5584c', '#c79a4f', '#8fb05a', '#55a99f', '#5d7fc4', '#9a62b8'];
 const CONIC = `conic-gradient(${[...SPECTRUM, SPECTRUM[0]].join(',')})`;
@@ -114,6 +115,12 @@ export const PANELS: Panel[] = [
       {
         controls: [control('film', 'strength', 'darkroom_control_strength', { stops: ['#5c5c5c', '#b8834f'] }, plain)],
       },
+      {
+        label: 'darkroom_group_development',
+        editor: 'film-development',
+        controls: [control('film', 'expired', 'darkroom_control_expired', { stops: ['#8a8a8a', '#b59a6a'] }, plain)],
+      },
+      { label: 'darkroom_group_print', editor: 'film-paper', controls: [] },
     ],
   },
   { part: 'lens', label: 'darkroom_panel_lens', icon: 'lens', groups: [] },
@@ -193,6 +200,7 @@ export const PANELS: Panel[] = [
     groups: [
       {
         label: 'darkroom_group_film_grain',
+        editor: 'film-grain',
         controls: [
           control(
             'film',
@@ -201,6 +209,8 @@ export const PANELS: Panel[] = [
             { stops: ['#5c5c5c', '#5c5c5c'], capRight: NOISE, texture: 'grain' },
             percent,
           ),
+          control('film', 'grainSize', 'darkroom_control_grain_size', grey(), percent),
+          control('film', 'colourGrain', 'darkroom_control_colour_grain', { stops: ['#8a8a8a', '#b57eae'] }, percent),
         ],
       },
       {

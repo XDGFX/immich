@@ -42,6 +42,7 @@
   const LEAF_LABELS: Partial<Record<SyncLeaf, Translations>> = {
     'film.stock': 'darkroom_film_stock',
     'film.strength': 'darkroom_control_strength',
+    'film.development': 'darkroom_group_development',
     'film.grain': 'darkroom_control_grain',
     'film.halation': 'darkroom_control_halation',
   };

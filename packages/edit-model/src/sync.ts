@@ -5,17 +5,18 @@ import { carryLens, type OriginalLens } from './lens.js';
 import { syncMasks, type PhotoFrame } from './mask-frame.js';
 import type { PhotoSize } from './masks.js';
 
-/** The film's leaves: each copies its own field; the stock carries the film's switch with it. */
-export const FILM_LEAVES = ['film.stock', 'film.strength', 'film.grain', 'film.halation'] as const;
+/** The film's leaves: each copies its own fields; the stock carries the film's switch and paper with it. */
+export const FILM_LEAVES = ['film.stock', 'film.strength', 'film.development', 'film.grain', 'film.halation'] as const;
 export type FilmLeaf = (typeof FILM_LEAVES)[number];
 
 export type SyncLeaf = FilmLeaf | Exclude<PartName, 'film'> | 'masks';
 export type SyncNode = { key: PartName | 'masks'; leaves: readonly SyncLeaf[] };
 
 const FILM_FIELDS: Record<FilmLeaf, readonly string[]> = {
-  'film.stock': ['enabled', 'stock'],
+  'film.stock': ['enabled', 'stock', 'medium'],
   'film.strength': ['strength'],
-  'film.grain': ['grain'],
+  'film.development': ['push', 'bleach', 'expired'],
+  'film.grain': ['grain', 'grainModel', 'grainMottle', 'grainSize', 'colourGrain'],
   'film.halation': ['halation'],
 };
 

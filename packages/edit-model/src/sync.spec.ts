@@ -77,6 +77,37 @@ describe('syncMerge', () => {
     });
   });
 
+  it('copies every film field with all the film leaves ticked', () => {
+    const film = source();
+    Object.assign(film.parts.film, {
+      push: 1,
+      bleach: 'half',
+      expired: 4,
+      grainModel: 'film',
+      grainMottle: 'heavy',
+      grainSize: 150,
+      colourGrain: 30,
+      medium: 'endura-premier',
+    });
+    expect(syncMerge(film, target(), [...FILM_LEAVES], { id: 'new' }).parts.film).toEqual(film.parts.film);
+  });
+
+  it('copies the print paper with the stock, whose paper it is', () => {
+    const film = source();
+    film.parts.film.medium = 'endura-premier';
+    expect(syncMerge(film, target(), ['film.stock'], { id: 'new' }).parts.film.medium).toBe('endura-premier');
+    expect(syncMerge(film, target(), ['film.development', 'film.grain'], { id: 'new' }).parts.film.medium).toBeNull();
+  });
+
+  it('copies development apart from the grain, and the grain with its character', () => {
+    const film = source();
+    Object.assign(film.parts.film, { push: 2, expired: 6, grainModel: 'film', grainSize: 200 });
+    const development = syncMerge(film, target(), ['film.development'], { id: 'new' }).parts.film;
+    expect(development).toEqual({ ...target().parts.film, push: 2, expired: 6 });
+    const grain = syncMerge(film, target(), ['film.grain'], { id: 'new' }).parts.film;
+    expect(grain).toEqual({ ...target().parts.film, grain: 40, grainModel: 'film', grainSize: 200 });
+  });
+
   it('copies the crop only when it is ticked', () => {
     expect(syncMerge(source(), target(), defaultSyncLeaves(), { id: 'new' }).parts.crop).toEqual(target().parts.crop);
     expect(syncMerge(source(), target(), ['crop'], { id: 'new' }).parts.crop).toEqual(source().parts.crop);

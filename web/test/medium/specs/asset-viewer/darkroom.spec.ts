@@ -260,7 +260,10 @@ test.describe('darkroom', () => {
   }) => {
     await openEditor(page, app);
     const room = darkroom(page);
-    await room.panel('film').getByRole('combobox').selectOption('portra400');
+    await room
+      .panel('film')
+      .getByRole('combobox', { name: 'darkroom_film_stock', exact: true })
+      .selectOption('portra400');
 
     for (const [panel, key, value] of [
       ['film', 'darkroom_control_strength', 160],
@@ -284,6 +287,57 @@ test.describe('darkroom', () => {
       },
     });
     await expect(room.history.locator('[data-kind="slider"]')).toHaveCount(2);
+  });
+
+  test("sets the film's development, paper and grain, offers only what the film does, and saves them", async ({
+    page,
+    app,
+    api,
+  }) => {
+    await openEditor(page, app);
+    const room = darkroom(page);
+    const film = room.panel('film');
+    const grain = room.panel('grain');
+    await film.getByRole('combobox', { name: 'darkroom_film_stock', exact: true }).selectOption('portra400');
+
+    await page.getByTestId('darkroom-film-push').selectOption('2');
+    await page.getByTestId('darkroom-film-bleach').selectOption('half');
+    await page.getByTestId('darkroom-film-paper').selectOption('endura-premier');
+    await slide(page, room.slider('film', 'darkroom_control_expired'), 5);
+    // The film grain model's size is shown only with that model.
+    await expect(room.slider('grain', 'darkroom_control_grain_size')).toHaveCount(0);
+    await grain.getByTestId('darkroom-film-grain-model').selectOption('film');
+    await grain.getByTestId('darkroom-film-mottle').selectOption('heavy');
+    await slide(page, room.slider('grain', 'darkroom_control_grain_size'), 200);
+
+    await room.save.click();
+    await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+    expect(api.saveFotufilmEdit).toHaveBeenCalledWith({
+      params: { id: photos[1].id },
+      body: {
+        edit: expect.objectContaining({
+          parts: expect.objectContaining({
+            film: expect.objectContaining({
+              stock: 'portra400',
+              push: 2,
+              bleach: 'half',
+              medium: 'endura-premier',
+              expired: 5,
+              grainModel: 'film',
+              grainMottle: 'heavy',
+              grainSize: 200,
+            }),
+          }),
+        }),
+      },
+    });
+
+    // Acros develops at −1 to +1 and is not a colour negative: Portra's push and bleach go back.
+    await film.getByRole('combobox', { name: 'darkroom_film_stock', exact: true }).selectOption('acros100');
+    await expect(page.getByTestId('darkroom-film-push')).toHaveValue('0');
+    await expect(page.getByTestId('darkroom-film-bleach')).toBeDisabled();
+    await expect(page.getByTestId('darkroom-film-bleach')).toHaveValue('off');
+    await expect(room.slider('grain', 'darkroom_control_colour_grain')).toHaveCount(0);
   });
 
   test('keeps the Grain panel working with Film off, and saves its grain', async ({ page, app, api }) => {
@@ -641,7 +695,10 @@ test.describe('darkroom', () => {
     await openEditor(page, app);
     const room = darkroom(page);
 
-    await room.panel('film').getByRole('combobox').selectOption('velvia50');
+    await room
+      .panel('film')
+      .getByRole('combobox', { name: 'darkroom_film_stock', exact: true })
+      .selectOption('velvia50');
 
     await expect(page.getByTestId('darkroom-stock')).toHaveAttribute('data-stock', 'velvia50');
     await expect(page.getByTestId('darkroom-stock-maker')).toHaveText('Fujifilm');

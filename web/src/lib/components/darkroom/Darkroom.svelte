@@ -13,7 +13,8 @@
     type StepKind,
     type StepLabel,
   } from '#lib/darkroom/darkroom.svelte.ts';
-  import { DEVELOP_PANELS as PANELS, changedCount, needsAFilm } from '#lib/darkroom/develop-controls.ts';
+  import { DEVELOP_PANELS as PANELS, changedCount, needsAFilm, offered } from '#lib/darkroom/develop-controls.ts';
+  import { withStock } from '#lib/darkroom/film-browser.ts';
   import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import { automaticLensPart, toggleProfile, withLensToSave } from '#lib/darkroom/lens.ts';
   import { MaskSession } from '#lib/darkroom/masks.svelte.ts';
@@ -1133,10 +1134,8 @@
                   stock={room.edit.parts.film.stock}
                   onopen={() => (browsing = true)}
                   onchange={(stock) =>
-                    room.change(
-                      'film',
-                      'stock',
-                      stock,
+                    room.replace(
+                      withStock($state.snapshot(room.edit) as Edit, stock),
                       stock
                         ? { key: 'darkroom_step_film', values: { stock: stockName(stock)! } }
                         : { key: 'darkroom_step_film', terms: { stock: 'darkroom_no_film' } },
@@ -1150,7 +1149,7 @@
                   <DevelopGroupEditor editor={group.editor} {room} {source} disabled={!part.enabled} />
                 {/if}
                 <div>
-                  {#each group.controls as control (control.key)}
+                  {#each group.controls.filter((each) => offered(each, room.edit.parts)) as control (control.key)}
                     <CuratedSlider
                       {control}
                       value={valueOf(control)}
