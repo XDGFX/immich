@@ -144,6 +144,7 @@ test.describe('darkroom sync', () => {
     const room = await openEditor(page, app);
     await expect.poll(() => selectedIds(room)).toEqual(ids(source));
     await expect(room.syncButton).toBeDisabled();
+    await expect(room.syncButton).toHaveAttribute('title', 'darkroom_sync_needs_selection');
 
     // The range runs from the open photo, the anchor until a frame is clicked.
     await room.frame(photos[3]).click({ modifiers: ['Shift'] });

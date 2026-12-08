@@ -45,9 +45,11 @@ test.describe('the darkroom photo, zoomed', () => {
   }) => {
     const { viewport, middle, stage } = await open(page, app);
 
+    await expect(page.getByTestId('darkroom-zoom-level')).toHaveCount(0);
     await page.mouse.click(middle.x, middle.y);
 
     await expect(viewport).toHaveAttribute('data-zoom', '1');
+    await expect(page.getByTestId('darkroom-zoom-level')).toHaveText('100 %');
     const expected = viewRegion({ zoom: 1, centre: { x: 0.5, y: 0.5 } }, stage, FRAME)!;
     await expect
       .poll(() => regionRenders(page).then((renders) => renders.at(-1)))

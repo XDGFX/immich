@@ -340,6 +340,32 @@ test.describe('darkroom', () => {
     await expect(room.slider('grain', 'darkroom_control_colour_grain')).toHaveCount(0);
   });
 
+  test('the toolbar names each shortcut in its tooltip, and how to see the before view', async ({ page, app }) => {
+    await openEditor(page, app);
+    const mode = page.getByRole('radiogroup', { name: 'darkroom_mode' });
+    await expect(mode.getByRole('radio', { name: 'darkroom_crop_mode' })).toHaveAttribute(
+      'title',
+      'darkroom_crop_mode (R)',
+    );
+    await expect(mode.getByRole('radio', { name: 'darkroom_mode_masks' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'K / M',
+    );
+    const compare = page.getByRole('radiogroup', { name: 'darkroom_compare' });
+    await expect(compare.getByRole('radio', { name: 'darkroom_compare_side' })).toHaveAttribute(
+      'title',
+      'darkroom_compare_side (Y)',
+    );
+    await expect(compare.getByRole('radio', { name: 'darkroom_compare_split' })).toHaveAttribute(
+      'title',
+      'darkroom_compare_split (⇧Y)',
+    );
+    await expect(compare.getByRole('radio', { name: 'darkroom_compare_edit' })).toHaveAttribute(
+      'title',
+      'darkroom_compare_edit · darkroom_compare_before_hint',
+    );
+  });
+
   test('says when the Lens switch is on but no profile corrects, and only the manual sliders act', async ({
     page,
     app,

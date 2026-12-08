@@ -188,9 +188,12 @@
   {/each}
 
   <div class="save-wrap">
-    <button type="button" class="link" aria-expanded={saveOpen} onclick={() => (saveOpen = !saveOpen)}
-      >{$t('darkroom_preset_save')}</button
-    >
+    <!-- The form has its own Cancel, so its opener steps aside while it is open. -->
+    {#if !saveOpen}
+      <button type="button" class="link" aria-expanded={saveOpen} onclick={() => (saveOpen = true)}
+        >{$t('darkroom_preset_save')}</button
+      >
+    {/if}
     {#if saveOpen}
       <SavePresetDialog edit={base} {lens} onclose={() => (saveOpen = false)} />
     {/if}

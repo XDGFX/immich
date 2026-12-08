@@ -141,8 +141,13 @@
     {/if}
   </div>
   <span class="spacer"></span>
-  <button type="button" class="sync" data-testid="darkroom-sync" disabled={!canSync} onclick={onsync}
-    >{$t('darkroom_sync')}<kbd>⇧⌘S</kbd></button
+  <button
+    type="button"
+    class="sync"
+    data-testid="darkroom-sync"
+    disabled={!canSync}
+    title={canSync ? undefined : $t('darkroom_sync_needs_selection')}
+    onclick={onsync}>{$t('darkroom_sync')}<kbd>⇧⌘S</kbd></button
   >
 </div>
 

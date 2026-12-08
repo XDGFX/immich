@@ -905,8 +905,8 @@
         onchange={setMode}
         options={[
           { value: 'develop', label: $t('darkroom_develop'), icon: mdiTune },
-          { value: 'crop', label: $t('darkroom_crop_mode'), icon: mdiCrop },
-          { value: 'masks', label: $t('darkroom_mode_masks'), icon: mdiSelectionEllipse },
+          { value: 'crop', label: $t('darkroom_crop_mode'), icon: mdiCrop, key: 'R' },
+          { value: 'masks', label: $t('darkroom_mode_masks'), icon: mdiSelectionEllipse, key: 'K / M' },
         ]}
       />
     {/if}
@@ -916,9 +916,14 @@
         value={darkroom.compare}
         onchange={setCompare}
         options={[
-          { value: 'edit', label: $t('darkroom_compare_edit'), icon: mdiImageOutline },
-          { value: 'split', label: $t('darkroom_compare_split'), icon: mdiViewSplitVertical },
-          { value: 'side', label: $t('darkroom_compare_side'), icon: mdiCompare },
+          {
+            value: 'edit',
+            label: $t('darkroom_compare_edit'),
+            icon: mdiImageOutline,
+            hint: $t('darkroom_compare_before_hint'),
+          },
+          { value: 'split', label: $t('darkroom_compare_split'), icon: mdiViewSplitVertical, key: '⇧Y' },
+          { value: 'side', label: $t('darkroom_compare_side'), icon: mdiCompare, key: 'Y' },
         ]}
       />
     {/if}

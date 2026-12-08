@@ -223,6 +223,8 @@ test.describe('darkroom presets', () => {
 
       await room.panel.getByRole('button', { name: 'darkroom_preset_save', exact: true }).click();
       const dialog = page.getByTestId('darkroom-preset-save');
+      // The form has its own Cancel: its opener steps aside.
+      await expect(room.panel.getByRole('button', { name: 'darkroom_preset_save', exact: true })).toHaveCount(0);
       await dialog.getByRole('radio', { name: 'darkroom_preset_save_parts' }).check();
       // A preset holds no crop, so the checklist offers none.
       await expect(dialog.locator('[data-part="crop"]')).toHaveCount(0);

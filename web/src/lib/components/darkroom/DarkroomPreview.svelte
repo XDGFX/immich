@@ -824,6 +824,9 @@
       onpointerdown={press}
       use:wheel
     >
+      {#if zoomable && darkroom.view.zoom !== null}
+        <span class="zoom-level" data-testid="darkroom-zoom-level">{Math.round(darkroom.view.zoom * 100)} %</span>
+      {/if}
       <div
         class="frame-box"
         class:placed={!!box}
@@ -901,6 +904,20 @@
   .layer {
     display: grid;
     place-items: center;
+  }
+  /* The zoom while zoomed in, where the photo's own corner would be under the panels' edge. */
+  .zoom-level {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 2;
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
+    background: rgb(0 0 0 / 0.55);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
   }
   .photo {
     max-width: 100%;

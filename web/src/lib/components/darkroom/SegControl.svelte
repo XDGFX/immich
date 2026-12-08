@@ -3,7 +3,8 @@
   // segments, and a lighter thumb that slides to the chosen one.
   import DarkroomIcon from './DarkroomIcon.svelte';
 
-  type Option = { value: T; label: string; icon?: string };
+  /** `key` is its keyboard shortcut, named in its tooltip; `hint` is a further word there. */
+  type Option = { value: T; label: string; icon?: string; key?: string; hint?: string };
   let {
     options,
     value,
@@ -27,7 +28,8 @@
       role="radio"
       aria-checked={option.value === value}
       aria-label={option.label}
-      title={option.label}
+      aria-keyshortcuts={option.key}
+      title={[option.key ? `${option.label} (${option.key})` : option.label, option.hint].filter(Boolean).join(' · ')}
       class:on={option.value === value}
       onclick={() => onchange(option.value)}
     >
