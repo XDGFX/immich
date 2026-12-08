@@ -556,6 +556,11 @@
       return;
     }
     event.preventDefault();
+    // The photo takes the keys back (zoom, the next photo) from the slider last used, which the
+    // prevented default would leave focused.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
     const started = performance.now();

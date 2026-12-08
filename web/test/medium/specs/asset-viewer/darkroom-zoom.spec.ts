@@ -104,6 +104,23 @@ test.describe('the darkroom photo, zoomed', () => {
     await expect.poll(() => regionRenders(page).then((renders) => renders.length)).toBeGreaterThan(before);
   });
 
+  test('a click on the photo takes the keys back from the last slider used', async ({ page, app }) => {
+    const { viewport, middle } = await open(page, app);
+    const exposure = page
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
+    await exposure.focus();
+    await expect(exposure).toBeFocused();
+
+    await page.mouse.click(middle.x, middle.y);
+    await expect(viewport).toHaveAttribute('data-zoom', '1');
+    await page.keyboard.press('-');
+
+    await expect(exposure).not.toBeFocused();
+    await expect(viewport).not.toHaveAttribute('data-zoom', '1');
+    await expect(exposure).toHaveValue('0');
+  });
+
   test('+ and - step the zoom; Ctrl+0 fits', async ({ page, app }) => {
     const { viewport } = await open(page, app);
 
