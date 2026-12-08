@@ -8,8 +8,8 @@ import type { EngineRequest } from '@immich/edit-model';
 export const FRAME_BUDGET_MS = 50;
 /** The long edge a drag's frames draw at most: Fotufilm Desktop's `maxInteractiveEdge`. */
 export const INTERACTIVE_EDGE = 1600;
-/** The fitted photo's pixels per device pixel on each side: about one per CSS pixel on a 2× screen. */
-export const FIT_RESOLUTION = 0.5;
+/** The fitted photo's pixels per device pixel on each side: one, the screen's own sharpness. */
+export const FIT_RESOLUTION = 1;
 
 /** The long edge the fitted photo settles at, on a stage of this CSS size and device pixel ratio. */
 export const fitEdge = (width: number, height: number, ratio: number) =>
