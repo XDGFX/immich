@@ -121,6 +121,20 @@ const cases =
   [
     ...(await goldenSet(1)).map(({ name, original, request, cameraModel }) => ({ name, original, request, cameraModel })),
     { name: 'synthetic-odd-420-jpg--portra400', original: await syntheticJPEG(), synthetic: true, request: { film: { stock: 'portra400' } } },
+    // Request version 6's film settings and print paper, which solve the film's profile again on
+    // both hosts; and settings a film does not offer, which both leave out (README.md, "Version 6").
+    ...[
+      ['d3200.nef', 'portra400-push-2-bleach-half-expired-5', { stock: 'portra400', push: 2, bleach: 0.5, expired: 5 }],
+      ['gh5.rw2', 'trix400-film-grain-heavy-mottle', { stock: 'trix400', grainModel: 'film', grainMottle: 'heavy', grainSize: 1.5 }],
+      ['canon.cr2', 'gold200-film-grain-colour-30', { stock: 'gold200', grainModel: 'film', colourGrain: 0.3 }],
+      ['pixel10.dng', 'portra400-paper-endura', { stock: 'portra400', medium: 'endura-premier' }],
+      ['dji.dng', 'velvia50-paper-ilfochrome', { stock: 'velvia50', medium: 'ilfochrome-cps-1k' }],
+      ['gh5.rw2', 'acros100-not-offered', { stock: 'acros100', push: 2, bleach: 1, colourGrain: 0.2, grainModel: 'film' }],
+    ].map(([file, look, film]) => ({
+      name: `${file.replace('.', '-')}--${look}`,
+      original: file,
+      request: { requestVersion: 6, film },
+    })),
     // The 1:1 view: the browser renders only a region of the full-size frame (render's `region`),
     // which must be that part of immich-render's whole frame: the scene pass over the region and
     // its reach, the film's tiles with their apron, the vignette at its place in the frame.
