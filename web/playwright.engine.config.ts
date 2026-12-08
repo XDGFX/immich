@@ -19,6 +19,9 @@ const chromium = {
 const [, width, height, ratio] = /^(\d+)x(\d+)@(\d+)$/.exec(process.env.LATENCY_SCREEN ?? '1728x1117@2') ?? [];
 const laptop = { viewport: { width: Number(width), height: Number(height) }, deviceScaleFactor: Number(ratio) };
 const latency = /darkroom-latency\.spec\.ts/;
+// The memory spec measures too: its projects exist only with MEMORY set
+// (`MEMORY=1 pnpm run test:engine --project chromium-memory`). Chromium may collect garbage on demand.
+const memory = /darkroom-memory\.spec\.ts/;
 
 export default defineConfig({
   ...base,
@@ -34,7 +37,7 @@ export default defineConfig({
     baseURL,
   },
   projects: [
-    { name: 'chromium', use: chromium, testIgnore: latency },
+    { name: 'chromium', use: chromium, testIgnore: [latency, memory] },
     // Firefox: no Display P3 canvases; WebGPU only headed (headless Firefox offers no adapter here).
     {
       name: 'firefox',
@@ -50,6 +53,21 @@ export default defineConfig({
             testMatch: latency,
           },
           { name: 'webkit-latency', use: { browserName: 'webkit' as const, ...laptop }, testMatch: latency },
+        ]
+      : []),
+    ...(process.env.MEMORY
+      ? [
+          {
+            name: 'chromium-memory',
+            use: {
+              ...chromium,
+              launchOptions: {
+                args: [...chromium.launchOptions.args, '--enable-precise-memory-info', '--js-flags=--expose-gc'],
+              },
+            },
+            testMatch: memory,
+          },
+          { name: 'firefox-memory', use: { browserName: 'firefox' as const, headless: false }, testMatch: memory },
         ]
       : []),
   ],
