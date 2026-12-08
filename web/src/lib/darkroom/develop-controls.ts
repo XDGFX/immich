@@ -302,3 +302,53 @@ export const nameRepeats = (part: PanelPartName, label: Translations, t: (key: T
   const name = t(label);
   return labels.filter((each) => t(each) === name).length > 1;
 };
+
+/** The fields a dependent slider waits on, and what to call them: it acts once any is off rest. */
+type Wait = { on: string[]; label: Translations };
+const CURVE: Wait = {
+  on: ['curveShadows', 'curveDarks', 'curveLights', 'curveHighlights'],
+  label: 'darkroom_group_curve',
+};
+const SHARPEN: Wait = { on: ['sharpenAmount'], label: 'darkroom_control_amount' };
+const VIGNETTE: Wait = { on: ['vignetteAmount'], label: 'darkroom_control_post_crop_vignette_amount' };
+const HALATION: Wait = { on: ['halationAmount'], label: 'darkroom_control_halation_amount' };
+const WAITS: Partial<Record<PanelPartName, Record<string, Wait>>> = {
+  light: { curveShadowSplit: CURVE, curveMidtoneSplit: CURVE, curveHighlightSplit: CURVE },
+  colour: {
+    splitShadowHue: { on: ['splitShadowSaturation'], label: 'darkroom_control_shadow_saturation' },
+    splitHighlightHue: { on: ['splitHighlightSaturation'], label: 'darkroom_control_highlight_saturation' },
+    splitBalance: { on: ['splitShadowSaturation', 'splitHighlightSaturation'], label: 'darkroom_group_split_toning' },
+  },
+  detail: {
+    sharpenRadius: SHARPEN,
+    sharpenDetail: SHARPEN,
+    sharpenMasking: SHARPEN,
+    noiseLuminanceDetail: { on: ['noiseLuminance'], label: 'darkroom_control_luminance' },
+    noiseLuminanceContrast: { on: ['noiseLuminance'], label: 'darkroom_control_luminance' },
+    noiseColourDetail: { on: ['noiseColour'], label: 'darkroom_control_colour' },
+    noiseColourSmoothness: { on: ['noiseColour'], label: 'darkroom_control_colour' },
+  },
+  effects: {
+    vignetteMidpoint: VIGNETTE,
+    vignetteRoundness: VIGNETTE,
+    vignetteFeather: VIGNETTE,
+    vignetteHighlights: VIGNETTE,
+    halationRadius: HALATION,
+    halationColour: HALATION,
+  },
+};
+
+/**
+The slider a dependent one waits for while it does nothing (a tone curve split until a curve slider
+moves, sharpening's Detail until its Amount is set), or null when it acts. As in Lightroom it can
+still be set ahead; it is dimmed and says what it waits for.
+*/
+export const waitsFor = (control: Pick<Control, 'part' | 'key'>, parts: Parts): Translations | null => {
+  const wait = WAITS[control.part]?.[control.key];
+  if (!wait) {
+    return null;
+  }
+  const part = parts[control.part] as Record<string, unknown>;
+  const schema = PART_SCHEMAS[control.part] as Record<string, Field>;
+  return wait.on.every((key) => sameValue(schema[key], part[key], schema[key].default)) ? wait.label : null;
+};

@@ -1,3 +1,4 @@
+import type { Control } from '#lib/darkroom/controls.ts';
 import {
   DEVELOP_PANELS,
   HALATION_CONTROLS,
@@ -6,6 +7,7 @@ import {
   nameRepeats,
   needsAFilm,
   offered,
+  waitsFor,
 } from '#lib/darkroom/develop-controls.ts';
 import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
@@ -225,5 +227,31 @@ describe('nameRepeats', () => {
     expect(nameRepeats('light', 'darkroom_control_exposure', t)).toBe(false);
     expect(nameRepeats('effects', 'darkroom_control_halation_amount', t)).toBe(true);
     expect(nameRepeats('effects', 'darkroom_control_post_crop_vignette_amount', t)).toBe(true);
+  });
+});
+
+describe('waitsFor', () => {
+  const at = (part: 'light' | 'colour' | 'detail' | 'effects', key: string) => ({ part, key }) as Control;
+
+  it('names the slider a dependent one waits for, while that one is at rest', () => {
+    const edit = parts();
+    expect(waitsFor(at('detail', 'sharpenMasking'), edit)).toBe('darkroom_control_amount');
+    expect(waitsFor(at('effects', 'vignetteFeather'), edit)).toBe('darkroom_control_post_crop_vignette_amount');
+    expect(waitsFor(at('effects', 'halationColour'), edit)).toBe('darkroom_control_halation_amount');
+    expect(waitsFor(at('colour', 'splitShadowHue'), edit)).toBe('darkroom_control_shadow_saturation');
+    expect(waitsFor(at('light', 'curveMidtoneSplit'), edit)).toBe('darkroom_group_curve');
+
+    edit.detail.sharpenAmount = 40;
+    edit.light.curveDarks = 10;
+    edit.colour.splitHighlightSaturation = 20;
+    expect(waitsFor(at('detail', 'sharpenMasking'), edit)).toBeNull();
+    expect(waitsFor(at('light', 'curveMidtoneSplit'), edit)).toBeNull();
+    expect(waitsFor(at('colour', 'splitBalance'), edit)).toBeNull();
+    expect(waitsFor(at('colour', 'splitShadowHue'), edit)).toBe('darkroom_control_shadow_saturation');
+  });
+
+  it('is null for a slider that acts on its own', () => {
+    expect(waitsFor(at('light', 'exposure'), parts())).toBeNull();
+    expect(waitsFor(at('detail', 'sharpenAmount'), parts())).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
   // the first change makes ours stand in for the film's.
   import type { Control } from '#lib/darkroom/controls.ts';
   import type { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
-  import { HALATION_CONTROLS, nameRepeats } from '#lib/darkroom/develop-controls.ts';
+  import { HALATION_CONTROLS, nameRepeats, waitsFor } from '#lib/darkroom/develop-controls.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
   import {
     HALATION_KEYS,
@@ -65,6 +65,7 @@
     <CuratedSlider
       {control}
       group={nameRepeats('effects', control.label, $t) ? 'darkroom_group_halation' : undefined}
+      waiting={waitsFor(control, room.edit.parts)}
       value={shown[nameOf(control)]}
       {disabled}
       oninput={(value) => assign(withHalation(effects, film, nameOf(control), value))}

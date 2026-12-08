@@ -11,6 +11,7 @@
     value,
     disabled = false,
     group,
+    waiting = null,
     oninput,
     onchange,
   }: {
@@ -19,6 +20,8 @@
     disabled?: boolean;
     /** Its group, named with it to a screen reader when its own name repeats in the panel. */
     group?: Translations;
+    /** The slider this one waits for, while it does nothing yet (develop-controls.ts, waitsFor): dimmed and said. */
+    waiting?: Translations | null;
     oninput: (value: number) => void;
     onchange: () => void;
   } = $props();
@@ -35,7 +38,13 @@
   };
 </script>
 
-<label class={['slider', changed && 'changed', disabled && 'disabled']} ondblclick={reset} data-changed={changed}>
+<label
+  class={['slider', changed && 'changed', disabled && 'disabled', waiting && 'waiting']}
+  ondblclick={reset}
+  data-changed={changed}
+  data-waiting={waiting ?? undefined}
+  title={waiting ? $t('darkroom_waits_for', { values: { control: $t(waiting) } }) : undefined}
+>
   <span class="name">{$t(control.label)}</span>
   <span class="value">{control.format(value)}</span>
   <span class="row">
@@ -70,6 +79,11 @@
 </label>
 
 <style>
+  /* Movable, as in Lightroom, but plainly not acting yet. */
+  .slider.waiting .row,
+  .slider.waiting .value {
+    opacity: 0.45;
+  }
   .slider {
     display: grid;
     grid-template-columns: 1fr auto;

@@ -19,6 +19,7 @@
     nameRepeats,
     needsAFilm,
     offered,
+    waitsFor,
   } from '#lib/darkroom/develop-controls.ts';
   import { withStock } from '#lib/darkroom/film-browser.ts';
   import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
@@ -1164,6 +1165,7 @@
                     <CuratedSlider
                       {control}
                       group={nameRepeats(panel.part, control.label, $t) ? (group.label ?? panel.label) : undefined}
+                      waiting={waitsFor(control, room.edit.parts)}
                       value={valueOf(control)}
                       disabled={!part.enabled ||
                         !room.edit.parts[control.part].enabled ||

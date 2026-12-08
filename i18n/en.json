@@ -1341,6 +1341,7 @@
   "darkroom_vignette_paint_overlay": "Paint overlay",
   "darkroom_vignette_style": "Style",
   "darkroom_waiting_white": "Reading the photo's white balance…",
+  "darkroom_waits_for": "Acts once {control} is set",
   "darkroom_write_rendered_copies": "Write rendered copies",
   "darkroom_write_rendered_copies_confirm": "Write copies",
   "darkroom_write_rendered_copies_failed": "Could not start writing rendered copies",

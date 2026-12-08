@@ -265,6 +265,26 @@ test.describe('darkroom develop controls', () => {
     });
   });
 
+  test('a slider that does nothing until another is set says so, and stops once it is', async ({ page, app }) => {
+    await useStandInEngine(page);
+    await openEditor(page, app);
+    const detail = page.locator('[data-panel="detail"]');
+    const masking = detail
+      .getByRole('slider', { name: 'darkroom_control_masking', exact: true })
+      .locator('xpath=ancestor::label[1]');
+    await expect(masking).toHaveAttribute('data-waiting', 'darkroom_control_amount');
+    await expect(masking).toHaveAttribute('title', 'darkroom_waits_for');
+
+    await detail
+      .getByRole('slider', { name: 'darkroom_control_amount', exact: true })
+      .evaluate((input: HTMLInputElement) => {
+        input.value = '40';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    await expect(masking).not.toHaveAttribute('data-waiting');
+  });
+
   test('the scopes say they wait for the first frame, then show clipping beneath every scope but the vectorscope', async ({
     page,
     app,
