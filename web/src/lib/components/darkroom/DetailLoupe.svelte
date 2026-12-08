@@ -53,6 +53,8 @@
   let pause: ReturnType<typeof setTimeout> | undefined;
   /** Counts the session's GPU warming up: the view is drawn again then. */
   let gpuReady = $state(0);
+  /** Counts the grids built for a scaled region: the view is drawn again then. */
+  let gridsBuilt = $state(0);
 
   const ratio = () => globalThis.devicePixelRatio || 1;
   /** The preview's own request for the edit as it stands. */
@@ -113,6 +115,8 @@
         frames += 1;
         drawn = rendered;
         scaled = result.scaled;
+        // Drawn again at one to one once the engine has the grids.
+        void result.ready?.then(() => (gridsBuilt += 1));
         canvas.width = result.width;
         canvas.height = result.height;
         canvas.style.width = `${result.width / ratio()}px`;
@@ -133,8 +137,9 @@
   };
 
   $effect(() => {
-    // Drawn again once the GPU is warm.
+    // Drawn again once the GPU is warm, and once the grids a scaled region waited for are built.
     void gpuReady;
+    void gridsBuilt;
     if (!room.loupe.open || !renderer || !region || !request) {
       return;
     }

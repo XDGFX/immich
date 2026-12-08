@@ -195,7 +195,7 @@ else
     -I"$HALIDE_PREFIX/include" /engine/web/wasm/detail_wasm.cpp "$OUTPUT/detail/immich_detail.a" \
     "$OUTPUT/detail/immich_geometry.a" \
     -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
-    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_grids,_detail_rows,_detail_finish,_detail_run,_geometry_run,_malloc,_free \
+    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_grids,_detail_rows,_detail_finish,_detail_keep,_detail_use,_detail_drop,_detail_run,_geometry_run,_malloc,_free \
     -sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPF64 -o "$DETAIL_OUT/detail.mjs"
   echo "$DETAIL_KEY" > "$DETAIL_OUT/.immich-key"
 fi

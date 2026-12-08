@@ -27,6 +27,8 @@ export type Recorded = {
   delay: number;
   /** Region renders refuse, as the engine does while a grid stage needs the whole frame. */
   wholeFrame?: boolean;
+  /** With `wholeFrame`: the refusal's grids are built this many milliseconds later, and regions then pass. */
+  gridsAfter?: number;
 };
 
 type Options = {
@@ -88,7 +90,11 @@ export const standInEngine = ({
       await new Promise((resolve) => setTimeout(resolve, recorded.delay));
     }
     if (region && recorded.wholeFrame) {
-      throw Object.assign(new Error('A grid stage needs the whole frame.'), { wholeFrame: true });
+      // With gridsAfter, the grids are built that many milliseconds later, and regions then pass.
+      const ready = recorded.gridsAfter === undefined
+        ? null
+        : new Promise((resolve) => setTimeout(() => resolve((recorded.wholeFrame = false)), recorded.gridsAfter));
+      throw Object.assign(new Error('A grid stage needs the whole frame.'), { wholeFrame: true, ready });
     }
     const canvas = document.createElement('canvas');
     canvas.width = region ? region.width : 4;

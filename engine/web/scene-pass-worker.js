@@ -32,7 +32,7 @@ self.onmessage = async ({ data }) => {
         module.HEAPF64.set(masks, blob / 8)
         const reach = withFloats(data.values, (at) =>
           module._detail_plan(at, data.values.length, data.scale, data.width, data.height, blob, masks.length))
-        self.postMessage({ reach, grids: module._detail_grids() === 1 })
+        self.postMessage({ reach, grids: module._detail_grids() })
       } finally {
         module._free(blob)
       }
@@ -41,6 +41,14 @@ self.onmessage = async ({ data }) => {
       self.postMessage({})
     } else if (data.kind === 'finish') {
       module._detail_finish()
+      self.postMessage({})
+    } else if (data.kind === 'keep') {
+      module._detail_keep(data.slot)
+      self.postMessage({})
+    } else if (data.kind === 'use') {
+      self.postMessage({ used: module._detail_use(data.slot) === 1 })
+    } else if (data.kind === 'drop') {
+      module._detail_drop(data.slot)
       self.postMessage({})
     } else if (data.kind === 'run') {
       const { pixels, x, y, width, height } = data

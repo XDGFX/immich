@@ -48,6 +48,16 @@ const engine = (regionError: unknown) => {
 };
 
 describe('renderRegion', () => {
+  it("passes on when the engine will have built the region's grids", async () => {
+    const built = Promise.resolve();
+    const stand = engine(Object.assign(new Error('grids'), { wholeFrame: true, ready: built }));
+
+    const result = await renderRegion(stand, null, null, request, { x: 0, y: 0, width: 4, height: 4 }, 100);
+
+    expect(result.scaled).toBe(true);
+    expect(result.ready).toBe(built);
+  });
+
   it('draws a region a grid stage cannot pass alone from the whole frame at the fallback edge, scaled up', async () => {
     const stand = engine(Object.assign(new Error('grids'), { wholeFrame: true }));
     const region = { x: 300, y: 50, width: 40, height: 20 };

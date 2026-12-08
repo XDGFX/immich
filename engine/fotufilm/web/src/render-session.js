@@ -76,6 +76,16 @@ export { loadStockIndex } from "./stock-index.js";
 // Immich fork: per photograph, the sources the last few whole frames metered, by the scene they were
 // of, shared by every session (the preview's, the 1:1 view's, compare's).
 const wholeMeters = new WeakMap()
+// Immich fork: a photograph's key for the scene pass's kept grids, its own for each opened original.
+const imageKeys = new WeakMap()
+let nextImageKey = 0
+const imageKey = (image) => {
+  if (!imageKeys.has(image)) imageKeys.set(image, nextImageKey++)
+  return imageKeys.get(image)
+}
+// Immich fork: rows of a whole frame the geometry stage makes at a time for a region's grids; a
+// multiple of the scene pass's 64 rows.
+const GEOMETRY_BAND = 512
 const WHOLE_METERS_KEPT = 3
 const keptMeter = (image, key) => wholeMeters.get(image)?.get(key) ?? null
 const keepMeter = (image, key, source) => {
@@ -753,6 +763,24 @@ export class RenderSession {
           }
           return frame
         }
+        // The whole frame's rows in order, made GEOMETRY_BAND rows at a time, for the grids a region
+        // of it needs: never the whole frame at once, which at full size is hundreds of megabytes.
+        const wholeRows = (photograph) => {
+          const plan = geometry.planFor(Math.max(photograph.width, photograph.height) / photographEdge)
+          let band = null
+          return {
+            width: plan.output.width,
+            height: plan.output.height,
+            async read(x, y, w, h) {
+              const top = Math.floor(y / GEOMETRY_BAND) * GEOMETRY_BAND
+              if (band?.top !== top) {
+                const rows = Math.min(GEOMETRY_BAND, plan.output.height - top)
+                band = { top, frame: await geometry.run(photograph, plan, { x: 0, y: top, width: plan.output.width, height: rows }) }
+              }
+              return band.frame.read(x, y, w, h)
+            },
+          }
+        }
         const later = region && geometry ? laterFrame(prepared.source) : null
         const whole = later ?? (await geometryFramed(prepared.source))
         if (!whole || stale()) return null
@@ -812,12 +840,23 @@ export class RenderSession {
         // is known, below.
         const detail = scenePass && edit.immich?.detail
         const originalEdge = Math.max(image.naturalWidth || image.width || 1, image.naturalHeight || image.height || 1)
+        // The frame's pixels before the pass, for the grids the scene pass keeps: the photograph, the
+        // geometry and what reads it (a print frame's crop, a negative's reading).
+        const sceneKey = JSON.stringify([
+          imageKey(image),
+          edit.immich?.geometry ?? null,
+          edit.negative ?? null,
+          cropMode,
+          videoTime ?? null,
+          frameCrop,
+        ])
         // A pass a newer one of the same frame replaced resolves to null: this render is stale.
         const passed = (pixels, rect = null) =>
           scenePass(pixels, detail, {
             scale: pixels.immichScale ?? Math.max(pixels.width, pixels.height) / originalEdge,
             rect,
             masks: edit.immich?.masks ?? null,
+            scene: sceneKey,
           })
             .catch((error) => {
               if (error?.superseded) return null
@@ -965,11 +1004,17 @@ export class RenderSession {
         if (region) {
           const apron = pack && !pack.transport ? sizeEntryFor(pack, film.width, film.height).spatialSupport ?? 0 : 0
           const scale = film.immichScale ?? Math.max(film.width, film.height) / originalEdge
-          const planned = detail ? await scenePass.plan(film.width, film.height, detail, { scale, masks: edit.immich?.masks ?? null }) : null
+          const masks = edit.immich?.masks ?? null
+          const planned = detail ? await scenePass.plan(film.width, film.height, detail, { scale, masks, scene: sceneKey }) : null
           if (stale()) return null
-          // Its grids need every row of the frame, which a region's frame does not have.
-          if (planned?.grids && later && !pack?.transport)
-            throw Object.assign(new Error('A grid stage needs the whole frame, and this render is of a region.'), { wholeFrame: true })
+          // Its grids need every row of the frame, which a region's frame does not have: until they
+          // are built from the whole frame, band by band, and kept, the region is refused, and
+          // `ready` says when to ask again.
+          if (planned?.grids && !planned.kept && later && !pack?.transport)
+            throw Object.assign(new Error('A grid stage needs the whole frame, and this render is of a region.'), {
+              wholeFrame: true,
+              ready: plain ? null : scenePass.buildGrids(wholeRows(prepared.source), detail, { scale, masks, scene: sceneKey }),
+            })
           const rect = pack?.transport ? null : margin(region, apron, film.width, film.height)
           if (later) {
             await later.frameOver(rect && margin(rect, Math.max(0, planned?.reach ?? 0), film.width, film.height))

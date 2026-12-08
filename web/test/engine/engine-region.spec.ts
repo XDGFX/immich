@@ -1,8 +1,8 @@
 // Immich fork: a region of a cropped, straightened, sharpened and noise-reduced frame at half scale
 // (as a zoomed preview asks for it) is that area of the frame rendered whole at half size, its margin
-// covering the film's apron and the scene pass's reach; and with clarity on, a region of such a frame
-// is refused for the whole frame (`wholeFrame`). It prints the comparison. Needs the bundle and
-// originals/d3200.nef in the fixtures directory.
+// covering the film's apron and the scene pass's reach. With clarity on, a region of such a frame is
+// first refused (`wholeFrame`) while the grids are built from the whole frame (`ready`), then is that
+// area too. It prints the comparisons. Needs the bundle and originals/d3200.nef in the fixtures directory.
 import { expect, test } from '#test/medium/fixtures.ts';
 import { newEdit, toEngineRequest } from '@immich/edit-model';
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ const fixtures = process.env.IMMICH_ENGINE_FIXTURES || join(homedir(), '.cache',
 const RAW = 'originals/d3200.nef';
 const SCALE = 0.5;
 
-test("a region at half scale is that area of the half-size frame; a grid stage's region of a cropped frame is refused", async ({
+test("a region at half scale is that area of the half-size frame, a grid stage's once its grids are built", async ({
   page,
 }) => {
   test.setTimeout(600_000);
@@ -48,39 +48,49 @@ test("a region at half scale is that area of the half-size frame; a grid stage's
       const response = await fetch('/region-test.nef');
       const image = await engine.openOriginal(new File([await response.arrayBuffer()], 'region-test.nef'));
       const full = engine.frameSize(image, asked);
-      const whole = await engine.render(engine.createSession(), image, asked, {
-        maxEdge: Math.round(Math.max(full.width, full.height) * scale),
-      });
-      const region = {
-        x: Math.round(whole.width * 0.4),
-        y: Math.round(whole.height * 0.3),
-        width: 300,
-        height: 200,
-      };
-      const part = await engine.render(engine.createSession(), image, asked, { region, scale });
-      let largest = 0;
-      let differing = 0;
-      for (let row = 0; row < region.height; row++) {
-        for (let column = 0; column < region.width; column++) {
-          for (let channel = 0; channel < 3; channel++) {
-            const a = part.pixels[(row * region.width + column) * 4 + channel];
-            const b = whole.pixels[((region.y + row) * whole.width + region.x + column) * 4 + channel];
-            largest = Math.max(largest, Math.abs(a - b));
-            differing += a === b ? 0 : 1;
+      const compare = async (request: unknown) => {
+        // The region first: a whole frame at its scale would keep the grids it needs.
+        const region = {
+          x: Math.round(full.width * scale * 0.4),
+          y: Math.round(full.height * scale * 0.3),
+          width: 300,
+          height: 200,
+        };
+        const session = engine.createSession();
+        let refused = false;
+        const part = await engine
+          .render(session, image, request, { region, scale })
+          .catch(async (error: { wholeFrame?: boolean; ready?: Promise<unknown> }) => {
+            refused = error.wholeFrame === true;
+            await error.ready;
+            return engine.render(session, image, request, { region, scale });
+          });
+        const whole = await engine.render(engine.createSession(), image, request, {
+          maxEdge: Math.round(Math.max(full.width, full.height) * scale),
+        });
+        let largest = 0;
+        let differing = 0;
+        for (let row = 0; row < region.height; row++) {
+          for (let column = 0; column < region.width; column++) {
+            for (let channel = 0; channel < 3; channel++) {
+              const a = part.pixels[(row * region.width + column) * 4 + channel];
+              const b = whole.pixels[((region.y + row) * whole.width + region.x + column) * 4 + channel];
+              largest = Math.max(largest, Math.abs(a - b));
+              differing += a === b ? 0 : 1;
+            }
           }
         }
-      }
-      const refused = await engine
-        .render(engine.createSession(), image, clearer, { region, scale })
-        .then(() => false)
-        .catch((error: { wholeFrame?: boolean }) => error.wholeFrame === true);
-      return { whole: [whole.width, whole.height], part: [part.width, part.height], largest, differing, refused };
+        return { whole: [whole.width, whole.height], part: [part.width, part.height], largest, differing, refused };
+      };
+      return { plain: await compare(asked), clear: await compare(clearer) };
     },
     { asked: request, clearer: clear, scale: SCALE },
   );
 
   console.log(`REGION ${JSON.stringify(outcome)}`);
-  expect(outcome.part).toEqual([300, 200]);
-  expect(outcome.largest).toBeLessThanOrEqual(1);
-  expect(outcome.refused).toBe(true);
+  for (const compared of [outcome.plain, outcome.clear]) {
+    expect(compared.part).toEqual([300, 200]);
+    expect(compared.differing).toBe(0);
+  }
+  expect([outcome.plain.refused, outcome.clear.refused]).toEqual([false, true]);
 });

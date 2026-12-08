@@ -536,6 +536,27 @@ test.describe('darkroom develop controls', () => {
       expect(whole.at(-1)?.request.sharpening.amount).toBe(70);
       expect(await regionOf(room.loupe, 'data-drawn')).toEqual(await regionOf(room.loupe, 'data-region'));
     });
+
+    test('once the engine has built the grids from the whole frame, it draws at one to one again', async ({
+      page,
+      app,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeToggle.click();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      await page.evaluate(() =>
+        Object.assign((globalThis as unknown as { __engine: object }).__engine, { wholeFrame: true, gridsAfter: 500 }),
+      );
+
+      await slide(room.slider('detail', 'darkroom_control_amount'), 70);
+
+      await expect(room.loupe).toHaveAttribute('data-status', 'scaled');
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      // The region asked for again once the grids were built, with the same request.
+      const regions = await regionRenders(page);
+      expect(regions.at(-1)?.request.sharpening.amount).toBe(70);
+    });
   });
 
   test.describe('the Effects panel', () => {

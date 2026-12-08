@@ -29,7 +29,7 @@ function frame(width, height) {
  * rectangle; `gridsFromMasks` says its plan needs the grids whatever the values.
  */
 function fakeWorker(reach, gridsFromMasks = false) {
-  const log = { rows: [], finished: 0, frame: null, messages: [] }
+  const log = { rows: [], finished: 0, frame: null, messages: [], kept: new Set() }
   const send = async (message) => {
     log.messages.push(message.kind)
     if (message.kind === 'plan') {
@@ -41,6 +41,15 @@ function fakeWorker(reach, gridsFromMasks = false) {
     }
     if (message.kind === 'rows') {
       log.rows.push([message.top, message.rows])
+      return {}
+    }
+    if (message.kind === 'keep') {
+      log.kept.add(message.slot)
+      return {}
+    }
+    if (message.kind === 'use') return { used: log.kept.has(message.slot) }
+    if (message.kind === 'drop') {
+      log.kept.delete(message.slot)
       return {}
     }
     if (message.kind === 'finish') {
@@ -129,11 +138,60 @@ test('plan says the reach and whether the grids are needed, and a region after i
   const run = createScenePass(send, decode)
   const rect = { x: 100, y: 60, width: 40, height: 30 }
   await run(source, values({ sharpenAmount: 1 }), { scale: 1, rect })
-  assert.deepEqual(await run.plan(300, 200, values({ clarity: 1 }), { scale: 1 }), { reach: 4, grids: true })
-  assert.deepEqual(await run.plan(300, 200, values({ sharpenAmount: 1 }), { scale: 1 }), { reach: 4, grids: false })
+  assert.deepEqual(await run.plan(300, 200, values({ clarity: 1 }), { scale: 1 }), { reach: 4, grids: true, kept: false })
+  assert.deepEqual(await run.plan(300, 200, values({ sharpenAmount: 1 }), { scale: 1 }), { reach: 4, grids: false, kept: false })
   const plans = log.messages.filter((kind) => kind === 'plan').length
   await run(source, values({ sharpenAmount: 1 }), { scale: 1, rect: { ...rect, x: 150 } })
   assert.equal(log.messages.filter((kind) => kind === 'plan').length, plans + 1)
+})
+
+test("a scene's grids are kept: a change of sharpening or noise reduction reads no row again", async () => {
+  const { source } = frame(300, 200)
+  const { log, send } = fakeWorker(2)
+  const run = createScenePass(send, decode)
+  await run(source, values({ clarity: 0.5, sharpenAmount: 1 }), { scale: 1, scene: 'a' })
+  const read = log.rows.length
+  assert.equal(read, Math.ceil(200 / 64))
+
+  const again = await run(source, values({ clarity: 0.5, sharpenAmount: 2, noiseLuminance: 0.3 }), { scale: 1, scene: 'a' })
+  assert.equal(log.rows.length, read)
+  assert.deepEqual(again.read(10, 10, 4, 4), (await createScenePass(fakeWorker(2).send, decode)(source, values({ clarity: 0.5 }), { scale: 1 })).read(10, 10, 4, 4))
+  // Another clarity amount reads the same grids; another scene, or none, reads the rows again.
+  await run(source, values({ clarity: 0.9 }), { scale: 1, scene: 'a' })
+  assert.equal(log.rows.length, read)
+  await run(source, values({ clarity: 0.5 }), { scale: 1, scene: 'b' })
+  assert.equal(log.rows.length, 2 * read)
+  await run(source, values({ clarity: 0.7 }), { scale: 1 })
+  assert.equal(log.rows.length, 3 * read)
+})
+
+test("a region of a frame made only around it passes once its scene's grids are built from the whole frame", async () => {
+  const whole = frame(300, 200)
+  const part = frame(300, 200)
+  // As the geometry stage makes a region's frame: its area, and nothing readable outside it.
+  const area = { x: 60, y: 20, width: 140, height: 120 }
+  const read = part.source.read.bind(part.source)
+  part.source.area = area
+  part.source.read = (x, y, w, h) => {
+    if (x < area.x || y < area.y || x + w > area.x + area.width || y + h > area.y + area.height)
+      throw new Error('The geometry stage was not run over this part of the frame.')
+    return read(x, y, w, h)
+  }
+  const { log, send } = fakeWorker(2)
+  const run = createScenePass(send, decode)
+  const clear = values({ clarity: 0.5, sharpenAmount: 1 })
+  const rect = { x: 100, y: 60, width: 40, height: 30 }
+  assert.equal((await run.plan(300, 200, clear, { scale: 1, scene: 's' })).kept, false)
+  await assert.rejects(run(part.source, clear, { scale: 1, rect, scene: 's' }), (error) => error.wholeFrame === true)
+
+  await run.buildGrids(whole.source, clear, { scale: 1, scene: 's' })
+  assert.equal(log.rows.length, Math.ceil(200 / 64))
+  assert.equal((await run.plan(300, 200, clear, { scale: 1, scene: 's' })).kept, true)
+
+  const passed = await run(part.source, clear, { scale: 1, rect, scene: 's' })
+  assert.equal(log.rows.length, Math.ceil(200 / 64))
+  const reference = await createScenePass(fakeWorker(2).send, decode)(whole.source, clear, { scale: 1 })
+  assert.deepEqual(passed.read(110, 70, 20, 10), reference.read(110, 70, 20, 10))
 })
 
 test('nothing to do gives the source back; the same values reuse the last pass', async () => {

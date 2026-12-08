@@ -3,9 +3,12 @@
 // (engine/scripts/wasm/generate_detail.cpp). One plan at a time:
 //   detail_plan(values, count, scale, width, height, masks, mask_length) -> reach, or -1 when the
 //     pass has nothing to do (or the masks, engine/request/masks.mjs's doubles, are malformed)
-//   detail_grids() -> 1 when the plan needs the frame's rows for its grids
+//   detail_grids() -> the grids the plan needs the frame's rows for: 1 clarity, 2 dehaze, 4 halation
 //   detail_rows(rgba, top, rows)    the frame's rows, in order, for the grids
 //   detail_finish()                 blurs the grids
+//   detail_keep(slot)               keeps the finished grids as `slot`, for a later plan of the same scene
+//   detail_use(slot) -> 1 when the plan now reads the grids kept as `slot` (0: none, or another shape)
+//   detail_drop(slot)               forgets them
 //   detail_run(input, rx, ry, rw, rh, output) -> 0, or Halide's error
 //   geometry_run(input, ix, iy, iw, ih, output, ox, oy, ow, oh, values, count, table, samples)
 //     the geometry stage: the frame's rectangle (ox, oy, ow, oh) from the photograph's (ix, iy, iw, ih)
@@ -15,6 +18,7 @@
 #include "immich_geometry.h"
 
 #include <exception>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -27,7 +31,9 @@ static_assert(fotufilm::immich::kDetailFieldCount == 16, "detail_run passes sixt
 namespace {
 
 DetailPlan plan;
-std::unique_ptr<DetailGrids> grids;
+std::shared_ptr<DetailGrids> grids;
+// Finished grids kept by the caller's slot: the scene pass keys them by the scene they were read from.
+std::map<int32_t, std::shared_ptr<DetailGrids>> kept;
 float empty[3] = {0, 0, 0};
 // The plan's masks: what each applies, and their weights at the rectangle being run.
 fotufilm::immich::MaskSet masks;
@@ -54,6 +60,11 @@ struct Shape {
     }
 };
 
+bool same_shape(const DetailGrid &a, const DetailGrid &b) {
+    return a.size.width == b.size.width && a.size.height == b.size.height && a.channels == b.channels &&
+           a.data.size() == b.data.size();
+}
+
 std::unique_ptr<Shape> grid_shape(DetailGrid &grid) {
     if (grid.data.empty()) return std::make_unique<Shape>(empty, 1, 1, 3, false);
     return std::make_unique<Shape>(grid.data.data(), grid.size.width, grid.size.height, grid.channels, false);
@@ -79,15 +90,32 @@ int32_t detail_plan(const float *values, int32_t count, float scale, int32_t wid
             local_values.insert(local_values.end(), mask.values, mask.values + fotufilm::immich::kLocalFieldCount);
     }
     plan = fotufilm::immich::plan_detail(values, count, scale, width, height, &masks);
-    grids = std::make_unique<DetailGrids>(plan);
+    grids = std::make_shared<DetailGrids>(plan);
     return plan.active ? plan.reach : -1;
 }
 
-int32_t detail_grids() { return plan.clarity_on() || plan.dehaze_on() || plan.halation_on() ? 1 : 0; }
+int32_t detail_grids() {
+    return (plan.clarity_on() ? 1 : 0) | (plan.dehaze_on() ? 2 : 0) | (plan.halation_on() ? 4 : 0);
+}
 
 void detail_rows(const float *rgba, int32_t top, int32_t rows) { grids->add_rows(rgba, top, rows); }
 
 void detail_finish() { grids->finish(); }
+
+void detail_keep(int32_t slot) { kept[slot] = grids; }
+
+int32_t detail_use(int32_t slot) {
+    const auto found = kept.find(slot);
+    if (found == kept.end()) return 0;
+    const DetailGrids &theirs = *found->second;
+    if (!same_shape(theirs.clarity, grids->clarity) || !same_shape(theirs.dehaze, grids->dehaze) ||
+        !same_shape(theirs.halation, grids->halation))
+        return 0;
+    grids = found->second;
+    return 1;
+}
+
+void detail_drop(int32_t slot) { kept.erase(slot); }
 
 int32_t detail_run(float *input, int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output) {
     Shape in(input, rw, rh, 4, true), out(output, rw, rh, 4, true);

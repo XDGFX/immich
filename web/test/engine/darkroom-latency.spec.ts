@@ -17,6 +17,8 @@ const RAW = 'originals/d3200.nef';
 const SPREAD = [0.3, 0.6, 0.2, 0.5, 0.1, 0.4];
 const CHANGES = Array.from({ length: Number(process.env.LATENCY_SAMPLES ?? 6) }, (_, index) => SPREAD[index % 6]);
 const CONTROL = process.env.LATENCY_CONTROL ?? 'exposure';
+/** `<control>:<value>` set before anything is measured, as `clarity:40` to time a change with a grid stage on. */
+const WITH = process.env.LATENCY_WITH?.split(':');
 
 /** The median of each step, from one change's marks (the preview's, not the 1:1 view's). */
 const steps = (marks: Mark[]) => {
@@ -102,6 +104,9 @@ test('a slider change, from input to the preview painted, and where its time goe
       : page.getByRole('slider', { name: `darkroom_control_${CONTROL}`, exact: true }).first();
   const range = await measured.evaluate((input: HTMLInputElement) => [Number(input.min), Number(input.max)]);
   const valueAt = (share: number) => (CONTROL === 'exposure' ? share : range[0] + share * (range[1] - range[0]));
+  if (WITH) {
+    await set(page.getByRole('slider', { name: `darkroom_control_${WITH[0]}`, exact: true }).first(), Number(WITH[1]));
+  }
   // Warm: until the backend settles (each browser moves to WebGPU), then a few unmeasured changes.
   const expected = process.env.IMMICH_ENGINE_BACKEND ?? 'webgpu';
   for (let warm = 0; warm < 40 && (await preview.getAttribute('data-backend')) !== expected; warm++) {

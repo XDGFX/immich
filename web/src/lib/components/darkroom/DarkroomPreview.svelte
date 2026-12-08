@@ -364,6 +364,8 @@
 
   /** A session of its own: renders on one session overtake each other. */
   let zoomSession: unknown;
+  /** Counts the grids built for a scaled region: the region is drawn again then. */
+  let gridsBuilt = $state(0);
   let regionCanvas = $state<HTMLCanvasElement>();
   let regionDrawn = $state.raw<{ region: Region; scale: number; scaled: boolean }>();
   let regionAsked = 0;
@@ -378,6 +380,7 @@
     const wanted = wantedRegion;
     const request = requestFor($state.snapshot(darkroom.hover ?? darkroom.edit));
     void gpuReady;
+    void gridsBuilt;
     if (!wanted || status !== 'ready') {
       return;
     }
@@ -397,6 +400,8 @@
             .getContext('2d', hasP3Canvas() ? { colorSpace: 'display-p3' } : undefined)
             ?.drawImage(result.canvas, 0, 0);
           regionDrawn = { ...wanted, scaled: result.scaled };
+          // Drawn again at its scale once the engine has the grids.
+          void result.ready?.then(() => (gridsBuilt += 1));
         })
         .catch((error: unknown) => {
           if (!(error as { superseded?: boolean })?.superseded) {
