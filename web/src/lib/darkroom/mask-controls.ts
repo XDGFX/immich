@@ -1,6 +1,6 @@
 // Immich fork: a mask's sliders as the Safelight slider draws them. Ranges and defaults come from
 // the edit model's local adjustments; this adds only labels, ramps and formatting.
-import type { Control, Ramp } from '#lib/darkroom/controls.ts';
+import { degrees, ev, type Control, type Ramp } from '#lib/darkroom/controls.ts';
 import { LOCAL_GROUPS, MASK_AMOUNT, UNRENDERED_LOCALS, type LocalGroup } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
@@ -16,7 +16,7 @@ const LOOKS: Record<string, Look> = {
   exposure: {
     label: 'darkroom_control_exposure',
     ramp: { stops: ['#0b0b0b', '#ececec'] },
-    format: (value) => (value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2)),
+    format: ev,
   },
   contrast: { label: 'darkroom_control_contrast', ramp: grey('#555', '#999') },
   highlights: { label: 'darkroom_control_highlights', ramp: { stops: ['#5e5e5e', '#efefef'] } },
@@ -25,7 +25,7 @@ const LOOKS: Record<string, Look> = {
   blacks: { label: 'darkroom_control_blacks', ramp: { stops: ['#000', '#4c4c4c'] } },
   temp: { label: 'darkroom_mask_temp', ramp: { stops: ['#6f93c4', '#a9a9a9', '#d29e5e'] } },
   tint: { label: 'darkroom_control_tint', ramp: { stops: ['#77a473', '#a9a9a9', '#b57eae'] } },
-  hue: { label: 'darkroom_mask_hue', ramp: { stops: [...SPECTRUM, SPECTRUM[0]] } },
+  hue: { label: 'darkroom_mask_hue', ramp: { stops: [...SPECTRUM, SPECTRUM[0]] }, format: degrees },
   saturation: { label: 'darkroom_control_saturation', ramp: { stops: ['#8a8a8a', ...SPECTRUM.slice(1, 6)] } },
   colourHue: {
     label: 'darkroom_mask_colour',

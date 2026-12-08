@@ -97,9 +97,9 @@
     font-size: 16px;
     font-weight: 500;
   }
-  /* The speed is the film's one mark of state, so it takes the accent. */
+  /* The speed is a fact about the film, not state: the accent is kept for state. */
   .speed {
-    color: var(--accent);
+    color: var(--muted);
     font-weight: 600;
   }
   .about {

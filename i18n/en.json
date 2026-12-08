@@ -1122,7 +1122,7 @@
   "darkroom_lens_uncorrected_no_focal_length": "Lensfun has this lens, but the photo records no focal length, which a zoom's correction needs, so it is not corrected. Pick a profile by hand to correct it.",
   "darkroom_lens_uncorrected_no_profile": "No lens profile matches this lens, so it is not corrected. Pick one by hand to correct it.",
   "darkroom_loupe": "1:1 loupe",
-  "darkroom_loupe_caption": "1:1 at {x}, {y}",
+  "darkroom_loupe_caption": "1:1 around {x}, {y} px",
   "darkroom_loupe_close": "Close the 1:1 loupe",
   "darkroom_loupe_failed": "The 1:1 view could not be drawn.",
   "darkroom_loupe_marker": "Where the 1:1 loupe looks: drag to move it",

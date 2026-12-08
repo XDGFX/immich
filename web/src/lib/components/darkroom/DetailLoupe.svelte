@@ -269,7 +269,9 @@
       {:else if status === 'scaled'}
         {$t('darkroom_loupe_scaled')}
       {:else if region}
-        {$t('darkroom_loupe_caption', { values: { x: region.x, y: region.y } })}
+        {$t('darkroom_loupe_caption', {
+          values: { x: Math.round(region.x + region.width / 2), y: Math.round(region.y + region.height / 2) },
+        })}
       {/if}
     </p>
   </div>

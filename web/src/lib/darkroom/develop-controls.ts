@@ -2,7 +2,7 @@
 // the tone curve, the colour mixer, split toning, calibration, Detail and Effects. A group with an
 // editor of its own (the curve, the mixer's bands, the 1:1 view, halation) names it; the rest are
 // plain sliders.
-import { PANELS, control, grey, plain, type Control, type Panel, type Ramp } from '#lib/darkroom/controls.ts';
+import { PANELS, control, grey, plain, share, type Control, type Panel, type Ramp } from '#lib/darkroom/controls.ts';
 import {
   HSL_BANDS,
   PART_SCHEMAS,
@@ -119,9 +119,7 @@ export const HALATION_CONTROLS: Control[] = [
     (value) => `${value.toFixed(1)} %`,
   ),
   control('effects', 'halationRadius', 'darkroom_control_radius', grey(), (value) => `${Math.round(value)} µm`),
-  control('effects', 'halationColour', 'darkroom_control_halo_colour', { stops: ['#d65a44', '#e8e8e8'] }, (value) =>
-    value.toFixed(2),
-  ),
+  control('effects', 'halationColour', 'darkroom_control_halo_colour', { stops: ['#d65a44', '#e8e8e8'] }, share),
 ];
 
 /** One of the parametric curve's splits: it stops short of its neighbours, which the engine needs. */

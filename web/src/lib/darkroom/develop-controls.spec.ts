@@ -195,3 +195,16 @@ describe('offered', () => {
     expect(controlsOf('light').every((each) => offered(each, parts()))).toBe(true);
   });
 });
+
+describe('the units a slider shows', () => {
+  const find = (part: string, key: string) =>
+    [...DEVELOP_PANELS.flatMap((panel) => panel.groups.flatMap((group) => group.controls)), ...HALATION_CONTROLS].find(
+      (each) => each.part === part && each.key === key,
+    )!;
+
+  it('gives exposure in stops, and the halo colour as a share like every other amount', () => {
+    expect(find('light', 'exposure').format(1.5)).toBe('+1.50 EV');
+    expect(find('light', 'exposure').format(-0.25)).toBe('−0.25 EV');
+    expect(find('effects', 'halationColour').format(0.35)).toBe('35 %');
+  });
+});

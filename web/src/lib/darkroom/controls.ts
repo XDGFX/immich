@@ -40,6 +40,15 @@ const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 const integer = (value: number) => signed(Math.round(value));
 export const plain = (value: number) => String(Math.round(value));
 const percent = (value: number) => `${Math.round(value)} %`;
+/** Signed with a true minus, as the temperature is: `+1.50`, `−0.25`, `0.00`. */
+const signedFixed = (value: number, places: number) =>
+  `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(places)}`;
+/** Stops, as exposure is set. */
+export const ev = (value: number) => `${signedFixed(value, 2)} EV`;
+/** Degrees of hue, signed. */
+export const degrees = (value: number) => `${signedFixed(Math.round(value), 0)}°`;
+/** A 0–1 share, as a percentage. */
+export const share = (value: number) => `${Math.round(value * 100)} %`;
 /** The temperature that leaves the photo's light as shot. */
 const AS_SHOT_KELVIN = PART_SCHEMAS.light.temperature.default;
 
@@ -149,9 +158,7 @@ export const PANELS: Panel[] = [
       {
         label: 'darkroom_group_tone',
         controls: [
-          control('light', 'exposure', 'darkroom_control_exposure', { stops: ['#0b0b0b', '#ececec'] }, (value) =>
-            value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2),
-          ),
+          control('light', 'exposure', 'darkroom_control_exposure', { stops: ['#0b0b0b', '#ececec'] }, ev),
           control('light', 'contrast', 'darkroom_control_contrast', {
             stops: ['#666', '#666'],
             capRight: 'linear-gradient(90deg,#0b0b0b 50%,#ececec 50%)',

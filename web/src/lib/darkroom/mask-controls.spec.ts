@@ -17,3 +17,13 @@ describe('the local sliders of a mask', () => {
     }
   });
 });
+
+describe('the units a mask slider shows', () => {
+  const control = (key: string) => LOCAL_CONTROLS.flatMap((group) => group.controls).find((each) => each.key === key)!;
+
+  it('gives exposure in stops and hue in degrees, as Develop and the mask colour do', () => {
+    expect(control('exposure').format(1)).toBe('+1.00 EV');
+    expect(control('hue').format(12)).toBe('+12°');
+    expect(control('hue').format(-30)).toBe('−30°');
+  });
+});
