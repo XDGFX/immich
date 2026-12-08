@@ -1,0 +1,24 @@
+#!/bin/zsh
+# Runs LatencyProbe.app with this terminal for input and output. Launching through `open` makes
+# the app, not the terminal, the process macOS checks Screen Recording and Accessibility against.
+set -euo pipefail
+here=${0:A:h}
+app=$here/build/LatencyProbe.app
+if [[ ! -d $app ]]; then
+  print -u2 "Build it first: $here/build.sh app"
+  exit 1
+fi
+
+tty=$(tty)
+pidfile=$(mktemp -t latency-probe-pid)
+# `open` doesn't pass Ctrl-C on, so stop the app by the PID it recorded; it releases the mouse.
+stop() {
+  local pid=$(<$pidfile)
+  [[ -n $pid ]] && kill -TERM $pid 2>/dev/null
+  rm -f $pidfile
+  exit 130
+}
+trap stop INT TERM
+
+open -W -n $app --stdin $tty --stdout $tty --stderr $tty --args --pid-file $pidfile "$@"
+rm -f $pidfile

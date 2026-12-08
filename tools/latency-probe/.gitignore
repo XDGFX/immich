@@ -1,0 +1,16 @@
+# Build products
+.build/
+build/
+*.app
+
+# Run output belongs in ~/.cache/immich-spec-27/latency. It is timed from Cal's photos, and any
+# capture or screenshot would show them, so none of it is ever committed.
+*.csv
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.mov
+*.mp4
+summary.txt
+profile.json
