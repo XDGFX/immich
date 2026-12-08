@@ -102,6 +102,30 @@ test.describe('darkroom crop mode', () => {
     await expect(room.root).toBeHidden();
   });
 
+  test("every one of the panel's controls sits inside it, clear of both edges as the other panels' are", async ({
+    page,
+    app,
+  }) => {
+    await openCrop(page, app);
+    const panel = (await crop(page).panel.boundingBox())!;
+    // PanelSection's side padding.
+    const inset = 8;
+
+    const controls = crop(page).panel.locator('button, input, [role="switch"], [role="radio"], output');
+    const boxes = await controls.evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right };
+      }),
+    );
+
+    expect(boxes.length).toBeGreaterThan(5);
+    for (const box of boxes) {
+      expect(box.left).toBeGreaterThanOrEqual(panel.x + inset);
+      expect(box.right).toBeLessThanOrEqual(panel.x + panel.width - inset);
+    }
+  });
+
   test('the frame follows the chosen ratio at once, and the swap turns it portrait', async ({ page, app }) => {
     await openCrop(page, app);
     const room = crop(page);

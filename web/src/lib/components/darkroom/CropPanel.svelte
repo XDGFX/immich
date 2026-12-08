@@ -138,7 +138,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 10px 0;
+    /* The develop panels' side padding (PanelSection). */
+    padding: 10px var(--pad);
   }
   .head {
     display: flex;
