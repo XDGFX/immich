@@ -166,3 +166,43 @@ test.describe('the darkroom photo, zoomed', () => {
     await expect(viewport).toHaveAttribute('data-zoom', 'fit');
   });
 });
+
+test.describe('the darkroom latency readout', () => {
+  test('Shift+L shows it, with a line a change, and it is still shown when the editor opens again', async ({
+    page,
+    app,
+    data,
+  }) => {
+    const photo = factory.asset({
+      originalFileName: 'IMG_0001.JPG',
+      originalPath: '/photos/IMG_0001.JPG',
+      width: 3000,
+      height: 2000,
+    });
+    data.addAssets([photo]);
+    await useStandInEngine(page, { frame: FRAME });
+    await page.goto(Route.viewAsset({ id: photo.id }));
+    await app.viewer.waitForAsset(photo);
+    await page.keyboard.press('e');
+    const readout = page.getByTestId('darkroom-latency');
+    await expect(page.getByTestId('darkroom-viewport')).toHaveAttribute('data-zoom', 'fit');
+    await expect(readout).toHaveCount(0);
+
+    await page.keyboard.press('Shift+L');
+    await page
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true })
+      .evaluate((input: HTMLInputElement) => {
+        input.value = '0.7';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+    await expect(readout.getByText(/^input→first \d+ ms, →settled \d+ ms · simd · /)).toBeVisible();
+
+    await page.reload();
+    await app.viewer.waitForAsset(photo);
+    await page.keyboard.press('e');
+    await expect(readout).toBeVisible();
+  });
+});

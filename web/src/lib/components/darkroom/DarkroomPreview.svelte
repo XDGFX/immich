@@ -127,6 +127,8 @@
   let lastDetail: string | undefined;
 
   onMount(async () => {
+    // The latency readout times the GPU taking over from here.
+    mark('opened');
     try {
       engine = await getEngine();
     } catch (error) {
@@ -183,7 +185,7 @@
             result.whole,
           );
           const size = result.canvas ? result : result.presented;
-          mark('preview:frame', { width: size.width, height: size.height });
+          mark('preview:frame', { width: size.width, height: size.height, backend: result.backend });
           requestAnimationFrame(() => mark('preview:painted'));
         },
       });

@@ -2,6 +2,7 @@
 // (edits and culling, undone in one order), compare and the shown panels. The edit model owns the
 // edit's shape; this owns what the editor does with it.
 import { LOUPE_FIRST_MS } from '#lib/darkroom/detail-region.ts';
+import { mark } from '#lib/darkroom/timing.ts';
 import { FIT, stepped, type Point, type Size, type View } from '#lib/darkroom/zoom.ts';
 import { PANEL_PART_NAMES, type Edit, type PanelPartName, type Part, type PartName } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
@@ -57,6 +58,16 @@ const isAction = (step: Step): step is ActionStep => 'undo' in step;
 const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
 const same = (a: Edit, b: Edit) => JSON.stringify($state.snapshot(a)) === JSON.stringify($state.snapshot(b));
 
+/** Where this browser remembers whether the latency readout is shown. */
+export const LATENCY_SHOWN_KEY = 'immich-darkroom-latency';
+const readLatencyShown = () => {
+  try {
+    return globalThis.localStorage?.getItem(LATENCY_SHOWN_KEY) === 'shown';
+  } catch {
+    return false;
+  }
+};
+
 export class Darkroom {
   edit = $state<Edit>() as Edit;
   /** The edit as the session opened: "before" in compare. */
@@ -71,6 +82,8 @@ export class Darkroom {
   view = $state.raw<View>(FIT);
   /** A press held on the photo, or Space held: the photo shows unedited, its crop and turns kept. */
   comparing = $state(false);
+  /** Shift+L: the latency readout (LatencyReadout.svelte), remembered in this browser. */
+  latencyShown = $state(readLatencyShown());
   /** The stage and full-size frame the zoom is of, in device pixels, as the preview last measured them. */
   zoomSpace: { stage: Size; frame: Size } | null = null;
   /**
@@ -132,6 +145,7 @@ export class Darkroom {
     if (part === 'detail') {
       this.loupe.open = true;
     }
+    mark('input');
     (this.edit.parts[part] as Record<string, unknown>)[key] = value;
   }
 
@@ -142,12 +156,14 @@ export class Darkroom {
       this.dragging = true;
     }
     change(this.edit);
+    mark('input');
   }
 
   commit(label: StepLabel, kind: Exclude<StepKind, ActionKind> = 'slider') {
     const before = this.#dragFrom;
     this.#dragFrom = undefined;
     this.dragging = false;
+    mark('commit');
     if (!before || same(before, this.edit)) {
       return;
     }
@@ -286,6 +302,16 @@ export class Darkroom {
         resolve();
       }, LOUPE_FIRST_MS);
     });
+  }
+
+  /** Shift+L: shows or hides the latency readout, and remembers which in this browser. */
+  toggleLatency() {
+    this.latencyShown = !this.latencyShown;
+    try {
+      globalThis.localStorage?.setItem(LATENCY_SHOWN_KEY, this.latencyShown ? 'shown' : 'hidden');
+    } catch {
+      // Storage refused (a private window): shown for this session only.
+    }
   }
 
   /** `+` and `-`: the next zoom step in or out, about the photo's centre. */

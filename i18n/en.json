@@ -1076,6 +1076,8 @@
   "darkroom_import_white_balance_no_as_shot": "White balance: the photo's own white balance couldn't be read, so Lightroom's can't be converted and the photo is shown as shot.",
   "darkroom_import_white_balance_relative": "White balance: Lightroom's adjustment for non-raw photos can't be converted yet, so the photo is shown as shot.",
   "darkroom_import_white_balance_unrecorded": "White balance: Lightroom recorded “{mode}” with no temperature, so the photo is shown as shot.",
+  "darkroom_latency_cpu": "No frame on the GPU yet",
+  "darkroom_latency_gpu": "GPU took over {seconds} s after opening",
   "darkroom_lens_built_in_applied": "Built-in correction applied",
   "darkroom_lens_choose": "Choose…",
   "darkroom_lens_detected": "Detected: {lens}",

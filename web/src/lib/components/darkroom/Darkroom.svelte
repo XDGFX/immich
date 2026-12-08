@@ -105,6 +105,7 @@
   import FilmBrowser from './FilmBrowser.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
   import Filmstrip from './Filmstrip.svelte';
+  import LatencyReadout from './LatencyReadout.svelte';
   import LensPanel from './LensPanel.svelte';
   import MaskPanel from './MaskPanel.svelte';
   import MaskStage from './MaskStage.svelte';
@@ -704,6 +705,10 @@
       case '\\': {
         return () => (room.showingBefore = !room.showingBefore);
       }
+      // Shift+L, which neither Firefox nor Zen takes: the latency readout.
+      case 'L': {
+        return () => room.toggleLatency();
+      }
       case '+':
       case '=': {
         return inInput ? undefined : () => room.zoomStep(1);
@@ -956,6 +961,7 @@
           {#if darkroom.mode === 'develop'}
             <DetailLoupe room={darkroom} {source} />
           {/if}
+          <LatencyReadout room={darkroom} />
         </div>
       {:else}
         <div class="stage-placeholder"></div>
