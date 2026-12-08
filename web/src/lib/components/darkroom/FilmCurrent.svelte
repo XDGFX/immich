@@ -1,12 +1,23 @@
 <script lang="ts">
-  // Immich fork: the Film panel's current stock. Its name, speed in the accent, maker and kind from
+  // Immich fork: the Film panel's current stock. Its name, speed, maker and kind from
   // the engine's film profiles, and six colour patches and a ramp as the film renders them. Clicking
   // it opens the film browser; the plain stock list below is kept for keyboard and tests.
+  import { menuLabel } from '#lib/darkroom/film-browser.ts';
   import type { Signature } from '#lib/darkroom/film-signature.ts';
   import { filmSignature } from '#lib/darkroom/film-signatures.ts';
   import { selectKey } from '#lib/utils/i18n.ts';
   import { STOCKS } from '@immich/edit-model';
-  import { t } from 'svelte-i18n';
+  import { t, type Translations } from 'svelte-i18n';
+
+  /** The signature's patches, in film-signature.ts's PATCHES order. */
+  const PATCH_NAMES: Translations[] = [
+    'darkroom_patch_skin',
+    'darkroom_patch_sky',
+    'darkroom_patch_foliage',
+    'darkroom_patch_red',
+    'darkroom_patch_yellow',
+    'darkroom_patch_blue',
+  ];
 
   let {
     stock,
@@ -57,8 +68,9 @@
       >
     </span>
     {#if signature}
-      <span class="patches" data-testid="darkroom-stock-patches">
-        {#each signature.patches as colour, index (index)}<i style:background={colour}></i>{/each}
+      <span class="patches" data-testid="darkroom-stock-patches" title={$t('darkroom_film_patches')}>
+        {#each signature.patches as colour, index (index)}<i style:background={colour} title={$t(PATCH_NAMES[index])}
+          ></i>{/each}
       </span>
       <span class="ramp" style:background={`linear-gradient(90deg,${signature.ramp.join(',')})`}></span>
     {/if}
@@ -70,7 +82,7 @@
   <select value={stock ?? ''} onchange={(event) => onchange(event.currentTarget.value || null)}>
     <option value="">{$t('darkroom_no_film')}</option>
     {#each choices as choice (choice.id)}
-      <option value={choice.id}>{choice.maker ? `${choice.maker} ${choice.name}` : choice.name}</option>
+      <option value={choice.id}>{menuLabel(choice)}</option>
     {/each}
   </select>
 </label>

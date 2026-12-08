@@ -51,7 +51,26 @@
     transition: box-shadow var(--t-fade) ease-out;
   }
   .thumb[data-thumb='pending'] {
+    position: relative;
     animation: breathe 1.6s ease-in-out infinite;
+  }
+  /* A small turning ring, so a thumbnail still rendering does not read as an empty frame. */
+  .thumb[data-thumb='pending']::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border: 2px solid var(--line-strong);
+    border-top-color: var(--muted);
+    border-radius: 50%;
+    animation: turn 0.9s linear infinite;
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
   }
   @keyframes breathe {
     50% {

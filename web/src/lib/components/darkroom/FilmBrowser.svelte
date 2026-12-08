@@ -233,7 +233,9 @@
   .search:focus {
     border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   }
+  /* Four equal options filling the panel's 296 px, padding included. */
   .kinds :global(.seg) {
+    --w: 73px;
     font-size: 12px;
   }
   .list {

@@ -1,4 +1,4 @@
-import { countByKind, filmSections, withStock } from '#lib/darkroom/film-browser.ts';
+import { countByKind, filmSections, menuLabel, withStock } from '#lib/darkroom/film-browser.ts';
 import { newEdit, type Stock } from '@immich/edit-model';
 
 const stock = (id: string, name: string, maker: string | null, kind: Stock['kind']): Stock => ({
@@ -72,5 +72,13 @@ describe('withStock', () => {
   it('takes the stock away for no film', () => {
     const edit = withStock(newEdit({ id: 'e', name: '' }), 'b2');
     expect(withStock(edit, null).parts.film.stock).toBeNull();
+  });
+});
+
+describe('menuLabel', () => {
+  it("puts the maker before a film's name only when the name does not start with it", () => {
+    expect(menuLabel(stock('c', 'CineStill 400D', 'CineStill', 'colour-negative'))).toBe('CineStill 400D');
+    expect(menuLabel(stock('p', 'Portra 400', 'Kodak', 'colour-negative'))).toBe('Kodak Portra 400');
+    expect(menuLabel(stock('x', 'Odd One', null, 'slide'))).toBe('Odd One');
   });
 });

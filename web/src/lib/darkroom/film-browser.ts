@@ -58,3 +58,7 @@ export const withStock = (edit: Edit, stock: string | null): Edit => {
   }
   return next;
 };
+
+/** A film as the Stock menu lists it: maker and name, unless the name already starts with the maker. */
+export const menuLabel = ({ maker, name }: Pick<Stock, 'maker' | 'name'>) =>
+  maker && !name.toLowerCase().startsWith(maker.toLowerCase()) ? `${maker} ${name}` : name;
