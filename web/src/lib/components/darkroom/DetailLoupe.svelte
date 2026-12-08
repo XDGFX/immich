@@ -124,6 +124,8 @@
         canvas.getContext('2d')?.drawImage(result.canvas, 0, 0);
       },
     });
+    // Its session ends with its source, or when the loupe closes: the engine frees it only then.
+    return () => void engine.disposeSession(session).catch(() => {});
   });
 
   const render = () => {

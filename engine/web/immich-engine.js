@@ -29,13 +29,13 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 8: request version 6 (film settings and the print paper). 7: regions at a `scale`, and a region
+/// 9: `disposeSession(session)`. 8: request version 6 (film settings and the print paper). 7: regions at a `scale`, and a region
 /// refused for its grid stages (`wholeFrame`). 6 added request
 /// version 5 (masks), and `orientation(image)`. 5 added request version 4 (crop and lens
 /// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
 /// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
 /// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 8
+export const ENGINE_API_VERSION = 9
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 
@@ -184,6 +184,12 @@ export const createSession = ({ onGpuReady, onGpuProgress } = {}) => {
 /// session's developer, for renders with `present` to be drawn into on the GPU. Resolves whether it
 /// took it.
 export const presentTo = (session, canvas) => session.presentTo(canvas)
+
+/// Ends a session the caller is done with: its developer and its worker stop, and what it held of
+/// the originals it rendered is let go. A session is never freed otherwise, since its developer's
+/// worker keeps it reachable. Resolves once the session has stopped; it is not to be rendered with
+/// again.
+export const disposeSession = (session) => session.dispose()
 
 /// The size, in pixels, of an opened original's full-size render for `request`: its crop's frame
 /// (README.md, "Version 4: geometry"), or without one the photograph. A `region` is in this frame.

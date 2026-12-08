@@ -27,6 +27,8 @@ export type Recorded = {
   delay: number;
   /** Milliseconds a whole frame's render takes, for specs about a slow change. */
   wholeDelay?: number;
+  /** Sessions made and disposed, by id; renders asked of a disposed session. */
+  sessions: { made: number[]; disposed: number[]; usedAfterDisposal: number };
   /** Region renders refuse, as the engine does while a grid stage needs the whole frame. */
   wholeFrame?: boolean;
   /** With `wholeFrame`: the refusal's grids are built this many milliseconds later, and regions then pass. */
@@ -67,6 +69,7 @@ export const standInEngine = ({
 }: Options = {}) => `
   const recorded = {
     requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], validRequests: [], delay: 0,
+    sessions: { made: [], disposed: [], usedAfterDisposal: 0 },
   };
   globalThis.__engine = recorded;
   const lensfun = ${JSON.stringify(lensfun)};
@@ -84,7 +87,13 @@ export const standInEngine = ({
       setTimeout(() => onGpuProgress?.({ completed: 5, total: 10, label: 'Preparing colour films' }), after / 2);
       setTimeout(() => onGpuReady?.(true), after);
     }
-    return {};
+    const id = recorded.sessions.made.length + 1;
+    recorded.sessions.made.push(id);
+    return { id, disposed: false };
+  };
+  export const disposeSession = async (session) => {
+    session.disposed = true;
+    recorded.sessions.disposed.push(session.id);
   };
   export const setCameraProfile = async (image, name, bytes) => { recorded.profiles.push([name, bytes.length]); };
   export const setLensProfile = async (image, profile, bytes) => { recorded.lensProfiles.push([profile, bytes.length]); };
@@ -104,6 +113,10 @@ export const standInEngine = ({
   };
   export const filmHalation = async () => (${JSON.stringify(filmHalation)});
   export const render = async (session, image, request, options = {}) => {
+    if (session?.disposed) {
+      recorded.sessions.usedAfterDisposal += 1;
+      throw new Error('This session has been disposed.');
+    }
     const region = options.region ?? null;
     recorded.requests.push(request);
     recorded.renders.push({ request, region, scale: options.scale ?? 1, maxEdge: options.maxEdge ?? null });

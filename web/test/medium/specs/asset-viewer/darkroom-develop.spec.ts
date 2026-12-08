@@ -265,6 +265,44 @@ test.describe('darkroom develop controls', () => {
     });
   });
 
+  test('every engine session the darkroom makes is disposed once done with, and none is used after', async ({
+    page,
+    app,
+  }) => {
+    await useStandInEngine(page);
+    await openEditor(page, app);
+    const room = ui(page);
+    const preview = page.getByTestId('darkroom-preview');
+    await expect.poll(async () => Number(await preview.getAttribute('data-frames'))).toBeGreaterThan(0);
+
+    // The 1:1 loupe's session, and a before view's.
+    await room.loupeToggle.click();
+    await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+    await page.keyboard.press('\\');
+    await expect(preview).toHaveAttribute('data-showing', 'before');
+    await page.keyboard.press('\\');
+
+    // To the next photo, and away from the darkroom.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator(`[data-testid="darkroom-preview"][data-asset="${photos[2].id}"]`)).toHaveAttribute(
+      'data-engine',
+      'ready',
+    );
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(room.root).toHaveCount(0);
+
+    await expect
+      .poll(async () => {
+        const { sessions } = await recorded(page);
+        return sessions.made.filter((id) => !sessions.disposed.includes(id));
+      })
+      .toEqual([]);
+    const { sessions } = await recorded(page);
+    expect(sessions.made.length).toBeGreaterThanOrEqual(4);
+    expect(sessions.usedAfterDisposal).toBe(0);
+  });
+
   test('a slider that does nothing until another is set says so, and stops once it is', async ({ page, app }) => {
     await useStandInEngine(page);
     await openEditor(page, app);

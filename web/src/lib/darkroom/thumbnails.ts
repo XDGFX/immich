@@ -12,7 +12,7 @@ export const THUMBNAIL_EDGE = 320;
 /** How many thumbnails are kept; the oldest are dropped first. */
 export const THUMBNAIL_LIMIT = 400;
 
-type ThumbnailEngine = Pick<Engine, 'openOriginal' | 'createSession' | 'render'>;
+type ThumbnailEngine = Pick<Engine, 'openOriginal' | 'createSession' | 'render' | 'disposeSession'>;
 
 type Options = {
   engine: () => Promise<ThumbnailEngine>;
@@ -72,6 +72,14 @@ export class Thumbnails {
 
   #open(engine: ThumbnailEngine, assetId: string) {
     if (this.#source?.assetId !== assetId) {
+      // The last photo's session ends once the thumbnails asked of it are done: the engine frees it only then.
+      const previous = this.#source;
+      if (previous) {
+        void this.#queue
+          .then(() => previous.opened)
+          .then(({ session }) => engine.disposeSession(session))
+          .catch(() => {});
+      }
       const open = async () => ({
         image: await engine.openOriginal(await this.options.file(assetId)),
         session: engine.createSession(),

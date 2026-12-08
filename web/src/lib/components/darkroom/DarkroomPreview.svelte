@@ -53,7 +53,7 @@
     type OriginalLens,
   } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
-  import { onMount, untrack, type Snippet } from 'svelte';
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
 
   let {
@@ -104,6 +104,22 @@
   let engine: Engine | undefined;
   let image: unknown;
   let session: unknown;
+  /**
+  This photo's preview has gone (another photo, or the darkroom closed): its sessions are ended,
+  as the engine frees one only then, and a session opened after it is ended at once.
+  */
+  let gone = false;
+  const ended = (done: unknown) => {
+    if (done && engine) {
+      void engine.disposeSession(done).catch(() => {});
+    }
+  };
+  onDestroy(() => {
+    gone = true;
+    for (const each of [session, zoomSession, uneditedSession]) {
+      ended(each);
+    }
+  });
   /** The engine draws frames into the after view's GPU canvas (presentTo took it). */
   let presenting = false;
   /** The last frame went to the GPU canvas, which shows; otherwise the 2D canvas shows. */
@@ -191,6 +207,9 @@
       image = await engine.openOriginal(new File([bytes], asset.originalFileName));
       opening = 'developing';
       onprofile({ engine: supportsCameraProfiles(engine), failed: false });
+      if (gone) {
+        return;
+      }
       session = engine.createSession({
         onGpuReady: () => {
           gpuReady += 1;
@@ -662,7 +681,8 @@
     const session = engine!.createSession();
     void engine!
       .render(session, image, requestFor(darkroom.opened), { maxEdge: fullEdge() })
-      .then((result) => (before = result.canvas));
+      .then((result) => (before = result.canvas))
+      .finally(() => ended(session));
   });
 
   const paint = (canvas: HTMLCanvasElement, source: HTMLCanvasElement | undefined) => {
@@ -740,6 +760,7 @@
   class="stage"
   bind:this={stage}
   data-testid="darkroom-preview"
+  data-asset={asset.id}
   data-engine={status}
   data-compare={darkroom.compare}
   data-showing={darkroom.showingBefore ? 'before' : 'after'}

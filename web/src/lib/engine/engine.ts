@@ -1,10 +1,11 @@
 // Immich fork: the browser engine (engine/web/immich-engine.js), loaded at runtime from the bundle
 // engine/scripts/build-wasm.sh writes to static/engine. It is not part of the app's own build, so a
-// checkout that has never built the engine still builds and tests. Its API is version 8, which
-// renders request version 6 (film settings and the print paper) (engine/request/README.md, "The browser bundle").
+// checkout that has never built the engine still builds and tests. Its API is version 9, which
+// renders request version 6 (film settings and the print paper) and ends a session on request
+// (engine/request/README.md, "The browser bundle").
 
 export const ENGINE_URL = '/engine/immich-engine.js';
-export const ENGINE_API_VERSION = 8;
+export const ENGINE_API_VERSION = 9;
 
 /** Which developer ran a render: WebGPU, or the CPU's wasm SIMD (or its scalar reference). */
 export type EngineBackend = 'webgpu' | 'simd' | 'reference';
@@ -65,6 +66,11 @@ export type Engine = {
     onGpuReady?: (available?: boolean) => void;
     onGpuProgress?: (state: { completed: number; total: number; label: string }) => void;
   }): unknown;
+  /**
+  Ends a session the caller is done with, letting go of what it holds of the originals it rendered:
+  a session is never freed otherwise. Not to be rendered with again.
+  */
+  disposeSession(session: unknown): Promise<void>;
   /**
   Hands the session's developer a canvas (a page canvas's transferControlToOffscreen) to draw renders
   asked to `present` into, on the GPU; resolves whether it took it. Absent from older bundles.

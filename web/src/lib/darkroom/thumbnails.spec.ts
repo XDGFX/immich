@@ -9,16 +9,26 @@ const engine = () => {
   const calls: Call[] = [];
   const pending: (() => void)[] = [];
   const opened: string[] = [];
+  const sessions: { photo: string; disposed: boolean }[] = [];
   return {
     calls,
     opened,
+    sessions,
     finishNext: () => pending.shift()?.(),
     engine: {
       openOriginal: (file: File) => {
         opened.push(file.name);
         return Promise.resolve({ file: file.name });
       },
-      createSession: () => ({}),
+      createSession: () => {
+        const session = { photo: opened.at(-1) ?? '', disposed: false };
+        sessions.push(session);
+        return session;
+      },
+      disposeSession: (session: unknown) => {
+        (session as { disposed: boolean }).disposed = true;
+        return Promise.resolve();
+      },
       render: (_session: unknown, image: unknown, request: EngineRequest, options?: { maxEdge?: number }) => {
         calls.push({ image, request, maxEdge: options?.maxEdge });
         return new Promise<EngineRender>((resolve) => {
@@ -53,6 +63,24 @@ const withStock = (stock: string) => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 describe('Thumbnails', () => {
+  it("ends the last photo's session once its thumbnails are done, when another photo's are asked for", async () => {
+    const { thumbnails, sessions, finishNext } = setup();
+    void thumbnails.get('a', withStock('portra400'));
+    await settle();
+    void thumbnails.get('b', withStock('portra400'));
+    await settle();
+    expect(sessions.map(({ photo, disposed }) => [photo, disposed])).toEqual([['a', false]]);
+
+    finishNext();
+    await settle();
+    finishNext();
+    await settle();
+    expect(sessions.map(({ photo, disposed }) => [photo, disposed])).toEqual([
+      ['a', true],
+      ['b', false],
+    ]);
+  });
+
   it('renders one at a time, at the thumbnail size, without the camera profile', async () => {
     const { thumbnails, calls, finishNext } = setup();
     const edit = withStock('a');
