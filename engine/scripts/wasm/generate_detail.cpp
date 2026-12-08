@@ -27,6 +27,15 @@ int main(int argc, char **argv) {
     fotufilm::immich::DetailGraph graph;
     graph.output.compile_to_static_library((output / "immich_detail").string(), graph.arguments(),
                                            "immich_detail", target);
+    // Its halves, so a pass that leaves noise reduction alone starts from the denoised scene it kept;
+    // without a second copy of Halide's runtime.
+    const Halide::Target bare = target.with_feature(Halide::Target::NoRuntime);
+    fotufilm::immich::DetailGraph denoise(fotufilm::immich::DetailSplit::denoise);
+    denoise.output.compile_to_static_library((output / "immich_detail_denoise").string(), denoise.arguments(),
+                                             "immich_detail_denoise", bare);
+    fotufilm::immich::DetailGraph from(fotufilm::immich::DetailSplit::from_denoised);
+    from.output.compile_to_static_library((output / "immich_detail_from").string(), from.arguments(),
+                                          "immich_detail_from", bare);
     // The geometry stage, without a second copy of Halide's runtime.
     fotufilm::immich::GeometryGraph geometry;
     geometry.output.compile_to_static_library((output / "immich_geometry").string(), geometry.arguments(),

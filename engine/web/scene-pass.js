@@ -10,7 +10,10 @@ import { DETAIL_FIELDS } from '../request/immich-controls.mjs'
 const ROWS = 64
 const TILE = 512
 const KEPT_GRIDS = 4
+const DENOISED_KEPT = 3
 const HALATION_RADIUS = DETAIL_FIELDS.indexOf('halationRadius')
+// Noise reduction's values lead DETAIL_FIELDS, up to texture.
+const NOISE_FIELDS = DETAIL_FIELDS.indexOf('texture')
 
 /** A pass stopped because a newer pass of the same frame was asked for. */
 export class ScenePassSuperseded extends Error {
@@ -100,16 +103,64 @@ export function createScenePass(send, decode) {
     await ask({ kind: 'finish' })
   }
 
+  // The denoised scenes of the last few areas passed (the preview's frame, the loupe's region), by the
+  // scene and everything noise reduction reads, so a change of anything after it starts from them.
+  const denoisedKept = []
+  const denoisedKey = (scene, width, height, scale, values, masks) =>
+    scene == null ? null : JSON.stringify([scene, width, height, scale, values.slice(0, NOISE_FIELDS), masks])
+  const covers = (outer, inner) =>
+    inner.x >= outer.x && inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+  /** `area` grown by `by` on every side, within the frame. */
+  const grown = (area, by, width, height) => {
+    const x = Math.max(0, area.x - by), y = Math.max(0, area.y - by)
+    return { x, y, width: Math.min(width, area.x + area.width + by) - x, height: Math.min(height, area.y + area.height + by) - y }
+  }
+  /** The `part` of a frame's `area` held in `data`. */
+  const cut = (data, area, part) => {
+    const out = new Float32Array(part.width * part.height * 4)
+    for (let row = 0; row < part.height; row++) {
+      const from = ((part.y - area.y + row) * area.width + (part.x - area.x)) * 4
+      out.set(data.subarray(from, from + part.width * 4), row * part.width * 4)
+    }
+    return out
+  }
+  /**
+   * Each TILE of `area`, its input read `by` beyond it, through the worker's `kind` (with the
+   * denoised scene of that input, `denoised(input's rectangle)`, when given), into one array.
+   */
+  const tiles = async (source, area, by, kind, live, denoised = null) => {
+    const { width, height } = source
+    const out = new Float32Array(area.width * area.height * 4)
+    for (let ty = area.y; ty < area.y + area.height; ty += TILE)
+      for (let tx = area.x; tx < area.x + area.width; tx += TILE) {
+        live()
+        const tw = Math.min(TILE, area.x + area.width - tx), th = Math.min(TILE, area.y + area.height - ty)
+        const read = grown({ x: tx, y: ty, width: tw, height: th }, by, width, height)
+        const input = decode(await source.read(read.x, read.y, read.width, read.height))
+        const scene = denoised?.(read)
+        const { pixels } = await ask(
+          { kind, pixels: input, denoised: scene, x: read.x, y: read.y, width: read.width, height: read.height },
+          scene ? [input.buffer, scene.buffer] : [input.buffer],
+        )
+        for (let row = 0; row < th; row++) {
+          const from = ((ty - read.y + row) * read.width + (tx - read.x)) * 4
+          out.set(pixels.subarray(from, from + tw * 4), ((ty - area.y + row) * area.width + (tx - area.x)) * 4)
+        }
+      }
+    return out
+  }
+
   async function pass(source, values, scale, rect, masks, scene, live) {
     const { width, height } = source
     const frame = JSON.stringify([values, scale, masks])
-    let reach
+    let reach, noise
     live()
-    if (held?.source.deref() === source && held.frame === frame) reach = held.reach
+    if (held?.source.deref() === source && held.frame === frame) ({ reach, noise } = held)
     else {
       held = null
       let grids
-      ;({ reach, grids } = await ask(planMessage(values, scale, width, height, masks)))
+      ;({ reach, grids, noise = 0 } = await ask(planMessage(values, scale, width, height, masks)))
       if (reach < 0) return source
       const key = gridsKey(scene, width, height, scale, grids, values)
       if (!(await useKept(key))) {
@@ -119,23 +170,24 @@ export function createScenePass(send, decode) {
         await feed(source, width, height, grids, live)
         if (key !== null) await keep(key)
       }
-      held = { source: new WeakRef(source), frame, reach }
+      held = { source: new WeakRef(source), frame, reach, noise }
     }
     const area = rect ?? { x: 0, y: 0, width, height }
-    const out = new Float32Array(area.width * area.height * 4)
-    for (let ty = area.y; ty < area.y + area.height; ty += TILE)
-      for (let tx = area.x; tx < area.x + area.width; tx += TILE) {
-        live()
-        const tw = Math.min(TILE, area.x + area.width - tx), th = Math.min(TILE, area.y + area.height - ty)
-        const rx = Math.max(0, tx - reach), ry = Math.max(0, ty - reach)
-        const rw = Math.min(width, tx + tw + reach) - rx, rh = Math.min(height, ty + th + reach) - ry
-        const input = decode(await source.read(rx, ry, rw, rh))
-        const { pixels } = await ask({ kind: 'run', pixels: input, x: rx, y: ry, width: rw, height: rh }, [input.buffer])
-        for (let row = 0; row < th; row++) {
-          const from = ((ty - ry + row) * rw + (tx - rx)) * 4
-          out.set(pixels.subarray(from, from + tw * 4), ((ty - area.y + row) * area.width + (tx - area.x)) * 4)
-        }
+    const key = noise > 0 ? denoisedKey(scene, width, height, scale, values, masks) : null
+    let out
+    if (key === null) out = await tiles(source, area, reach, 'run', live)
+    else {
+      // Noise reduction once for the area and what the later stages read around it, kept; then the rest.
+      const fine = reach - noise
+      const needed = grown(area, fine, width, height)
+      let kept = denoisedKept.find((entry) => entry.key === key && covers(entry.area, needed))
+      if (!kept) {
+        kept = { key, area: needed, data: await tiles(source, needed, noise, 'denoise', live) }
+        denoisedKept.unshift(kept)
+        denoisedKept.length = Math.min(denoisedKept.length, DENOISED_KEPT)
       }
+      out = await tiles(source, area, fine, 'run-from', live, (read) => cut(kept.data, kept.area, read))
+    }
     return {
       width,
       height,

@@ -32,6 +32,12 @@ int32_t fotufilm_immich_detail_frame_tiles(float *rgba, int32_t width, int32_t h
                                            int64_t mask_length, int32_t tile_width, int32_t tile_height,
                                            char *error, size_t error_size);
 
+/// `fotufilm_immich_detail_frame` as the browser runs it while noise reduction is unchanged, in its
+/// two halves (Detail.h DetailSplit): the denoised scene, then the rest from it. One tile, for tests.
+int32_t fotufilm_immich_detail_frame_split(float *rgba, int32_t width, int32_t height, float scale,
+                                           const float *values, int32_t count, const double *masks,
+                                           int64_t mask_length, char *error, size_t error_size);
+
 /// Runs the pass over one rectangle for tests: `input` is `width` × `height` RGBA at
 /// (`origin_x`, `origin_y`) of a `frame_width` × `frame_height` frame whose every row is in
 /// `frame` (for the grids); `output` gets the same rectangle.

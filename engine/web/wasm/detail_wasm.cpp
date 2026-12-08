@@ -9,12 +9,17 @@
 //   detail_keep(slot)               keeps the finished grids as `slot`, for a later plan of the same scene
 //   detail_use(slot) -> 1 when the plan now reads the grids kept as `slot` (0: none, or another shape)
 //   detail_drop(slot)               forgets them
+//   detail_noise_reach() -> how far noise reduction reads around a pixel (0 when it is off)
 //   detail_run(input, rx, ry, rw, rh, output) -> 0, or Halide's error
+//   detail_denoise(input, rx, ry, rw, rh, output)    the denoised scene alone (RGB, log2 luminance)
+//   detail_run_from(input, denoised, rx, ry, rw, rh, output)    the rest of the pass from it
 //   geometry_run(input, ix, iy, iw, ih, output, ox, oy, ow, oh, values, count, table, samples)
 //     the geometry stage: the frame's rectangle (ox, oy, ow, oh) from the photograph's (ix, iy, iw, ih)
 // `input` and `output` are RGBA floats of the rectangle (rx, ry, rw, rh) of the frame.
 #include "Immich/DetailPlan.h"
 #include "immich_detail.h"
+#include "immich_detail_denoise.h"
+#include "immich_detail_from.h"
 #include "immich_geometry.h"
 
 #include <exception>
@@ -70,6 +75,36 @@ std::unique_ptr<Shape> grid_shape(DetailGrid &grid) {
     return std::make_unique<Shape>(grid.data.data(), grid.size.width, grid.size.height, grid.channels, false);
 }
 
+/// The plan, grids and masks bound for a rectangle: every argument of the pass's functions after
+/// their input buffers, to `call`.
+template <typename Call>
+int32_t with_arguments(int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output, Call call) {
+    Shape out(output, rw, rh, 4, true);
+    auto clarity = grid_shape(grids->clarity), dehaze = grid_shape(grids->dehaze), halation = grid_shape(grids->halation);
+    const int32_t count = int32_t(std::max<size_t>(1, masks.masks.size()));
+    std::unique_ptr<Shape> weights;
+    if (raster) {
+        local_weights.resize(size_t(rw) * rh * count);
+        raster->rasterise(rx, ry, rw, rh, local_weights.data());
+        weights = std::make_unique<Shape>(local_weights.data(), rw, rh, count, false);
+    } else {
+        weights = std::make_unique<Shape>(empty, 1, 1, 1, false);
+    }
+    // LocalField × masks: one row of fields a mask.
+    Shape values(local_values.data(), fotufilm::immich::kLocalFieldCount, count, 1, false);
+    values.buffer.dimensions = 2;
+    const float *v = plan.values;
+    return call(rx, ry, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13],
+                v[14], v[15], plan.luminance.sigma, plan.luminance.radius, plan.colour.sigma, plan.colour.radius,
+                plan.texture_fine.sigma, plan.texture_fine.radius, plan.texture_coarse.sigma,
+                plan.texture_coarse.radius, plan.sharpen.sigma, plan.sharpen.radius, &clarity->buffer,
+                grids->clarity.data.empty() ? 1 : plan.clarity.stride, &dehaze->buffer,
+                grids->dehaze.data.empty() ? 1 : plan.dehaze.stride, &halation->buffer,
+                grids->halation.data.empty() ? 1 : plan.halation.stride, &weights->buffer, &values.buffer,
+                masks.exposure_gain, plan.on_noise, plan.on_texture, plan.on_clarity, plan.on_dehaze,
+                plan.on_sharpen, plan.on_local, &out.buffer);
+}
+
 } // namespace
 
 extern "C" {
@@ -117,33 +152,27 @@ int32_t detail_use(int32_t slot) {
 
 void detail_drop(int32_t slot) { kept.erase(slot); }
 
-int32_t detail_run(float *input, int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output) {
-    Shape in(input, rw, rh, 4, true), out(output, rw, rh, 4, true);
-    auto clarity = grid_shape(grids->clarity), dehaze = grid_shape(grids->dehaze), halation = grid_shape(grids->halation);
-    const int32_t count = int32_t(std::max<size_t>(1, masks.masks.size()));
-    std::unique_ptr<Shape> weights;
-    if (raster) {
-        local_weights.resize(size_t(rw) * rh * count);
-        raster->rasterise(rx, ry, rw, rh, local_weights.data());
-        weights = std::make_unique<Shape>(local_weights.data(), rw, rh, count, false);
-    } else {
-        weights = std::make_unique<Shape>(empty, 1, 1, 1, false);
-    }
-    // LocalField × masks: one row of fields a mask.
-    Shape values(local_values.data(), fotufilm::immich::kLocalFieldCount, count, 1, false);
-    values.buffer.dimensions = 2;
-    const float *v = plan.values;
-    return immich_detail(&in.buffer, rx, ry, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11],
-                         v[12], v[13], v[14], v[15], plan.luminance.sigma, plan.luminance.radius, plan.colour.sigma,
-                         plan.colour.radius, plan.texture_fine.sigma, plan.texture_fine.radius,
-                         plan.texture_coarse.sigma, plan.texture_coarse.radius, plan.sharpen.sigma,
-                         plan.sharpen.radius, &clarity->buffer, grids->clarity.data.empty() ? 1 : plan.clarity.stride,
-                         &dehaze->buffer, grids->dehaze.data.empty() ? 1 : plan.dehaze.stride, &halation->buffer,
-                         grids->halation.data.empty() ? 1 : plan.halation.stride, &weights->buffer, &values.buffer,
-                         masks.exposure_gain, plan.on_noise, plan.on_texture, plan.on_clarity, plan.on_dehaze,
-                         plan.on_sharpen, plan.on_local, &out.buffer);
+int32_t detail_noise_reach() {
+    return std::max(plan.noise_luminance() ? 2 * plan.luminance.radius : 0, plan.noise_colour() ? plan.colour.radius : 0);
 }
 
+int32_t detail_run(float *input, int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output) {
+    Shape in(input, rw, rh, 4, true);
+    return with_arguments(rx, ry, rw, rh, output, [&](auto &&...rest) { return immich_detail(&in.buffer, rest...); });
+}
+
+int32_t detail_denoise(float *input, int32_t rx, int32_t ry, int32_t rw, int32_t rh, float *output) {
+    Shape in(input, rw, rh, 4, true);
+    return with_arguments(rx, ry, rw, rh, output,
+                          [&](auto &&...rest) { return immich_detail_denoise(&in.buffer, rest...); });
+}
+
+int32_t detail_run_from(float *input, float *denoised, int32_t rx, int32_t ry, int32_t rw, int32_t rh,
+                        float *output) {
+    Shape in(input, rw, rh, 4, true), scene(denoised, rw, rh, 4, true);
+    return with_arguments(rx, ry, rw, rh, output,
+                          [&](auto &&...rest) { return immich_detail_from(&in.buffer, &scene.buffer, rest...); });
+}
 
 int32_t geometry_run(float *input, int32_t ix, int32_t iy, int32_t iw, int32_t ih, float *output, int32_t ox,
                      int32_t oy, int32_t ow, int32_t oh, const float *values, int32_t count, float *table,

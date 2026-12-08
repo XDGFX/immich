@@ -193,7 +193,70 @@ extern "C" int32_t fotufilm_immich_detail_rectangle(const float *frame, const fl
     return -1;
 }
 
+extern "C" int32_t fotufilm_immich_detail_frame_split(float *rgba, int32_t width, int32_t height, float scale,
+                                                      const float *values, int32_t count, const double *masks,
+                                                      int64_t mask_length, char *error, size_t error_size) {
+    // The browser's halves (generate_detail.cpp), compiled here only when a test asks for them.
+    struct Split {
+        DetailGraph denoise{fotufilm::immich::DetailSplit::denoise};
+        DetailGraph from{fotufilm::immich::DetailSplit::from_denoised};
+        Halide::Pipeline denoising{denoise.output}, finishing{from.output};
+        Halide::Buffer<float> empty{1, 1, 3};
+        Split() {
+            empty.fill(0.0f);
+            const Halide::Target target = Halide::get_jit_target_from_environment().with_feature(Halide::Target::StrictFloat);
+            denoising.compile_jit(target);
+            finishing.compile_jit(target);
+        }
+    };
+    try {
+        Masked masked(masks, mask_length, width, height);
+        const DetailPlan plan = fotufilm::immich::plan_detail(values, count, scale, width, height, &masked.set);
+        if (!plan.active) return 0;
+        std::lock_guard<std::mutex> guard(lock());
+        static Split c;
+        DetailGrids grids(plan);
+        grids.add_rows(rgba, 0, height);
+        grids.finish();
+        const int32_t masks_count = int32_t(std::max<size_t>(1, masked.set.masks.size()));
+        Halide::Buffer<float> weights, local(masked.values.data(), fotufilm::immich::kLocalFieldCount, masks_count);
+        if (masked.raster) {
+            masked.weights.resize(size_t(width) * height * masks_count);
+            masked.raster->rasterise(0, 0, width, height, masked.weights.data());
+            weights = Halide::Buffer<float>(masked.weights.data(), width, height, masks_count);
+        } else {
+            weights = Halide::Buffer<float>(masked.weights.data(), 1, 1, 1);
+        }
+        halide_dimension_t shape[3] = {{0, width, 4}, {0, height, width * 4}, {0, 4, 1}};
+        Halide::Buffer<float> in(rgba, 3, shape);
+        std::vector<float> scene(size_t(width) * height * 4), out(scene.size());
+        Halide::Buffer<float> denoised(scene.data(), 3, shape), result(out.data(), 3, shape);
+        c.denoise.input.set(in);
+        fotufilm::immich::bind_detail(c.denoise, plan, grids, 0, 0, c.empty, weights, local, masked.set.exposure_gain);
+        c.denoising.realize(denoised);
+        c.from.input.set(in);
+        c.from.denoised_input.set(denoised);
+        fotufilm::immich::bind_detail(c.from, plan, grids, 0, 0, c.empty, weights, local, masked.set.exposure_gain);
+        c.finishing.realize(result);
+        std::copy(out.begin(), out.end(), rgba);
+        return 0;
+    } catch (const Halide::Error &failure) {
+        report(error, error_size, failure.what());
+    } catch (const std::exception &failure) {
+        report(error, error_size, failure.what());
+    } catch (...) {
+        report(error, error_size, "the scene pass failed");
+    }
+    return -1;
+}
+
 #else
+
+extern "C" int32_t fotufilm_immich_detail_frame_split(float *, int32_t, int32_t, float, const float *, int32_t,
+                                                      const double *, int64_t, char *error, size_t size) {
+    if (error && size) std::snprintf(error, size, "built without Halide");
+    return -1;
+}
 
 extern "C" int32_t fotufilm_immich_detail_reach(const float *, int32_t, float, int32_t, int32_t, const double *,
                                                 int64_t) {

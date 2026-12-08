@@ -23,8 +23,16 @@
 
 namespace fotufilm::immich {
 
+/// The whole pass, or one half of it: the denoised scene alone (its RGB and log2 luminance), or the
+/// rest of the pass from a denoised scene given (`denoised`), so a change that leaves noise reduction
+/// alone need not denoise again. Each half computes what the whole pass does, so they agree bit for bit.
+enum class DetailSplit { whole, denoise, from_denoised };
+
 struct DetailGraph {
     Halide::ImageParam input{Halide::Float(32), 3, "immich_detail_input"};
+    /// The denoised scene of the same rectangle (from_denoised only), four channels interleaved.
+    Halide::ImageParam denoised_input{Halide::Float(32), 3, "immich_detail_denoised"};
+    DetailSplit split = DetailSplit::whole;
     Halide::Param<int32_t> origin_x{"immich_detail_origin_x"}, origin_y{"immich_detail_origin_y"};
     std::vector<Halide::Param<float>> values;
     struct BlurParams {
@@ -55,7 +63,7 @@ struct DetailGraph {
         on_sharpen{"immich_detail_on_sharpen"}, on_local{"immich_detail_on_local"};
     Halide::Func output{"immich_detail"};
 
-    DetailGraph() {
+    explicit DetailGraph(DetailSplit part = DetailSplit::whole) : split(part) {
         for (int i = 0; i < kDetailFieldCount; ++i)
             values.emplace_back("immich_detail_value_" + std::to_string(i));
         build();
@@ -69,6 +77,7 @@ struct DetailGraph {
     /// Every argument, in the order the browser's function takes them before its output.
     std::vector<Halide::Argument> arguments() {
         std::vector<Halide::Argument> list{input, origin_x, origin_y};
+        if (split == DetailSplit::from_denoised) list.insert(list.begin() + 1, denoised_input);
         for (auto &value : values) list.push_back(value);
         for (BlurParams *blur : blurs()) {
             list.push_back(blur->sigma);
@@ -168,6 +177,16 @@ private:
         return top + ty * (bottom - top);
     }
 
+    /// RGBA interleaved, eight pixels a vector, rows in parallel; the split's outer pixel loop.
+    Halide::Var schedule_output(Halide::Var x, Halide::Var y, Halide::Var c) {
+        output.output_buffer().dim(0).set_stride(4);
+        output.output_buffer().dim(2).set_min(0).set_extent(4).set_stride(1);
+        Halide::Var xo("xo"), xi("xi");
+        output.bound(c, 0, 4).split(x, xo, xi, 8, Halide::TailStrategy::GuardWithIf).reorder(c, xi, xo, y).unroll(c)
+            .vectorize(xi).parallel(y, 8, Halide::TailStrategy::GuardWithIf);
+        return xo;
+    }
+
     void build() {
         using Halide::Expr;
         using Halide::Func;
@@ -185,6 +204,13 @@ private:
         constexpr float kR = 0.2627f, kG = 0.6780f, kB = 0.0593f;
         auto luma = [&](Expr r, Expr g, Expr b) { return kR * r + kG * g + kB * b; };
 
+        // The denoised scene, its log2 luminance as a fourth channel: given, or made here.
+        Func denoised("immich_detail_denoised");
+        if (split == DetailSplit::from_denoised) {
+            denoised_input.dim(0).set_stride(4);
+            denoised_input.dim(2).set_min(0).set_extent(4).set_stride(1);
+            denoised(x, y, c) = denoised_input(x, y, c);
+        } else {
         // Colour noise: each channel's ratio to luminance averaged around the pixel, weighted by
         // luminance (a ratio of blurs), mixed in by the amount; luminance itself is unchanged.
         Func scene("immich_detail_scene");
@@ -222,10 +248,14 @@ private:
         Expr denoised_level = Halide::select(on_luminance, smoothed, ell);
         Expr luminance_gain = Halide::select(on_luminance, exp2_of(smoothed - ell), 1.0f);
 
-        // The denoised scene, its log2 luminance as a fourth channel.
-        Func denoised("immich_detail_denoised");
         denoised(x, y, c) = Halide::select(c < 3, chroma * luminance_gain, denoised_level);
         pointwise(denoised, x, y, c, 4);
+        }
+        if (split == DetailSplit::denoise) {
+            output(x, y, c) = denoised(x, y, c);
+            schedule_output(x, y, c);
+            return;
+        }
         Expr dr = denoised(x, y, 0), dg = denoised(x, y, 1), db = denoised(x, y, 2);
         Expr level_now = denoised(x, y, 3);
 
@@ -351,11 +381,7 @@ private:
         finished(x, y, c) = Halide::select(local_on, Halide::mux(c, {r5, g5, b5}), developed(x, y, c));
 
         output(x, y, c) = Halide::select(c < 3, finished(x, y, Halide::min(c, 2)), input(x, y, 3));
-        output.output_buffer().dim(0).set_stride(4);
-        output.output_buffer().dim(2).set_min(0).set_extent(4).set_stride(1);
-        Var xo("xo"), xi("xi");
-        output.bound(c, 0, 4).split(x, xo, xi, 8, Halide::TailStrategy::GuardWithIf).reorder(c, xi, xo, y).unroll(c)
-            .vectorize(xi).parallel(y, 8, Halide::TailStrategy::GuardWithIf);
+        Halide::Var xo = schedule_output(x, y, c);
         // Each pixel's three channels once, before the local stage reads all three.
         developed.compute_at(output, xo).bound(c, 0, 3).reorder(c, x, y).unroll(c)
             .vectorize(x, 8, Halide::TailStrategy::GuardWithIf);

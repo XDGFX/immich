@@ -9,7 +9,8 @@
 //   - the whole frame as one tile;
 //   - in tiles of 17 × 13 pixels, in place, which must equal the whole frame bit for bit;
 //   - as rectangles at several places, each grown by the reach the plan reports, whose interiors
-//     must equal the whole frame bit for bit.
+//     must equal the whole frame bit for bit;
+//   - in the browser's two halves (Detail.h DetailSplit), which must equal the whole frame bit for bit.
 // First, the plan (DetailPlan.h) alone: no grid of a 30-megapixel frame is at full resolution.
 #include "FotufilmImmichDetail.h"
 #include "Immich/DetailPlan.h"
@@ -138,11 +139,18 @@ int main(int argc, char **argv) {
                     && std::memcmp(&developed[(size_t(iy - ry + row) * rw + (ix - rx)) * 4],
                                    &whole[(size_t(iy + row) * width + ix) * 4], size_t(iw) * 16) == 0;
         }
-        ok = ok && tiles_agree && rectangles_agree;
+        // In the browser's two halves: the denoised scene, then the rest from it.
+        std::vector<float> split = input;
+        if (fotufilm_immich_detail_frame_split(split.data(), width, height, scale, values.data(), count, mask_data,
+                                               mask_length, error, sizeof error) != 0)
+            std::printf("  in halves: %s\n", error);
+        const bool halves_agree = std::memcmp(split.data(), whole.data(), n * 4) == 0;
+        ok = ok && tiles_agree && rectangles_agree && halves_agree;
         failed += !ok;
-        std::printf("%s %s: %s %.3g, reach %d, tiles %s, rectangles %s\n", ok ? "ok" : "FAIL", name.c_str(),
-                    tolerance == 0 ? (exact ? "bit for bit," : "not bit for bit,") : "largest", worst, reach,
-                    tiles_agree ? "agree" : "DIFFER", rectangles_agree ? "agree" : "DIFFER");
+        std::printf("%s %s: %s %.3g, reach %d, tiles %s, rectangles %s, halves %s\n", ok ? "ok" : "FAIL",
+                    name.c_str(), tolerance == 0 ? (exact ? "bit for bit," : "not bit for bit,") : "largest", worst,
+                    reach, tiles_agree ? "agree" : "DIFFER", rectangles_agree ? "agree" : "DIFFER",
+                    halves_agree ? "agree" : "DIFFER");
     }
     std::printf("%d of %d scene pass cases pass\n", cases - failed, cases);
     return failed || !cases ? 1 : 0;

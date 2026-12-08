@@ -193,9 +193,9 @@ else
   # -fexceptions: a malformed masks blob is refused (Immich/Masks.h throws), not an abort.
   em++ -std=c++17 -O3 -msimd128 -ffp-contract=off -fexceptions -ISources/FotufilmHalide -I"$OUTPUT/detail" \
     -I"$HALIDE_PREFIX/include" /engine/web/wasm/detail_wasm.cpp "$OUTPUT/detail/immich_detail.a" \
-    "$OUTPUT/detail/immich_geometry.a" \
+    "$OUTPUT/detail/immich_detail_denoise.a" "$OUTPUT/detail/immich_detail_from.a" "$OUTPUT/detail/immich_geometry.a" \
     -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker \
-    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_grids,_detail_rows,_detail_finish,_detail_keep,_detail_use,_detail_drop,_detail_run,_geometry_run,_malloc,_free \
+    -sEXPORTED_FUNCTIONS=_detail_plan,_detail_grids,_detail_rows,_detail_finish,_detail_keep,_detail_use,_detail_drop,_detail_noise_reach,_detail_run,_detail_denoise,_detail_run_from,_geometry_run,_malloc,_free \
     -sEXPORTED_RUNTIME_METHODS=HEAPF32,HEAPF64 -o "$DETAIL_OUT/detail.mjs"
   echo "$DETAIL_KEY" > "$DETAIL_OUT/.immich-key"
 fi

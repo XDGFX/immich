@@ -24,11 +24,32 @@ function frame(width, height) {
   return { data, source }
 }
 
+/** Each sample by the mean of the samples within `by` of it in its rectangle. */
+function boxMean(pixels, width, height, by) {
+  const out = new Float32Array(pixels.length)
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      for (let c = 0; c < 4; c++) {
+        let sum = 0, n = 0
+        for (let dy = -by; dy <= by; dy++)
+          for (let dx = -by; dx <= by; dx++) {
+            const px = x + dx, py = y + dy
+            if (px < 0 || py < 0 || px >= width || py >= height) continue
+            sum += pixels[(py * width + px) * 4 + c]
+            n++
+          }
+        out[(y * width + x) * 4 + c] = sum / n
+      }
+  return out
+}
+
 /**
  * A worker whose pass replaces each sample by the mean of the samples within `reach` in its
- * rectangle; `gridsFromMasks` says its plan needs the grids whatever the values.
+ * rectangle; `gridsFromMasks` says its plan needs the grids whatever the values. With `noise`,
+ * while noise reduction is on, its pass is two: a mean within `noise` (its denoised scene), then
+ * one within the rest of the reach of that.
  */
-function fakeWorker(reach, gridsFromMasks = false) {
+function fakeWorker(reach, gridsFromMasks = false, noise = 0) {
   const log = { rows: [], finished: 0, frame: null, messages: [], kept: new Set() }
   const send = async (message) => {
     log.messages.push(message.kind)
@@ -37,7 +58,8 @@ function fakeWorker(reach, gridsFromMasks = false) {
       log.masks = message.masks
       // As the module says: grids for clarity, dehaze or halation (or, given, for a mask's).
       const grids = gridsFromMasks || ['clarity', 'dehaze', 'halationAmount'].some((field) => message.values[DETAIL_FIELDS.indexOf(field)] !== 0)
-      return { reach, grids }
+      log.noise = noise > 0 && message.values[DETAIL_FIELDS.indexOf('noiseLuminance')] > 0 ? noise : 0
+      return { reach, grids, noise: log.noise }
     }
     if (message.kind === 'rows') {
       log.rows.push([message.top, message.rows])
@@ -57,21 +79,10 @@ function fakeWorker(reach, gridsFromMasks = false) {
       return {}
     }
     const { pixels, width, height } = message
-    const out = new Float32Array(pixels.length)
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++)
-        for (let c = 0; c < 4; c++) {
-          let sum = 0, n = 0
-          for (let dy = -reach; dy <= reach; dy++)
-            for (let dx = -reach; dx <= reach; dx++) {
-              const px = x + dx, py = y + dy
-              if (px < 0 || py < 0 || px >= width || py >= height) continue
-              sum += pixels[(py * width + px) * 4 + c]
-              n++
-            }
-          out[(y * width + x) * 4 + c] = sum / n
-        }
-    return { pixels: out }
+    if (message.kind === 'denoise') return { pixels: boxMean(pixels, width, height, log.noise) }
+    if (message.kind === 'run-from') return { pixels: boxMean(message.denoised, width, height, reach - log.noise) }
+    if (log.noise > 0) return { pixels: boxMean(boxMean(pixels, width, height, log.noise), width, height, reach - log.noise) }
+    return { pixels: boxMean(pixels, width, height, reach) }
   }
   return { log, send }
 }
@@ -192,6 +203,41 @@ test("a region of a frame made only around it passes once its scene's grids are 
   assert.equal(log.rows.length, Math.ceil(200 / 64))
   const reference = await createScenePass(fakeWorker(2).send, decode)(whole.source, clear, { scale: 1 })
   assert.deepEqual(passed.read(110, 70, 20, 10), reference.read(110, 70, 20, 10))
+})
+
+test("a change after noise reduction starts from the denoised scene it kept, and matches the whole pass", async () => {
+  const { source } = frame(700, 530)
+  const { log, send } = fakeWorker(5, false, 2)
+  const run = createScenePass(send, decode)
+  const denoises = () => log.messages.filter((kind) => kind === 'denoise').length
+  await run(source, values({ noiseLuminance: 0.4, sharpenAmount: 1 }), { scale: 1, scene: 'a' })
+  const first = denoises()
+  assert.ok(first > 0)
+
+  const sharper = await run(source, values({ noiseLuminance: 0.4, sharpenAmount: 2 }), { scale: 1, scene: 'a' })
+  assert.equal(denoises(), first)
+  // The fused pass of the same values, from a pass that keeps nothing.
+  const whole = await createScenePass(fakeWorker(5, false, 2).send, decode)(source, values({ noiseLuminance: 0.4, sharpenAmount: 2 }), { scale: 1 })
+  assert.deepEqual(sharper.read(0, 0, 700, 530), whole.read(0, 0, 700, 530))
+
+  // Noise reduction moved: denoised again.
+  await run(source, values({ noiseLuminance: 0.5, sharpenAmount: 2 }), { scale: 1, scene: 'a' })
+  assert.ok(denoises() > first)
+})
+
+test('a region inside the area a denoised scene was kept for starts from it too', async () => {
+  const { source } = frame(300, 200)
+  const { log, send } = fakeWorker(4, false, 1)
+  const run = createScenePass(send, decode)
+  await run(source, values({ noiseLuminance: 0.4, sharpenAmount: 1 }), { scale: 1, scene: 'a' })
+  const denoises = log.messages.filter((kind) => kind === 'denoise').length
+  const rect = { x: 100, y: 60, width: 40, height: 30 }
+
+  const part = await run(source, values({ noiseLuminance: 0.4, sharpenAmount: 3 }), { scale: 1, rect, scene: 'a' })
+
+  assert.equal(log.messages.filter((kind) => kind === 'denoise').length, denoises)
+  const whole = await createScenePass(fakeWorker(4, false, 1).send, decode)(source, values({ noiseLuminance: 0.4, sharpenAmount: 3 }), { scale: 1 })
+  assert.deepEqual(part.read(100, 60, 40, 30), whole.read(100, 60, 40, 30))
 })
 
 test('nothing to do gives the source back; the same values reuse the last pass', async () => {

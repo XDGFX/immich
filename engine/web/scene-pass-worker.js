@@ -32,7 +32,7 @@ self.onmessage = async ({ data }) => {
         module.HEAPF64.set(masks, blob / 8)
         const reach = withFloats(data.values, (at) =>
           module._detail_plan(at, data.values.length, data.scale, data.width, data.height, blob, masks.length))
-        self.postMessage({ reach, grids: module._detail_grids() })
+        self.postMessage({ reach, grids: module._detail_grids(), noise: module._detail_noise_reach() })
       } finally {
         module._free(blob)
       }
@@ -50,13 +50,19 @@ self.onmessage = async ({ data }) => {
     } else if (data.kind === 'drop') {
       module._detail_drop(data.slot)
       self.postMessage({})
-    } else if (data.kind === 'run') {
-      const { pixels, x, y, width, height } = data
+    } else if (data.kind === 'run' || data.kind === 'denoise' || data.kind === 'run-from') {
+      // The whole pass, its denoised scene alone, or the rest of it from `denoised` (detail_wasm.cpp).
+      const { pixels, denoised, x, y, width, height } = data
       const pixelsOut = withFloats(pixels, (input) => {
         const output = module._malloc(pixels.length * 4)
         if (!output) throw new Error('Not enough memory for the scene pass.')
         try {
-          const status = module._detail_run(input, x, y, width, height, output)
+          const status =
+            data.kind === 'run'
+              ? module._detail_run(input, x, y, width, height, output)
+              : data.kind === 'denoise'
+                ? module._detail_denoise(input, x, y, width, height, output)
+                : withFloats(denoised, (scene) => module._detail_run_from(input, scene, x, y, width, height, output))
           if (status !== 0) throw new Error(`The scene pass failed (${status}).`)
           return module.HEAPF32.slice(output / 4, output / 4 + pixels.length)
         } finally {
