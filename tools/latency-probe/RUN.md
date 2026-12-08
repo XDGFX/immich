@@ -28,10 +28,12 @@ If LatencyProbe isn't listed, press **+** and add `tools/latency-probe/build/Lat
 Run `permissions` again: both should say granted. Grant these to LatencyProbe only, never to
 the terminal. macOS will sometimes ask again whether to keep allowing screen recording; allow it.
 
-## 3. Fix the refresh rate
+## 3. The refresh rate
 
-**System Settings → Displays → Refresh rate**: choose **120 Hertz** (or 60), not ProMotion. Use
-the same rate for both apps. Run on mains power with other apps closed.
+If **System Settings → Displays → Refresh rate** offers a fixed rate, choose it. A MacBook's
+built-in display may offer only ProMotion: leave it on, and add `--hz 120` to both `run` commands
+below. ProMotion runs at 120 Hz while the photo is changing, and both apps get the same treatment,
+so the comparison holds. Run on mains power with other apps closed.
 
 ## 4. Set up each app
 
@@ -61,9 +63,11 @@ moving a window.
 ## 6. Run each app
 
 ```sh
-tools/latency-probe/latency-probe run --app fotufilm
-tools/latency-probe/latency-probe run --app zen
+tools/latency-probe/latency-probe run --app fotufilm --hz 120
+tools/latency-probe/latency-probe run --app zen --hz 120
 ```
+
+(Drop `--hz 120` if you chose a fixed rate in step 3.)
 
 Hands off the mouse: moving it stops the run, and so does Ctrl-C. There are 10 runs by default
 (`--runs`), alternating direction, so the slider ends where it started.
