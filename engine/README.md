@@ -407,6 +407,17 @@ goes to any registry.
   with what each would take and a recommendation, in
   [`docs/research/browser-native-differences.md`](../docs/research/browser-native-differences.md).
   Not decided.
+- The film grain model (`film.grainModel` `film`) on a colour film renders a little differently on
+  the two hosts: Gold 200 on `canon.cr2` is up to 7 levels apart in 0.11% of samples, mean 0.05,
+  at any `colourGrain`. The browser's WebGPU and SIMD agree with each other; a black-and-white
+  film matches. Accepted for now, as grain is random texture: parity holds that case to its own
+  tolerance (`FILM_GRAIN_ON_COLOUR` in `scripts/test-parity.mjs`: max 8 levels, mean 0.1). Where it
+  lives, not yet confirmed: the kernel's mix of the three records (`fotufilm/Sources/FotufilmHalide/Graph/Frame.h`,
+  the grain's `own` and `shared` terms) is one graph for every host, so the likelier source is the
+  tiles it samples, which each host renders itself (`fotufilm/Sources/FotufilmCore/FilmGrainTiles.swift`,
+  `tiles()`): natively on Linux, in the browser's WebAssembly. A black-and-white film reads only
+  the green record's tiles; a colour film reads all three. Fixing it is a Fotufilm change, and a
+  Fotufilm pull request.
 - Lens correction: #36 adds lens profiles to the same profiles folder (the selection script and
   `render/camera-profiles.mjs` read only camera profiles today).
 - Camera profiles leave out the profile's tone curve and Adobe Color's point curve, on purpose

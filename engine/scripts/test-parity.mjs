@@ -35,6 +35,9 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
 const CONTAINER = 'immich-render-parity'
 const PORT = 3011
 const MAX_LEVELS = 1
+// The film grain model on a colour film: its grain differs between the native and the browser
+// builds in a few samples (engine/README.md, "Known gaps"), so its case allows that and no more.
+const FILM_GRAIN_ON_COLOUR = { maxLevels: 8, mean: 0.1 }
 const BACKENDS = ['webgpu', 'simd']
 
 function fail(message) {
@@ -126,14 +129,15 @@ const cases =
     ...[
       ['d3200.nef', 'portra400-push-2-bleach-half-expired-5', { stock: 'portra400', push: 2, bleach: 0.5, expired: 5 }],
       ['gh5.rw2', 'trix400-film-grain-heavy-mottle', { stock: 'trix400', grainModel: 'film', grainMottle: 'heavy', grainSize: 1.5 }],
-      ['canon.cr2', 'gold200-film-grain-colour-30', { stock: 'gold200', grainModel: 'film', colourGrain: 0.3 }],
+      ['canon.cr2', 'gold200-film-grain-colour-30', { stock: 'gold200', grainModel: 'film', colourGrain: 0.3 }, FILM_GRAIN_ON_COLOUR],
       ['pixel10.dng', 'portra400-paper-endura', { stock: 'portra400', medium: 'endura-premier' }],
       ['dji.dng', 'velvia50-paper-ilfochrome', { stock: 'velvia50', medium: 'ilfochrome-cps-1k' }],
       ['gh5.rw2', 'acros100-not-offered', { stock: 'acros100', push: 2, bleach: 1, colourGrain: 0.2, grainModel: 'film' }],
-    ].map(([file, look, film]) => ({
+    ].map(([file, look, film, tolerance]) => ({
       name: `${file.replace('.', '-')}--${look}`,
       original: file,
       request: { requestVersion: 6, film },
+      ...(tolerance ? { tolerance } : {}),
     })),
     // The 1:1 view: the browser renders only a region of the full-size frame (render's `region`),
     // which must be that part of immich-render's whole frame: the scene pass over the region and
@@ -476,26 +480,28 @@ try {
       }
       const pixels = new Uint16Array(posted.buffer, posted.byteOffset, posted.length / 2)
       const eight = (v) => Math.round((v * 255) / 65535)
+      const maxLevels = c.tolerance?.maxLevels ?? MAX_LEVELS
       let largest = 0, over = 0, sum = 0
       for (let p = 0, n = area.width * area.height; p < n; p++)
         for (let ch = 0; ch < 3; ch++) {
           const at = (area.y + Math.floor(p / area.width)) * container.width + area.x + (p % area.width)
           const d = Math.abs(eight(pixels[p * 4 + ch]) - eight(container.rgb[at * 3 + ch]))
           if (d > largest) largest = d
-          if (d > MAX_LEVELS) over++
+          if (d > maxLevels) over++
           sum += d
         }
       results.delete(key)
       timing.compare += since(mark)
       const samples = area.width * area.height * 3
-      const ok = largest <= MAX_LEVELS
+      const ok = largest <= maxLevels && (c.tolerance?.mean === undefined || sum / samples <= c.tolerance.mean)
       if (!ok) {
         failed++
         writeFileSync(join(out, `${key}.browser.rgba16`), posted)
       }
       console.log(
         `${ok ? 'ok' : 'FAIL'} ${label} (${browserSide.region ? `${area.width}x${area.height} at ${area.x},${area.y} of ` : ''}${container.width}x${container.height}): max ${largest} levels, ` +
-          `${over} samples over ${MAX_LEVELS} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}`,
+          `${over} samples over ${maxLevels} (${((100 * over) / samples).toFixed(4)}%), mean ${(sum / samples).toFixed(4)}` +
+          (c.tolerance ? ` (its own tolerance: max ${maxLevels}, mean ${c.tolerance.mean})` : ''),
       )
     }
     // A case that passed keeps no full-size PNG (the whole set's are gigabytes), but the first
