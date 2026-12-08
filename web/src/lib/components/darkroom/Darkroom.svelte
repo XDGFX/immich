@@ -1125,7 +1125,7 @@
                 {#if group.editor}
                   <DevelopGroupEditor editor={group.editor} {room} {source} disabled={!part.enabled} />
                 {/if}
-                <div class={panel.part === 'grade' ? 'grade-band' : undefined}>
+                <div>
                   {#each group.controls as control (control.key)}
                     <CuratedSlider
                       {control}
@@ -1386,14 +1386,6 @@
     font-size: 12.5px;
     font-weight: 500;
     color: var(--muted);
-  }
-  .grade-band {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    column-gap: 10px;
-  }
-  .grade-band :global(.slider) {
-    --knob: 12px;
   }
   .waiting {
     color: var(--muted);

@@ -576,6 +576,28 @@ test.describe('darkroom develop controls', () => {
     });
   });
 
+  test.describe('the Grade panel', () => {
+    test.beforeEach(async ({ page }) => {
+      await blockEngine(page);
+    });
+
+    test("its sliders are as long as every other panel's, one to a row", async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      const exposure = (await room.slider('light', 'darkroom_control_exposure').boundingBox())!;
+      const grade = room.sliders('grade');
+      await grade.first().scrollIntoViewIfNeeded();
+
+      const widths = await grade.evaluateAll((sliders) =>
+        sliders.map((slider) => slider.getBoundingClientRect().width),
+      );
+      expect(widths.length).toBeGreaterThan(3);
+      for (const width of widths) {
+        expect(width).toBeGreaterThan(exposure.width * 0.9);
+      }
+    });
+  });
+
   test.describe('the Effects panel', () => {
     test.beforeEach(async ({ page }) => {
       await useStandInEngine(page);
