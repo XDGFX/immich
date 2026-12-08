@@ -76,11 +76,12 @@
     subtract: 'darkroom_mask_op_subtract',
     intersect: 'darkroom_mask_op_intersect',
   };
-  const BRUSH_SLIDERS: { key: keyof BrushSettings; label: Translations }[] = [
-    { key: 'size', label: 'darkroom_control_size' },
-    { key: 'feather', label: 'darkroom_mask_feather' },
-    { key: 'flow', label: 'darkroom_mask_flow' },
-    { key: 'density', label: 'darkroom_mask_density' },
+  /** The brush's size is its own scale (Lightroom's has none either); the rest are shares. */
+  const BRUSH_SLIDERS: { key: keyof BrushSettings; label: Translations; unit: string }[] = [
+    { key: 'size', label: 'darkroom_control_size', unit: '' },
+    { key: 'feather', label: 'darkroom_mask_feather', unit: ' %' },
+    { key: 'flow', label: 'darkroom_mask_flow', unit: ' %' },
+    { key: 'density', label: 'darkroom_mask_density', unit: ' %' },
   ];
 
   let renaming = $state<string | null>(null);
@@ -116,6 +117,7 @@
   field: { min: number; max: number; step: number },
   oninput: (value: number) => void,
   onchange?: () => void,
+  unit = '',
 )}
   <label class="tool-slider">
     <span class="tool-name">{$t(label)}</span>
@@ -131,7 +133,7 @@
       oninput={(event) => oninput(Number(event.currentTarget.value))}
       onchange={() => onchange?.()}
     />
-    <span class="tool-value">{Math.round(value * 10) / 10}</span>
+    <span class="tool-value">{Math.round(value * 10) / 10}{unit}</span>
   </label>
 {/snippet}
 
@@ -176,8 +178,14 @@
   {#if showBrush}
     <div class="settings" data-testid="darkroom-mask-settings" data-settings={masking.erasing ? 'eraser' : 'brush'}>
       {#each BRUSH_SLIDERS as slider (slider.key)}
-        {@render toolSlider(slider.key, slider.label, masking.settings[slider.key], BRUSH_FIELDS[slider.key], (value) =>
-          masking.setBrush(slider.key, value),
+        {@render toolSlider(
+          slider.key,
+          slider.label,
+          masking.settings[slider.key],
+          BRUSH_FIELDS[slider.key],
+          (value) => masking.setBrush(slider.key, value),
+          undefined,
+          slider.unit,
         )}
       {/each}
     </div>
@@ -191,15 +199,26 @@
           RADIAL_FEATHER,
           (value) => masking.setRadialFeather(value),
           () => masking.commitSlider({ key: 'darkroom_step_mask_feather' }),
+          ' %',
         )}
       {/if}
       <label class="tool-slider check">
-        <span class="tool-name">{$t('darkroom_mask_invert')}</span>
-        <input type="checkbox" checked={comp.invert} onchange={() => masking.invertComp(comp.id)} />
+        <span class="tool-name"
+          >{$t('darkroom_mask_invert_comp', { values: { kind: $t(KIND_LABELS[comp.kind]).toLowerCase() } })}</span
+        >
+        <input
+          type="checkbox"
+          checked={comp.invert}
+          data-testid="darkroom-mask-invert-comp"
+          onchange={() => masking.invertComp(comp.id)}
+        />
       </label>
     </div>
   {/if}
 
+  {#if masking.masks.length === 0}
+    <p class="hint" data-testid="darkroom-mask-hint">{$t('darkroom_mask_empty_hint')}</p>
+  {/if}
   {#if masking.masks.length > 0}
     <ul class="list" data-testid="darkroom-mask-list">
       {#each masking.masks as mask (mask.id)}
@@ -414,6 +433,11 @@
     color: var(--muted);
     font-size: 12.5px;
   }
+  .hint {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
   /* Square option buttons: lifted faintly on hover, raised when chosen. */
   .tool {
     position: relative;
@@ -457,9 +481,13 @@
     color: var(--muted);
   }
   .tool-slider.check {
-    grid-template-columns: 64px auto;
+    grid-template-columns: auto auto;
     justify-content: start;
+    gap: 8px;
     padding-top: 4px;
+  }
+  .tool-slider.check input {
+    accent-color: var(--accent);
   }
   .tool-value {
     text-align: right;

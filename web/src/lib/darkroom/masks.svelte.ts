@@ -337,7 +337,10 @@ export class MaskSession {
     }
   }
 
-  /** Ends a new gradient: a click without a drag gets a size, and the tool is put down. */
+  /**
+  Ends a new gradient: a click without a drag gets a size, and the tool is put down. Its overlay
+  stays up, as a brush's does, until a slider moves: putting the tool down was not asked for.
+  */
   endGradient(clickSize: (comp: MaskComp) => void) {
     const comp = this.#draft && this.#draftComp();
     if (comp) {
@@ -345,6 +348,7 @@ export class MaskSession {
     }
     this.#end({ key: comp?.kind === 'radial' ? 'darkroom_step_mask_radial' : 'darkroom_step_mask_linear' });
     this.putDown();
+    this.overlayOn = !!this.mask && !isDeveloped(this.mask);
   }
 
   endShape() {

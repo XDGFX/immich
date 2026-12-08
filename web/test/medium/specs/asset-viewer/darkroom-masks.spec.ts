@@ -318,6 +318,24 @@ test.describe('darkroom masking mode', () => {
     expect(grown).toBeGreaterThan(size);
   });
 
+  test('a gradient keeps its overlay up once drawn, though its tool is put down, until a slider moves', async ({
+    page,
+    app,
+  }) => {
+    await openEditor(page, app);
+    const room = masking(page);
+    await enter(page, 'm');
+    await expect(page.getByTestId('darkroom-mask-hint')).toBeVisible();
+    await drag(page, [0.2, 0.3], [0.6, 0.7]);
+    await expect(page.getByTestId('darkroom-mask-hint')).toHaveCount(0);
+    const first = (await room.masks.first().getAttribute('data-mask'))!;
+    await expect(room.tool('linear')).toHaveAttribute('aria-pressed', 'false');
+    await expect(room.stage).toHaveAttribute('data-overlay', first);
+
+    await slide(room.slider('darkroom_control_exposure'), 0.5);
+    await expect(room.stage).toHaveAttribute('data-overlay', '');
+  });
+
   test('the overlay rules: up with a tool on an undeveloped mask, down when the tool is put down or a slider moves, shown for a hovered thumbnail or pin, O and Shift-O', async ({
     page,
     app,
@@ -373,7 +391,8 @@ test.describe('darkroom masking mode', () => {
     await page.keyboard.press('m');
     await drag(page, [0.5, 0.6], [0.5, 0.9]);
     await expect(room.masks).toHaveCount(2);
-    await expect(room.stage).toHaveAttribute('data-overlay', '');
+    const second = (await room.masks.nth(1).getAttribute('data-mask'))!;
+    await expect(room.stage).toHaveAttribute('data-overlay', second);
     await room.stage.locator(`[data-pin="${first}"]`).hover();
     await expect(room.stage).toHaveAttribute('data-overlay', first);
   });
