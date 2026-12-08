@@ -1,12 +1,22 @@
 import { countByKind, filmSections, withStock } from '#lib/darkroom/film-browser.ts';
 import { newEdit, type Stock } from '@immich/edit-model';
 
+const stock = (id: string, name: string, maker: string | null, kind: Stock['kind']): Stock => ({
+  id,
+  name,
+  maker,
+  kind,
+  pushStops: [0],
+  media: ['screen'],
+  ownMedium: 'screen',
+});
+
 const stocks: Stock[] = [
-  { id: 'b2', name: 'Bright 200', maker: 'Brightway', kind: 'colour-negative' },
-  { id: 'b100', name: 'Bright 100', maker: 'Brightway', kind: 'slide' },
-  { id: 'a400', name: 'Grain 400', maker: 'Acme Film', kind: 'black-and-white' },
-  { id: 'a50', name: 'Clear 50', maker: 'Acme Film', kind: 'slide' },
-  { id: 'x', name: 'Odd One', maker: null, kind: 'slide' },
+  stock('b2', 'Bright 200', 'Brightway', 'colour-negative'),
+  stock('b100', 'Bright 100', 'Brightway', 'slide'),
+  stock('a400', 'Grain 400', 'Acme Film', 'black-and-white'),
+  stock('a50', 'Clear 50', 'Acme Film', 'slide'),
+  stock('x', 'Odd One', null, 'slide'),
 ];
 
 const ids = (sections: ReturnType<typeof filmSections>) =>
@@ -49,6 +59,14 @@ describe('withStock', () => {
     const next = withStock(edit, 'b2');
     expect(next.parts.film).toMatchObject({ stock: 'b2', enabled: true });
     expect(edit.parts.film).toMatchObject({ stock: null, enabled: false });
+  });
+
+  it("puts back what the new film does not offer: Portra's push 2 on Acros, and its paper on Velvia", () => {
+    const edit = newEdit({ id: 'e', name: '' });
+    Object.assign(edit.parts.film, { stock: 'portra400', push: 2, medium: 'lab-scan' });
+    expect(withStock(edit, 'acros100').parts.film).toMatchObject({ push: 0, medium: 'lab-scan' });
+    expect(withStock(edit, 'ektar100').parts.film).toMatchObject({ push: 2, medium: 'lab-scan' });
+    expect(withStock(edit, 'velvia50').parts.film.medium).toBeNull();
   });
 
   it('takes the stock away for no film', () => {

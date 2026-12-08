@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "requestVersion": { "enum": [1, 2, 3, 4, 5], "default": 5 },
+    "requestVersion": { "enum": [1, 2, 3, 4, 5, 6], "default": 6 },
     "processVersion": { "enum": [1], "default": 1 },
     "film": {
       "type": "object",
@@ -16,7 +16,15 @@
         "stock": { "type": ["string", "null"], "pattern": "^[a-z0-9-]+$", "default": null },
         "strength": { "type": "number", "minimum": 0, "maximum": 200, "default": 100 },
         "grain": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 },
-        "halation": { "type": "number", "minimum": -6, "maximum": 6, "default": 0 }
+        "halation": { "type": "number", "minimum": -6, "maximum": 6, "default": 0 },
+        "push": { "type": "number", "minimum": -2, "maximum": 2, "default": 0, "since": 6 },
+        "bleach": { "enum": [0, 0.5, 1], "default": 0, "since": 6 },
+        "expired": { "type": "number", "minimum": 0, "maximum": 20, "default": 0, "since": 6 },
+        "grainModel": { "enum": ["clump", "film"], "default": "clump", "since": 6 },
+        "grainMottle": { "enum": ["film", "none", "light", "moderate", "heavy", "maximum"], "default": "film", "since": 6 },
+        "grainSize": { "type": "number", "minimum": 0.5, "maximum": 4, "default": 1, "since": 6 },
+        "colourGrain": { "type": "number", "minimum": 0, "maximum": 1, "default": 1, "since": 6 },
+        "medium": { "type": ["string", "null"], "pattern": "^[a-z0-9-]+$", "default": null, "since": 6 }
       }
     },
     "light": {

@@ -1865,9 +1865,17 @@ export type FotufilmEffectsPart = {
     vignetteStyle: FotufilmEffectsVignetteStyle;
 };
 export type FotufilmFilmPart = {
+    bleach: FotufilmFilmBleach;
+    colourGrain: number;
     enabled: boolean;
+    expired: number;
     grain: number;
+    grainModel: FotufilmFilmGrainModel;
+    grainMottle: FotufilmFilmGrainMottle;
+    grainSize: number;
     halation: number;
+    medium: string | null;
+    push: number;
     stock: string | null;
     strength: number;
 };
@@ -9311,6 +9319,23 @@ export enum FotufilmEffectsVignetteStyle {
     ColourPriority = "colour-priority",
     PaintOverlay = "paint-overlay"
 }
+export enum FotufilmFilmBleach {
+    Off = "off",
+    Half = "half",
+    Full = "full"
+}
+export enum FotufilmFilmGrainModel {
+    Standard = "standard",
+    Film = "film"
+}
+export enum FotufilmFilmGrainMottle {
+    Film = "film",
+    None = "none",
+    Light = "light",
+    Moderate = "moderate",
+    Heavy = "heavy",
+    Maximum = "maximum"
+}
 export enum FotufilmMaskKind {
     Brush = "brush",
     Linear = "linear",
@@ -9334,6 +9359,7 @@ export enum FotufilmLightroomSourceKind {
 export enum FotufilmSyncPart {
     FilmStock = "film.stock",
     FilmStrength = "film.strength",
+    FilmDevelopment = "film.development",
     FilmGrain = "film.grain",
     FilmHalation = "film.halation",
     CameraProfile = "cameraProfile",

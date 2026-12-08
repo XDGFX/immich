@@ -29,12 +29,13 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 7: regions at a `scale`, and a region refused for its grid stages (`wholeFrame`). 6 added request
+/// 8: request version 6 (film settings and the print paper). 7: regions at a `scale`, and a region
+/// refused for its grid stages (`wholeFrame`). 6 added request
 /// version 5 (masks), and `orientation(image)`. 5 added request version 4 (crop and lens
 /// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
 /// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
 /// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 7
+export const ENGINE_API_VERSION = 8
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 

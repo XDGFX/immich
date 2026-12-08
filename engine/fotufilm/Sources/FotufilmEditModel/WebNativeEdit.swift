@@ -271,11 +271,30 @@ public struct WebNativeEdit: Decodable {
         return document
     }
 
+    /// Immich fork (Apache-2.0 §4(b) change notice): the document as `stock` develops it. A film
+    /// setting the film does not offer is left out, and a push it does not develop at develops
+    /// normally, as the browser's profile request leaves them out (profile-settings.js,
+    /// `profileRequestControls`), so both hosts render one request alike.
+    func document(for stock: FilmStock) -> EditDocument {
+        var document = document
+        for name in (profileRequest.controls ?? [:]).keys {
+            guard let field = EditorControlField(rawValue: name),
+                  let control = EditorControlCatalogue.control(field) else { continue }
+            if !control.availability.admits(stock: stock) {
+                document[field] = nil
+            } else if field == .push, case .number(let stops)? = document[field],
+                      !stock.supportsDevelopment(stops: Float(stops)) {
+                document[field] = nil
+            }
+        }
+        return document
+    }
+
     /// The engine options for this edit on a film: the document's, with New Grain Pattern's seed
     /// added to the film's own as the browser engine adds it (0 keeps the film's pattern).
     public func options(for stock: FilmStock, nativeFormatID: String? = nil) throws
         -> FotufilmEngine.Options {
-        var options = try document.options(for: stock, nativeFormatID: nativeFormatID)
+        var options = try document(for: stock).options(for: stock, nativeFormatID: nativeFormatID)
         if let seed = edit.seed, seed != 0 { options.seed &+= UInt64(seed) }
         if let frameCoverage { options.frameCoverage = frameCoverage }
         // Immich fork (Apache-2.0 §4(b) change notice): our stages' parameters and the browser's

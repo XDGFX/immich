@@ -1,22 +1,42 @@
-// An edit as the engine request, version 5 (engine/request/README.md), always: every field of a
+// An edit as the engine request, version 6 (engine/request/README.md), always: every field of a
 // later version at its default renders as a request without it, so one version serves every edit. The browser preview and
 // immich-render both render this, so the mapping lives here once. Lightroom-scale sliders
 // (−100–100) become Fotufilm's units where the engine takes Fotufilm's.
 
 import { cropField, type CropRequest } from './crop-request.js';
 import { developRequest, FILM_HALATION_OFF, halationStandsIn, type DevelopRequest } from './develop-request.js';
-import type { Edit, LensPart } from './edit.js';
+import type { Edit, FilmBleach, FilmGrainMottle, LensPart } from './edit.js';
 import { lensCorrects, toRequestLens, type RequestLens } from './lens.js';
 import { toEngineMasks, type EngineMask } from './masks-request.js';
 
-export const ENGINE_REQUEST_VERSION = 5;
+export const ENGINE_REQUEST_VERSION = 6;
 
 type Band = { warmth: number; tint: number; level: number };
+
+/** Fotufilm's film settings, in its own units (request version 6). */
+export type FilmSettings = {
+  /** Stops, one the film develops at. */
+  push: number;
+  /** 0, 0.5 or 1. */
+  bleach: number;
+  /** Years. */
+  expired: number;
+  grainModel: 'clump' | 'film';
+  grainMottle: FilmGrainMottle;
+  /** Multiplier of the film's crystal size. */
+  grainSize: number;
+  /** 0–1: each layer's own colour speckle (1) to one shared grain (0). */
+  colourGrain: number;
+  /** The output medium by Fotufilm's id; null is the film's own. */
+  medium: string | null;
+};
+
+const BLEACH: Record<FilmBleach, number> = { off: 0, half: 0.5, full: 1 };
 
 export type EngineRequest = DevelopRequest & {
   requestVersion: number;
   processVersion: number;
-  film: { enabled: boolean; stock: string | null; strength: number; grain: number; halation: number };
+  film: { enabled: boolean; stock: string | null; strength: number; grain: number; halation: number } & FilmSettings;
   light: {
     enabled: boolean;
     temperature: number;
@@ -134,6 +154,14 @@ const baseRequest = (
     grain: percent(film.grain),
     // The Effects panel's halation, once set, is the halation: the film's own is turned off.
     halation: halationStandsIn({ effects }) ? FILM_HALATION_OFF : film.halation,
+    push: film.push,
+    bleach: BLEACH[film.bleach],
+    expired: film.expired,
+    grainModel: film.grainModel === 'film' ? 'film' : 'clump',
+    grainMottle: film.grainMottle,
+    grainSize: percent(film.grainSize),
+    colourGrain: percent(film.colourGrain),
+    medium: film.medium,
   },
   light: {
     enabled: light.enabled,

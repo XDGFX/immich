@@ -13,7 +13,7 @@ import { lensTable } from './lens-model.mjs'
 
 export { LensUnavailableError }
 
-export const REQUEST_VERSION = 5
+export const REQUEST_VERSION = 6
 /** The most brush points, and strokes, one request may carry across all its masks. */
 export const MASK_LIMITS = { points: 200000, strokes: 5000 }
 export const PROCESS_VERSIONS = schema.properties.processVersion.enum
@@ -171,6 +171,29 @@ function geometryFor(parsed, context) {
   return { width: plan.output.width, height: plan.output.height, inputScale: scale, values: plan.values, table: plan.table }
 }
 
+// The request's film settings by Fotufilm's own field, each with the value that leaves the stock as
+// it is. The grain model's size and colour are read only with that model.
+const FILM_SETTINGS = [
+  ['halation', 'halation', 0],
+  ['push', 'push', 0],
+  ['bleach', 'bleach', 0],
+  ['expired', 'expired', 0],
+  ['grainModel', 'grainModel', 'clump'],
+  ['grainMottle', 'grainMottle', 'film'],
+  ['grainSize', 'filmGrainSize', 1],
+  ['colourGrain', 'filmColourGrain', 1],
+]
+
+/** The film's profile settings a request asks for: those that differ from the stock's own. */
+export function filmSettings(film) {
+  const settings = {}
+  for (const [key, field, own] of FILM_SETTINGS) {
+    if ((key === 'grainSize' || key === 'colourGrain') && film.grainModel !== 'film') continue
+    if (film[key] !== own) settings[field] = film[key]
+  }
+  return settings
+}
+
 /**
  * What Fotufilm's engine renders for a request: its editor's edit and, for the Linux host, the
  * film settings it reads beside it. `host` is 'browser' or 'linux'. The Linux host is handed the
@@ -188,6 +211,7 @@ export function fotufilmRequest(request, host, context = {}) {
   const light = on('light'), colour = on('colour'), grade = on('grade'), grain = on('grain')
 
   const edit = defaultEdit(film?.stock ?? null)
+  edit.medium = film?.medium ?? null
   edit.localTone = light.localTone
   edit.seed = parsed.seed
   Object.assign(edit.params, {
@@ -211,9 +235,10 @@ export function fotufilmRequest(request, host, context = {}) {
     immichStrength: film ? film.strength : 100,
     immichPlainGain: 2 ** light.exposure,
   })
-  // Halation is a film setting: the film's profile is solved again at it, by the browser's profile
-  // builder and the Linux host alike. At the stock's own look (0) none is asked for.
-  const settings = film && film.halation !== 0 ? { halation: film.halation } : {}
+  // Halation, push, bleach, expiry and the grain's character are film settings: the film's profile
+  // is solved again at them, by the browser's profile builder and the Linux host alike. A setting at
+  // the stock's own (its default) is not asked for, so a film with none renders as it always has.
+  const settings = film ? filmSettings(film) : {}
   edit.profile = { ...edit.profile, ...settings }
   for (const band of BANDS)
     for (const axis of AXES) edit.params[`grade${capital(band)}${capital(axis)}`] = grade[band][axis]

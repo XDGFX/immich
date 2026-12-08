@@ -41,3 +41,4 @@ export * from './crop.js';
 export * from './crop-request.js';
 export * from './lightroom/crop.js';
 export * from './orientation.js';
+export * from './film-settings.js';

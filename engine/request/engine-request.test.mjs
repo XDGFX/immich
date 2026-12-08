@@ -116,6 +116,40 @@ test('halation goes to the browser as a film setting and to Linux as a profile c
   assert.equal(fotufilmRequest(request, 'linux').profileRequest.controls.halation, 1.5)
 })
 
+test('push, bleach, expiry and the grain’s character go to both hosts as film settings, at their own only when moved', () => {
+  const request = {
+    requestVersion: 6,
+    film: { stock: 'portra400', push: 2, bleach: 0.5, expired: 5, grainModel: 'film', grainMottle: 'heavy', grainSize: 1.5, colourGrain: 0.4 },
+  }
+  const wanted = { push: 2, bleach: 0.5, expired: 5, grainModel: 'film', grainMottle: 'heavy', filmGrainSize: 1.5, filmColourGrain: 0.4 }
+  assert.deepEqual(fotufilmRequest(request, 'browser').edit.profile, { ...fotufilmRequest({ film: { stock: 'portra400' } }, 'browser').edit.profile, ...wanted })
+  assert.deepEqual(fotufilmRequest(request, 'linux').profileRequest.controls, wanted)
+  // At the stock's own, nothing is asked for.
+  assert.deepEqual(fotufilmRequest({ requestVersion: 6, film: { stock: 'portra400' } }, 'linux').profileRequest.controls, {})
+  // The grain model's size and colour mean nothing with the standard grain.
+  assert.deepEqual(
+    fotufilmRequest({ requestVersion: 6, film: { stock: 'portra400', grainSize: 2, colourGrain: 0 } }, 'linux').profileRequest.controls,
+    {},
+  )
+  // With Film off, no film setting at all.
+  assert.deepEqual(fotufilmRequest({ requestVersion: 6, film: { enabled: false, stock: 'portra400', push: 1 } }, 'linux').profileRequest.controls, {})
+})
+
+test('the print paper is the output medium on both hosts, and the film’s own is none', () => {
+  const papered = { requestVersion: 6, film: { stock: 'portra400', medium: 'endura-premier' } }
+  assert.equal(fotufilmRequest(papered, 'browser').edit.medium, 'endura-premier')
+  assert.equal(fotufilmRequest(papered, 'linux').profileRequest.medium, 'endura-premier')
+  assert.equal(fotufilmRequest({ requestVersion: 6, film: { stock: 'portra400' } }, 'linux').profileRequest.medium, null)
+  assert.equal(fotufilmRequest({ requestVersion: 6, film: { enabled: false, stock: 'portra400', medium: 'screen' } }, 'browser').edit.medium, null)
+  assert.throws(() => parseEngineRequest({ requestVersion: 5, film: { medium: 'screen' } }), /film\.medium.*needs requestVersion 6/)
+  assert.throws(() => parseEngineRequest({ requestVersion: 6, film: { medium: '../x' } }), /film\.medium/)
+})
+
+test('a film setting is refused in a request older than version 6, and push is within two stops', () => {
+  assert.throws(() => parseEngineRequest({ requestVersion: 5, film: { push: 1 } }), /film\.push.*needs requestVersion 6/)
+  assert.throws(() => parseEngineRequest({ requestVersion: 6, film: { push: 3 } }), /film\.push/)
+})
+
 test('halation at the stock’s own look asks for no film setting, so the sealed pack renders', () => {
   assert.deepEqual(fotufilmRequest({ film: { stock: 'portra400' } }, 'browser').edit.profile, {})
   assert.deepEqual(fotufilmRequest({ film: { stock: 'portra400' } }, 'linux').profileRequest.controls, {})

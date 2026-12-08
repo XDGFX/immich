@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest';
 import { VIGNETTE_STYLES } from './develop-fields.js';
 import {
   CAMERA_PROFILES,
+  FILM_BLEACH,
+  FILM_GRAIN_MODELS,
+  FILM_GRAIN_MOTTLE,
   newEdit,
   PANEL_PART_NAMES,
   PART_NAMES,
@@ -108,6 +111,19 @@ describe('the engine request against engine/request/schema.json', () => {
   it.each(VIGNETTE_STYLES)('accepts the vignette style %s', (style) => {
     const edit = newEdit({ id: 'vignette', name: 'n' });
     Object.assign(edit.parts.effects, { vignetteAmount: -40, vignetteStyle: style });
+    expect(errorsOf(edit)).toEqual([]);
+  });
+
+  it.each([
+    { push: -2 },
+    { push: 2 },
+    { medium: 'endura-premier' },
+    ...FILM_BLEACH.map((bleach) => ({ bleach })),
+    ...FILM_GRAIN_MODELS.map((grainModel) => ({ grainModel })),
+    ...FILM_GRAIN_MOTTLE.map((grainMottle) => ({ grainMottle })),
+  ])('accepts the film setting %o (request version 6)', (setting) => {
+    const edit = newEdit({ id: 'film', name: 'n' });
+    Object.assign(edit.parts.film, { stock: 'portra400' }, setting);
     expect(errorsOf(edit)).toEqual([]);
   });
 
@@ -259,7 +275,7 @@ describe('the engine request against engine/request/schema.json', () => {
     it('needs request version 5: an older request carrying masks is refused', () => {
       const request = toEngineRequest(masked([mask('a', [radial])]));
 
-      expect(request.requestVersion).toBe(5);
+      expect(request.requestVersion).toBeGreaterThanOrEqual(5);
       expect(validate({ ...request, requestVersion: 4 })).toBe(false);
     });
 

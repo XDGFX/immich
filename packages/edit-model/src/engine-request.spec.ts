@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { newEdit, PANEL_PART_NAMES } from './edit.js';
 import { ENGINE_REQUEST_VERSION, grainSeed, toEngineRequest } from './engine-request.js';
 
+/** The film settings at the stock's own, in Fotufilm's units: what renders as a request without them. */
+const OWN_FILM_SETTINGS = {
+  push: 0,
+  bleach: 0,
+  expired: 0,
+  grainModel: 'clump',
+  grainMottle: 'film',
+  grainSize: 1,
+  colourGrain: 1,
+  medium: null,
+};
+
 describe('toEngineRequest', () => {
   it("maps each control onto the engine request's units (engine/request/examples/light-and-colour.json)", () => {
     const edit = newEdit({ id: 'e', name: 'n' });
@@ -24,7 +36,7 @@ describe('toEngineRequest', () => {
     expect({ requestVersion, processVersion, film, light, colour, grade, grain, seed }).toEqual({
       requestVersion: ENGINE_REQUEST_VERSION,
       processVersion: 1,
-      film: { enabled: true, stock: 'portra400', strength: 70, grain: 0.5, halation: 0 },
+      film: { enabled: true, stock: 'portra400', strength: 70, grain: 0.5, halation: 0, ...OWN_FILM_SETTINGS },
       light: {
         enabled: true,
         temperature: 5200,
@@ -80,6 +92,32 @@ describe('toEngineRequest', () => {
       strength: 160,
       grain: 1,
       halation: -2.5,
+      ...OWN_FILM_SETTINGS,
+    });
+  });
+
+  it("sends the film settings in Fotufilm's units: stops, a bleach fraction, years and multipliers", () => {
+    const edit = newEdit({ id: 'e', name: 'n' });
+    Object.assign(edit.parts.film, {
+      stock: 'portra400',
+      push: -2,
+      bleach: 'half',
+      expired: 7,
+      grainModel: 'film',
+      grainMottle: 'moderate',
+      grainSize: 250,
+      colourGrain: 35,
+    });
+
+    const { push, bleach, expired, grainModel, grainMottle, grainSize, colourGrain } = toEngineRequest(edit).film;
+    expect({ push, bleach, expired, grainModel, grainMottle, grainSize, colourGrain }).toEqual({
+      push: -2,
+      bleach: 0.5,
+      expired: 7,
+      grainModel: 'film',
+      grainMottle: 'moderate',
+      grainSize: 2.5,
+      colourGrain: 0.35,
     });
   });
 

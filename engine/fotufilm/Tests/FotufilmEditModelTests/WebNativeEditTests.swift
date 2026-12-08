@@ -82,6 +82,21 @@ final class WebNativeEditTests: XCTestCase {
         XCTAssertEqual(try edit.document.options(for: try stock()).sceneIlluminantKelvin, 3200)
     }
 
+    /// Immich fork (Apache-2.0 §4(b) change notice): a film setting the film does not offer is left
+    /// out, and a push it does not develop at develops normally, as the browser's profile request
+    /// (profile-settings.js, `profileRequestControls`) leaves them out.
+    func testAFilmSettingTheFilmDoesNotOfferIsLeftOutAsTheBrowserLeavesItOut() throws {
+        let slide = try XCTUnwrap(FilmStock.presets["astia100f"], "stock astia100f is not installed")
+        let offered = try request(controls: #"{"bleach": 0.5, "push": 1, "expired": 5}"#).document(for: slide)
+        XCTAssertNil(offered[.bleach])
+        XCTAssertEqual(offered[.push], .number(1))
+        XCTAssertEqual(offered[.expired], .number(5))
+
+        let pulled = try request(controls: #"{"push": -2}"#)
+        XCTAssertNil(pulled.document(for: try stock())[.push])
+        XCTAssertNoThrow(try pulled.options(for: try stock()))
+    }
+
     func testOutOfRangeSliderIsRefused() throws {
         XCTAssertThrowsError(try request(params: ["ev": 40]).document.options(for: try stock()))
     }

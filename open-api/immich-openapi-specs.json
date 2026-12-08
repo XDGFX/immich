@@ -24978,10 +24978,51 @@
         ],
         "type": "string"
       },
+      "FotufilmFilmBleach": {
+        "enum": [
+          "off",
+          "half",
+          "full"
+        ],
+        "type": "string"
+      },
+      "FotufilmFilmGrainModel": {
+        "enum": [
+          "standard",
+          "film"
+        ],
+        "type": "string"
+      },
+      "FotufilmFilmGrainMottle": {
+        "enum": [
+          "film",
+          "none",
+          "light",
+          "moderate",
+          "heavy",
+          "maximum"
+        ],
+        "type": "string"
+      },
       "FotufilmFilmPart": {
         "properties": {
+          "bleach": {
+            "$ref": "#/components/schemas/FotufilmFilmBleach"
+          },
+          "colourGrain": {
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "expired": {
+            "format": "double",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "number"
           },
           "grain": {
             "format": "double",
@@ -24989,10 +25030,32 @@
             "minimum": 0,
             "type": "number"
           },
+          "grainModel": {
+            "$ref": "#/components/schemas/FotufilmFilmGrainModel"
+          },
+          "grainMottle": {
+            "$ref": "#/components/schemas/FotufilmFilmGrainMottle"
+          },
+          "grainSize": {
+            "format": "double",
+            "maximum": 400,
+            "minimum": 50,
+            "type": "number"
+          },
           "halation": {
             "format": "double",
             "maximum": 6,
             "minimum": -6,
+            "type": "number"
+          },
+          "medium": {
+            "nullable": true,
+            "type": "string"
+          },
+          "push": {
+            "format": "double",
+            "maximum": 2,
+            "minimum": -2,
             "type": "number"
           },
           "stock": {
@@ -25007,9 +25070,17 @@
           }
         },
         "required": [
+          "bleach",
+          "colourGrain",
           "enabled",
+          "expired",
           "grain",
+          "grainModel",
+          "grainMottle",
+          "grainSize",
           "halation",
+          "medium",
+          "push",
           "stock",
           "strength"
         ],
@@ -26161,6 +26232,7 @@
         "enum": [
           "film.stock",
           "film.strength",
+          "film.development",
           "film.grain",
           "film.halation",
           "cameraProfile",

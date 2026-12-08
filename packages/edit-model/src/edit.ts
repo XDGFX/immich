@@ -3,7 +3,7 @@
 // the engine request and the editor's sliders all read it.
 
 import { COLOUR_DEVELOP_FIELDS, DETAIL_PART, EFFECTS_PART, LIGHT_DEVELOP_FIELDS } from './develop-fields.js';
-import { defaultValue, enabled, number, optionalString, sameValue, type Field, type ValueOf } from './field.js';
+import { choice, defaultValue, enabled, number, optionalString, sameValue, type Field, type ValueOf } from './field.js';
 import type { MasksPart } from './masks.js';
 
 export type { Field } from './field.js';
@@ -20,6 +20,14 @@ export const PROCESS_VERSION = 1;
  */
 export const CAMERA_PROFILES = ['Adobe Standard', 'Adobe Color'] as const;
 export type CameraProfileName = (typeof CAMERA_PROFILES)[number];
+
+/** Fotufilm's film settings that are choices: bleach bypass, grain model and mottle. */
+export const FILM_BLEACH = ['off', 'half', 'full'] as const;
+export const FILM_GRAIN_MODELS = ['standard', 'film'] as const;
+export const FILM_GRAIN_MOTTLE = ['film', 'none', 'light', 'moderate', 'heavy', 'maximum'] as const;
+export type FilmBleach = (typeof FILM_BLEACH)[number];
+export type FilmGrainModel = (typeof FILM_GRAIN_MODELS)[number];
+export type FilmGrainMottle = (typeof FILM_GRAIN_MOTTLE)[number];
 
 /** The parts that are panels with a switch: every part but the camera profile and the crop (a mode). */
 export type PanelPartName = Exclude<PartName, 'cameraProfile' | 'crop'>;
@@ -66,6 +74,30 @@ export const PART_SCHEMAS = {
     grain: number(100, 0, 200),
     /** The film's halation, stops from the stock's own. */
     halation: number(0, -6, 6, 0.1),
+    // Fotufilm's own film settings (engine/request/README.md, request version 6): the film's
+    // profile is solved again at them, by the browser's profile builder and the Linux host alike.
+    /**
+     * Push or pull development, stops. Each film develops at its own few stops (the browser
+     * bundle's `stocks()`); one it does not renders as normal development.
+     */
+    push: number(0, -2, 2, 0.0001),
+    /** Bleach bypass: silver left in a colour negative. */
+    bleach: choice(FILM_BLEACH, 'off'),
+    /** Years the film was kept past its expiry, at room temperature. */
+    expired: number(0, 0, 20),
+    /** How the film's grain is made: Fotufilm's standard RMS grain, or crystals on the film. */
+    grainModel: choice(FILM_GRAIN_MODELS, 'standard'),
+    /** Larger, softer clusters in the grain: the film's own, or an amount of them. */
+    grainMottle: choice(FILM_GRAIN_MOTTLE, 'film'),
+    /** The film grain model's crystal size, % of the film's (50–400). */
+    grainSize: number(100, 50, 400, 5),
+    /** The film grain model's colour speckle, % of each layer's own (0 is one shared grain). */
+    colourGrain: number(100, 0, 100),
+    /**
+     * The print paper: the output medium the film is printed, scanned or viewed on, one of the
+     * film's own (the browser bundle's `stocks()`) by Fotufilm's id; null is the film's own.
+     */
+    medium: optionalString(),
   },
   lens: {
     /** Lightroom's Enable Profile Corrections: whether the profile corrects. Built-in correction does not follow it. */

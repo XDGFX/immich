@@ -68,6 +68,14 @@ defaults; "Version 3: the remaining develop controls" below has each field):
 | `film.strength` | 0–200 | 100 | Lightroom's profile Amount, in %: 0 is the Film-off print, 100 the film, 200 the film's difference from Film off doubled. Blended in linear Display P3 after the print, before our grain and the grade; the Film-off print is the scene through the same light and colour controls at the Film-off exposure, its highlights and shadows keyed as the film's are, and Contrast, Whites and Blacks metered as Film off meters them (a colour film at 0 renders Film off exactly). A black-and-white film stays black and white at every strength, as Lightroom keeps a B&W profile's treatment at any Amount: the blend is made in colour and then, as the film's print is, averaged over R, G and B, so 0 is the Film-off print's channel mean, not the colour Film-off print. | ours |
 | `film.grain` | 0–2 | 1 | The film's own grain, a multiplier on the stock's measured granularity. 0 removes it. | Fotufilm (`params.grain`) |
 | `film.halation` | −6–6 | 0 | The film's halation in stops from the stock's own: 0 is the stock's look, −6 turns it off. A film setting: any value but 0 has the film's profile solved again at it, in the browser by Fotufilm's profile builder (54 MB, fetched on first use). | Fotufilm (`profile.halation`) |
+| `film.push` | −2–2 | 0 | Push or pull development, stops: one of the stops the film develops at (the edit model's `STOCKS`, `pushStops`). Version 6; a film setting. A stop the film does not develop at, or a film with no development data, develops normally on both hosts. | Fotufilm (`profile.push`) |
+| `film.bleach` | 0, 0.5, 1 | 0 | Bleach bypass: none, half or full. Version 6; a film setting, for a colour negative only: any other film ignores it on both hosts. | Fotufilm (`profile.bleach`) |
+| `film.expired` | 0–20 | 0 | Years the film was kept past its expiry, at room temperature. Version 6; a film setting. | Fotufilm (`profile.expired`) |
+| `film.grainModel` | `clump`, `film` | `clump` | How the film's grain is made: Fotufilm's standard grain, or crystals on the film. Version 6; a film setting. | Fotufilm (`profile.grainModel`) |
+| `film.grainMottle` | `film`, `none`, `light`, `moderate`, `heavy`, `maximum` | `film` | Larger, softer clusters in the grain: the film's own, or an amount. Version 6; a film setting. | Fotufilm (`profile.grainMottle`) |
+| `film.grainSize` | 0.5–4 | 1 | The film grain model's crystal size, a multiplier of the film's. Version 6; a film setting, read only with `grainModel` `film`. | Fotufilm (`profile.filmGrainSize`) |
+| `film.colourGrain` | 0–1 | 1 | The film grain model's colour speckle: 1 is each layer's own, 0 one shared grain. Version 6; a film setting, read only with `grainModel` `film` and for a colour film. | Fotufilm (`profile.filmColourGrain`) |
+| `film.medium` | a paper id, or `null` | `null` | The print paper: the output medium the film is printed, scanned or viewed on, one the film offers (the edit model's `STOCKS`, `media`). `null` is the film's own. Version 6. | Fotufilm (`edit.medium`; the Linux host's `profileRequest.medium`) |
 | `light.enabled` | bool | true | The Light panel's switch. `false` renders every `light` field at its default. | ours |
 | `light.temperature` | 2500–12000 | 6504 | White balance, Kelvin, relative to the scene's own light: 6504 leaves it unchanged. The light named is balanced away, as Lightroom's Temperature does: lower is cooler (4000 K gives red ×0.79, blue ×1.64), higher is warmer. Applied as RGB gains on both hosts (`whiteBalanceGains`), not as Fotufilm's native spectral shift of the scene light, which runs the other way. | Fotufilm (`params.temperature`) |
 | `light.tint` | −100–100 | 0 | Green (−) to magenta (+), Δuv × 10⁴ off the Planckian locus. | Fotufilm (`params.tint`) |
@@ -108,6 +116,12 @@ into Lightroom's Temperature and Tint (Adobe's DNG SDK conversion) is the edit m
 
 Masks (#35) are version 5's `masks` ("Version 5: masks"); a request of an earlier version never
 changes meaning.
+
+Version 6 adds the film settings `push`, `bleach`, `expired`, `grainModel`, `grainMottle`,
+`grainSize` and `colourGrain`, and the print paper `medium`. Each at its default asks for nothing,
+so the stock's sealed pack renders as before. A film setting the film does not offer is left out
+on both hosts: the browser's profile request leaves it out, and the Linux host's
+`WebNativeEdit.document(for:)` does the same.
 
 ### Version 3: the remaining develop controls
 
@@ -573,14 +587,14 @@ blob that is cut short, too long or out of range, untouched.
 
 ## The browser bundle
 
-`web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **7**, the version that renders
-request version 5 (masks); version 7 added regions at a `scale` and the `wholeFrame` refusal, version 6
+`web/static/engine/immich-engine.js` reports `ENGINE_API_VERSION` **8**, the version that renders
+request version 6 (film settings and the print paper); version 7 added regions at a `scale` and the `wholeFrame` refusal, version 6
 `orientation`, version 5 the lens and frame exports below:
 
 | Export | What |
 |---|---|
-| `ENGINE_API_VERSION` | 7. Version 6 added `orientation`; 5 rendered request version 4 (crop and lens); 4 request version 3 and full-size regions; 3 request version 2 (camera profiles), 2 the engine request without them; 1 (#29's bundle) took Fotufilm's own edit. |
-| `REQUEST_VERSION`, `PROCESS_VERSIONS` | 5 (requests of versions 1 to 4 are still rendered), and the process versions this bundle renders, `[1]`. |
+| `ENGINE_API_VERSION` | 8. Version 7 added regions at a `scale`; 6 added `orientation`; 5 rendered request version 4 (crop and lens); 4 request version 3 and full-size regions; 3 request version 2 (camera profiles), 2 the engine request without them; 1 (#29's bundle) took Fotufilm's own edit. |
+| `REQUEST_VERSION`, `PROCESS_VERSIONS` | 6 (requests of versions 1 to 5 are still rendered), and the process versions this bundle renders, `[1]`. |
 | `CAMERA_PROFILES` | `['Adobe Standard', 'Adobe Color']`, the names a request may give. |
 | `setCameraProfile(image, name, blob)` | Gives an opened original the blob `GET /profile` served for it and `name` (an `ArrayBuffer` or typed array; copied). Throws `CameraProfileError` `profile-unavailable` for an unknown name or an original that is not a colour camera raw. Setting it again replaces it. The blob is read at the first render that names the profile. |
 | `CameraProfileError` | An Error with `code` and `profile`: `profile-unavailable` (no blob set for that profile on this original, or not a camera raw) or `profile-invalid` (the blob was refused; `message` says why). |
