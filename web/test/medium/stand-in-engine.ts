@@ -43,6 +43,8 @@ type Options = {
   lensInset?: number;
   /** The EXIF orientation the decode applied. */
   orientation?: number;
+  /** A whole frame at the size asked for (`maxEdge`, in the frame's shape), not 4 × 3: for specs about its layout. */
+  fullSize?: boolean;
 };
 
 /** The stand-in bundle's source. */
@@ -53,6 +55,7 @@ export const standInEngine = ({
   lensfun = {},
   lensInset = 0,
   orientation = 1,
+  fullSize = false,
 }: Options = {}) => `
   const recorded = {
     requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], validRequests: [], delay: 0,
@@ -97,8 +100,11 @@ export const standInEngine = ({
       throw Object.assign(new Error('A grid stage needs the whole frame.'), { wholeFrame: true, ready });
     }
     const canvas = document.createElement('canvas');
-    canvas.width = region ? region.width : 4;
-    canvas.height = region ? region.height : 3;
+    const edge = ${fullSize} ? (options.maxEdge ?? 1600) : 4;
+    const [long, short] = [edge, ${fullSize} ? Math.round((edge * ${Math.min(frame.width, frame.height)}) / ${Math.max(frame.width, frame.height)}) : 3];
+    const portrait = ${fullSize} && ${frame.height > frame.width};
+    canvas.width = region ? region.width : portrait ? short : long;
+    canvas.height = region ? region.height : portrait ? long : short;
     const pixels = new Uint8ClampedArray(canvas.width * canvas.height * 4);
     return { canvas, pixels, width: canvas.width, height: canvas.height, backend: 'simd' };
   };

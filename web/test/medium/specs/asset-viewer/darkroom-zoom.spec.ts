@@ -167,6 +167,44 @@ test.describe('the darkroom photo, zoomed', () => {
   });
 });
 
+test.describe('the darkroom photo at fit', () => {
+  for (const frame of [
+    { width: 6000, height: 4000 },
+    { width: 3000, height: 4500 },
+  ]) {
+    test(`a ${frame.width > frame.height ? 'landscape' : 'portrait'} photo fits inside the stage and leaves the strip bar clickable`, async ({
+      page,
+      app,
+      data,
+    }) => {
+      const photo = factory.asset({
+        originalFileName: 'IMG_0001.JPG',
+        originalPath: '/photos/IMG_0001.JPG',
+        width: frame.width,
+        height: frame.height,
+      });
+      data.addAssets([photo]);
+      await useStandInEngine(page, { frame, fullSize: true });
+      await page.goto(Route.viewAsset({ id: photo.id }));
+      await app.viewer.waitForAsset(photo);
+      await page.keyboard.press('e');
+      const viewport = page.getByTestId('darkroom-viewport');
+      await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+      await expect.poll(() => page.getByTestId('darkroom-preview').getAttribute('data-frames')).not.toBe('0');
+
+      const stage = (await viewport.boundingBox())!;
+      const shown = (await viewport.locator('canvas[data-view="after"]').boundingBox())!;
+      expect(shown.y).toBeGreaterThanOrEqual(stage.y - 1);
+      expect(shown.y + shown.height).toBeLessThanOrEqual(stage.y + stage.height + 1);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(stage.x + stage.width + 1);
+      // The photo is as large as fits: one side meets the stage.
+      expect(Math.max(shown.width / stage.width, shown.height / stage.height)).toBeGreaterThan(0.98);
+      // Nothing of the photo's covers the strip bar: a click would reach the button.
+      await page.getByRole('button', { name: 'darkroom_filmstrip_hide' }).click({ trial: true, timeout: 5000 });
+    });
+  }
+});
+
 test.describe('the darkroom latency readout', () => {
   test('Shift+L shows it, with a line a change, and it is still shown when the editor opens again', async ({
     page,

@@ -813,6 +813,13 @@
     max-height: 100%;
     object-fit: contain;
   }
+  /* Centred in its box by position, where a grid row's height would not hold max-height. */
+  .single .photo,
+  .layer .photo {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+  }
   .photo.hidden,
   .region.hidden {
     display: none;
