@@ -130,6 +130,8 @@
   /** The edits this session created: the only ones its saves may change. */
   let createdInSession = $state.raw<ReadonlySet<string>>(new Set());
   let savedAny = $state(false);
+  /** Resolves once the save in flight has finished, either way. */
+  let saveInFlight: Promise<void> = Promise.resolve();
   let response = $state<FotufilmEditsResponseDto>();
   /** immich-render's description of the original; null when it could not be had. */
   let original = $state<FotufilmOriginalResponseDto | null>(null);
@@ -528,6 +530,8 @@
     saving = true;
     saveError = undefined;
     const room = darkroom;
+    let saved!: () => void;
+    saveInFlight = new Promise((resolve) => (saved = resolve));
     await executeMutation(saveFotufilmEditMutation, [{ id: asset.id, fotufilmEditSaveDto: { edit: edit as never } }], {
       onSuccess: (next) => {
         if (created) {
@@ -555,6 +559,7 @@
       },
     });
     saving = false;
+    saved();
   };
 
   const save = () => {
@@ -599,6 +604,10 @@
 
   /** Whether the photo may be left: at once with nothing unsaved, else as Save, Discard or Cancel says. */
   const mayLeave = async () => {
+    // A save on its way decides it: leaving just after Save does not ask.
+    if (saving) {
+      await saveInFlight;
+    }
     if (!darkroom?.unsaved) {
       return true;
     }
