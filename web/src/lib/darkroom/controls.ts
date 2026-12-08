@@ -38,6 +38,7 @@ const NOISE =
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 const integer = (value: number) => signed(Math.round(value));
 export const plain = (value: number) => String(Math.round(value));
+const percent = (value: number) => `${Math.round(value)} %`;
 
 export const control = (
   part: PartName,
@@ -109,23 +110,7 @@ export const PANELS: Panel[] = [
     icon: 'film',
     groups: [
       {
-        controls: [
-          control('film', 'strength', 'darkroom_control_strength', { stops: ['#5c5c5c', '#b8834f'] }, plain),
-          control(
-            'film',
-            'grain',
-            'darkroom_control_grain',
-            { stops: ['#5c5c5c', '#5c5c5c'], capRight: NOISE, texture: 'grain' },
-            plain,
-          ),
-          control(
-            'film',
-            'halation',
-            'darkroom_control_halation',
-            { stops: ['#3c3c3c', '#3c3c3c', '#d65a44'] },
-            (value) => signed(Number(value.toFixed(1))),
-          ),
-        ],
+        controls: [control('film', 'strength', 'darkroom_control_strength', { stops: ['#5c5c5c', '#b8834f'] }, plain)],
       },
     ],
   },
@@ -197,8 +182,23 @@ export const PANELS: Panel[] = [
     part: 'grain',
     label: 'darkroom_panel_grain',
     icon: 'grain',
+    // Every grain in one place: the film's own, as a share of the film's (with a film set), and
+    // the grain added on top of the whole picture. Halation's one place is the Effects panel.
     groups: [
       {
+        label: 'darkroom_group_film_grain',
+        controls: [
+          control(
+            'film',
+            'grain',
+            'darkroom_control_film_grain',
+            { stops: ['#5c5c5c', '#5c5c5c'], capRight: NOISE, texture: 'grain' },
+            percent,
+          ),
+        ],
+      },
+      {
+        label: 'darkroom_group_added_grain',
         controls: [
           control(
             'grain',

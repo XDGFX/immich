@@ -209,16 +209,20 @@ test.describe('darkroom', () => {
     await expect(room.history.locator('[data-kind="switch"]')).toHaveCount(3);
   });
 
-  test("moves the film's strength and halation like any other control, and saves them", async ({ page, app, api }) => {
+  test("moves the film's strength, and its own grain in the Grain panel, like any other control, and saves them", async ({
+    page,
+    app,
+    api,
+  }) => {
     await openEditor(page, app);
     const room = darkroom(page);
     await room.panel('film').getByRole('combobox').selectOption('portra400');
 
-    for (const [key, value] of [
-      ['darkroom_control_strength', 160],
-      ['darkroom_control_halation', -2.5],
+    for (const [panel, key, value] of [
+      ['film', 'darkroom_control_strength', 160],
+      ['grain', 'darkroom_control_film_grain', 140],
     ] as const) {
-      const slider = room.slider('film', key);
+      const slider = room.slider(panel, key);
       await expect(slider).toBeEnabled();
       await slide(page, slider, value);
     }
@@ -230,7 +234,7 @@ test.describe('darkroom', () => {
       body: {
         edit: expect.objectContaining({
           parts: expect.objectContaining({
-            film: expect.objectContaining({ stock: 'portra400', strength: 160, halation: -2.5 }),
+            film: expect.objectContaining({ stock: 'portra400', strength: 160, grain: 140 }),
           }),
         }),
       },

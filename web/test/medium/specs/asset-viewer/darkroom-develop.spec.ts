@@ -645,7 +645,6 @@ test.describe('darkroom develop controls', () => {
     }) => {
       await openEditor(page, app);
       const room = ui(page);
-      const filmHalation = room.slider('film', 'darkroom_control_halation');
       const halationOf = async () => {
         const request = await sent(page, 'frame', (whole) => whole);
         return [request?.film.halation, request?.effects.halation];
@@ -660,13 +659,11 @@ test.describe('darkroom develop controls', () => {
       await expect(room.slider('effects', 'darkroom_control_halo_colour')).toHaveValue(String(FILM_ON_SLIDERS.colour));
       // Untouched, nothing of ours is sent: the film renders its own halation.
       await expect.poll(halationOf).toEqual([0, { amount: 0, radius: 150, colour: 0 }]);
-      await expect(filmHalation).toBeEnabled();
 
       await slide(room.slider('effects', 'darkroom_control_radius'), 300);
 
       await expect(room.halation).toHaveAttribute('data-source', 'own');
       await expect.poll(halationOf).toEqual([FILM_HALATION_OFF, { ...FILM_ON_SLIDERS, radius: 300 }]);
-      await expect(filmHalation).toBeDisabled();
       await expect(room.history.locator('[data-kind="slider"]')).toHaveCount(1);
       await saveAndExpect(page, api, {
         effects: {
@@ -682,7 +679,6 @@ test.describe('darkroom develop controls', () => {
 
       await expect(room.halation).toHaveAttribute('data-source', 'film');
       await expect.poll(halationOf).toEqual([0, { amount: 0, radius: 150, colour: 0 }]);
-      await expect(filmHalation).toBeEnabled();
       await saveAndExpect(page, api, { effects: defaults.effects });
     });
   });

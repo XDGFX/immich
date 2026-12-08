@@ -3,7 +3,6 @@ import {
   HALATION_CONTROLS,
   MIXER_CONTROLS,
   changedCount,
-  isStoodInFor,
   needsAFilm,
 } from '#lib/darkroom/develop-controls.ts';
 import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
@@ -11,7 +10,7 @@ import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
 const parts = () => newEdit({ id: 'e', name: 'n' }).parts;
 const controlsOf = (part: string) =>
   DEVELOP_PANELS.find((panel) => panel.part === part)!.groups.flatMap((group) => group.controls);
-const control = (part: string, key: string) => controlsOf(part).find((item) => item.key === key)!;
+const lightControl = (key: string) => controlsOf('light').find((item) => item.key === key)!;
 
 describe('the develop panels', () => {
   it('are in engine order, with Lens after Film, Detail after Colour and Effects after Grain', () => {
@@ -72,10 +71,10 @@ describe("the parametric curve's splits", () => {
   it('stop a split one step short of its neighbour', () => {
     const edit = parts();
 
-    expect(control('light', 'curveMidtoneSplit').limit!(90, edit)).toBe(edit.light.curveHighlightSplit - SPLIT_GAP);
-    expect(control('light', 'curveMidtoneSplit').limit!(5, edit)).toBe(edit.light.curveShadowSplit + SPLIT_GAP);
-    expect(control('light', 'curveShadowSplit').limit!(70, edit)).toBe(edit.light.curveMidtoneSplit - SPLIT_GAP);
-    expect(control('light', 'curveHighlightSplit').limit!(60, edit)).toBe(60);
+    expect(lightControl('curveMidtoneSplit').limit!(90, edit)).toBe(edit.light.curveHighlightSplit - SPLIT_GAP);
+    expect(lightControl('curveMidtoneSplit').limit!(5, edit)).toBe(edit.light.curveShadowSplit + SPLIT_GAP);
+    expect(lightControl('curveShadowSplit').limit!(70, edit)).toBe(edit.light.curveMidtoneSplit - SPLIT_GAP);
+    expect(lightControl('curveHighlightSplit').limit!(60, edit)).toBe(60);
   });
 });
 
@@ -108,18 +107,29 @@ describe('changedCount', () => {
   });
 });
 
-describe('isStoodInFor', () => {
-  it("is true of the film's halation once the Effects panel's is set and on", () => {
-    const edit = parts();
-    const halation = control('film', 'halation');
-    expect(isStoodInFor(halation, edit)).toBe(false);
+describe('where grain and halation are set', () => {
+  const placed = DEVELOP_PANELS.flatMap((panel) =>
+    panel.groups.flatMap((group) =>
+      group.controls.map((each) => ({ panel: panel.part, at: `${each.part}.${each.key}` })),
+    ),
+  );
 
-    edit.effects.ownHalation = true;
-    expect(isStoodInFor(halation, edit)).toBe(true);
-    expect(isStoodInFor(control('film', 'strength'), edit)).toBe(false);
+  it("sets each grain in the Grain panel, the film's own as a share of the film's", () => {
+    expect(placed.filter(({ at }) => at === 'film.grain')).toEqual([{ panel: 'grain', at: 'film.grain' }]);
+    expect(placed.filter(({ at }) => at.startsWith('grain.')).map(({ panel }) => panel)).toEqual([
+      'grain',
+      'grain',
+      'grain',
+    ]);
+  });
 
-    edit.effects.enabled = false;
-    expect(isStoodInFor(halation, edit)).toBe(false);
+  it("sets halation in one place only, the Effects panel's, in the engine's own numbers", () => {
+    expect(placed.some(({ at }) => at === 'film.halation')).toBe(false);
+    expect(HALATION_CONTROLS.length).toBeGreaterThan(0);
+  });
+
+  it('leaves the Film panel only what is the film itself', () => {
+    expect(placed.filter(({ panel }) => panel === 'film').map(({ at }) => at)).toEqual(['film.strength']);
   });
 });
 

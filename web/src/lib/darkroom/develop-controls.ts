@@ -7,7 +7,6 @@ import {
   HSL_BANDS,
   PART_SCHEMAS,
   bandKey,
-  halationStandsIn,
   sameValue,
   splitRange,
   type CurveChannel,
@@ -132,10 +131,6 @@ const split = (key: SplitKey, label: Translations): Control => ({
     return Math.min(max, Math.max(min, value));
   },
 });
-
-/** Whether a film control is stood in for: the film's halation, once the Effects panel's is set. */
-export const isStoodInFor = (control: Control, parts: Parts) =>
-  control.part === 'film' && control.key === 'halation' && halationStandsIn(parts);
 
 /** The Film panel's sliders act through a stock: with No film they have nothing to change. */
 export const needsAFilm = (control: Control, parts: Parts) => control.part === 'film' && parts.film.stock === null;

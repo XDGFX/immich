@@ -13,7 +13,7 @@
     type StepKind,
     type StepLabel,
   } from '#lib/darkroom/darkroom.svelte.ts';
-  import { DEVELOP_PANELS as PANELS, changedCount, isStoodInFor, needsAFilm } from '#lib/darkroom/develop-controls.ts';
+  import { DEVELOP_PANELS as PANELS, changedCount, needsAFilm } from '#lib/darkroom/develop-controls.ts';
   import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import { automaticLensPart, toggleProfile, withLensToSave } from '#lib/darkroom/lens.ts';
   import { MaskSession } from '#lib/darkroom/masks.svelte.ts';
@@ -1131,7 +1131,7 @@
                       {control}
                       value={valueOf(control)}
                       disabled={!part.enabled ||
-                        isStoodInFor(control, room.edit.parts) ||
+                        !room.edit.parts[control.part].enabled ||
                         needsAFilm(control, room.edit.parts)}
                       oninput={(value) =>
                         room.set(
