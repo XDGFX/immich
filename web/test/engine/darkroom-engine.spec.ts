@@ -239,7 +239,10 @@ test.describe('the darkroom with the real engine', () => {
     // The film panel's patches render through the chosen stock: a colour film's differ from a
     // black-and-white film's, which are grey.
     const patchColours = async (stock: string) => {
-      await page.locator('[data-panel="film"]').getByRole('combobox').selectOption(stock);
+      await page
+        .locator('[data-panel="film"]')
+        .getByRole('combobox', { name: 'darkroom_film_stock', exact: true })
+        .selectOption(stock);
       await expect(page.getByTestId('darkroom-stock')).toHaveAttribute('data-stock', stock);
       const patches = page.getByTestId('darkroom-stock-patches').locator('i');
       await expect(patches).toHaveCount(6, { timeout: 240_000 });
