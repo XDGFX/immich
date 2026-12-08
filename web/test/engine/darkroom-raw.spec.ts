@@ -81,7 +81,7 @@ test('a camera raw draws its preview, 1:1 view and scopes', async ({ page, data,
 
   // The 1:1 view.
   const loupe = page.getByTestId('darkroom-loupe');
-  await loupe.getByRole('button', { name: 'darkroom_loupe_pan', exact: true }).scrollIntoViewIfNeeded();
+  await page.getByTestId('darkroom-loupe-toggle').click();
   await expect(loupe).toHaveAttribute('data-status', 'ready', { timeout: 300_000 });
   const detail = await loupe.locator('canvas').evaluate(drawn);
   expect(detail.mean, `the 1:1 view is black: ${JSON.stringify(detail)}`).toBeGreaterThan(20);

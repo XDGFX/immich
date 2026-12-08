@@ -78,7 +78,12 @@ describe('zoom', () => {
     // 100%: the stage's 2000 x 1000, and REGION_APRON of that beyond each edge.
     const apron = { x: 2000 * REGION_APRON, y: 1000 * REGION_APRON };
     expect(viewRegion({ zoom: 1, centre: { x: 0.5, y: 0.5 } }, stage, frame)).toEqual({
-      region: { x: 3000 - 1000 - apron.x, y: 2000 - 500 - apron.y, width: 2000 + 2 * apron.x, height: 1000 + 2 * apron.y },
+      region: {
+        x: 3000 - 1000 - apron.x,
+        y: 2000 - 500 - apron.y,
+        width: 2000 + 2 * apron.x,
+        height: 1000 + 2 * apron.y,
+      },
       scale: 1,
     });
     // 50%: the stage shows 4000 x 2000 frame pixels, developed at half scale.

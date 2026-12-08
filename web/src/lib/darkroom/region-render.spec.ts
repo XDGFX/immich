@@ -23,7 +23,12 @@ const engine = (regionError: unknown) => {
   const wholeEdges: number[] = [];
   return {
     wholeEdges,
-    render: (_session: unknown, _image: unknown, _request: object, options?: { region?: EngineRegion; maxEdge?: number }) => {
+    render: (
+      _session: unknown,
+      _image: unknown,
+      _request: object,
+      options?: { region?: EngineRegion; maxEdge?: number },
+    ) => {
       if (options?.region) {
         return Promise.reject(regionError);
       }

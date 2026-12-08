@@ -429,22 +429,24 @@ test.describe('darkroom develop controls', () => {
       await expect(room.loupeToggle).toHaveAttribute('aria-pressed', 'true');
     });
 
-    test("a detail change is drawn in it first, and in the preview once it has", async ({ page, app }) => {
+    test('a detail change is drawn in it first, and in the preview once it has', async ({ page, app }) => {
       await openEditor(page, app);
       const room = ui(page);
       await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
       await page.evaluate(() => ((globalThis as unknown as { __engine: { delay: number } }).__engine.delay = 400));
-      const before = (await recorded(page)).renders.length;
+      const before = await recorded(page).then(({ renders }) => renders.length);
 
       await slide(room.slider('detail', 'darkroom_control_luminance'), 45);
 
       await expect
-        .poll(async () =>
-          (await recorded(page)).renders
-            .slice(before)
-            .filter((render) => render.request.noiseReduction.luminance === 45)
-            .map((render) => (render.region === null ? 'preview' : 'loupe')),
+        .poll(() =>
+          recorded(page).then(({ renders }) =>
+            renders
+              .slice(before)
+              .filter((render) => render.request.noiseReduction.luminance === 45)
+              .map((render) => (render.region === null ? 'preview' : 'loupe')),
+          ),
         )
         .toEqual(['loupe', 'preview']);
     });
@@ -463,8 +465,8 @@ test.describe('darkroom develop controls', () => {
       await page.mouse.up();
 
       // Right and down on the photo: the loupe looks further right and down, and the photo did not zoom.
-      await expect.poll(async () => (await regionOf(room.loupe, 'data-drawn')).x).toBeGreaterThan(start.x);
-      expect((await regionOf(room.loupe, 'data-region')).y).toBeGreaterThan(start.y);
+      await expect.poll(() => regionOf(room.loupe, 'data-drawn').then(({ x }) => x)).toBeGreaterThan(start.x);
+      expect(await regionOf(room.loupe, 'data-region').then(({ y }) => y)).toBeGreaterThan(start.y);
       await expect(page.getByTestId('darkroom-viewport')).toHaveAttribute('data-zoom', 'fit');
     });
 
@@ -473,10 +475,24 @@ test.describe('darkroom develop controls', () => {
       const room = ui(page);
       await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
-      // Settled: the panel's first layout may ask for a second region as it opens.
+      // Settled, as the panel's first layout may ask for a second region: the region wanted is drawn
+      // and no render has been asked for since the last look.
+      let renders = -1;
       await expect
-        .poll(async () => [await regionOf(room.loupe, 'data-drawn'), await regionCount(page)], { intervals: [300] })
-        .toEqual([await regionOf(room.loupe, 'data-region'), await regionCount(page)]);
+        .poll(
+          async () => {
+            const [drawn, wanted, count] = await Promise.all([
+              regionOf(room.loupe, 'data-drawn'),
+              regionOf(room.loupe, 'data-region'),
+              regionCount(page),
+            ]);
+            const settled = JSON.stringify(drawn) === JSON.stringify(wanted) && count === renders;
+            renders = count;
+            return settled;
+          },
+          { intervals: [300] },
+        )
+        .toBe(true);
       const start = await regionOf(room.loupe, 'data-region');
       const drawnBefore = Number(await room.loupe.getAttribute('data-frames'));
       await page.evaluate(() => ((globalThis as unknown as { __engine: { delay: number } }).__engine.delay = 1000));
@@ -502,8 +518,12 @@ test.describe('darkroom develop controls', () => {
       const room = ui(page);
       await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
-      await page.evaluate(() => ((globalThis as unknown as { __engine: { wholeFrame: boolean } }).__engine.wholeFrame = true));
-      const wholeBefore = (await recorded(page)).renders.filter((render) => render.region === null).length;
+      await page.evaluate(
+        () => ((globalThis as unknown as { __engine: { wholeFrame: boolean } }).__engine.wholeFrame = true),
+      );
+      const wholeBefore = await recorded(page).then(
+        ({ renders }) => renders.filter((render) => render.region === null).length,
+      );
 
       await slide(room.slider('detail', 'darkroom_control_amount'), 70);
 
@@ -511,7 +531,7 @@ test.describe('darkroom develop controls', () => {
       await expect(room.loupe.getByText('darkroom_loupe_scaled')).toBeVisible();
       // The region was asked for, refused, and drawn from a whole frame rendered for it.
       expect(await sent(page, 'region', (request) => request.sharpening.amount)).toBe(70);
-      const whole = (await recorded(page)).renders.filter((render) => render.region === null);
+      const whole = await recorded(page).then(({ renders }) => renders.filter((render) => render.region === null));
       expect(whole.length).toBeGreaterThan(wholeBefore);
       expect(whole.at(-1)?.request.sharpening.amount).toBe(70);
       expect(await regionOf(room.loupe, 'data-drawn')).toEqual(await regionOf(room.loupe, 'data-region'));

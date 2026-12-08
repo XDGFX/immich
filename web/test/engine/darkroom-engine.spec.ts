@@ -290,7 +290,7 @@ test.describe('the darkroom with the real engine', () => {
 
     // The 1:1 view takes its frame from the bundle's frameSize for the same request, and draws.
     const loupe = page.getByTestId('darkroom-loupe');
-    await loupe.scrollIntoViewIfNeeded();
+    await page.getByTestId('darkroom-loupe-toggle').click();
     await expect(loupe).toHaveAttribute('data-status', 'ready');
     await expect(loupe).toHaveAttribute('data-frame', `${SIZE.width / 2}x${SIZE.height}`);
     await expect(loupe).toHaveAttribute('data-drawn', /^\d+,\d+,\d+,\d+$/);

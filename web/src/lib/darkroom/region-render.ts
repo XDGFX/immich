@@ -35,7 +35,6 @@ export const renderRegion = async (
   canvas.width = region.width;
   canvas.height = region.height;
   const context = canvas.getContext('2d')!;
-  context.imageSmoothingQuality = 'high';
   context.drawImage(
     whole.canvas,
     region.x * sx,

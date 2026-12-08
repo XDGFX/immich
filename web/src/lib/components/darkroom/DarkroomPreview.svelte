@@ -393,7 +393,9 @@
           }
           regionCanvas.width = result.width;
           regionCanvas.height = result.height;
-          regionCanvas.getContext('2d', hasP3Canvas() ? { colorSpace: 'display-p3' } : undefined)?.drawImage(result.canvas, 0, 0);
+          regionCanvas
+            .getContext('2d', hasP3Canvas() ? { colorSpace: 'display-p3' } : undefined)
+            ?.drawImage(result.canvas, 0, 0);
           regionDrawn = { ...wanted, scaled: result.scaled };
         })
         .catch((error: unknown) => {
@@ -441,23 +443,24 @@
     if (!due) {
       return;
     }
+    const develop = async () => {
+      uneditedSession ??= engine!.createSession();
+      if (untrack(() => unedited?.key) !== fitKey) {
+        const result = await engine!.render(uneditedSession, image, request, { maxEdge: fullEdge() });
+        unedited = { key: fitKey, canvas: result.canvas };
+      }
+      if (wanted && regionKey && untrack(() => uneditedRegion?.key) !== regionKey) {
+        const result = await renderAt(uneditedSession, request, wanted);
+        uneditedRegion = { key: regionKey, canvas: result.canvas, ...wanted };
+      }
+    };
     const timer = setTimeout(
-      async () => {
-        uneditedSession ??= engine!.createSession();
-        try {
-          if (untrack(() => unedited?.key) !== fitKey) {
-            const result = await engine!.render(uneditedSession, image, request, { maxEdge: fullEdge() });
-            unedited = { key: fitKey, canvas: result.canvas };
-          }
-          if (wanted && regionKey && untrack(() => uneditedRegion?.key) !== regionKey) {
-            const result = await renderAt(uneditedSession, request, wanted);
-            uneditedRegion = { key: regionKey, canvas: result.canvas, ...wanted };
-          }
-        } catch (error) {
+      () => {
+        develop().catch((error: unknown) => {
           if (!(error as { superseded?: boolean })?.superseded) {
             console.warn('[darkroom] the unedited view failed', error);
           }
-        }
+        });
       },
       comparing ? 0 : UNEDITED_AHEAD_MS,
     );

@@ -6,7 +6,6 @@
   import { type Control } from '#lib/darkroom/controls.ts';
   import { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
-  import { FIT } from '#lib/darkroom/zoom.ts';
   import {
     Darkroom,
     type CompareMode,
@@ -30,6 +29,7 @@
     type VersionEntry,
     type VersionsInput,
   } from '#lib/darkroom/versions.ts';
+  import { FIT } from '#lib/darkroom/zoom.ts';
   import { executeMutation, queryClient } from '#lib/queries/client.ts';
   import { getFotufilmPresetsQuery } from '#lib/queries/fotufilm-preset.query.ts';
   import {

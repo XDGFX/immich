@@ -2,8 +2,8 @@
 // point, a drag pans, a pinch (a wheel with Ctrl) zooms about the pointer, a plain wheel pans, and a
 // press held still compares with the photo unedited until it is let go. Against the stand-in engine,
 // which records every render; the zoom's geometry itself is zoom.spec.ts's.
-import { Route } from '#lib/route.ts';
 import { HOLD_MS, MAX_ZOOM, viewRegion } from '#lib/darkroom/zoom.ts';
+import { Route } from '#lib/route.ts';
 import { factory } from '#test/common/factories.ts';
 import { expect, test } from '#test/medium/fixtures.ts';
 import { recorded, regionRenders, useStandInEngine } from '#test/medium/stand-in-engine.ts';
@@ -17,7 +17,12 @@ test.describe('the darkroom photo, zoomed', () => {
   let photo: AssetResponseDto;
 
   test.beforeEach(async ({ page, data }) => {
-    photo = factory.asset({ originalFileName: 'IMG_0001.JPG', originalPath: '/photos/IMG_0001.JPG', width: 3000, height: 2000 });
+    photo = factory.asset({
+      originalFileName: 'IMG_0001.JPG',
+      originalPath: '/photos/IMG_0001.JPG',
+      width: 3000,
+      height: 2000,
+    });
     data.addAssets([photo]);
     await useStandInEngine(page, { frame: FRAME });
   });
@@ -44,7 +49,9 @@ test.describe('the darkroom photo, zoomed', () => {
 
     await expect(viewport).toHaveAttribute('data-zoom', '1');
     const expected = viewRegion({ zoom: 1, centre: { x: 0.5, y: 0.5 } }, stage, FRAME)!;
-    await expect.poll(async () => (await regionRenders(page)).at(-1)).toMatchObject({ region: expected.region, scale: 1 });
+    await expect
+      .poll(() => regionRenders(page).then((renders) => renders.at(-1)))
+      .toMatchObject({ region: expected.region, scale: 1 });
     await expect(viewport).toHaveAttribute(
       'data-region',
       `${expected.region.x},${expected.region.y},${expected.region.width},${expected.region.height}@1`,
@@ -66,7 +73,7 @@ test.describe('the darkroom photo, zoomed', () => {
     const { viewport, middle, ratio, stage } = await open(page, app);
     await page.mouse.click(middle.x, middle.y);
     await expect(viewport).toHaveAttribute('data-zoom', '1');
-    await expect.poll(async () => (await regionRenders(page)).length).toBeGreaterThan(0);
+    await expect.poll(() => regionRenders(page).then((renders) => renders.length)).toBeGreaterThan(0);
 
     await page.mouse.move(middle.x, middle.y);
     await page.mouse.down();
@@ -76,7 +83,7 @@ test.describe('the darkroom photo, zoomed', () => {
     // Dragged left and up: the view shows what was right and below, 100 and 50 CSS pixels' worth at 100%.
     const centre = { x: 0.5 + (100 * ratio) / FRAME.width, y: 0.5 + (50 * ratio) / FRAME.height };
     const expected = viewRegion({ zoom: 1, centre }, stage, FRAME)!;
-    await expect.poll(async () => (await regionRenders(page)).at(-1)?.region).toEqual(expected.region);
+    await expect.poll(() => regionRenders(page).then((renders) => renders.at(-1)?.region)).toEqual(expected.region);
     await expect(viewport).toHaveAttribute('data-zoom', '1');
   });
 
@@ -92,9 +99,9 @@ test.describe('the darkroom photo, zoomed', () => {
     await page.keyboard.up('Control');
     await expect(viewport).toHaveAttribute('data-zoom', String(MAX_ZOOM));
 
-    const before = (await regionRenders(page)).length;
+    const before = await regionRenders(page).then((renders) => renders.length);
     await page.mouse.wheel(0, 200);
-    await expect.poll(async () => (await regionRenders(page)).length).toBeGreaterThan(before);
+    await expect.poll(() => regionRenders(page).then((renders) => renders.length)).toBeGreaterThan(before);
   });
 
   test('+ and - step the zoom; Ctrl+0 fits', async ({ page, app }) => {
@@ -120,8 +127,8 @@ test.describe('the darkroom photo, zoomed', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await expect.poll(async () => (await recorded(page)).renders.at(-1)?.request.light.exposure).toBe(1.5);
-    const edited = (await recorded(page)).renders.length;
+    await expect.poll(() => recorded(page).then(({ renders }) => renders.at(-1)?.request.light.exposure)).toBe(1.5);
+    const edited = await recorded(page).then(({ renders }) => renders.length);
 
     await page.mouse.move(middle.x, middle.y);
     await page.mouse.down();
@@ -134,7 +141,9 @@ test.describe('the darkroom photo, zoomed', () => {
     await expect(viewport).toHaveAttribute('data-zoom', 'fit');
     // Shown from a render of the photo with every adjustment at its default, made after the edit.
     const { renders } = await recorded(page);
-    const unedited = renders.slice(edited).filter((render) => render.request.light.exposure === defaults.light.exposure);
+    const unedited = renders
+      .slice(edited)
+      .filter((render) => render.request.light.exposure === defaults.light.exposure);
     expect(unedited.length).toBeGreaterThan(0);
   });
 
