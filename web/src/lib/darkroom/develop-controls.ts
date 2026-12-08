@@ -137,6 +137,9 @@ const split = (key: SplitKey, label: Translations): Control => ({
 export const isStoodInFor = (control: Control, parts: Parts) =>
   control.part === 'film' && control.key === 'halation' && halationStandsIn(parts);
 
+/** The Film panel's sliders act through a stock: with No film they have nothing to change. */
+export const needsAFilm = (control: Control, parts: Parts) => control.part === 'film' && parts.film.stock === null;
+
 const LIGHT_GROUPS: Panel['groups'] = [
   {
     label: 'darkroom_group_presence',

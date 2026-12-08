@@ -4,6 +4,7 @@ import {
   MIXER_CONTROLS,
   changedCount,
   isStoodInFor,
+  needsAFilm,
 } from '#lib/darkroom/develop-controls.ts';
 import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
 
@@ -119,5 +120,19 @@ describe('isStoodInFor', () => {
 
     edit.effects.enabled = false;
     expect(isStoodInFor(halation, edit)).toBe(false);
+  });
+});
+
+describe('needsAFilm', () => {
+  it("is true of every Film control with No film, and of none once a film is chosen or for another panel's", () => {
+    const edit = parts();
+    edit.film.stock = null;
+    const film = controlsOf('film');
+    expect(film.length).toBeGreaterThan(0);
+    expect(film.every((each) => needsAFilm(each, edit))).toBe(true);
+    expect(needsAFilm(controlsOf('light')[0], edit)).toBe(false);
+
+    edit.film.stock = 'portra400';
+    expect(film.some((each) => needsAFilm(each, edit))).toBe(false);
   });
 });
