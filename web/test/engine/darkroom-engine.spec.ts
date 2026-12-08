@@ -308,6 +308,30 @@ test.describe('the darkroom with the real engine', () => {
     expect(upright.width / upright.height).toBeCloseTo(SIZE.height / SIZE.width, 2);
   });
 
+  test('the edit is drawn again after the before view, and after split and side by side', async ({
+    page,
+    data,
+    api,
+    app,
+  }) => {
+    const opened = await openOn(page, { data, api, app }, { name: 'compare.png' });
+    expect(mean(opened.pixels)).toBeGreaterThan(10);
+
+    for (const keys of [
+      ['\\', '\\'],
+      ['Shift+Y', 'Shift+Y'],
+      ['y', 'y'],
+    ]) {
+      const frames = Number(await preview(page).getAttribute('data-frames'));
+      for (const key of keys) {
+        await page.keyboard.press(key);
+      }
+      // A canvas made for the edit again is drawn on, with nothing changed.
+      const back = await frameAfter(page, frames);
+      expect(mean(back.pixels), `after ${keys.join(' ')}`).toBeGreaterThan(10);
+    }
+  });
+
   test('an edit asking for a built-in lens correction the file lacks draws the photo without it, and says so', async ({
     page,
     data,

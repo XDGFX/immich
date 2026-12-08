@@ -110,6 +110,8 @@
   let presented = $state(false);
   /** Counts the session's GPU warming up: the preview is drawn again then. */
   let gpuReady = $state(0);
+  /** Counts the GPU canvases handed to the engine: the preview is drawn again on each. */
+  let canvasesGiven = $state(0);
   /** The edit the before view was drawn from; another version picked draws it again. */
   let beforeOf: unknown;
 
@@ -280,8 +282,10 @@
   $effect(() => {
     const request = requestFor($state.snapshot(darkroom.hover ?? darkroom.edit));
     const dragging = darkroom.dragging;
-    // Drawn again once the GPU is warm: the frame drawn on the CPU before then would stay.
+    // Drawn again once the GPU is warm (the frame drawn on the CPU before then would stay), and on
+    // each GPU canvas handed to the engine.
     void gpuReady;
+    void canvasesGiven;
     if (status === 'ready' && renderer) {
       darkroom.previewing = true;
       const drawn = renderer.request(request, dragging);
@@ -618,7 +622,11 @@
       return;
     }
     const offscreen = canvas.transferControlToOffscreen();
-    void engine.presentTo(session, offscreen).then((took) => (presenting = took));
+    void engine.presentTo(session, offscreen).then((took) => {
+      presenting = took;
+      // A canvas made again (compare shown and left) is empty until something is drawn on it.
+      canvasesGiven += 1;
+    });
   };
 
   const dragSplit = (event: PointerEvent) => {
