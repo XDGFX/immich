@@ -3,10 +3,12 @@ import {
   HALATION_CONTROLS,
   MIXER_CONTROLS,
   changedCount,
+  nameRepeats,
   needsAFilm,
   offered,
 } from '#lib/darkroom/develop-controls.ts';
 import { HSL_BANDS, SPLIT_GAP, newEdit } from '@immich/edit-model';
+import type { Translations } from 'svelte-i18n';
 
 const parts = () => newEdit({ id: 'e', name: 'n' }).parts;
 const controlsOf = (part: string) =>
@@ -206,5 +208,22 @@ describe('the units a slider shows', () => {
     expect(find('light', 'exposure').format(1.5)).toBe('+1.50 EV');
     expect(find('light', 'exposure').format(-0.25)).toBe('−0.25 EV');
     expect(find('effects', 'halationColour').format(0.35)).toBe('35 %');
+  });
+});
+
+describe('nameRepeats', () => {
+  const english: Record<string, string> = {
+    darkroom_control_highlights: 'Highlights',
+    darkroom_control_curve_highlights: 'Highlights',
+    darkroom_control_halation_amount: 'Amount',
+    darkroom_control_post_crop_vignette_amount: 'Amount',
+  };
+  const t = (key: Translations) => english[key] ?? key;
+
+  it("is true of a slider whose name another in its panel shares, counting Effects' halation", () => {
+    expect(nameRepeats('light', 'darkroom_control_highlights', t)).toBe(true);
+    expect(nameRepeats('light', 'darkroom_control_exposure', t)).toBe(false);
+    expect(nameRepeats('effects', 'darkroom_control_halation_amount', t)).toBe(true);
+    expect(nameRepeats('effects', 'darkroom_control_post_crop_vignette_amount', t)).toBe(true);
   });
 });

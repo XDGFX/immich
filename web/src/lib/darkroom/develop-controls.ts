@@ -287,3 +287,18 @@ export const changedCount = (part: PanelPartName, parts: Parts) =>
       !NOT_COUNTED.has(key) &&
       !sameValue(field, (parts[part] as Record<string, unknown>)[key], field.default),
   ).length;
+
+/**
+Whether a slider's name, as `t` translates it, is shared by another slider in its panel (two
+"Highlights" in Light, two "Amount" in Effects): such a slider is named with its group as well, so a
+screen reader can tell them apart. Effects counts its halation sliders, which its editor draws.
+*/
+export const nameRepeats = (part: PanelPartName, label: Translations, t: (key: Translations) => string) => {
+  const panel = DEVELOP_PANELS.find((item) => item.part === part);
+  const labels = [
+    ...(panel?.groups.flatMap((group) => group.controls.map((each) => each.label)) ?? []),
+    ...(part === 'effects' ? HALATION_CONTROLS.map((each) => each.label) : []),
+  ];
+  const name = t(label);
+  return labels.filter((each) => t(each) === name).length > 1;
+};

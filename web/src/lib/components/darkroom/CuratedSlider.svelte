@@ -4,18 +4,21 @@
   // the value has moved. Double-click resets; release records one history step.
   import type { Control } from '#lib/darkroom/controls.ts';
   import { tick } from 'svelte';
-  import { t } from 'svelte-i18n';
+  import { t, type Translations } from 'svelte-i18n';
 
   let {
     control,
     value,
     disabled = false,
+    group,
     oninput,
     onchange,
   }: {
     control: Control;
     value: number;
     disabled?: boolean;
+    /** Its group, named with it to a screen reader when its own name repeats in the panel. */
+    group?: Translations;
     oninput: (value: number) => void;
     onchange: () => void;
   } = $props();
@@ -52,7 +55,7 @@
         step={control.step}
         {value}
         {disabled}
-        aria-label={$t(control.label)}
+        aria-label={group ? `${$t(group)}: ${$t(control.label)}` : $t(control.label)}
         oninput={(event) => {
           const input = event.currentTarget;
           oninput(Number(input.value));

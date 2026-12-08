@@ -13,7 +13,13 @@
     type StepKind,
     type StepLabel,
   } from '#lib/darkroom/darkroom.svelte.ts';
-  import { DEVELOP_PANELS as PANELS, changedCount, needsAFilm, offered } from '#lib/darkroom/develop-controls.ts';
+  import {
+    DEVELOP_PANELS as PANELS,
+    changedCount,
+    nameRepeats,
+    needsAFilm,
+    offered,
+  } from '#lib/darkroom/develop-controls.ts';
   import { withStock } from '#lib/darkroom/film-browser.ts';
   import { pickFrames, selectOnly, type FilmstripSelection } from '#lib/darkroom/filmstrip-selection.ts';
   import { automaticLensPart, toggleProfile, withLensToSave } from '#lib/darkroom/lens.ts';
@@ -1152,6 +1158,7 @@
                   {#each group.controls.filter((each) => offered(each, room.edit.parts)) as control (control.key)}
                     <CuratedSlider
                       {control}
+                      group={nameRepeats(panel.part, control.label, $t) ? (group.label ?? panel.label) : undefined}
                       value={valueOf(control)}
                       disabled={!part.enabled ||
                         !room.edit.parts[control.part].enabled ||
