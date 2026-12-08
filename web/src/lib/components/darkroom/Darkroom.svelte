@@ -1001,7 +1001,8 @@
           {#if darkroom.mode === 'crop' && cropSession}
             <CropOverlay {asset} session={cropSession} pixels={wholeFrame} />
           {/if}
-          {#if darkroom.mode === 'develop'}
+          <!-- Out of the way of a compare view, and back after it. -->
+          {#if darkroom.mode === 'develop' && darkroom.compare === 'edit' && !darkroom.showingBefore}
             <DetailLoupe room={darkroom} {source} />
           {/if}
           <LatencyReadout room={darkroom} />

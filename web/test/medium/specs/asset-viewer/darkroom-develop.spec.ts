@@ -417,6 +417,23 @@ test.describe('darkroom develop controls', () => {
       expect(after.at(-1)?.region).toEqual(moved);
     });
 
+    test('steps aside while split, side by side or the before view shows, and comes back after', async ({
+      page,
+      app,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeToggle.click();
+      await expect(room.loupe).toBeVisible();
+
+      for (const key of ['y', 'Shift+Y', '\\']) {
+        await page.keyboard.press(key);
+        await expect(room.loupe, `with ${key}`).toHaveCount(0);
+        await page.keyboard.press(key);
+        await expect(room.loupe, `after ${key}`).toBeVisible();
+      }
+    });
+
     test('is closed until a Detail control is used, which opens it', async ({ page, app }) => {
       await openEditor(page, app);
       const room = ui(page);
