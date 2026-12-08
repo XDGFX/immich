@@ -29,11 +29,12 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 6: request version 5 (masks), and `orientation(image)`. 5 added request version 4 (crop and lens
+/// 7: regions at a `scale`, and a region refused for its grid stages (`wholeFrame`). 6 added request
+/// version 5 (masks), and `orientation(image)`. 5 added request version 4 (crop and lens
 /// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
 /// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
 /// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 6
+export const ENGINE_API_VERSION = 7
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 
@@ -263,8 +264,10 @@ function applyProfile(image, name, blob) {
 /// the rendered canvas (Display P3 where the browser supports it), its RGBA8 pixels and which
 /// developer ran: 'webgpu', or the CPU's 'simd' (or 'reference'). With `bitDepth: 16` the pixels
 /// are RGBA16 Display P3, rounded rather than dithered (as immich-render's), and there is no
-/// canvas. With `region` ({ x, y, width, height } in the full-size frame, `frameSize`), only that
-/// part of the full-size render, at full size (`maxEdge` is then not read): the 1:1 view. A request
+/// canvas. With `region` ({ x, y, width, height } in the frame at `scale`, 1 by default, which is
+/// the full-size frame, `frameSize`), only that part of the render at that scale (`maxEdge` is then
+/// not read): the 1:1 view, and a zoomed preview. A region whose grid stages (clarity, dehaze,
+/// halation) need the whole frame rejects with an error whose `wholeFrame` is true. A request
 /// that breaks the schema rejects with an EngineRequestError naming the field; one naming a camera
 /// profile this original has no usable blob for, with a CameraProfileError. An 8-bit render is in the
 /// colour space a page canvas shows (sRGB where it has no Display P3, as in Firefox), or
@@ -273,40 +276,49 @@ function applyProfile(image, name, blob) {
 /// a plain 8-bit preview the WebGPU developer can draw is drawn into the session's canvas
 /// (`presentTo`) on the GPU instead: the result's `presented` is the frame's size there, it has no
 /// canvas, and its pixels are a small sample of the frame (512 px on the long edge at most).
-export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, colorSpace, present = false } = {}) {
+export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, scale = 1, colorSpace, present = false } = {}) {
   // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
   globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
   try {
+    if (!(scale > 0 && scale <= 1)) throw new RangeError('The scale must be more than 0 and at most 1.')
     const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? pageCanvasColorSpace())
-    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace: space, present })
+    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace: space, present })
   } finally {
     globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })
   }
 }
 
-async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, colorSpace, present }) {
+async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace, present }) {
   const parsed = parseEngineRequest(request)
   const { cameraProfile } = parsed
-  const frame = frameSize(image, request)
-  if (region && !(['x', 'y', 'width', 'height'].every((k) => Number.isSafeInteger(region[k]))
-      && region.x >= 0 && region.y >= 0 && region.width >= 1 && region.height >= 1
-      && region.x + region.width <= frame.width && region.y + region.height <= frame.height))
-    throw new RangeError(`The region must be whole pixels inside the ${frame.width} × ${frame.height} frame.`)
+  const full = frameSize(image, request)
   let edit, inputs
   try {
     const context = await geometryContext(image, parsed)
-    ;({ edit } = fotufilmRequest(request, 'browser', { ...context, maxEdge: region ? undefined : maxEdge }))
+    ;({ edit } = fotufilmRequest(request, 'browser', {
+      ...context,
+      maxEdge: region ? (scale < 1 ? Math.round(Math.max(full.width, full.height) * scale) : undefined) : maxEdge,
+    }))
     inputs = geometryInputs(parsed, context)
   } catch (error) {
     throw lensErrorOf(error)
   }
   const plan = edit.immich.geometry
+  const scaled = (size) => ({ width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) })
+  // A region is of the frame at `scale`: the geometry stage's own size for it, or the photograph's scaled.
+  const frame = !region || scale === 1
+    ? full
+    : plan && inputs ? geometryPlan({ crop: inputs.crop, lens: inputs.lens }, { ...inputs, scale }).output : scaled(full)
+  if (region && !(['x', 'y', 'width', 'height'].every((k) => Number.isSafeInteger(region[k]))
+      && region.x >= 0 && region.y >= 0 && region.width >= 1 && region.height >= 1
+      && region.x + region.width <= frame.width && region.y + region.height <= frame.height))
+    throw new RangeError(`The region must be whole pixels inside the ${frame.width} × ${frame.height} frame.`)
   // With geometry, the photograph is prepared at the frame's scale and the stage makes the frame.
-  const photograph = frameSize(image)
+  const photograph = region ? scaled(frameSize(image)) : frameSize(image)
   const geometry = plan && inputs
     ? {
         photograph,
-        planFor: (scale) => geometryPlan({ crop: inputs.crop, lens: inputs.lens }, { ...inputs, scale }),
+        planFor: (at) => geometryPlan({ crop: inputs.crop, lens: inputs.lens }, { ...inputs, scale: region ? at * scale : at }),
         run: geometryPass,
       }
     : null

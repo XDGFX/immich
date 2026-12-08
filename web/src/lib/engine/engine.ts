@@ -1,10 +1,10 @@
 // Immich fork: the browser engine (engine/web/immich-engine.js), loaded at runtime from the bundle
 // engine/scripts/build-wasm.sh writes to static/engine. It is not part of the app's own build, so a
-// checkout that has never built the engine still builds and tests. Its API is version 6, which
-// renders request version 5 (masks) (engine/request/README.md, "The browser bundle").
+// checkout that has never built the engine still builds and tests. Its API is version 7, which
+// renders request version 5 (masks) and regions at a scale (engine/request/README.md, "The browser bundle").
 
 export const ENGINE_URL = '/engine/immich-engine.js';
-export const ENGINE_API_VERSION = 6;
+export const ENGINE_API_VERSION = 7;
 
 /** Which developer ran a render: WebGPU, or the CPU's wasm SIMD (or its scalar reference). */
 export type EngineBackend = 'webgpu' | 'simd' | 'reference';
@@ -32,7 +32,13 @@ export type EnginePresented = Omit<EngineRender, 'canvas'> & {
   presented: { width: number; height: number };
 };
 
-type RenderOptions = { maxEdge?: number; onProgress?: (text: string) => void; region?: EngineRegion };
+type RenderOptions = {
+  maxEdge?: number;
+  onProgress?: (text: string) => void;
+  region?: EngineRegion;
+  /** A region's frame at this scale of the full-size frame (more than 0, at most 1; 1 by default). */
+  scale?: number;
+};
 
 export type Engine = {
   ENGINE_API_VERSION: number;
@@ -58,7 +64,10 @@ export type Engine = {
   asked to `present` into, on the GPU; resolves whether it took it. Absent from older bundles.
   */
   presentTo?(session: unknown, canvas: OffscreenCanvas): Promise<boolean>;
-  /** With `region`, that part of the full-size render at full size (the 1:1 view); `maxEdge` is then unread. */
+  /**
+  With `region`, that part of the render at `scale` of full size (the 1:1 view, a zoomed preview);
+  `maxEdge` is then unread. A region whose grid stages need the whole frame rejects with `wholeFrame`.
+  */
   render(
     session: unknown,
     image: unknown,

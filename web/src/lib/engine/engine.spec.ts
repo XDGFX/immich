@@ -13,7 +13,7 @@ describe('loadEngine', () => {
     await expect(loadEngine('/engine/not-built.js')).rejects.toBeInstanceOf(EngineUnavailableError);
   });
 
-  it.each([5, 7])('refuses a bundle of API version %i, naming the version it found', async (version) => {
+  it.each([6, 8])('refuses a bundle of API version %i, naming the version it found', async (version) => {
     const error = await loadEngine(moduleUrl(`export const ENGINE_API_VERSION = ${version};`)).catch(
       (error_: unknown) => error_,
     );
@@ -22,10 +22,10 @@ describe('loadEngine', () => {
     expect((error as EngineVersionError).found).toBe(version);
   });
 
-  it('loads a bundle of API version 6, which renders request version 5 (masks)', async () => {
-    expect(ENGINE_API_VERSION).toBe(6);
-    const engine = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 6;'));
-    expect(engine.ENGINE_API_VERSION).toBe(6);
+  it('loads a bundle of API version 7, which renders regions at a scale', async () => {
+    expect(ENGINE_API_VERSION).toBe(7);
+    const engine = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 7;'));
+    expect(engine.ENGINE_API_VERSION).toBe(7);
   });
 });
 
@@ -37,7 +37,7 @@ describe('loadEngine outside a secure context', () => {
   it('refuses before loading anything: the editor needs HTTPS or localhost', async () => {
     vi.stubGlobal('isSecureContext', false);
     // A bundle that would load: the refusal comes first.
-    const error = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 6;')).catch(
+    const error = await loadEngine(moduleUrl('export const ENGINE_API_VERSION = 7;')).catch(
       (error_: unknown) => error_,
     );
 
