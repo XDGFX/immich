@@ -105,7 +105,8 @@ export async function createBackgroundDeveloper(
             ? "[engine] the GPU is ready: frames develop on WebGPU from here"
             : `[engine] developing on the CPU: ${data.reason ?? "the GPU was not asked for"}`,
         );
-      if (!closed && data.available) onRendererReady();
+      // Immich fork: told either way, so a page can stop waiting for a GPU that will not come.
+      if (!closed) onRendererReady(data.available);
       return;
     }
     if (data.kind === "gpu-skipped") {

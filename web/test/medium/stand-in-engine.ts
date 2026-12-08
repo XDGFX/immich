@@ -45,6 +45,10 @@ type Options = {
   orientation?: number;
   /** A whole frame at the size asked for (`maxEdge`, in the frame's shape), not 4 × 3: for specs about its layout. */
   fullSize?: boolean;
+  /** Milliseconds opening the original takes. */
+  openMs?: number;
+  /** Milliseconds after a session is made that its GPU is warm (halfway, its warm-up reports progress); never without. */
+  gpuAfterMs?: number;
 };
 
 /** The stand-in bundle's source. */
@@ -56,6 +60,8 @@ export const standInEngine = ({
   lensInset = 0,
   orientation = 1,
   fullSize = false,
+  openMs = 0,
+  gpuAfterMs,
 }: Options = {}) => `
   const recorded = {
     requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], validRequests: [], delay: 0,
@@ -64,10 +70,20 @@ export const standInEngine = ({
   const lensfun = ${JSON.stringify(lensfun)};
   export const ENGINE_API_VERSION = ${version};
   export const stocks = async () => [];
-  export const openOriginal = async () => ({});
+  export const openOriginal = async () => {
+    await new Promise((resolve) => setTimeout(resolve, ${openMs}));
+    return {};
+  };
   export const asShotWhite = () => null;
   export const orientation = () => ${orientation};
-  export const createSession = () => ({});
+  export const createSession = ({ onGpuReady, onGpuProgress } = {}) => {
+    const after = ${gpuAfterMs ?? 'null'};
+    if (after !== null) {
+      setTimeout(() => onGpuProgress?.({ completed: 5, total: 10, label: 'Preparing colour films' }), after / 2);
+      setTimeout(() => onGpuReady?.(true), after);
+    }
+    return {};
+  };
   export const setCameraProfile = async (image, name, bytes) => { recorded.profiles.push([name, bytes.length]); };
   export const setLensProfile = async (image, profile, bytes) => { recorded.lensProfiles.push([profile, bytes.length]); };
   export const lensfunMakers = async () =>

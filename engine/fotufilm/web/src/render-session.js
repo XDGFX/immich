@@ -301,8 +301,8 @@ export class RenderSession {
   }
   async renderer(pack, background = false, onProgress = () => {}) {
     if (this.developer?.isAborted) this.developerReady = null
-    this.developerReady ??= createBackgroundDeveloper(pack, onProgress, () =>
-      this.onRendererReady?.(),
+    this.developerReady ??= createBackgroundDeveloper(pack, onProgress, (available) =>
+      this.onRendererReady?.(available),
       {
         signal: this.lifecycle.signal,
         onWarmupProgress: (state) => this.onWarmupProgress?.(state),

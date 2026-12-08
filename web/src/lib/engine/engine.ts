@@ -57,8 +57,14 @@ export type Engine = {
   `GET /original` reports it. Absent from a bundle built before the export.
   */
   orientation?(image: unknown): number;
-  /** `onGpuReady`: called once the session's GPU is warm, when frames drawn on the CPU are worth redrawing. */
-  createSession(options?: { onGpuReady?: () => void }): unknown;
+  /**
+  `onGpuReady`: called once the session's GPU warm-up has ended, with whether the GPU took over (then
+  frames drawn on the CPU are worth redrawing). `onGpuProgress`: the warm-up as it compiles.
+  */
+  createSession(options?: {
+    onGpuReady?: (available?: boolean) => void;
+    onGpuProgress?: (state: { completed: number; total: number; label: string }) => void;
+  }): unknown;
   /**
   Hands the session's developer a canvas (a page canvas's transferControlToOffscreen) to draw renders
   asked to `present` into, on the GPU; resolves whether it took it. Absent from older bundles.

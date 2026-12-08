@@ -128,6 +128,36 @@
   /** The sharpening and noise reduction the preview last drew. */
   let lastDetail: string | undefined;
 
+  /** Where opening has got to, shown over the photo until the GPU has taken over (or will not). */
+  type Opening = 'fetching' | 'decoding' | 'developing' | 'gpu' | 'done';
+  const OPENING_STEPS = ['fetching', 'decoding', 'developing', 'gpu'] as const;
+  let opening = $state<Opening>('fetching');
+  /** The share of the current step done, where it is known (the download, the GPU's warm-up). */
+  let openingProgress = $state<number | null>(null);
+  /** The GPU's warm-up has ended, either way. */
+  let gpuSettled = false;
+
+  /** The response's bytes, telling `onShare` the share read so far when its length is known. */
+  const withProgress = async (response: Response, onShare: (share: number) => void) => {
+    const total = Number(response.headers.get('content-length')) || 0;
+    if (!response.body || total === 0) {
+      return response.blob();
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let read = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      chunks.push(value);
+      read += value.length;
+      onShare(Math.min(1, read / total));
+    }
+    return new Blob(chunks as BlobPart[]);
+  };
+
   onMount(async () => {
     // The latency readout times the GPU taking over from here.
     mark('opened');
@@ -150,9 +180,26 @@
       if (!response.ok) {
         throw new Error(`The original could not be fetched: ${response.status}`);
       }
-      image = await engine.openOriginal(new File([await response.blob()], asset.originalFileName));
+      const bytes = await withProgress(response, (share) => (openingProgress = share));
+      opening = 'decoding';
+      openingProgress = null;
+      image = await engine.openOriginal(new File([bytes], asset.originalFileName));
+      opening = 'developing';
       onprofile({ engine: supportsCameraProfiles(engine), failed: false });
-      session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
+      session = engine.createSession({
+        onGpuReady: () => {
+          gpuReady += 1;
+          gpuSettled = true;
+          if (opening === 'gpu') {
+            opening = 'done';
+          }
+        },
+        onGpuProgress: ({ completed, total }) => {
+          if (opening === 'gpu' && total > 0) {
+            openingProgress = completed / total;
+          }
+        },
+      });
       renderer = new PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }>({
         render: async (request, maxEdge) => {
           // Sharpening and noise reduction show at one to one: a change of them is drawn in the
@@ -177,6 +224,9 @@
           resolution = drawn;
           backend = result.backend;
           frames += 1;
+          if (opening === 'developing') {
+            opening = gpuSettled ? 'done' : 'gpu';
+          }
           presented = result.canvas === null;
           // Each render's canvas is its own, so it is drawn on the stage as it is, not copied first.
           if (result.canvas) {
@@ -680,7 +730,21 @@
   data-profile={cameraProfile && given.includes(cameraProfile) ? cameraProfile : ''}
   data-profile-failed={profileFailed}
   data-process-preview={darkroom.processPreview ?? ''}
+  data-opening={opening}
 >
+  {#if !['missing', 'wrong-version', 'insecure', 'failed'].includes(status) && opening !== 'done'}
+    <p class="opening" role="status" data-testid="darkroom-opening" data-step={opening}>
+      {$t(`darkroom_opening_${opening}`)}
+      <span class="step"
+        >{$t('darkroom_opening_step', {
+          values: { step: OPENING_STEPS.indexOf(opening) + 1, total: OPENING_STEPS.length },
+        })}</span
+      >
+      {#if openingProgress !== null}
+        <span class="bar"><span style:width={`${Math.round(openingProgress * 100)}%`}></span></span>
+      {/if}
+    </p>
+  {/if}
   {#if ['missing', 'wrong-version', 'insecure', 'failed'].includes(status)}
     <p class="notice" role="status" data-testid="darkroom-engine-notice">
       {#if status === 'missing'}
@@ -860,6 +924,39 @@
   }
   .region {
     position: absolute;
+  }
+  /* What opening is doing, out of the way of editing: it takes no pointer. */
+  .opening {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 5px 12px;
+    transform: translateX(-50%);
+    border-radius: var(--r-sm);
+    background: rgb(0 0 0 / 0.6);
+    color: var(--ink);
+    font-size: 12.5px;
+    pointer-events: none;
+  }
+  .opening .step {
+    color: var(--muted);
+  }
+  .opening .bar {
+    width: 64px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.15);
+    overflow: hidden;
+  }
+  .opening .bar span {
+    display: block;
+    height: 100%;
+    background: var(--ink);
   }
   .marker {
     position: absolute;

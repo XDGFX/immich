@@ -168,11 +168,14 @@ export const asShotWhite = (image) =>
 /// GET /original's `orientation` (README.md, "What the hosts report and serve for geometry").
 export const orientation = (image) => (Number.isInteger(image?.orientation) && image.orientation >= 1 && image.orientation <= 8 ? image.orientation : 1)
 
-/// A render session. `onGpuReady` is called once its developer has warmed the GPU: frames drawn on
-/// the CPU until then are worth drawing again.
-export const createSession = ({ onGpuReady } = {}) => {
+/// A render session. `onGpuReady(available)` is called once its developer's GPU warm-up has ended:
+/// with true when the GPU took over (frames drawn on the CPU until then are worth drawing again),
+/// false when frames stay on the CPU. `onGpuProgress({ completed, total, label })` follows the
+/// warm-up as it compiles.
+export const createSession = ({ onGpuReady, onGpuProgress } = {}) => {
   const session = new RenderSession()
   if (onGpuReady) session.onRendererReady = onGpuReady
+  if (onGpuProgress) session.onWarmupProgress = onGpuProgress
   return session
 }
 

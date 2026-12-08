@@ -205,6 +205,48 @@ test.describe('the darkroom photo at fit', () => {
   }
 });
 
+test.describe('the darkroom saying it is busy', () => {
+  const open = async (
+    page: Page,
+    app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } },
+    data: { addAssets: (assets: AssetResponseDto[]) => void },
+    options: Parameters<typeof useStandInEngine>[1],
+  ) => {
+    const photo = factory.asset({
+      originalFileName: 'IMG_0001.JPG',
+      originalPath: '/photos/IMG_0001.JPG',
+      width: 3000,
+      height: 2000,
+    });
+    data.addAssets([photo]);
+    await useStandInEngine(page, { frame: FRAME, ...options });
+    await page.goto(Route.viewAsset({ id: photo.id }));
+    await app.viewer.waitForAsset(photo);
+    await page.keyboard.press('e');
+  };
+
+  test('opening says what it is doing, step by step, until the GPU has taken over, and editing works meanwhile', async ({
+    page,
+    app,
+    data,
+  }) => {
+    await open(page, app, data, { openMs: 800, gpuAfterMs: 1600 });
+    const opening = page.getByTestId('darkroom-opening');
+
+    await expect(opening).toHaveAttribute('data-step', 'decoding');
+    await expect(opening).toContainText('darkroom_opening_decoding');
+    // The panels work while it opens.
+    await page
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true })
+      .fill('0.5');
+    await expect(opening).toHaveAttribute('data-step', 'gpu');
+    await expect(opening.locator('.bar span')).toHaveAttribute('style', /width: 50%/);
+    await expect(opening).toHaveCount(0);
+    await expect(page.getByTestId('darkroom-preview')).toHaveAttribute('data-opening', 'done');
+  });
+});
+
 test.describe('the darkroom latency readout', () => {
   test('Shift+L shows it, with a line a change, and it is still shown when the editor opens again', async ({
     page,
