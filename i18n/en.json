@@ -1282,6 +1282,7 @@
   "darkroom_treatment_colour": "Colour",
   "darkroom_unedited": "Unedited",
   "darkroom_unsaved_discard": "Discard",
+  "darkroom_unsaved_mark": "unsaved changes",
   "darkroom_unsaved_prompt": "This photo's edit has changes that aren't saved. Save them before leaving?",
   "darkroom_unsaved_title": "Unsaved edit",
   "darkroom_version_current": "Current",

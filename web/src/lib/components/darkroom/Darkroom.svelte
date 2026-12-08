@@ -872,7 +872,14 @@
     >
     <span class="file">{asset.originalFileName}</span>
     {#if darkroom && loaded}
-      <DarkroomVersions {entries} {loaded} onpick={pick} onrename={rename} bind:open={versionsOpen} />
+      <DarkroomVersions
+        {entries}
+        {loaded}
+        onpick={pick}
+        onrename={rename}
+        bind:open={versionsOpen}
+        unsaved={darkroom?.unsaved ?? false}
+      />
     {/if}
     <span class="spacer"></span>
     {#if darkroom}
@@ -928,8 +935,13 @@
       >{/if}
     {#if waitingForWhite}<span class="waiting" data-testid="darkroom-waiting-white">{$t('darkroom_waiting_white')}</span
       >{/if}
-    <button type="button" class="save" onclick={save} disabled={!darkroom || saving || waitingForWhite}
-      >{$t('darkroom_save')}</button
+    <button
+      type="button"
+      class="save"
+      class:unsaved={darkroom?.unsaved}
+      data-unsaved={darkroom?.unsaved ?? false}
+      onclick={save}
+      disabled={!darkroom || saving || waitingForWhite}>{$t('darkroom_save')}</button
     >
   </header>
 
@@ -1254,13 +1266,20 @@
   .ghost.small {
     font-size: 12px;
   }
+  /* Quiet with nothing to save; full once there is. */
   .save {
     margin-left: 8px;
     padding: 5px 18px;
     border-radius: var(--r-md);
-    background: var(--ink);
-    color: var(--bg) !important;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--ink) !important;
     font-weight: 500;
+  }
+  .save.unsaved {
+    background: var(--ink);
+    box-shadow: none;
+    color: var(--bg) !important;
   }
   .save:disabled {
     opacity: 0.5;

@@ -13,11 +13,14 @@
     onpick,
     onrename,
     open = $bindable(false),
+    unsaved = false,
   }: {
     entries: VersionEntry[];
     loaded: VersionEntry;
     onpick: (entry: VersionEntry) => void;
     onrename: (editId: string, name: string) => Promise<void>;
+    /** The edit on show has changes not yet saved: said beside its name. */
+    unsaved?: boolean;
     /** Esc closes it before it closes the editor (Darkroom.svelte). */
     open?: boolean;
   } = $props();
@@ -75,6 +78,7 @@
     onclick={() => (open = !open)}
   >
     <span>{nameOf(loaded)}</span>
+    {#if unsaved}<span class="unsaved" data-testid="darkroom-unsaved">{$t('darkroom_unsaved_mark')}</span>{/if}
     {#if anyNew}<span class="new-dot" data-testid="darkroom-versions-new"></span>{/if}
     <span class="chev" class:open><DarkroomIcon path={mdiChevronRight} size={12} /></span>
   </button>
@@ -174,6 +178,11 @@
     height: 6px;
     border-radius: 50%;
     background: var(--accent);
+  }
+  .unsaved {
+    color: var(--muted);
+    font-size: 12px;
+    font-style: italic;
   }
   .scrim {
     position: fixed;

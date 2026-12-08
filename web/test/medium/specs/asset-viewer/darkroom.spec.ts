@@ -113,6 +113,28 @@ test.describe('darkroom', () => {
     const choose = (page: Page, key: 'cancel' | 'darkroom_unsaved_discard' | 'save') =>
       unsaved(page).getByRole('button', { name: key, exact: true }).click();
 
+    test('the version name and Save say an edit is unsaved, and stop saying so once it is saved', async ({
+      page,
+      app,
+      api,
+    }) => {
+      await openEditor(page, app);
+      const room = darkroom(page);
+      const mark = page.getByTestId('darkroom-unsaved');
+      await expect(mark).toHaveCount(0);
+      await expect(room.save).toHaveAttribute('data-unsaved', 'false');
+
+      await slide(page, room.slider('light', 'darkroom_control_exposure'), 0.6);
+      await expect(mark).toBeVisible();
+      await expect(room.save).toHaveAttribute('data-unsaved', 'true');
+
+      await room.save.click();
+      await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+      expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
+      await expect(mark).toHaveCount(0);
+      await expect(room.save).toHaveAttribute('data-unsaved', 'false');
+    });
+
     test('Escape asks first: Cancel stays, Discard leaves, and with nothing changed it leaves at once', async ({
       page,
       app,
