@@ -113,7 +113,21 @@ export function createScenePass(send, decode) {
     }
   }
 
-  return function run(source, values, { scale, rect = null, masks = null }) {
+  /**
+   * What a pass of a `width` × `height` frame with these values would read around each pixel
+   * (`reach`, negative when it has nothing to do) and whether it needs the grids.
+   */
+  run.plan = (width, height, values, { scale, masks = null }) => {
+    const planned = (queue = queue.catch(() => {}).then(() => {
+      // The worker then holds this plan, not the one kept for regions.
+      held = null
+      return ask({ kind: 'plan', values: Float32Array.from(values), scale, width, height, masks: masks ? Float64Array.from(masks) : null })
+    }))
+    return planned.then(({ reach, grids }) => ({ reach, grids: !!grids }))
+  }
+  return run
+
+  function run(source, values, { scale, rect = null, masks = null }) {
     const key = JSON.stringify([values, scale, rect, masks])
     const previous = kept.get(source)
     if (previous?.key === key) return previous.result

@@ -123,6 +123,19 @@ test('a grid stage over a frame made for a region only says it needs the whole f
   assert.equal(part.width, 300)
 })
 
+test('plan says the reach and whether the grids are needed, and a region after it plans for itself', async () => {
+  const { source } = frame(300, 200)
+  const { log, send } = fakeWorker(4)
+  const run = createScenePass(send, decode)
+  const rect = { x: 100, y: 60, width: 40, height: 30 }
+  await run(source, values({ sharpenAmount: 1 }), { scale: 1, rect })
+  assert.deepEqual(await run.plan(300, 200, values({ clarity: 1 }), { scale: 1 }), { reach: 4, grids: true })
+  assert.deepEqual(await run.plan(300, 200, values({ sharpenAmount: 1 }), { scale: 1 }), { reach: 4, grids: false })
+  const plans = log.messages.filter((kind) => kind === 'plan').length
+  await run(source, values({ sharpenAmount: 1 }), { scale: 1, rect: { ...rect, x: 150 } })
+  assert.equal(log.messages.filter((kind) => kind === 'plan').length, plans + 1)
+})
+
 test('nothing to do gives the source back; the same values reuse the last pass', async () => {
   const { source } = frame(40, 30)
   assert.equal(await createScenePass(fakeWorker(-1).send, decode)(source, values({}), { scale: 1 }), source)

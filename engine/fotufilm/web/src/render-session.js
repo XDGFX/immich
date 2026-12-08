@@ -702,8 +702,9 @@ export class RenderSession {
         if (!prepared || stale()) return null
         const marked = { purpose, region: !!region }
         stageMark('prepared', marked)
-        // Immich fork: the frame, from the photograph by our geometry stage (for a viewport, its region
-        // and a margin for what later stages read around it: the film's apron and the scene pass's reach).
+        // Immich fork: the frame, from the photograph by our geometry stage. A viewport's region is
+        // made once the margin later stages read around it is known (the film's apron and the scene
+        // pass's reach, below); until then its frame has a size and nothing to read.
         // Not named `framed`, which says whether the picture takes a print frame.
         const photographEdge = geometry ? Math.max(geometry.photograph.width, geometry.photograph.height) : 1
         const geometryFramed = async (photograph, rect = null) => {
@@ -718,7 +719,29 @@ export class RenderSession {
           const x = Math.max(0, r.x - by), y = Math.max(0, r.y - by)
           return { x, y, width: Math.min(width, r.x + r.width + by) - x, height: Math.min(height, r.y + r.height + by) - y }
         }
-        const whole = await geometryFramed(prepared.source, region && geometry ? margin(region, 512, viewport.width, viewport.height) : null)
+        const laterFrame = (photograph) => {
+          const plan = geometry.planFor(Math.max(photograph.width, photograph.height) / photographEdge)
+          if (!plan) return null
+          const frame = {
+            width: plan.output.width,
+            height: plan.output.height,
+            immichScale: plan.inputScale,
+            resident: true,
+            area: null,
+            made: null,
+            read(x, y, w, h) {
+              if (!frame.made) throw new Error('The region has not been framed yet.')
+              return frame.made.read(x, y, w, h)
+            },
+            async frameOver(rect) {
+              frame.made = await geometry.run(photograph, plan, rect)
+              frame.area = rect
+            },
+          }
+          return frame
+        }
+        const later = region && geometry ? laterFrame(prepared.source) : null
+        const whole = later ?? (await geometryFramed(prepared.source))
         if (!whole || stale()) return null
         stageMark('framed', marked)
         // A film border shows the part of the photograph its aperture fills, and the rest of the
@@ -916,18 +939,28 @@ export class RenderSession {
           if (!developed || stale()) return null
           return { toneCurve: rampCurve(developed.pixels) }
         }
-        // Immich fork: a viewport's region passes with the apron its film's tiles read around it.
+        // Immich fork: a viewport's region is framed with the apron its film's tiles read around it
+        // and the scene pass's reach around that, and passes with the apron. A transport pack's
+        // scene pass takes the whole frame.
         let developing = film
-        if (detail && region) {
+        if (region) {
           const apron = pack && !pack.transport ? sizeEntryFor(pack, film.width, film.height).spatialSupport ?? 0 : 0
-          const rect = pack?.transport ? null : (() => {
-            const x = Math.max(0, region.x - apron), y = Math.max(0, region.y - apron)
-            return { x, y, width: Math.min(film.width, region.x + region.width + apron) - x,
-                     height: Math.min(film.height, region.y + region.height + apron) - y }
-          })()
-          developing = await passed(film, rect)
-          if (!developing || stale()) return null
-          stageMark('scene-passed', marked)
+          const scale = film.immichScale ?? Math.max(film.width, film.height) / originalEdge
+          const planned = detail ? await scenePass.plan(film.width, film.height, detail, { scale, masks: edit.immich?.masks ?? null }) : null
+          if (stale()) return null
+          // Its grids need every row of the frame, which a region's frame does not have.
+          if (planned?.grids && later && !pack?.transport)
+            throw Object.assign(new Error('A grid stage needs the whole frame, and this render is of a region.'), { wholeFrame: true })
+          const rect = pack?.transport ? null : margin(region, apron, film.width, film.height)
+          if (later) {
+            await later.frameOver(rect && margin(rect, Math.max(0, planned?.reach ?? 0), film.width, film.height))
+            if (stale()) return null
+          }
+          if (detail) {
+            developing = await passed(film, rect)
+            if (!developing || stale()) return null
+            stageMark('scene-passed', marked)
+          }
         }
         stageMark('develop', marked)
         const presentable =
