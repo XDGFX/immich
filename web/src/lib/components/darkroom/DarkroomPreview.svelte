@@ -128,6 +128,11 @@
   /** The sharpening and noise reduction the preview last drew. */
   let lastDetail: string | undefined;
 
+  /** A change that has not drawn after this long shows the busy mark on the photo. */
+  const BUSY_AFTER_MS = 150;
+  let busy = $state(false);
+  let busyTimer: ReturnType<typeof setTimeout> | undefined;
+
   /** Where opening has got to, shown over the photo until the GPU has taken over (or will not). */
   type Opening = 'fetching' | 'decoding' | 'developing' | 'gpu' | 'done';
   const OPENING_STEPS = ['fetching', 'decoding', 'developing', 'gpu'] as const;
@@ -339,7 +344,16 @@
     if (status === 'ready' && renderer) {
       darkroom.previewing = true;
       const drawn = renderer.request(request, dragging);
-      void drawn.finally(() => (darkroom.previewing = false)).catch(() => {});
+      // A change that has not drawn within BUSY_AFTER_MS says so on the photo.
+      clearTimeout(busyTimer);
+      busyTimer = setTimeout(() => (busy = true), BUSY_AFTER_MS);
+      void drawn
+        .finally(() => {
+          darkroom.previewing = false;
+          clearTimeout(busyTimer);
+          busy = false;
+        })
+        .catch(() => {});
       drawn.catch((error: unknown) => {
         console.warn('[darkroom] preview failed', error);
         // The bundle refused the profile (profile-unavailable or profile-invalid): show Camera default and say so.
@@ -731,6 +745,7 @@
   data-profile-failed={profileFailed}
   data-process-preview={darkroom.processPreview ?? ''}
   data-opening={opening}
+  aria-busy={busy}
 >
   {#if !['missing', 'wrong-version', 'insecure', 'failed'].includes(status) && opening !== 'done'}
     <p class="opening" role="status" data-testid="darkroom-opening" data-step={opening}>
@@ -744,6 +759,8 @@
         <span class="bar"><span style:width={`${Math.round(openingProgress * 100)}%`}></span></span>
       {/if}
     </p>
+  {:else if busy}
+    <span class="busy" role="status" aria-label={$t('darkroom_busy')} data-testid="darkroom-busy"></span>
   {/if}
   {#if ['missing', 'wrong-version', 'insecure', 'failed'].includes(status)}
     <p class="notice" role="status" data-testid="darkroom-engine-notice">
@@ -957,6 +974,31 @@
     display: block;
     height: 100%;
     background: var(--ink);
+  }
+  /* A change still developing: a small ring at the photo's corner. */
+  .busy {
+    position: absolute;
+    top: 26px;
+    right: 26px;
+    z-index: 2;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgb(255 255 255 / 0.25);
+    border-top-color: var(--ink);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .busy {
+      animation: none;
+      border-color: var(--ink);
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
   .marker {
     position: absolute;

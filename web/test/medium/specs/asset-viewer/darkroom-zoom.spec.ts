@@ -245,6 +245,28 @@ test.describe('the darkroom saying it is busy', () => {
     await expect(opening).toHaveCount(0);
     await expect(page.getByTestId('darkroom-preview')).toHaveAttribute('data-opening', 'done');
   });
+
+  test('a change that takes a while shows the busy mark until its frame is drawn', async ({ page, app, data }) => {
+    await open(page, app, data, { gpuAfterMs: 0 });
+    await expect(page.getByTestId('darkroom-preview')).toHaveAttribute('data-opening', 'done');
+    await page.evaluate(
+      () => ((globalThis as unknown as { __engine: { wholeDelay: number } }).__engine.wholeDelay = 800),
+    );
+    const busy = page.getByTestId('darkroom-busy');
+
+    await page
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true })
+      .evaluate((input: HTMLInputElement) => {
+        input.value = '0.9';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+    await expect(busy).toBeVisible();
+    await expect(page.getByTestId('darkroom-preview')).toHaveAttribute('aria-busy', 'true');
+    await expect(busy).toHaveCount(0, { timeout: 5000 });
+  });
 });
 
 test.describe('the darkroom latency readout', () => {

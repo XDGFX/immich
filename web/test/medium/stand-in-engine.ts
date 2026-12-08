@@ -25,6 +25,8 @@ export type Recorded = {
   validRequests: EngineRequest[];
   /** Milliseconds a region render takes, for specs about renders that overlap. */
   delay: number;
+  /** Milliseconds a whole frame's render takes, for specs about a slow change. */
+  wholeDelay?: number;
   /** Region renders refuse, as the engine does while a grid stage needs the whole frame. */
   wholeFrame?: boolean;
   /** With `wholeFrame`: the refusal's grids are built this many milliseconds later, and regions then pass. */
@@ -107,6 +109,9 @@ export const standInEngine = ({
     recorded.renders.push({ request, region, scale: options.scale ?? 1, maxEdge: options.maxEdge ?? null });
     if (region && recorded.delay) {
       await new Promise((resolve) => setTimeout(resolve, recorded.delay));
+    }
+    if (!region && recorded.wholeDelay) {
+      await new Promise((resolve) => setTimeout(resolve, recorded.wholeDelay));
     }
     if (region && recorded.wholeFrame) {
       // With gridsAfter, the grids are built that many milliseconds later, and regions then pass.
