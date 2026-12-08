@@ -340,6 +340,20 @@ test.describe('darkroom', () => {
     await expect(room.slider('grain', 'darkroom_control_colour_grain')).toHaveCount(0);
   });
 
+  test('turns Film on when a film is chosen from its menu, as the film browser does', async ({ page, app }) => {
+    await openEditor(page, app);
+    const room = darkroom(page);
+
+    await room.panelSwitch('film').click();
+    await expect(room.panelSwitch('film')).toHaveAttribute('aria-checked', 'false');
+    await room
+      .panel('film')
+      .getByRole('combobox', { name: 'darkroom_film_stock', exact: true })
+      .selectOption('trix400');
+    await expect(page.getByTestId('darkroom-stock')).toHaveAttribute('data-stock', 'trix400');
+    await expect(room.panelSwitch('film')).toHaveAttribute('aria-checked', 'true');
+  });
+
   test('keeps the Grain panel working with Film off, and saves its grain', async ({ page, app, api }) => {
     await openEditor(page, app);
     const room = darkroom(page);

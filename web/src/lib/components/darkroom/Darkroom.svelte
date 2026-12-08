@@ -1108,8 +1108,8 @@
             />
           {/if}
           {#each PANELS as panel (panel.part)}
-            {const part = room.edit.parts[panel.part]}
-            {const changed = changedIn(panel.part)}
+            {const part = $derived(room.edit.parts[panel.part])}
+            {const changed = $derived(changedIn(panel.part))}
             <PanelSection
               name={panel.part}
               label={panel.label}
