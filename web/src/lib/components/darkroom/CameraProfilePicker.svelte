@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Immich fork: the camera profile, how the original's colours are first read. Camera default
-  // always, and Adobe's profiles when immich-render has them for this camera. A profile the edit
-  // keeps but this photo cannot have is still shown, marked, so picking another is a choice.
+  // Immich fork: the camera profile, how a raw's colours are first read. Camera default always, and
+  // Adobe's profiles when immich-render has them for this camera; with none, the menu is off and
+  // says why. A profile the edit keeps but this photo cannot have is still shown, marked, so picking
+  // another is a choice. Not shown for a photo that is not a raw (Darkroom.svelte).
   import { CAMERA_PROFILES } from '@immich/edit-model';
   import { t } from 'svelte-i18n';
 
@@ -21,11 +22,13 @@
 
   const choices = $derived(CAMERA_PROFILES.filter((name) => available.includes(name)));
   const missing = $derived(profile !== null && choices.every((name) => name !== profile));
+  /** Nothing to choose but Camera default: the menu is off, and says why. */
+  const none = $derived(choices.length === 0 && !missing);
 </script>
 
 <label class="profile" data-testid="darkroom-camera-profile" data-profile={profile ?? ''} data-fallback={fallback}>
   <span class="label">{$t('darkroom_camera_profile')}</span>
-  <select value={profile ?? ''} onchange={(event) => onchange(event.currentTarget.value || null)}>
+  <select value={profile ?? ''} disabled={none} onchange={(event) => onchange(event.currentTarget.value || null)}>
     <option value="">{$t('darkroom_camera_default')}</option>
     {#each choices as name (name)}
       <option value={name}>{name}</option>
@@ -35,6 +38,7 @@
     {/if}
   </select>
   {#if fallback}<span class="mark" title={$t('darkroom_flag_approximated')}></span>{/if}
+  {#if none}<span class="none">{$t('darkroom_camera_profile_none')}</span>{/if}
 </label>
 
 <style>
@@ -47,6 +51,10 @@
     border-bottom: 1px solid var(--line);
     color: var(--muted);
     font-size: 13px;
+  }
+  .none {
+    grid-column: 1 / -1;
+    font-size: 12px;
   }
   .label {
     color: var(--ink);

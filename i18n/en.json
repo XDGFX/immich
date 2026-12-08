@@ -867,6 +867,7 @@
   "darkroom_busy": "Developing the change",
   "darkroom_camera_default": "Camera default",
   "darkroom_camera_profile": "Camera profile",
+  "darkroom_camera_profile_none": "The server has no Adobe camera profiles for this camera, so it reads with Camera default.",
   "darkroom_camera_profile_unavailable": "{profile} (not available)",
   "darkroom_clipped_highlights": "Pixels clipped to white",
   "darkroom_clipped_shadows": "Pixels clipped to black",

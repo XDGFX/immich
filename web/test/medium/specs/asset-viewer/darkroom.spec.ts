@@ -108,6 +108,28 @@ test.describe('darkroom', () => {
     }
   });
 
+  test.describe('the camera profile', () => {
+    test('is not offered for a JPEG, which has no camera profile to read it by', async ({ page, app }) => {
+      await openEditor(page, app);
+
+      await expect(darkroom(page).root.getByTestId('darkroom-camera-profile')).toHaveCount(0);
+    });
+
+    test('says why a raw has nothing but Camera default, and offers no empty menu', async ({ page, app, data }) => {
+      const raw = factory.asset({ originalFileName: 'DSC_0001.NEF', originalPath: '/photos/2026/06/20/DSC_0001.NEF' });
+      data.addAssets([raw]);
+      data.setFotufilmOriginal(raw.id, { asShotWhite: null, cameraProfiles: [], problem: null });
+      await page.goto(Route.viewAsset({ id: raw.id }));
+      await app.viewer.waitForAsset(raw);
+      await page.keyboard.press('e');
+      const picker = darkroom(page).root.getByTestId('darkroom-camera-profile');
+
+      await expect(picker).toBeVisible();
+      await expect(picker.locator('select')).toBeDisabled();
+      await expect(picker.getByText('darkroom_camera_profile_none')).toBeVisible();
+    });
+  });
+
   test.describe('leaving a photo with an unsaved edit', () => {
     const unsaved = (page: Page) => page.getByRole('dialog').filter({ hasText: 'darkroom_unsaved_prompt' });
     const choose = (page: Page, key: 'cancel' | 'darkroom_unsaved_discard' | 'save') =>

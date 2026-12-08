@@ -1079,21 +1079,24 @@
           <CropPanel session={cropSession} ondone={toggleCrop} />
         {:else if darkroom}
           {const room = darkroom}
-          <CameraProfilePicker
-            profile={room.edit.parts.cameraProfile.name}
-            available={original?.cameraProfiles ?? []}
-            fallback={preview.fallback !== null}
-            onchange={(name) =>
-              room.change(
-                'cameraProfile',
-                'name',
-                name,
-                name
-                  ? { key: 'darkroom_step_profile', values: { profile: name } }
-                  : { key: 'darkroom_step_profile', terms: { profile: 'darkroom_camera_default' } },
-                'profile',
-              )}
-          />
+          <!-- A camera profile reads a raw; a rendered photo has none, unless its edit keeps one. -->
+          {#if isRaw() || room.edit.parts.cameraProfile.name !== null}
+            <CameraProfilePicker
+              profile={room.edit.parts.cameraProfile.name}
+              available={original?.cameraProfiles ?? []}
+              fallback={preview.fallback !== null}
+              onchange={(name) =>
+                room.change(
+                  'cameraProfile',
+                  'name',
+                  name,
+                  name
+                    ? { key: 'darkroom_step_profile', values: { profile: name } }
+                    : { key: 'darkroom_step_profile', terms: { profile: 'darkroom_camera_default' } },
+                  'profile',
+                )}
+            />
+          {/if}
           {#each PANELS as panel (panel.part)}
             {const part = room.edit.parts[panel.part]}
             {const changed = changedIn(panel.part)}
