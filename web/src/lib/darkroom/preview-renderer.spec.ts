@@ -1,4 +1,10 @@
-import { FRAME_BUDGET_MS, INTERACTIVE_EDGE, PreviewRenderer } from '#lib/darkroom/preview-renderer.ts';
+import {
+  FIT_RESOLUTION,
+  FRAME_BUDGET_MS,
+  INTERACTIVE_EDGE,
+  PreviewRenderer,
+  fitEdge,
+} from '#lib/darkroom/preview-renderer.ts';
 import { newEdit, toEngineRequest } from '@immich/edit-model';
 
 const FULL_EDGE = 2000;
@@ -23,6 +29,13 @@ const withFrameTimes = (...times: number[]) => {
   });
   return { renderer, edges, resolutions };
 };
+
+describe('fitEdge', () => {
+  it("settles at FIT_RESOLUTION of the stage's long edge in device pixels", () => {
+    expect(fitEdge(1967, 1246, 2)).toBe(Math.round(1967 * 2 * FIT_RESOLUTION));
+    expect(fitEdge(800, 1200, 1)).toBe(Math.round(1200 * FIT_RESOLUTION));
+  });
+});
 
 describe('PreviewRenderer', () => {
   it('draws a drag at the interactive edge, halves it once a frame misses its budget, and returns to full on release', async () => {

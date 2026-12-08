@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Immich fork: the photo, drawn live by the browser engine at screen resolution (PreviewRenderer
-  // drops to half while a slider is dragged and a frame misses its budget), with compare: before in
+  // Immich fork: the photo, drawn live by the browser engine at FIT_RESOLUTION of the screen's pixels
+  // (PreviewRenderer drops to half while a slider is dragged and a frame misses its budget), with compare: before in
   // place, a draggable split, or side by side. `\` lays the before view over any of them. Without an
   // engine bundle it shows Immich's preview, unedited, so the editor still works.
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { hasP3Canvas } from '#lib/darkroom/display-pixels.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
-  import { PreviewRenderer, type Resolution } from '#lib/darkroom/preview-renderer.ts';
+  import { PreviewRenderer, fitEdge, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import { mark } from '#lib/darkroom/timing.ts';
@@ -100,7 +100,7 @@
 
   const fullEdge = () => {
     const rect = stage?.getBoundingClientRect();
-    return Math.round(Math.max(rect?.width ?? 1600, rect?.height ?? 1600) * (globalThis.devicePixelRatio || 1));
+    return fitEdge(rect?.width ?? 1600, rect?.height ?? 1600, globalThis.devicePixelRatio || 1);
   };
 
   let renderer: PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }> | undefined;

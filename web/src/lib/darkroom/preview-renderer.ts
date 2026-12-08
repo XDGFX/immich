@@ -1,13 +1,19 @@
-// Immich fork: when the preview renders and at what size. It draws at screen resolution; while a
-// slider is dragged it draws no larger than INTERACTIVE_EDGE, and at half that if the last frame
-// missed its budget; the frame after the slider is let go is full again. Requests that arrive
-// during a frame collapse into the latest.
+// Immich fork: when the preview renders and at what size. The fitted photo draws at FIT_RESOLUTION
+// of the screen's pixels; while a slider is dragged it draws no larger than INTERACTIVE_EDGE (nor
+// the settled size), and at half that if the last frame missed its budget; the frame after the
+// slider is let go is full again. Requests that arrive during a frame collapse into the latest.
 import type { EngineRequest } from '@immich/edit-model';
 
 /** A preview frame slower than this drops resolution further while a slider is dragged. */
 export const FRAME_BUDGET_MS = 50;
 /** The long edge a drag's frames draw at most: Fotufilm Desktop's `maxInteractiveEdge`. */
 export const INTERACTIVE_EDGE = 1600;
+/** The fitted photo's pixels per device pixel on each side: about one per CSS pixel on a 2× screen. */
+export const FIT_RESOLUTION = 0.5;
+
+/** The long edge the fitted photo settles at, on a stage of this CSS size and device pixel ratio. */
+export const fitEdge = (width: number, height: number, ratio: number) =>
+  Math.round(Math.max(width, height) * ratio * FIT_RESOLUTION);
 
 export type Resolution = 'full' | 'reduced';
 
