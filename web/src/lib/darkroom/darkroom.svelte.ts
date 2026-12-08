@@ -57,6 +57,7 @@ const isAction = (step: Step): step is ActionStep => 'undo' in step;
 
 const clone = (edit: Edit): Edit => structuredClone($state.snapshot(edit)) as Edit;
 const same = (a: Edit, b: Edit) => JSON.stringify($state.snapshot(a)) === JSON.stringify($state.snapshot(b));
+const partsOf = (edit: Edit) => JSON.stringify($state.snapshot(edit.parts));
 
 /** Where this browser remembers whether the latency readout is shown. */
 export const LATENCY_SHOWN_KEY = 'immich-darkroom-latency';
@@ -117,11 +118,24 @@ export class Darkroom {
   loaded = $state<Loaded>() as Loaded;
 
   #dragFrom: Edit | undefined;
+  /** The edit's parts as last saved, or as opened: what leaving the photo keeps. */
+  #kept = $state('');
 
   constructor(edit: Edit, loaded: Loaded) {
     this.edit = clone(edit);
     this.opened = clone(edit);
     this.loaded = loaded;
+    this.#kept = partsOf(edit);
+  }
+
+  /** The edit on show differs from the one saved or opened: leaving the photo would lose it. */
+  get unsaved() {
+    return partsOf(this.edit) !== this.#kept;
+  }
+
+  /** The edit on show has been saved. */
+  markSaved() {
+    this.#kept = partsOf(this.edit);
   }
 
   /** Loads another version as one step; undo brings back the edit as it was, unsaved changes and all. */

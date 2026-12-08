@@ -107,6 +107,12 @@
 
 <svelte:window
   onpointerdown={(event) => menuOpen && !(event.target as Element).closest('.menu-wrap') && (menuOpen = false)}
+  onkeydown={(event) => {
+    // Escape closes the menu, and only the menu: the darkroom leaves an open menu's Escape to it.
+    if (menuOpen && event.key === 'Escape') {
+      menuOpen = false;
+    }
+  }}
 />
 
 <div class="strip-head">
@@ -124,7 +130,7 @@
       >{$t('darkroom_sync_select')}<DarkroomIcon path={mdiChevronDown} size={14} /></button
     >
     {#if menuOpen}
-      <div class="menu" role="menu">
+      <div class="menu" role="menu" data-own-escape>
         {#each SELECT_PICKS as choice (choice)}
           <button type="button" role="menuitem" data-pick={choice} onclick={() => pick(choice)}>
             {$t('darkroom_sync_select_pick', { values: { pick: choice, stars: RATED_AT_LEAST } })}

@@ -107,6 +107,26 @@ describe('picking a version', () => {
   });
 });
 
+describe('Darkroom unsaved', () => {
+  it('is unsaved once the edit differs from the one opened, and saved again once saved or undone', async () => {
+    const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
+    expect(room.unsaved).toBe(false);
+
+    room.set('light', 'exposure', 1);
+    room.commit(label);
+    expect(room.unsaved).toBe(true);
+
+    await room.undo();
+    expect(room.unsaved).toBe(false);
+
+    await room.redo();
+    room.markSaved();
+    expect(room.unsaved).toBe(false);
+    room.set('light', 'exposure', 2);
+    expect(room.unsaved).toBe(true);
+  });
+});
+
 describe('Darkroom modes', () => {
   it('leaves the before view, then compare, and then reports nothing left to leave', () => {
     const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });

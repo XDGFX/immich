@@ -30,6 +30,7 @@
     type VersionsInput,
   } from '#lib/darkroom/versions.ts';
   import { FIT } from '#lib/darkroom/zoom.ts';
+  import DarkroomUnsavedModal from '#lib/modals/DarkroomUnsavedModal.svelte';
   import { executeMutation, queryClient } from '#lib/queries/client.ts';
   import { getFotufilmPresetsQuery } from '#lib/queries/fotufilm-preset.query.ts';
   import {
@@ -63,6 +64,7 @@
     type FotufilmEditsResponseDto,
     type FotufilmOriginalResponseDto,
   } from '@immich/sdk';
+  import { modalManager } from '@immich/ui';
   import {
     mdiCameraIris,
     mdiCircleDouble,
@@ -474,10 +476,22 @@
         presetStep(defaultPreset.name, { isDefault: true }),
         'preset',
       );
+      // Opening again applies it again: leaving loses nothing.
+      room.markSaved();
     }
   };
 
+  /** A modal over the editor, or a popup that closes itself on Escape (`data-own-escape`). */
+  const OVER_THE_EDITOR = '[aria-modal="true"]:not([data-testid="darkroom"]), [data-own-escape]';
+  /**
+  When the film browser, a panel's popover or a menu last closed: an Escape this soon after does not
+  close the editor as well (a second press, meant for what was just closed).
+  */
+  let dismissedAt = -Infinity;
+  const DISMISS_GRACE_MS = 600;
+
   const closeBrowser = () => {
+    dismissedAt = performance.now();
     browsing = false;
     if (darkroom) {
       darkroom.hover = null;
@@ -529,6 +543,7 @@
           room.edit.name = edit.name;
           room.loaded = { key, newId: randomId() };
         }
+        room.markSaved();
       },
       onError: (error) => {
         const reason = getServerErrorMessage(error) ?? String(error);
@@ -582,10 +597,30 @@
     return persist(updated, { created: true, load: true });
   };
 
-  const close = () => onClose(asset, savedAny);
+  /** Whether the photo may be left: at once with nothing unsaved, else as Save, Discard or Cancel says. */
+  const mayLeave = async () => {
+    if (!darkroom?.unsaved) {
+      return true;
+    }
+    const choice = await modalManager.show(DarkroomUnsavedModal, {});
+    if (choice === 'discard') {
+      return true;
+    }
+    if (choice === 'save') {
+      await save();
+      return !darkroom?.unsaved;
+    }
+    return false;
+  };
 
-  const select = (photo: AssetResponseDto) => {
-    if (photo.id !== asset.id) {
+  const close = async () => {
+    if (await mayLeave()) {
+      onClose(asset, savedAny);
+    }
+  };
+
+  const select = async (photo: AssetResponseDto) => {
+    if (photo.id !== asset.id && (await mayLeave())) {
       void open(photo);
     }
   };
@@ -594,7 +629,7 @@
     const index = frames.findIndex((photo) => photo.id === asset.id);
     const next = frames[index + offset];
     if (next) {
-      select(next);
+      void select(next);
     }
   };
 
@@ -691,14 +726,16 @@
       case 'Escape': {
         return () => {
           if (versionsOpen || statusOpen) {
+            dismissedAt = performance.now();
             versionsOpen = false;
             statusOpen = false;
           } else if (presetsOpen) {
+            dismissedAt = performance.now();
             presetsOpen = false;
           } else if (browsing) {
             closeBrowser();
-          } else if (!room.leaveMode()) {
-            close();
+          } else if (!room.leaveMode() && performance.now() - dismissedAt > DISMISS_GRACE_MS) {
+            void close();
           }
         };
       }
@@ -747,6 +784,12 @@
     if (own?.dataset.keys?.split(' ').includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       return;
     }
+    // A menu, list or dialog over the editor (the filmstrip's Select menu, the unsaved-edit question)
+    // takes its own Escape, and closing it is all that Escape does.
+    if (event.key === 'Escape' && !syncDialogOpen && document.querySelector(OVER_THE_EDITOR)) {
+      dismissedAt = performance.now();
+      return;
+    }
     event.stopPropagation();
     // The sync dialog takes every key but Escape, which closes it.
     if (syncDialogOpen) {
@@ -772,7 +815,7 @@
         step(event.key === 'ArrowLeft' ? -1 : 1);
       } else if (event.key === 'Escape') {
         event.preventDefault();
-        close();
+        void close();
       }
       return;
     }
@@ -824,7 +867,7 @@
   aria-modal="true"
 >
   <header class="top">
-    <button type="button" class="ghost icon" onclick={close} aria-label={$t('darkroom_close')}
+    <button type="button" class="ghost icon" onclick={() => void close()} aria-label={$t('darkroom_close')}
       ><DarkroomIcon path={mdiClose} /></button
     >
     <span class="file">{asset.originalFileName}</span>

@@ -515,7 +515,9 @@ test.describe('darkroom masking mode', () => {
     await page.keyboard.press('Escape');
     await expect(room.mode('darkroom_develop')).toHaveAttribute('aria-checked', 'true');
     await expect(room.root).toBeVisible();
+    // The mask is unsaved: closing asks first.
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'darkroom_unsaved_discard', exact: true }).click();
     await expect(room.root).toHaveCount(0);
   });
 

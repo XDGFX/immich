@@ -108,6 +108,79 @@ test.describe('darkroom', () => {
     }
   });
 
+  test.describe('leaving a photo with an unsaved edit', () => {
+    const unsaved = (page: Page) => page.getByRole('dialog').filter({ hasText: 'darkroom_unsaved_prompt' });
+    const choose = (page: Page, key: 'cancel' | 'darkroom_unsaved_discard' | 'save') =>
+      unsaved(page).getByRole('button', { name: key, exact: true }).click();
+
+    test('Escape asks first: Cancel stays, Discard leaves, and with nothing changed it leaves at once', async ({
+      page,
+      app,
+    }) => {
+      await openEditor(page, app);
+      const room = darkroom(page);
+      await slide(page, room.slider('light', 'darkroom_control_exposure'), 1.2);
+
+      await page.keyboard.press('Escape');
+      await expect(unsaved(page)).toBeVisible();
+      await choose(page, 'cancel');
+      await expect(unsaved(page)).toBeHidden();
+      await expect(room.root).toBeVisible();
+      await expect(room.slider('light', 'darkroom_control_exposure')).toHaveValue('1.2');
+
+      await page.keyboard.press('Escape');
+      await choose(page, 'darkroom_unsaved_discard');
+      await expect(room.root).toBeHidden();
+
+      // Unchanged: no question.
+      await page.keyboard.press('e');
+      await expect(room.root).toHaveAttribute('data-ready', 'true');
+      await page.keyboard.press('Escape');
+      await expect(unsaved(page)).toHaveCount(0);
+      await expect(room.root).toBeHidden();
+    });
+
+    test('Save saves the edit and then moves on to the next photo', async ({ page, app, api }) => {
+      await openEditor(page, app);
+      const room = darkroom(page);
+      await slide(page, room.slider('light', 'darkroom_control_exposure'), 0.8);
+
+      await page.keyboard.press('ArrowRight');
+      await choose(page, 'save');
+
+      await expect.poll(() => api.saveFotufilmEdit.calls.length).toBe(1);
+      expect(api.saveFotufilmEdit).toHaveBeenCalledWith(expect.objectContaining({ params: { id: photos[1].id } }));
+      await expect(room.frame(photos[2])).toHaveAttribute('aria-current', 'true');
+    });
+
+    test('the filmstrip and the close button ask too', async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = darkroom(page);
+      await slide(page, room.slider('light', 'darkroom_control_exposure'), 0.5);
+
+      await room.frame(photos[0]).click();
+      await expect(unsaved(page)).toBeVisible();
+      await choose(page, 'cancel');
+      await expect(room.frame(photos[1])).toHaveAttribute('aria-current', 'true');
+
+      await room.root.getByRole('button', { name: 'darkroom_close', exact: true }).click();
+      await expect(unsaved(page)).toBeVisible();
+    });
+
+    test('Escape closes an open menu, and an Escape just after it does not close the editor', async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = darkroom(page);
+      await page.getByTestId('darkroom-select-menu').click();
+      await expect(page.getByRole('menu')).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toBeHidden();
+      await expect(room.root).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(room.root).toBeVisible();
+    });
+  });
+
   test("a panel's switch turns its part off and on, and a save carries the switches", async ({ page, app, api }) => {
     await openEditor(page, app);
     const room = darkroom(page);
