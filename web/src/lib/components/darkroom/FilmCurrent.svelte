@@ -4,6 +4,7 @@
   // it opens the film browser; the plain stock list below is kept for keyboard and tests.
   import type { Signature } from '#lib/darkroom/film-signature.ts';
   import { filmSignature } from '#lib/darkroom/film-signatures.ts';
+  import { selectKey } from '#lib/utils/i18n.ts';
   import { STOCKS } from '@immich/edit-model';
   import { t } from 'svelte-i18n';
 
@@ -52,7 +53,7 @@
     <span class="about">
       {#if film.maker}<span data-testid="darkroom-stock-maker">{film.maker}</span>{/if}
       <span data-testid="darkroom-stock-kind" data-kind={film.kind}
-        >{$t('darkroom_film_kind', { values: { kind: film.kind } })}</span
+        >{$t('darkroom_film_kind', { values: { kind: selectKey(film.kind) } })}</span
       >
     </span>
     {#if signature}

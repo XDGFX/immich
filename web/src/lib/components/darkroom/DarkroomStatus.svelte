@@ -6,6 +6,7 @@
   // Camera default, then the Lightroom import's flags, approximated before dropped.
   import type { ProfileFallbackReason } from '#lib/darkroom/camera-profile.ts';
   import { flagRows } from '#lib/darkroom/import-flags.ts';
+  import { selectKey } from '#lib/utils/i18n.ts';
   import type { ImportFlag, LensFallback } from '@immich/edit-model';
   import { t, type Translations } from 'svelte-i18n';
 
@@ -86,9 +87,9 @@
   /** `profile` is null when the edit asked for the photograph's own correction data. */
   type RenderedLensFallback = { profile: string | null; used: string; usedName: string | null; reason: string };
   const renderedLens = ({ profile, used, usedName, reason }: RenderedLensFallback) => ({
-    asked: profile === null ? 'built-in' : 'profile',
+    asked: profile === null ? 'built_in' : 'profile',
     profile: profile ?? '',
-    used,
+    used: selectKey(used),
     name: usedName ?? '',
     reason,
   });
@@ -233,7 +234,11 @@
             {:else if lensFallback}
               <p class="d">
                 {$t('darkroom_lens_fallback', {
-                  values: { profile: lensFallback.profile, used: lensFallback.used, name: lensFallback.usedName ?? '' },
+                  values: {
+                    profile: lensFallback.profile,
+                    used: selectKey(lensFallback.used),
+                    name: lensFallback.usedName ?? '',
+                  },
                 })}
               </p>
             {/if}

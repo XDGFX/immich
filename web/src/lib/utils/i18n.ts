@@ -13,6 +13,9 @@ export const getFormatter = async () => {
   return get(t);
 };
 
+/** A value as an ICU `select` key: the parser takes no hyphen in one, so the messages use underscores. */
+export const selectKey = (value: string) => value.replaceAll('-', '_');
+
 const aliases: Record<string, string> = {
   'zh-CN': 'zh-Hans',
   'zh-HK': 'zh-Hant',

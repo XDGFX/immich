@@ -1,6 +1,39 @@
-import { getClosestAvailableLocale, langs } from '#lib/utils/i18n.ts';
+import en from '#i18n/en.json';
+import { getClosestAvailableLocale, langs, selectKey } from '#lib/utils/i18n.ts';
+import { IntlMessageFormat } from 'intl-messageformat';
+
+/** Every message in a (nested) message file, by its dotted key. */
+const messages = (tree: Record<string, unknown>, prefix = ''): [string, string][] =>
+  Object.entries(tree).flatMap(([key, value]) =>
+    typeof value === 'string'
+      ? [[`${prefix}${key}`, value] as [string, string]]
+      : messages(value as Record<string, unknown>, `${prefix}${key}.`),
+  );
 
 describe('i18n', () => {
+  describe('the English messages', () => {
+    it('all parse as ICU messages, so none shows its raw text', () => {
+      const broken = messages(en).filter(([, message]) => {
+        try {
+          // As $t parses them: svelte-i18n leaves tags as text.
+          new IntlMessageFormat(message, 'en', undefined, { ignoreTag: true });
+          return false;
+        } catch {
+          return true;
+        }
+      });
+
+      expect(broken.map(([key]) => key)).toEqual([]);
+    });
+
+    it("takes a value with hyphens as a select's key with underscores", () => {
+      expect(selectKey('black-and-white')).toBe('black_and_white');
+      expect(new IntlMessageFormat(en.darkroom_film_kind, 'en').format({ kind: selectKey('colour-negative') })).toBe(
+        'Colour negative',
+      );
+    });
+  });
+
   describe('loaders', () => {
     const languageFiles = import.meta.glob<{ default: unknown }>('#i18n/*.json');
     for (const [path, load] of Object.entries(languageFiles).sort(([a], [b]) => a.localeCompare(b))) {

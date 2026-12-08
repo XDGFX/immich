@@ -1,6 +1,7 @@
 // Immich fork: the Lightroom import's flags as the status popover lists them. The edit model gives
 // each setting a reason code; this words it for the person reading, and gathers the settings the
 // editor has no control for yet into one line per feature. Exact flags are never shown.
+import { selectKey } from '#lib/utils/i18n.ts';
 import {
   flagsToShow,
   type DevelopControl,
@@ -176,7 +177,7 @@ const wording = ({ setting, reason }: ImportFlag): Wording => {
     case 'lens-profile-unavailable': {
       return {
         key: 'darkroom_import_lens_profile_unavailable',
-        values: { profile: reason.profile, used: reason.used, name: reason.usedName ?? '' },
+        values: { profile: reason.profile, used: selectKey(reason.used), name: reason.usedName ?? '' },
       };
     }
     case 'lens-unsupported': {

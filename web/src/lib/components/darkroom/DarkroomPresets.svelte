@@ -11,6 +11,7 @@
     getFotufilmPresetsQuery,
     updateFotufilmPresetMutation,
   } from '#lib/queries/fotufilm-preset.query.ts';
+  import { selectKey } from '#lib/utils/i18n.ts';
   import type { Edit, OriginalLens } from '@immich/edit-model';
   import type { FotufilmPresetResponseDto } from '@immich/sdk';
   import { mdiDotsHorizontal } from '@mdi/js';
@@ -112,7 +113,7 @@
 <div class="presets" data-testid="darkroom-presets">
   {#each sections as section (section.group)}
     <section data-group={section.group}>
-      <h3 class="head">{$t('darkroom_preset_group', { values: { group: section.group } })}</h3>
+      <h3 class="head">{$t('darkroom_preset_group', { values: { group: selectKey(section.group) } })}</h3>
       <div class="grid">
         {#each section.presets as preset (preset.id)}
           <div class="item" data-preset={preset.id} data-default={preset.isDefault}>
