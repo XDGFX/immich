@@ -55,6 +55,8 @@ const ui = (page: Page) => {
     mixer: page.getByTestId('darkroom-mixer'),
     loupe,
     loupeView: loupe.getByRole('button', { name: 'darkroom_loupe_pan', exact: true }),
+    loupeToggle: page.getByTestId('darkroom-loupe-toggle'),
+    loupeMarker: page.getByTestId('darkroom-loupe-marker'),
     halation: page.getByTestId('darkroom-halation'),
     useFilmHalation: page.getByTestId('darkroom-halation-clear'),
   };
@@ -359,7 +361,7 @@ test.describe('darkroom develop controls', () => {
     }) => {
       await openEditor(page, app);
       const room = ui(page);
-      await room.loupeView.scrollIntoViewIfNeeded();
+      await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
       await expect(room.loupe).toHaveAttribute('data-frame', `${FRAME.width}x${FRAME.height}`);
 
@@ -391,7 +393,7 @@ test.describe('darkroom develop controls', () => {
     }) => {
       await openEditor(page, app);
       const room = ui(page);
-      await room.loupeView.scrollIntoViewIfNeeded();
+      await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
       const start = await centred(page);
       const ratio = await page.evaluate(() => devicePixelRatio);
@@ -415,38 +417,66 @@ test.describe('darkroom develop controls', () => {
       expect(after.at(-1)?.region).toEqual(moved);
     });
 
-    test('while a slider is dragged it waits for the drag to rest, then renders', async ({ page, app }) => {
+    test('is closed until a Detail control is used, which opens it', async ({ page, app }) => {
       await openEditor(page, app);
       const room = ui(page);
-      await room.loupeView.scrollIntoViewIfNeeded();
+      await expect(room.loupe).toHaveCount(0);
+      await expect(room.loupeToggle).toHaveAttribute('aria-pressed', 'false');
+
+      await slide(room.slider('detail', 'darkroom_control_amount'), 50);
+
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
-      const amount = room.slider('detail', 'darkroom_control_amount');
+      await expect(room.loupeToggle).toHaveAttribute('aria-pressed', 'true');
+    });
 
-      // A drag in progress: input without the change that ends it. After each move the editor is
-      // given a turn of the event loop, in which a render for every move would have been asked for.
-      const counts = await amount.evaluate(async (input: HTMLInputElement) => {
-        const engine = (globalThis as unknown as { __engine: { renders: { region: unknown }[] } }).__engine;
-        const regions = () => engine.renders.filter((render) => render.region !== null).length;
-        const before = regions();
-        for (const value of [20, 40, 60]) {
-          input.value = String(value);
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-        return { before, during: regions() };
-      });
-      expect(counts.during).toBe(counts.before);
+    test("a detail change is drawn in it first, and in the preview once it has", async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeToggle.click();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      await page.evaluate(() => ((globalThis as unknown as { __engine: { delay: number } }).__engine.delay = 400));
+      const before = (await recorded(page)).renders.length;
 
-      // Left to rest, the drag is rendered once, as it stands.
-      await expect.poll(() => regionCount(page)).toBe(counts.before + 1);
-      expect(await sent(page, 'region', (request) => request.sharpening.amount)).toBe(60);
+      await slide(room.slider('detail', 'darkroom_control_luminance'), 45);
+
+      await expect
+        .poll(async () =>
+          (await recorded(page)).renders
+            .slice(before)
+            .filter((render) => render.request.noiseReduction.luminance === 45)
+            .map((render) => (render.region === null ? 'preview' : 'loupe')),
+        )
+        .toEqual(['loupe', 'preview']);
+    });
+
+    test('its marker on the photo places it', async ({ page, app }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeToggle.click();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      const start = await regionOf(room.loupe, 'data-region');
+      const marker = (await room.loupeMarker.boundingBox())!;
+
+      await page.mouse.move(marker.x + marker.width / 2, marker.y + marker.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(marker.x + marker.width / 2 + 80, marker.y + marker.height / 2 + 30, { steps: 4 });
+      await page.mouse.up();
+
+      // Right and down on the photo: the loupe looks further right and down, and the photo did not zoom.
+      await expect.poll(async () => (await regionOf(room.loupe, 'data-drawn')).x).toBeGreaterThan(start.x);
+      expect((await regionOf(room.loupe, 'data-region')).y).toBeGreaterThan(start.y);
+      await expect(page.getByTestId('darkroom-viewport')).toHaveAttribute('data-zoom', 'fit');
     });
 
     test('does not draw a render that a newer one has overtaken', async ({ page, app }) => {
       await openEditor(page, app);
       const room = ui(page);
-      await room.loupeView.scrollIntoViewIfNeeded();
+      await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      // Settled: the panel's first layout may ask for a second region as it opens.
+      await expect
+        .poll(async () => [await regionOf(room.loupe, 'data-drawn'), await regionCount(page)], { intervals: [300] })
+        .toEqual([await regionOf(room.loupe, 'data-region'), await regionCount(page)]);
       const start = await regionOf(room.loupe, 'data-region');
       const drawnBefore = Number(await room.loupe.getAttribute('data-frames'));
       await page.evaluate(() => ((globalThis as unknown as { __engine: { delay: number } }).__engine.delay = 1000));
@@ -470,7 +500,7 @@ test.describe('darkroom develop controls', () => {
     }) => {
       await openEditor(page, app);
       const room = ui(page);
-      await room.loupeView.scrollIntoViewIfNeeded();
+      await room.loupeToggle.click();
       await expect(room.loupe).toHaveAttribute('data-status', 'ready');
       await page.evaluate(() => ((globalThis as unknown as { __engine: { wholeFrame: boolean } }).__engine.wholeFrame = true));
       const wholeBefore = (await recorded(page)).renders.filter((render) => render.region === null).length;

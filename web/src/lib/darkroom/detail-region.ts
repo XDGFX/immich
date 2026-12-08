@@ -2,8 +2,10 @@
 // one pixel of the screen, so the region is the view's size in device pixels, held inside the frame.
 import type { EngineRegion } from '#lib/engine/engine.ts';
 
-/** How long a drag must rest before the 1:1 view renders: a region render is too dear for every move. */
+/** How long a drag of the view must rest before the 1:1 view renders: a region render is too dear for every move. */
 export const LOUPE_PAUSE_MS = 150;
+/** The longest a detail change's preview waits for the loupe to draw it first. */
+export const LOUPE_FIRST_MS = 1000;
 
 export type Size = { width: number; height: number };
 /** A place in the frame, 0–1 across and down. */

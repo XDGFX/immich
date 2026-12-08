@@ -16,6 +16,7 @@
     HOLD_MS,
     PRESS_SLOP,
     fitZoom,
+    framePoint,
     panned,
     placement,
     pressKind,
@@ -122,6 +123,8 @@
   };
 
   let renderer: PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }> | undefined;
+  /** The sharpening and noise reduction the preview last drew. */
+  let lastDetail: string | undefined;
 
   onMount(async () => {
     try {
@@ -148,6 +151,13 @@
       session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
       renderer = new PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }>({
         render: async (request, maxEdge) => {
+          // Sharpening and noise reduction show at one to one: a change of them is drawn in the
+          // loupe first, then here.
+          const detail = JSON.stringify([request.sharpening, request.noiseReduction]);
+          if (detail !== lastDetail) {
+            lastDetail = detail;
+            await darkroom.loupeFirst(JSON.stringify(request));
+          }
           mark('preview:render', { maxEdge });
           // Drawn on the GPU canvas where it can be, except in crop mode: the crop overlay paints
           // the whole frame's own pixels, not a sample of them.
@@ -511,6 +521,34 @@
     target.addEventListener('pointercancel', end);
   };
 
+  /** Where the loupe looks, on the photo as it is shown (CSS pixels in the stage). */
+  const marker = $derived.by(() => {
+    if (!zoomable || !darkroom.loupe.open || !fullFrame || stageSize.width === 0) {
+      return null;
+    }
+    const placed = placement(darkroom.view, stageSize, fullFrame);
+    return {
+      x: (placed.left + darkroom.loupe.centre.x * placed.width) / ratio(),
+      y: (placed.top + darkroom.loupe.centre.y * placed.height) / ratio(),
+    };
+  });
+
+  /** Dragging the marker places the loupe on the photo. */
+  const placeLoupe = (event: PointerEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const follow = (moveEvent: PointerEvent) => {
+      const point = framePoint(darkroom.view, pointAt(moveEvent), stageSize, fullFrame!);
+      darkroom.loupe.centre = { x: Math.min(1, Math.max(0, point.x)), y: Math.min(1, Math.max(0, point.y)) };
+    };
+    const stop = () => {
+      removeEventListener('pointermove', follow);
+      removeEventListener('pointerup', stop);
+    };
+    addEventListener('pointermove', follow);
+    addEventListener('pointerup', stop);
+  };
+
   /** Pinch (a wheel with Ctrl) or ⌘, Ctrl or Alt with the wheel zooms about the pointer; a plain wheel pans a zoomed view. */
   const wheel = (element: HTMLElement) => {
     const onwheel = (event: WheelEvent) => {
@@ -718,6 +756,17 @@
         {/if}
       </div>
       {@render overlay?.()}
+      {#if marker}
+        <button
+          type="button"
+          class="marker"
+          style:left={`${marker.x}px`}
+          style:top={`${marker.y}px`}
+          aria-label={$t('darkroom_loupe_marker')}
+          data-testid="darkroom-loupe-marker"
+          onpointerdown={placeLoupe}
+        ></button>
+      {/if}
       {#if showUnedited}
         <span class="tag left">{$t('darkroom_unedited')}</span>
       {/if}
@@ -786,6 +835,19 @@
   }
   .region {
     position: absolute;
+  }
+  .marker {
+    position: absolute;
+    z-index: 1;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 2px var(--ink),
+      0 0 0 3px rgb(0 0 0 / 0.6);
+    cursor: move;
+    touch-action: none;
   }
   .split .layer {
     position: absolute;

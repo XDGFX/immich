@@ -100,6 +100,7 @@
   import DarkroomStatus from './DarkroomStatus.svelte';
   import DarkroomSync from './DarkroomSync.svelte';
   import DarkroomVersions from './DarkroomVersions.svelte';
+  import DetailLoupe from './DetailLoupe.svelte';
   import DevelopGroupEditor from './DevelopGroupEditor.svelte';
   import FilmBrowser from './FilmBrowser.svelte';
   import FilmCurrent from './FilmCurrent.svelte';
@@ -951,6 +952,9 @@
           {/key}
           {#if darkroom.mode === 'crop' && cropSession}
             <CropOverlay {asset} session={cropSession} pixels={wholeFrame} />
+          {/if}
+          {#if darkroom.mode === 'develop'}
+            <DetailLoupe room={darkroom} {source} />
           {/if}
         </div>
       {:else}

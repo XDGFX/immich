@@ -1,4 +1,5 @@
 import { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
+import { LOUPE_FIRST_MS } from '#lib/darkroom/detail-region.ts';
 import { FIT } from '#lib/darkroom/zoom.ts';
 import { newEdit } from '@immich/edit-model';
 
@@ -126,6 +127,42 @@ describe('Darkroom modes', () => {
     expect(room.leaveMode()).toBe(true);
     expect(room.view).toBe(FIT);
     expect(room.leaveMode()).toBe(false);
+  });
+
+  it('opens the loupe when a Detail control is used, and not for another', () => {
+    const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
+    room.set('light', 'exposure', 1);
+    expect(room.loupe.open).toBe(false);
+
+    room.set('detail', 'sharpenAmount', 40);
+    expect(room.loupe.open).toBe(true);
+  });
+
+  it('holds a detail change back until the loupe has drawn it, or LOUPE_FIRST_MS has passed; not at all while it is closed', async () => {
+    vi.useFakeTimers();
+    try {
+      const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
+      let first = false;
+      void room.loupeFirst('a').then(() => (first = true));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(first).toBe(true);
+
+      room.loupe.open = true;
+      let drawn = false;
+      void room.loupeFirst('b').then(() => (drawn = true));
+      await vi.advanceTimersByTimeAsync(LOUPE_FIRST_MS - 1);
+      expect(drawn).toBe(false);
+      room.loupeDrew('b');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(drawn).toBe(true);
+
+      let late = false;
+      void room.loupeFirst('c').then(() => (late = true));
+      await vi.advanceTimersByTimeAsync(LOUPE_FIRST_MS);
+      expect(late).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('steps the zoom within the space the preview measured, and not before it has', () => {

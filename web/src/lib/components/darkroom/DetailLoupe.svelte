@@ -1,12 +1,14 @@
 <script lang="ts">
-  // Immich fork: the Detail panel's 1:1 view. Sharpening and noise reduction are sized to the
-  // original, so a preview fitted to the screen barely shows them; this draws a region of the
-  // full-size render, one pixel to one pixel of the screen, through the bundle's region render.
-  // Drag it, or use the arrow keys, to look elsewhere in the frame. A region render is not cheap,
-  // so it runs when a drag or a pan ends or pauses, never per pointer move, and a result that has
-  // been overtaken is not drawn.
+  // Immich fork: the floating 1:1 loupe. Sharpening, noise reduction and grain are sized to the
+  // original, so a photo fitted to the screen barely shows them; this draws a region of the
+  // full-size render, one pixel to one pixel of the screen, the whole pipeline, through the bundle's
+  // region render. It opens when a Detail control is used, or from the Detail panel's button; its
+  // marker on the photo (DarkroomPreview) places it, and dragging it, or the arrow keys, look
+  // elsewhere; its title bar moves the panel. A change is drawn here first: the preview waits for it
+  // (Darkroom.loupeFirst). A pan of the view renders when it ends or rests, never per pointer move,
+  // and a result that has been overtaken is not drawn.
   import type { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
-  import { LOUPE_PAUSE_MS, panned, regionAt, type Centre, type Size } from '#lib/darkroom/detail-region.ts';
+  import { LOUPE_PAUSE_MS, panned, regionAt, type Size } from '#lib/darkroom/detail-region.ts';
   import { PreviewRenderer, fitEdge } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import { renderRegion, type RegionRender } from '#lib/darkroom/region-render.ts';
@@ -18,20 +20,17 @@
   let {
     room,
     source,
-    active,
   }: {
     room: Darkroom;
     /** The original as the preview opened it; undefined until then, and without an engine. */
     source: PreviewSource | undefined;
-    /** Whether the view is on show: a folded panel renders nothing. */
-    active: boolean;
   } = $props();
 
   /** The share of the view an arrow key moves it by. */
   const KEY_STEP = 1 / 3;
 
   /** A render and what it was asked for, so a result that was overtaken can be told from the latest. */
-  type Drawn = { result: RegionRender; region: EngineRegion; asked: number };
+  type Drawn = { result: RegionRender; region: EngineRegion; asked: number; key: string };
   /** A region refused for its grid stages is drawn from the whole frame at the fitted photo's size. */
   const fallbackEdge = () => fitEdge(innerWidth, innerHeight, ratio());
 
@@ -39,7 +38,6 @@
   let canvas = $state<HTMLCanvasElement>();
   /** The view's size in device pixels. */
   let size = $state.raw<Size>({ width: 0, height: 0 });
-  let centre = $state.raw<Centre>({ x: 0.5, y: 0.5 });
   let panning = $state(false);
   let frames = $state(0);
   let failed = $state(false);
@@ -61,7 +59,7 @@
   const request = $derived(source ? source.requestFor($state.snapshot(room.edit) as Edit) : undefined);
   /** The frame the request renders: the photograph, or what a crop leaves of it. */
   const frame = $derived(source && request ? source.engine.frameSize(source.image, request) : undefined);
-  const region = $derived(frame && size.width > 0 ? regionAt(frame, size, centre) : undefined);
+  const region = $derived(frame && size.width > 0 ? regionAt(frame, size, room.loupe.centre) : undefined);
   const status = $derived(
     failed ? 'failed' : source ? (frames > 0 ? (scaled ? 'scaled' : 'ready') : 'rendering') : 'waiting',
   );
@@ -93,15 +91,22 @@
     const { engine, image } = source;
     const session = engine.createSession({ onGpuReady: () => (gpuReady += 1) });
     renderer = new PreviewRenderer<Drawn>({
-      render: async (request) => {
-        const started = { region: wanted!.region, asked };
+      render: async (next) => {
+        const started = { region: wanted!.region, asked, key: JSON.stringify(next) };
         mark('loupe:render', { ...started.region });
-        const result = await renderRegion(engine, session, image, request, started.region, fallbackEdge());
-        mark('loupe:rendered');
-        return { ...started, result };
+        try {
+          const result = await renderRegion(engine, session, image, next, started.region, fallbackEdge());
+          mark('loupe:rendered');
+          return { ...started, result };
+        } catch (error) {
+          // The preview waits for nothing that will not come.
+          room.loupeDrew(started.key);
+          throw error;
+        }
       },
       fullEdge: () => 0,
-      onFrame: ({ result, region: rendered, asked: count }) => {
+      onFrame: ({ result, region: rendered, asked: count, key }) => {
+        room.loupeDrew(key);
         if (count !== asked || !canvas) {
           return;
         }
@@ -130,18 +135,15 @@
   $effect(() => {
     // Drawn again once the GPU is warm.
     void gpuReady;
-    if (!active || !renderer || !region || !request) {
+    if (!room.loupe.open || !renderer || !region || !request) {
       return;
     }
     wanted = { request, region };
     asked += 1;
     clearTimeout(pause);
-    // The preview draws a change first; this runs again once it has.
-    if (room.previewing) {
-      return;
-    }
-    // While a slider or the view itself is being dragged, wait for it to end or to rest.
-    if (room.dragging || panning) {
+    // While the view itself is being dragged, wait for the drag to end or to rest; an edit's
+    // change, a slider's drag included, is drawn at once, ahead of the preview.
+    if (panning) {
       pause = setTimeout(render, LOUPE_PAUSE_MS);
     } else {
       render();
@@ -151,7 +153,7 @@
 
   const pan = (dx: number, dy: number) => {
     if (frame && region) {
-      centre = panned(frame, region, dx, dy);
+      room.loupe.centre = panned(frame, region, dx, dy);
     }
   };
 
@@ -168,6 +170,30 @@
       panning = false;
     };
     addEventListener('pointermove', move);
+    addEventListener('pointerup', stop);
+    event.preventDefault();
+  };
+
+  let panel = $state<HTMLElement>();
+
+  /** The title bar moves the panel, kept on screen. */
+  const move = (event: PointerEvent) => {
+    if (!panel) {
+      return;
+    }
+    const rect = panel.getBoundingClientRect();
+    const grab = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const follow = (moveEvent: PointerEvent) => {
+      room.loupe.at = {
+        x: Math.min(innerWidth - rect.width, Math.max(0, moveEvent.clientX - grab.x)),
+        y: Math.min(innerHeight - rect.height, Math.max(0, moveEvent.clientY - grab.y)),
+      };
+    };
+    const stop = () => {
+      removeEventListener('pointermove', follow);
+      removeEventListener('pointerup', stop);
+    };
+    addEventListener('pointermove', follow);
     addEventListener('pointerup', stop);
     event.preventDefault();
   };
@@ -192,49 +218,101 @@
   };
 </script>
 
-<div
-  class="loupe"
-  data-testid="darkroom-loupe"
-  data-status={status}
-  data-frame={frame ? `${frame.width}x${frame.height}` : ''}
-  data-region={region ? `${region.x},${region.y},${region.width},${region.height}` : ''}
-  data-drawn={drawn ? `${drawn.x},${drawn.y},${drawn.width},${drawn.height}` : ''}
-  data-frames={frames}
->
-  <button
-    type="button"
-    class="view"
-    bind:this={view}
-    disabled={!region}
-    aria-label={$t('darkroom_loupe_pan')}
-    data-keys="ArrowLeft ArrowRight ArrowUp ArrowDown"
-    onpointerdown={drag}
-    {onkeydown}
+{#if room.loupe.open}
+  <div
+    class="loupe"
+    bind:this={panel}
+    role="dialog"
+    aria-label={$t('darkroom_loupe')}
+    style:left={room.loupe.at ? `${room.loupe.at.x}px` : null}
+    style:top={room.loupe.at ? `${room.loupe.at.y}px` : null}
+    data-testid="darkroom-loupe"
+    data-status={status}
+    data-frame={frame ? `${frame.width}x${frame.height}` : ''}
+    data-region={region ? `${region.x},${region.y},${region.width},${region.height}` : ''}
+    data-drawn={drawn ? `${drawn.x},${drawn.y},${drawn.width},${drawn.height}` : ''}
+    data-frames={frames}
   >
-    <canvas bind:this={canvas} style:transform={`translate(${offset.x}px, ${offset.y}px)`}></canvas>
-  </button>
-  <p class="caption">
-    {#if status === 'waiting'}
-      {$t('darkroom_loupe_unavailable')}
-    {:else if status === 'failed'}
-      {$t('darkroom_loupe_failed')}
-    {:else if status === 'scaled'}
-      {$t('darkroom_loupe_scaled')}
-    {:else if region}
-      {$t('darkroom_loupe_caption', { values: { x: region.x, y: region.y } })}
-    {/if}
-  </p>
-</div>
+    <header>
+      <button type="button" class="title" aria-label={$t('darkroom_loupe_move')} onpointerdown={move}>
+        {$t('darkroom_loupe')}
+      </button>
+      <button
+        type="button"
+        class="close"
+        aria-label={$t('darkroom_loupe_close')}
+        onclick={() => (room.loupe.open = false)}>×</button
+      >
+    </header>
+    <button
+      type="button"
+      class="view"
+      bind:this={view}
+      disabled={!region}
+      aria-label={$t('darkroom_loupe_pan')}
+      data-keys="ArrowLeft ArrowRight ArrowUp ArrowDown"
+      onpointerdown={drag}
+      {onkeydown}
+    >
+      <canvas bind:this={canvas} style:transform={`translate(${offset.x}px, ${offset.y}px)`}></canvas>
+    </button>
+    <p class="caption">
+      {#if status === 'waiting'}
+        {$t('darkroom_loupe_unavailable')}
+      {:else if status === 'failed'}
+        {$t('darkroom_loupe_failed')}
+      {:else if status === 'scaled'}
+        {$t('darkroom_loupe_scaled')}
+      {:else if region}
+        {$t('darkroom_loupe_caption', { values: { x: region.x, y: region.y } })}
+      {/if}
+    </p>
+  </div>
+{/if}
 
 <style>
   .loupe {
-    padding-top: 8px;
+    position: fixed;
+    right: 340px;
+    bottom: 120px;
+    z-index: 20;
+    width: 300px;
+    padding: 6px 8px 8px;
+    border-radius: var(--r-sm);
+    background: var(--panel, rgb(20 20 20 / 0.94));
+    box-shadow:
+      0 8px 24px rgb(0 0 0 / 0.45),
+      inset 0 0 0 1px var(--line-strong);
+  }
+  .loupe[style*='left'] {
+    right: auto;
+    bottom: auto;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .title {
+    flex: 1;
+    text-align: left;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: move;
+    touch-action: none;
+  }
+  .close {
+    padding: 0 6px;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
   }
   .view {
     display: grid;
     place-items: center;
     width: 100%;
-    height: 190px;
+    height: 220px;
     overflow: hidden;
     border-radius: var(--r-sm);
     background: var(--raised);

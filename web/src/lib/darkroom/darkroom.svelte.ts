@@ -1,7 +1,8 @@
 // Immich fork: the editor's state for one session. The edit being made, the history of steps
 // (edits and culling, undone in one order), compare and the shown panels. The edit model owns the
 // edit's shape; this owns what the editor does with it.
-import { FIT, stepped, type Size, type View } from '#lib/darkroom/zoom.ts';
+import { LOUPE_FIRST_MS } from '#lib/darkroom/detail-region.ts';
+import { FIT, stepped, type Point, type Size, type View } from '#lib/darkroom/zoom.ts';
 import { PANEL_PART_NAMES, type Edit, type PanelPartName, type Part, type PartName } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
@@ -72,6 +73,18 @@ export class Darkroom {
   comparing = $state(false);
   /** The stage and full-size frame the zoom is of, in device pixels, as the preview last measured them. */
   zoomSpace: { stage: Size; frame: Size } | null = null;
+  /**
+  The floating 1:1 loupe: whether it is open, the point of the frame it looks at (0–1 across and
+  down, placed with its marker on the photo), and where its panel sits (CSS pixels; null for its corner).
+  */
+  loupe = $state<{ open: boolean; centre: Point; at: Point | null }>({
+    open: false,
+    centre: { x: 0.5, y: 0.5 },
+    at: null,
+  });
+  /** The request the loupe last drew (or failed to), and who waits for it. */
+  #loupeDrawn: string | null = null;
+  #loupeWaiting: { key: string; resolve: () => void }[] = [];
   /** Where the split sits, 0–1 across the photo. */
   split = $state(0.5);
   panelsHidden = $state(false);
@@ -114,6 +127,10 @@ export class Darkroom {
     if (!this.#dragFrom) {
       this.#dragFrom = clone(this.edit);
       this.dragging = true;
+    }
+    // Sharpening and noise reduction show at one to one: using one opens the loupe.
+    if (part === 'detail') {
+      this.loupe.open = true;
     }
     (this.edit.parts[part] as Record<string, unknown>)[key] = value;
   }
@@ -241,6 +258,34 @@ export class Darkroom {
     while (this.steps.length < count && this.undone.length > 0) {
       await this.redo();
     }
+  }
+
+  /** The loupe has drawn this request (JSON), or given up on it: whoever waits for it goes on. */
+  loupeDrew(key: string) {
+    this.#loupeDrawn = key;
+    const done = this.#loupeWaiting.filter((waiting) => waiting.key === key);
+    this.#loupeWaiting = this.#loupeWaiting.filter((waiting) => waiting.key !== key);
+    for (const waiting of done) {
+      waiting.resolve();
+    }
+  }
+
+  /**
+  Resolves once the loupe has drawn this request (JSON), at once when it is closed or already has,
+  and after LOUPE_FIRST_MS at the latest: a detail change shows in the loupe before the preview.
+  */
+  loupeFirst(key: string): Promise<void> {
+    if (!this.loupe.open || this.#loupeDrawn === key) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const waiting = { key, resolve };
+      this.#loupeWaiting.push(waiting);
+      setTimeout(() => {
+        this.#loupeWaiting = this.#loupeWaiting.filter((other) => other !== waiting);
+        resolve();
+      }, LOUPE_FIRST_MS);
+    });
   }
 
   /** `+` and `-`: the next zoom step in or out, about the photo's centre. */

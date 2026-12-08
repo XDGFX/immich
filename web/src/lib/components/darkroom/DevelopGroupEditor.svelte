@@ -9,7 +9,6 @@
   import { t, type Translations } from 'svelte-i18n';
   import ColourMixer from './ColourMixer.svelte';
   import CurveEditor from './CurveEditor.svelte';
-  import DetailLoupe from './DetailLoupe.svelte';
   import HalationControls from './HalationControls.svelte';
 
   let {
@@ -84,7 +83,16 @@
 {:else if editor === 'halation'}
   <HalationControls {room} {disabled} />
 {:else if editor === 'loupe'}
-  <DetailLoupe {room} {source} active={room.open.detail && !room.panelsHidden} />
+  <button
+    type="button"
+    class="loupe-toggle"
+    aria-pressed={room.loupe.open}
+    disabled={!source}
+    data-testid="darkroom-loupe-toggle"
+    onclick={() => (room.loupe.open = !room.loupe.open)}
+  >
+    {$t('darkroom_loupe_toggle')}
+  </button>
 {/if}
 
 <style>
@@ -103,5 +111,17 @@
     background: var(--raised);
     color: var(--ink);
     box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .loupe-toggle {
+    margin: 8px 0 2px;
+    padding: 4px 10px;
+    border-radius: var(--r-sm);
+    background: var(--raised);
+    color: var(--ink);
+    font-size: 12.5px;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .loupe-toggle[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1px var(--ink);
   }
 </style>
