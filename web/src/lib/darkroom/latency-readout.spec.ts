@@ -77,4 +77,19 @@ describe('LatencyReadout', () => {
       }),
     ).toBe('input→first 53 ms, →settled 120 ms · webgpu · 10×8 · develop 30 · present 4');
   });
+
+  it('says a change came before the first frame, instead of an unknown backend and an empty size', () => {
+    expect(
+      formatLine({
+        first: 893,
+        settled: 893,
+        backend: '?',
+        width: 0,
+        height: 0,
+        develop: null,
+        scene: 0,
+        present: null,
+      }),
+    ).toBe('input→first 893 ms, →settled 893 ms · before the first frame');
+  });
 });

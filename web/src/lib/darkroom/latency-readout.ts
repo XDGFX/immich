@@ -22,8 +22,13 @@ export type ChangeLine = {
 
 export const formatLine = (line: ChangeLine) => {
   const step = (name: string, value: number | null) => (value === null ? '' : ` · ${name} ${Math.round(value)}`);
+  const timing = `input→first ${Math.round(line.first)} ms, →settled ${Math.round(line.settled)} ms`;
+  // A change made before the engine had a frame: there is no backend or size to report yet.
+  if (line.width === 0 || line.height === 0) {
+    return `${timing} · before the first frame`;
+  }
   return (
-    `input→first ${Math.round(line.first)} ms, →settled ${Math.round(line.settled)} ms · ${line.backend} · ` +
+    `${timing} · ${line.backend} · ` +
     `${line.width}×${line.height}${step('develop', line.develop)}${step('scene', line.scene)}${step('present', line.present)}`
   );
 };

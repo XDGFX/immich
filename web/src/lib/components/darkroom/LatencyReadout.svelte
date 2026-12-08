@@ -53,10 +53,12 @@
 {/if}
 
 <style>
+  /* Top left, under the Before and After tags and clear of the side-by-side captions, the loupe
+     and the engine notice along the bottom. */
   .readout {
     position: absolute;
     left: 24px;
-    bottom: 24px;
+    top: 56px;
     z-index: 2;
     max-width: min(640px, calc(100% - 48px));
     padding: 6px 10px;
@@ -68,11 +70,10 @@
       monospace;
     pointer-events: none;
   }
+  /* Wrapped, not cut: the figures at a line's end are the ones looked for. */
   p {
     margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .gpu {
     color: var(--muted);
