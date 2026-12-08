@@ -73,6 +73,19 @@ import { encodePreview } from './canvas-encoder.js'
 import { loadStockIndex } from "./stock-index.js";
 export { loadStockIndex } from "./stock-index.js";
 
+// Immich fork: per photograph, the sources the last few whole frames metered, by the scene they were
+// of, shared by every session (the preview's, the 1:1 view's, compare's).
+const wholeMeters = new WeakMap()
+const WHOLE_METERS_KEPT = 3
+const keptMeter = (image, key) => wholeMeters.get(image)?.get(key) ?? null
+const keepMeter = (image, key, source) => {
+  const kept = wholeMeters.get(image) ?? new Map()
+  kept.delete(key)
+  kept.set(key, source)
+  while (kept.size > WHOLE_METERS_KEPT) kept.delete(kept.keys().next().value)
+  wholeMeters.set(image, kept)
+}
+
 const sameCrop = (a, b) => a.every((point, i) => point.every((v, c) => v === b[i][c]))
 // The size to convert a video frame to when the edit leaves its geometry alone.
 // `rawSource` would then only scale the whole frame, sampling it where the video
@@ -848,8 +861,13 @@ export class RenderSession {
           (controls.localTone && (controls.highlights || controls.shadows)) ||
           (edit.selective?.localTone &&
             (edit.selective.params.highlights || edit.selective.params.shadows)))
+        // Immich fork: a viewport meters what the last whole frame of this photograph and scene
+        // metered (wholeMeters), so tone does not move when the view zooms in; the 640 px frame
+        // below only when there is none.
+        const meterKey = JSON.stringify([edit.immich ?? null, edit.negative ?? null, cropMode, videoTime ?? null])
+        const fitMeter = viewport ? keptMeter(image, meterKey) : null
         const meter =
-          viewport && needsMeter
+          viewport && needsMeter && !fitMeter
             ? await this.source(
                 image,
                 edit,
@@ -863,15 +881,16 @@ export class RenderSession {
             : prepared
         if (!meter || stale()) return null
         // Immich fork: the meter reads the frame after our pass, as the Linux host's does.
-        const meterScene = meter === prepared ? scene(whole) : scene(await geometryFramed(meter.source))
+        const meterScene = fitMeter ?? (meter === prepared ? scene(whole) : scene(await geometryFramed(meter.source)))
         // A viewport that meters nothing reads no meter: never the scene pass over its whole frame,
         // which for a region of a cropped frame does not exist beyond the region's margin.
-        const meterSource = !detail || (viewport && !needsMeter)
+        const meterSource = fitMeter ?? (!detail || (viewport && !needsMeter)
           ? meterScene
           : meter === prepared && !region
             ? source
-            : await passed(meterScene)
+            : await passed(meterScene))
         if (!meterSource || stale()) return null
+        if (!viewport) keepMeter(image, meterKey, meterSource)
         const selected = edit.stock === null ? null : stage
         const pack = dynamic
           ? parsePack(
