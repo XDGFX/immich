@@ -265,6 +265,24 @@ test.describe('darkroom develop controls', () => {
     });
   });
 
+  test('the scopes say they wait for the first frame, then show clipping beneath every scope but the vectorscope', async ({
+    page,
+    app,
+  }) => {
+    await serveStandInEngine(page, { frame: FRAME, filmHalation: FILM_HALATION, openMs: 2500 });
+    await openEditor(page, app);
+    const scopes = page.getByTestId('darkroom-scopes');
+    await expect(scopes.getByTestId('darkroom-scope-waiting')).toBeVisible();
+    await expect(scopes.getByTestId('darkroom-scope-clipping')).toHaveCount(0);
+
+    await expect(scopes.getByTestId('darkroom-scope-waiting')).toHaveCount(0, { timeout: 15_000 });
+    await expect(scopes.getByTestId('darkroom-scope-clipping')).toBeVisible();
+    await scopes.getByRole('radio', { name: 'darkroom_scope_vectorscope' }).click();
+    await expect(scopes.getByTestId('darkroom-scope-clipping')).toHaveCount(0);
+    await scopes.getByRole('radio', { name: 'darkroom_scope_waveform' }).click();
+    await expect(scopes.getByTestId('darkroom-scope-clipping')).toBeVisible();
+  });
+
   test.describe('the colour mixer', () => {
     test("shows Lightroom's eight bands for hue, saturation and luminance, each with its own values, and renders and saves them", async ({
       page,

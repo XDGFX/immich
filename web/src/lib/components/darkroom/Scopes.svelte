@@ -1,6 +1,6 @@
 <script lang="ts">
   // Immich fork: the scopes, drawn from the preview's pixels, with the share of clipped shadows and
-  // highlights in the bottom corners.
+  // highlights beneath them (not for the vectorscope, which shows no brightness).
   import {
     SCOPE_SAMPLES,
     clipping,
@@ -22,6 +22,49 @@
   const clipped = $derived(frame ? clipping(frame) : undefined);
 
   const CHANNELS = ['rgb(232 80 64 / 0.75)', 'rgb(96 200 110 / 0.75)', 'rgb(90 130 235 / 0.75)'];
+  const SCALE = 'rgb(255 255 255 / 0.12)';
+  /** Each sample adds this much: enough to see a lone sample, short of whiting out a dense one. */
+  const HIT = 10;
+  /** The skin-tone line: skin of any shade lies near this hue, about 123° on the Cb/Cr plane. */
+  const SKIN_DEGREES = 123;
+
+  /** Faint lines at a quarter, half and three quarters of the waveform's height. */
+  const drawWaveformScale = (context: CanvasRenderingContext2D) => {
+    context.strokeStyle = SCALE;
+    context.lineWidth = 1;
+    for (const share of [0.25, 0.5, 0.75]) {
+      const y = Math.round(HEIGHT * share) + 0.5;
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(WIDTH, y);
+      context.stroke();
+    }
+  };
+
+  /** Rings at half and full saturation, the axes, and the skin-tone line. */
+  const drawGraticule = (context: CanvasRenderingContext2D) => {
+    const radius = HEIGHT / 2 - 2;
+    const [cx, cy] = [WIDTH / 2, HEIGHT / 2];
+    context.strokeStyle = SCALE;
+    context.lineWidth = 1;
+    for (const share of [0.5, 1]) {
+      context.beginPath();
+      context.arc(cx, cy, radius * share, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.beginPath();
+    context.moveTo(cx - radius, cy);
+    context.lineTo(cx + radius, cy);
+    context.moveTo(cx, cy - radius);
+    context.lineTo(cx, cy + radius);
+    context.stroke();
+    const angle = (SKIN_DEGREES * Math.PI) / 180;
+    context.strokeStyle = 'rgb(232 170 130 / 0.45)';
+    context.beginPath();
+    context.moveTo(cx, cy);
+    context.lineTo(cx + Math.cos(angle) * radius, cy - Math.sin(angle) * radius);
+    context.stroke();
+  };
 
   const drawHistogram = (context: CanvasRenderingContext2D, data: Pixels) => {
     const bins = histogram(data);
@@ -57,12 +100,13 @@
         const out = (row * WIDTH + column) * 4;
         const channels = parade ? [lane] : [0, 1, 2];
         for (const channel of channels) {
-          image.data[out + channel] = Math.min(255, image.data[out + channel] + 24);
+          image.data[out + channel] = Math.min(255, image.data[out + channel] + HIT);
         }
         image.data[out + 3] = 255;
       }
     }
     context.putImageData(image, 0, 0);
+    drawWaveformScale(context);
   };
 
   /** Chroma as a scatter about the centre: hue is the angle, saturation the distance. */
@@ -77,12 +121,13 @@
       const x = Math.round(WIDTH / 2 + cb * 2 * radius);
       const y = Math.round(HEIGHT / 2 - cr * 2 * radius);
       const out = (y * WIDTH + x) * 4;
-      image.data[out] = Math.min(255, image.data[out] + 30);
-      image.data[out + 1] = Math.min(255, image.data[out + 1] + 30);
-      image.data[out + 2] = Math.min(255, image.data[out + 2] + 30);
+      image.data[out] = Math.min(255, image.data[out] + HIT);
+      image.data[out + 1] = Math.min(255, image.data[out + 1] + HIT);
+      image.data[out + 2] = Math.min(255, image.data[out + 2] + HIT);
       image.data[out + 3] = 255;
     }
     context.putImageData(image, 0, 0);
+    drawGraticule(context);
   };
 
   $effect(() => {
@@ -112,7 +157,7 @@
   });
 </script>
 
-<div class="scopes" data-scope={kind}>
+<div class="scopes" data-scope={kind} data-testid="darkroom-scopes">
   <div class="picker">
     <SegControl
       label={$t('darkroom_scope')}
@@ -128,6 +173,9 @@
   </div>
   <div class="screen">
     <canvas bind:this={canvas} width={WIDTH} height={HEIGHT}></canvas>
+    {#if !frame}
+      <span class="waiting" data-testid="darkroom-scope-waiting">{$t('darkroom_scope_waiting')}</span>
+    {/if}
     {#if frame}
       <!-- The values read are the frame's own: Display P3, or sRGB where the browser has no P3 (Firefox). -->
       <span class="readout space" data-testid="scope-color-space" title={$t('darkroom_scope_space')}>
@@ -136,15 +184,17 @@
           : $t('darkroom_scope_space_p3')}
       </span>
     {/if}
-    {#if clipped}
-      <span class="readout shadows" class:clipped={clipped.shadows > 0} title={$t('darkroom_clipped_shadows')}>
-        {formatShare(clipped.shadows)}
-      </span>
-      <span class="readout highlights" class:clipped={clipped.highlights > 0} title={$t('darkroom_clipped_highlights')}>
-        {formatShare(clipped.highlights)}
-      </span>
-    {/if}
   </div>
+  {#if clipped && kind !== 'vectorscope'}
+    <p class="clipping" data-testid="darkroom-scope-clipping">
+      <span class:clipped={clipped.shadows > 0} title={$t('darkroom_clipped_shadows')}>
+        {$t('darkroom_scope_clipped_shadows', { values: { share: formatShare(clipped.shadows) } })}
+      </span>
+      <span class:clipped={clipped.highlights > 0} title={$t('darkroom_clipped_highlights')}>
+        {$t('darkroom_scope_clipped_highlights', { values: { share: formatShare(clipped.highlights) } })}
+      </span>
+    </p>
+  {/if}
 </div>
 
 <style>
@@ -152,10 +202,12 @@
     padding: 14px var(--pad);
     border-bottom: 1px solid var(--line);
   }
+  /* Four equal options inside the panel's 296 px, padding included. */
   .picker :global(.seg) {
-    --w: 74px;
+    --w: 72px;
     --h: 24px;
     margin-bottom: 10px;
+    font-size: 12px;
   }
   .screen {
     position: relative;
@@ -176,14 +228,24 @@
     font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
-  .readout.clipped {
+  .waiting {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .clipping {
+    display: flex;
+    justify-content: space-between;
+    margin: 6px 0 0;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .clipping .clipped {
     color: var(--accent);
-  }
-  .shadows {
-    left: 6px;
-  }
-  .highlights {
-    right: 6px;
   }
   .space {
     top: 4px;
