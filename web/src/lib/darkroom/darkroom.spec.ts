@@ -1,4 +1,5 @@
 import { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
+import { FIT } from '#lib/darkroom/zoom.ts';
 import { newEdit } from '@immich/edit-model';
 
 const label = { key: 'darkroom_step_slider' } as const;
@@ -116,5 +117,24 @@ describe('Darkroom modes', () => {
     expect(room.leaveMode()).toBe(true);
     expect(room.compare).toBe('edit');
     expect(room.leaveMode()).toBe(false);
+  });
+
+  it('goes back to fit from a zoom before it reports nothing left to leave', () => {
+    const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
+    room.view = { zoom: 1, centre: { x: 0.3, y: 0.6 } };
+
+    expect(room.leaveMode()).toBe(true);
+    expect(room.view).toBe(FIT);
+    expect(room.leaveMode()).toBe(false);
+  });
+
+  it('steps the zoom within the space the preview measured, and not before it has', () => {
+    const room = new Darkroom(newEdit({ id: 'e', name: 'n' }), { key: 'original', newId: 'e' });
+    room.zoomStep(1);
+    expect(room.view).toBe(FIT);
+
+    room.zoomSpace = { stage: { width: 2000, height: 1000 }, frame: { width: 6000, height: 4000 } };
+    room.zoomStep(1);
+    expect(room.view.zoom).toBe(0.5);
   });
 });

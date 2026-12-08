@@ -7,7 +7,8 @@ import type { Page } from '@playwright/test';
 // browser bundle"), draws nothing, and records what it is asked on window.__engine.
 
 export type Region = { x: number; y: number; width: number; height: number };
-export type Render = { request: EngineRequest; region: Region | null };
+/** `scale`: the frame a region is of, as a share of full size. */
+export type Render = { request: EngineRequest; region: Region | null; scale: number; maxEdge: number | null };
 
 /** What the stand-in recorded, in the order it was asked. */
 export type Recorded = {
@@ -82,7 +83,7 @@ export const standInEngine = ({
   export const render = async (session, image, request, options = {}) => {
     const region = options.region ?? null;
     recorded.requests.push(request);
-    recorded.renders.push({ request, region });
+    recorded.renders.push({ request, region, scale: options.scale ?? 1, maxEdge: options.maxEdge ?? null });
     if (region && recorded.delay) {
       await new Promise((resolve) => setTimeout(resolve, recorded.delay));
     }

@@ -6,6 +6,7 @@
   import { type Control } from '#lib/darkroom/controls.ts';
   import { CropSession } from '#lib/darkroom/crop-mode.svelte.ts';
   import { applyCull, cullForKey, type CullChange } from '#lib/darkroom/culling.ts';
+  import { FIT } from '#lib/darkroom/zoom.ts';
   import {
     Darkroom,
     type CompareMode,
@@ -657,6 +658,10 @@
         case 'z': {
           return () => void (event.shiftKey ? room.redo() : room.undo());
         }
+        // Fotufilm's 0 to fit, with ⌘ or Ctrl: 0 alone clears the rating, as in Lightroom.
+        case '0': {
+          return () => (room.view = FIT);
+        }
         case 's': {
           return event.shiftKey ? () => sync?.openDialog() : () => void save();
         }
@@ -697,6 +702,17 @@
       }
       case '\\': {
         return () => (room.showingBefore = !room.showingBefore);
+      }
+      case '+':
+      case '=': {
+        return inInput ? undefined : () => room.zoomStep(1);
+      }
+      case '-': {
+        return inInput ? undefined : () => room.zoomStep(-1);
+      }
+      // Held, the photo shows unedited (Fotufilm's Space); keyup lets go.
+      case ' ': {
+        return event.repeat || room.mode !== 'develop' ? undefined : () => (room.comparing = true);
       }
       case 'y':
       case 'Y': {
@@ -779,7 +795,15 @@
     (darkroom!.edit.parts[control.part] as Record<string, unknown>)[control.key] as number;
 </script>
 
-<svelte:window onkeydowncapture={onkeydown} />
+<svelte:window
+  onkeydowncapture={onkeydown}
+  onkeyupcapture={(event) => {
+    if (event.key === ' ' && darkroom?.comparing) {
+      event.preventDefault();
+      darkroom.comparing = false;
+    }
+  }}
+/>
 
 {#snippet maskStage()}
   {#if darkroom && masking}<MaskStage {darkroom} {masking} />{/if}

@@ -17,9 +17,11 @@ export const renderRegion = async (
   request: EngineRequest,
   region: EngineRegion,
   fallbackEdge: number,
+  /** The region is of the frame at this scale of full size. */
+  scale = 1,
 ): Promise<RegionRender> => {
   try {
-    return { ...(await engine.render(session, image, request, { region })), scaled: false };
+    return { ...(await engine.render(session, image, request, { region, scale })), scaled: false };
   } catch (error) {
     if (!needsWholeFrame(error)) {
       throw error;
@@ -27,8 +29,8 @@ export const renderRegion = async (
   }
   const whole = await engine.render(session, image, request, { maxEdge: fallbackEdge });
   const frame = engine.frameSize(image, request);
-  const sx = whole.width / frame.width;
-  const sy = whole.height / frame.height;
+  const sx = whole.width / (frame.width * scale);
+  const sy = whole.height / (frame.height * scale);
   const canvas = document.createElement('canvas');
   canvas.width = region.width;
   canvas.height = region.height;

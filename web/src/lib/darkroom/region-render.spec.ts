@@ -56,6 +56,16 @@ describe('renderRegion', () => {
     expect([...result.pixels.slice(0, 4)]).toEqual([0, 0, 255, 255]);
   });
 
+  it("finds a region of the frame at a scale in the whole frame by that scale's size", async () => {
+    const stand = engine(Object.assign(new Error('grids'), { wholeFrame: true }));
+    // At half scale the frame is 200 x 100: x 90 to 110 straddles its middle, red then blue.
+    const result = await renderRegion(stand, null, null, request, { x: 90, y: 25, width: 20, height: 10 }, 100, 0.5);
+
+    const at = (x: number) => [...result.pixels.slice((5 * 20 + x) * 4, (5 * 20 + x) * 4 + 4)];
+    expect(at(2)).toEqual([255, 0, 0, 255]);
+    expect(at(17)).toEqual([0, 0, 255, 255]);
+  });
+
   it('passes on any other failure', async () => {
     const stand = engine(new Error('lost the device'));
 

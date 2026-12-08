@@ -8,8 +8,23 @@
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
   import { PreviewRenderer, fitEdge, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
+  import { renderRegion } from '#lib/darkroom/region-render.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import { mark } from '#lib/darkroom/timing.ts';
+  import {
+    FIT,
+    HOLD_MS,
+    PRESS_SLOP,
+    fitZoom,
+    panned,
+    placement,
+    pressKind,
+    toggled,
+    viewRegion,
+    zoomedTo,
+    type Region,
+    type Size,
+  } from '#lib/darkroom/zoom.ts';
   import { giveCameraProfile, isCameraProfileError, supportsCameraProfiles } from '#lib/engine/camera-profile.ts';
   import {
     ENGINE_API_VERSION,
@@ -25,16 +40,19 @@
   import { getFotufilmCameraProfileQuery, getFotufilmLensProfileQuery } from '#lib/queries/fotufilm.query.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import {
+    defaultParts,
     lensProfileInUse,
     lensProfileOf,
     lensToRender,
     toEngineRequest,
+    type Edit,
+    type EngineRequest,
     type LensPart,
     type LensProfile,
     type OriginalLens,
   } from '@immich/edit-model';
   import { AssetMediaSize, type AssetResponseDto } from '@immich/sdk';
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { t } from 'svelte-i18n';
 
   let {
@@ -279,6 +297,241 @@
     }
   });
 
+  // Zoom (zoom.ts). Only the plain edit view in develop mode zooms; crop and masking keep their own
+  // pointers. A zoomed view shows the fitted frame scaled, and over it the region it shows developed
+  // at its scale, once the view has rested PAN_REST_MS.
+  const PAN_REST_MS = 120;
+  let viewport = $state<HTMLElement>();
+  let stageSize = $state.raw<Size>({ width: 0, height: 0 });
+  const ratio = () => globalThis.devicePixelRatio || 1;
+  const zoomable = $derived(
+    status === 'ready' && darkroom.mode === 'develop' && darkroom.compare === 'edit' && !darkroom.showingBefore,
+  );
+  /** The full-size frame the edit renders: what the zoom is of. */
+  const fullFrame = $derived(
+    status === 'ready' && engine ? engine.frameSize(image, requestFor($state.snapshot(darkroom.edit))) : undefined,
+  );
+  const zoomed = $derived(zoomable && darkroom.view.zoom !== null && !!fullFrame && stageSize.width > 0);
+  /** The frame's box on the stage while zoomed, CSS pixels. */
+  const box = $derived.by(() => {
+    if (!zoomed) {
+      return null;
+    }
+    const placed = placement(darkroom.view, stageSize, fullFrame!);
+    return {
+      left: placed.left / ratio(),
+      top: placed.top / ratio(),
+      width: placed.width / ratio(),
+      height: placed.height / ratio(),
+    };
+  });
+  const wantedRegion = $derived(zoomed ? viewRegion(darkroom.view, stageSize, fullFrame!) : null);
+
+  $effect(() => {
+    if (!viewport) {
+      return;
+    }
+    const element = viewport;
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      stageSize = { width: rect.width * ratio(), height: rect.height * ratio() };
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    darkroom.zoomSpace = fullFrame && stageSize.width > 0 ? { stage: stageSize, frame: fullFrame } : null;
+  });
+
+  $effect(() => {
+    if (!zoomable && untrack(() => darkroom.view) !== FIT) {
+      darkroom.view = FIT;
+    }
+  });
+
+  /** A session of its own: renders on one session overtake each other. */
+  let zoomSession: unknown;
+  let regionCanvas = $state<HTMLCanvasElement>();
+  let regionDrawn = $state.raw<{ region: Region; scale: number; scaled: boolean }>();
+  let regionAsked = 0;
+  const regionShown = $derived(
+    !!wantedRegion && !!regionDrawn && regionDrawn.scale === wantedRegion.scale && !darkroom.comparing,
+  );
+
+  const renderAt = async (on: unknown, request: EngineRequest, wanted: { region: Region; scale: number }) =>
+    renderRegion(engine!, on, image, request, wanted.region, fullEdge(), wanted.scale);
+
+  $effect(() => {
+    const wanted = wantedRegion;
+    const request = requestFor($state.snapshot(darkroom.hover ?? darkroom.edit));
+    void gpuReady;
+    if (!wanted || status !== 'ready') {
+      return;
+    }
+    const timer = setTimeout(() => {
+      const asked = ++regionAsked;
+      zoomSession ??= engine!.createSession({ onGpuReady: () => (gpuReady += 1) });
+      mark('zoom:render', { ...wanted.region, scale: wanted.scale });
+      renderAt(zoomSession, request, wanted)
+        .then((result) => {
+          mark('zoom:rendered');
+          if (asked !== regionAsked || !regionCanvas) {
+            return;
+          }
+          regionCanvas.width = result.width;
+          regionCanvas.height = result.height;
+          regionCanvas.getContext('2d', hasP3Canvas() ? { colorSpace: 'display-p3' } : undefined)?.drawImage(result.canvas, 0, 0);
+          regionDrawn = { ...wanted, scaled: result.scaled };
+        })
+        .catch((error: unknown) => {
+          if (!(error as { superseded?: boolean })?.superseded) {
+            console.warn('[darkroom] the zoomed view failed', error);
+          }
+        });
+    }, PAN_REST_MS);
+    return () => clearTimeout(timer);
+  });
+
+  /** Where a drawn region sits in the frame's box, as percentages. */
+  const regionPlace = (drawn: { region: Region; scale: number }) => {
+    const width = fullFrame!.width * drawn.scale;
+    const height = fullFrame!.height * drawn.scale;
+    return {
+      left: `${(drawn.region.x / width) * 100}%`,
+      top: `${(drawn.region.y / height) * 100}%`,
+      width: `${(drawn.region.width / width) * 100}%`,
+      height: `${(drawn.region.height / height) * 100}%`,
+    };
+  };
+
+  // Compare (a press held, or Space): the photo unedited, its crop, turns and lens kept so the pixels
+  // line up, every other part at its default. Developed ahead, once for each view and zoom, and kept.
+  const UNEDITED_AHEAD_MS = 300;
+  let uneditedSession: unknown;
+  let unedited = $state.raw<{ key: string; canvas: HTMLCanvasElement }>();
+  let uneditedRegion = $state.raw<{ key: string; canvas: HTMLCanvasElement; region: Region; scale: number }>();
+  const uneditedOf = (edit: Edit): Edit => ({
+    ...edit,
+    parts: { ...defaultParts(), crop: edit.parts.crop, lens: edit.parts.lens },
+  });
+
+  $effect(() => {
+    const request = requestFor(uneditedOf($state.snapshot(darkroom.edit) as Edit));
+    const wanted = wantedRegion;
+    const comparing = darkroom.comparing;
+    if (status !== 'ready' || darkroom.dragging || !zoomable) {
+      return;
+    }
+    const fitKey = JSON.stringify([request, fullEdge()]);
+    const regionKey = wanted ? JSON.stringify([request, wanted]) : null;
+    const due = untrack(() => unedited?.key !== fitKey || (regionKey !== null && uneditedRegion?.key !== regionKey));
+    if (!due) {
+      return;
+    }
+    const timer = setTimeout(
+      async () => {
+        uneditedSession ??= engine!.createSession();
+        try {
+          if (untrack(() => unedited?.key) !== fitKey) {
+            const result = await engine!.render(uneditedSession, image, request, { maxEdge: fullEdge() });
+            unedited = { key: fitKey, canvas: result.canvas };
+          }
+          if (wanted && regionKey && untrack(() => uneditedRegion?.key) !== regionKey) {
+            const result = await renderAt(uneditedSession, request, wanted);
+            uneditedRegion = { key: regionKey, canvas: result.canvas, ...wanted };
+          }
+        } catch (error) {
+          if (!(error as { superseded?: boolean })?.superseded) {
+            console.warn('[darkroom] the unedited view failed', error);
+          }
+        }
+      },
+      comparing ? 0 : UNEDITED_AHEAD_MS,
+    );
+    return () => clearTimeout(timer);
+  });
+
+  const showUnedited = $derived(zoomable && darkroom.comparing && !!unedited);
+
+  // A press on the photo: a click toggles fit and 100% at the point, a drag pans a zoomed view, and a
+  // press held HOLD_MS without moving compares until it is let go (and does not zoom).
+  const pointAt = (event: { clientX: number; clientY: number }) => {
+    const rect = viewport!.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * ratio(), y: (event.clientY - rect.top) * ratio() };
+  };
+
+  const press = (event: PointerEvent) => {
+    if (!zoomable || !fullFrame || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    const target = event.currentTarget as HTMLElement;
+    target.setPointerCapture(event.pointerId);
+    const started = performance.now();
+    const start = { x: event.clientX, y: event.clientY };
+    let last = start;
+    let moved = 0;
+    let held = false;
+    const hold = setTimeout(() => {
+      held = true;
+      darkroom.comparing = true;
+    }, HOLD_MS);
+    const move = (moveEvent: PointerEvent) => {
+      moved = Math.max(moved, Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y));
+      if (moved >= PRESS_SLOP) {
+        clearTimeout(hold);
+        if (!held) {
+          darkroom.view = panned(
+            darkroom.view,
+            (moveEvent.clientX - last.x) * ratio(),
+            (moveEvent.clientY - last.y) * ratio(),
+            stageSize,
+            fullFrame!,
+          );
+        }
+      }
+      last = { x: moveEvent.clientX, y: moveEvent.clientY };
+    };
+    const end = (endEvent: PointerEvent) => {
+      clearTimeout(hold);
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', end);
+      target.removeEventListener('pointercancel', end);
+      if (held) {
+        darkroom.comparing = false;
+      } else if (endEvent.type === 'pointerup' && pressKind(performance.now() - started, moved) === 'click') {
+        darkroom.view = toggled(darkroom.view, pointAt(endEvent), stageSize, fullFrame!);
+      }
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+  };
+
+  /** Pinch (a wheel with Ctrl) or ⌘, Ctrl or Alt with the wheel zooms about the pointer; a plain wheel pans a zoomed view. */
+  const wheel = (element: HTMLElement) => {
+    const onwheel = (event: WheelEvent) => {
+      if (!zoomable || !fullFrame) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        event.preventDefault();
+        // A pinch's deltas are small, a wheel's with a key held large: Fotufilm's /300 for those.
+        const factor = Math.exp(-event.deltaY / (event.ctrlKey && !event.metaKey ? 100 : 300));
+        const zoom = (darkroom.view.zoom ?? fitZoom(stageSize, fullFrame)) * factor;
+        darkroom.view = zoomedTo(darkroom.view, zoom, pointAt(event), stageSize, fullFrame);
+      } else if (darkroom.view.zoom !== null) {
+        event.preventDefault();
+        darkroom.view = panned(darkroom.view, -event.deltaX * ratio(), -event.deltaY * ratio(), stageSize, fullFrame);
+      }
+    };
+    element.addEventListener('wheel', onwheel, { passive: false });
+    return { destroy: () => element.removeEventListener('wheel', onwheel) };
+  };
+
   $effect(() => {
     const opened = darkroom.opened;
     if (status !== 'ready' || beforeOf === opened || (!darkroom.showingBefore && darkroom.compare === 'edit')) {
@@ -339,9 +592,17 @@
 {#snippet view(which: 'before' | 'after')}
   {#if status === 'ready' && which === 'after'}
     <!-- Frames the engine draws on the GPU go to the first; frames it reads back, to the second. -->
-    <canvas class="photo" class:hidden={!presented} data-view={presented ? 'after' : 'after-gpu'} use:presentHere
+    <canvas
+      class="photo"
+      class:hidden={!presented || showUnedited}
+      data-view={presented ? 'after' : 'after-gpu'}
+      use:presentHere
     ></canvas>
-    <canvas class="photo" class:hidden={presented} data-view={presented ? 'after-2d' : 'after'} use:paint={after}
+    <canvas
+      class="photo"
+      class:hidden={presented || showUnedited}
+      data-view={presented ? 'after-2d' : 'after'}
+      use:paint={after}
     ></canvas>
   {:else if status === 'ready'}
     <canvas class="photo" data-view={which} use:paint={before}></canvas>
@@ -406,7 +667,64 @@
       <span class="tag right">{$t('darkroom_after')}</span>
     </div>
   {:else}
-    <div class="single">{@render view('after')}{@render overlay?.()}</div>
+    <div
+      class="single"
+      class:zoomable
+      class:zoomed
+      bind:this={viewport}
+      role="presentation"
+      data-testid="darkroom-viewport"
+      data-zoom={zoomable ? (darkroom.view.zoom ?? 'fit') : ''}
+      data-comparing={showUnedited}
+      data-region={regionShown && regionDrawn
+        ? `${regionDrawn.region.x},${regionDrawn.region.y},${regionDrawn.region.width},${regionDrawn.region.height}@${regionDrawn.scale}`
+        : ''}
+      onpointerdown={press}
+      use:wheel
+    >
+      <div
+        class="frame-box"
+        class:placed={!!box}
+        style:left={box ? `${box.left}px` : null}
+        style:top={box ? `${box.top}px` : null}
+        style:width={box ? `${box.width}px` : null}
+        style:height={box ? `${box.height}px` : null}
+      >
+        {@render view('after')}
+        {#if showUnedited}
+          <canvas class="photo" data-view="unedited" use:paint={unedited?.canvas}></canvas>
+        {/if}
+        {#if box}
+          <canvas
+            class="region"
+            class:hidden={!regionShown}
+            bind:this={regionCanvas}
+            style:left={regionDrawn ? regionPlace(regionDrawn).left : null}
+            style:top={regionDrawn ? regionPlace(regionDrawn).top : null}
+            style:width={regionDrawn ? regionPlace(regionDrawn).width : null}
+            style:height={regionDrawn ? regionPlace(regionDrawn).height : null}
+          ></canvas>
+          {#if showUnedited && uneditedRegion && uneditedRegion.scale === wantedRegion?.scale}
+            <canvas
+              class="region"
+              data-view="unedited-region"
+              use:paint={uneditedRegion.canvas}
+              style:left={regionPlace(uneditedRegion).left}
+              style:top={regionPlace(uneditedRegion).top}
+              style:width={regionPlace(uneditedRegion).width}
+              style:height={regionPlace(uneditedRegion).height}
+            ></canvas>
+          {/if}
+        {/if}
+      </div>
+      {@render overlay?.()}
+      {#if showUnedited}
+        <span class="tag left">{$t('darkroom_unedited')}</span>
+      {/if}
+      {#if regionShown && regionDrawn?.scaled}
+        <p class="notice">{$t('darkroom_zoom_scaled')}</p>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -436,8 +754,38 @@
     max-height: 100%;
     object-fit: contain;
   }
-  .photo.hidden {
+  .photo.hidden,
+  .region.hidden {
     display: none;
+  }
+  .zoomable {
+    cursor: zoom-in;
+  }
+  .zoomable.zoomed {
+    overflow: hidden;
+    cursor: grab;
+  }
+  .zoomable.zoomed:active {
+    cursor: grabbing;
+  }
+  /* At fit the box is not there and the photo lays out as before; zoomed, it is the frame at its zoom. */
+  .frame-box {
+    display: contents;
+  }
+  .frame-box.placed {
+    position: absolute;
+    display: block;
+  }
+  .frame-box.placed .photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+  }
+  .region {
+    position: absolute;
   }
   .split .layer {
     position: absolute;

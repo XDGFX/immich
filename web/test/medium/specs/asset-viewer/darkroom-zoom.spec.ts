@@ -1,0 +1,159 @@
+// Immich fork: the darkroom's photo, zoomed and compared. A click toggles fit and 100% at the clicked
+// point, a drag pans, a pinch (a wheel with Ctrl) zooms about the pointer, a plain wheel pans, and a
+// press held still compares with the photo unedited until it is let go. Against the stand-in engine,
+// which records every render; the zoom's geometry itself is zoom.spec.ts's.
+import { Route } from '#lib/route.ts';
+import { HOLD_MS, MAX_ZOOM, viewRegion } from '#lib/darkroom/zoom.ts';
+import { factory } from '#test/common/factories.ts';
+import { expect, test } from '#test/medium/fixtures.ts';
+import { recorded, regionRenders, useStandInEngine } from '#test/medium/stand-in-engine.ts';
+import { newEdit } from '@immich/edit-model';
+import type { AssetResponseDto } from '@immich/sdk';
+import type { Page } from '@playwright/test';
+
+const FRAME = { width: 6000, height: 4000 };
+
+test.describe('the darkroom photo, zoomed', () => {
+  let photo: AssetResponseDto;
+
+  test.beforeEach(async ({ page, data }) => {
+    photo = factory.asset({ originalFileName: 'IMG_0001.JPG', originalPath: '/photos/IMG_0001.JPG', width: 3000, height: 2000 });
+    data.addAssets([photo]);
+    await useStandInEngine(page, { frame: FRAME });
+  });
+
+  const open = async (page: Page, app: { viewer: { waitForAsset: (asset: AssetResponseDto) => Promise<void> } }) => {
+    await page.goto(Route.viewAsset({ id: photo.id }));
+    await app.viewer.waitForAsset(photo);
+    await page.keyboard.press('e');
+    const viewport = page.getByTestId('darkroom-viewport');
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+    const box = (await viewport.boundingBox())!;
+    const ratio = await page.evaluate(() => devicePixelRatio);
+    const stage = { width: box.width * ratio, height: box.height * ratio };
+    return { viewport, box, ratio, stage, middle: { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
+  };
+
+  test('a click goes to 100% and develops what it shows, at full size; another goes back to fit', async ({
+    page,
+    app,
+  }) => {
+    const { viewport, middle, stage } = await open(page, app);
+
+    await page.mouse.click(middle.x, middle.y);
+
+    await expect(viewport).toHaveAttribute('data-zoom', '1');
+    const expected = viewRegion({ zoom: 1, centre: { x: 0.5, y: 0.5 } }, stage, FRAME)!;
+    await expect.poll(async () => (await regionRenders(page)).at(-1)).toMatchObject({ region: expected.region, scale: 1 });
+    await expect(viewport).toHaveAttribute(
+      'data-region',
+      `${expected.region.x},${expected.region.y},${expected.region.width},${expected.region.height}@1`,
+    );
+
+    await page.mouse.click(middle.x, middle.y);
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+  });
+
+  test('a double-click zooms in and back out, never further', async ({ page, app }) => {
+    const { viewport, middle } = await open(page, app);
+
+    await page.mouse.dblclick(middle.x, middle.y);
+
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+  });
+
+  test('a drag pans a zoomed view, and the region it then shows is developed once it rests', async ({ page, app }) => {
+    const { viewport, middle, ratio, stage } = await open(page, app);
+    await page.mouse.click(middle.x, middle.y);
+    await expect(viewport).toHaveAttribute('data-zoom', '1');
+    await expect.poll(async () => (await regionRenders(page)).length).toBeGreaterThan(0);
+
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x - 100, middle.y - 50, { steps: 8 });
+    await page.mouse.up();
+
+    // Dragged left and up: the view shows what was right and below, 100 and 50 CSS pixels' worth at 100%.
+    const centre = { x: 0.5 + (100 * ratio) / FRAME.width, y: 0.5 + (50 * ratio) / FRAME.height };
+    const expected = viewRegion({ zoom: 1, centre }, stage, FRAME)!;
+    await expect.poll(async () => (await regionRenders(page)).at(-1)?.region).toEqual(expected.region);
+    await expect(viewport).toHaveAttribute('data-zoom', '1');
+  });
+
+  test('a pinch zooms about the pointer, and a plain wheel pans only once zoomed', async ({ page, app }) => {
+    const { viewport, middle } = await open(page, app);
+    await page.mouse.move(middle.x, middle.y);
+
+    await page.mouse.wheel(0, 300);
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -2000);
+    await page.keyboard.up('Control');
+    await expect(viewport).toHaveAttribute('data-zoom', String(MAX_ZOOM));
+
+    const before = (await regionRenders(page)).length;
+    await page.mouse.wheel(0, 200);
+    await expect.poll(async () => (await regionRenders(page)).length).toBeGreaterThan(before);
+  });
+
+  test('+ and - step the zoom; Ctrl+0 fits', async ({ page, app }) => {
+    const { viewport } = await open(page, app);
+
+    await page.keyboard.press('=');
+    await expect(viewport).not.toHaveAttribute('data-zoom', 'fit');
+    await page.keyboard.press('Control+0');
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+  });
+
+  test("a press held still shows the photo unedited, crop kept, until it is let go, and doesn't zoom", async ({
+    page,
+    app,
+  }) => {
+    const { viewport, middle } = await open(page, app);
+    const defaults = newEdit({ id: 'x', name: '' }).parts;
+    const exposure = page
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
+    await exposure.evaluate((input: HTMLInputElement) => {
+      input.value = '1.5';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await expect.poll(async () => (await recorded(page)).renders.at(-1)?.request.light.exposure).toBe(1.5);
+    const edited = (await recorded(page)).renders.length;
+
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.waitForTimeout(HOLD_MS + 100);
+    await expect(viewport).toHaveAttribute('data-comparing', 'true');
+    await expect(viewport.locator('[data-view="unedited"]')).toBeVisible();
+    await page.mouse.up();
+
+    await expect(viewport).toHaveAttribute('data-comparing', 'false');
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+    // Shown from a render of the photo with every adjustment at its default, made after the edit.
+    const { renders } = await recorded(page);
+    const unedited = renders.slice(edited).filter((render) => render.request.light.exposure === defaults.light.exposure);
+    expect(unedited.length).toBeGreaterThan(0);
+  });
+
+  test('Space held compares as well', async ({ page, app }) => {
+    const { viewport } = await open(page, app);
+
+    await page.keyboard.down(' ');
+    await expect(viewport).toHaveAttribute('data-comparing', 'true');
+    await page.keyboard.up(' ');
+    await expect(viewport).toHaveAttribute('data-comparing', 'false');
+  });
+
+  test('crop mode keeps its own pointer: a click there does not zoom', async ({ page, app }) => {
+    const { viewport, middle } = await open(page, app);
+
+    await page.keyboard.press('r');
+    await page.mouse.click(middle.x, middle.y);
+    await page.keyboard.press('Escape');
+
+    await expect(viewport).toHaveAttribute('data-zoom', 'fit');
+  });
+});

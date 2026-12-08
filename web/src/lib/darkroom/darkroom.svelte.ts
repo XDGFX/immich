@@ -1,6 +1,7 @@
 // Immich fork: the editor's state for one session. The edit being made, the history of steps
 // (edits and culling, undone in one order), compare and the shown panels. The edit model owns the
 // edit's shape; this owns what the editor does with it.
+import { FIT, stepped, type Size, type View } from '#lib/darkroom/zoom.ts';
 import { PANEL_PART_NAMES, type Edit, type PanelPartName, type Part, type PartName } from '@immich/edit-model';
 import type { Translations } from 'svelte-i18n';
 
@@ -65,6 +66,12 @@ export class Darkroom {
   compare = $state<CompareMode>('edit');
   /** `\`: the before shown over the edit, in any compare mode. */
   showingBefore = $state(false);
+  /** The photo's zoom and centre (zoom.ts): fit, or zoomed in with a click, a pinch or the zoom keys. */
+  view = $state.raw<View>(FIT);
+  /** A press held on the photo, or Space held: the photo shows unedited, its crop and turns kept. */
+  comparing = $state(false);
+  /** The stage and full-size frame the zoom is of, in device pixels, as the preview last measured them. */
+  zoomSpace: { stage: Size; frame: Size } | null = null;
   /** Where the split sits, 0–1 across the photo. */
   split = $state(0.5);
   panelsHidden = $state(false);
@@ -236,10 +243,21 @@ export class Darkroom {
     }
   }
 
-  /** Esc leaves the before view, then compare, before it closes the editor. False means close. */
+  /** `+` and `-`: the next zoom step in or out, about the photo's centre. */
+  zoomStep(direction: 1 | -1) {
+    if (this.zoomSpace && this.mode === 'develop') {
+      this.view = stepped(this.view, direction, this.zoomSpace.stage, this.zoomSpace.frame);
+    }
+  }
+
+  /** Esc leaves the before view, then compare, then a zoom, before it closes the editor. False means close. */
   leaveMode() {
     if (this.mode !== 'develop') {
       this.mode = 'develop';
+      return true;
+    }
+    if (this.view.zoom !== null) {
+      this.view = FIT;
       return true;
     }
     if (this.showingBefore) {
