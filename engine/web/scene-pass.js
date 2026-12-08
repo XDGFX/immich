@@ -18,6 +18,18 @@ export class ScenePassSuperseded extends Error {
 }
 
 /**
+ * A grid stage (clarity, dehaze, halation) is on, and the frame was made for a region only
+ * (`source.area`), so the grids' rows are not there to read.
+ */
+export class ScenePassNeedsWholeFrame extends Error {
+  constructor() {
+    super('A grid stage needs the whole frame, and this frame was made for a region only.')
+    this.name = 'ScenePassNeedsWholeFrame'
+    this.wholeFrame = true
+  }
+}
+
+/**
  * `send(message, transfer)` posts a message to the pass's worker and resolves to its reply (one
  * reply a message, in order); `decode` turns what a source reads into linear Float32 RGBA of its
  * own (Fotufilm's decodeRGBA: a Float32 read is copied, 8-bit sRGB decoded). Returns
@@ -53,6 +65,9 @@ export function createScenePass(send, decode) {
       let grids
       ;({ reach, grids } = await ask({ kind: 'plan', values: Float32Array.from(values), scale, width, height, masks: masks ? Float64Array.from(masks) : null }))
       if (reach < 0) return source
+      const area = source.area
+      if (grids && area && (area.x > 0 || area.y > 0 || area.width < width || area.height < height))
+        throw new ScenePassNeedsWholeFrame()
       if (grids)
         for (let top = 0; top < height; top += ROWS) {
           live()

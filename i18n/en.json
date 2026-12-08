@@ -1102,6 +1102,7 @@
   "darkroom_loupe_caption": "1:1 at {x}, {y}",
   "darkroom_loupe_failed": "The 1:1 view could not be drawn.",
   "darkroom_loupe_pan": "1:1 view: drag to look elsewhere",
+  "darkroom_loupe_scaled": "Clarity, dehaze or halation is on: shown from the fitted photo, scaled up.",
   "darkroom_loupe_unavailable": "The 1:1 view needs the preview engine.",
   "darkroom_mask_clarity": "Clarity",
   "darkroom_mask_colour": "Colour",

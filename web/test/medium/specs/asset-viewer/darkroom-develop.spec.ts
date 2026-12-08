@@ -463,6 +463,29 @@ test.describe('darkroom develop controls', () => {
       expect(Number(await room.loupe.getAttribute('data-frames'))).toBe(drawnBefore + 1);
       await expect(room.file).toHaveText(photos[1].originalFileName);
     });
+
+    test('while a grid stage needs the whole frame, it draws its region from the whole frame scaled up, and says so', async ({
+      page,
+      app,
+    }) => {
+      await openEditor(page, app);
+      const room = ui(page);
+      await room.loupeView.scrollIntoViewIfNeeded();
+      await expect(room.loupe).toHaveAttribute('data-status', 'ready');
+      await page.evaluate(() => ((globalThis as unknown as { __engine: { wholeFrame: boolean } }).__engine.wholeFrame = true));
+      const wholeBefore = (await recorded(page)).renders.filter((render) => render.region === null).length;
+
+      await slide(room.slider('detail', 'darkroom_control_amount'), 70);
+
+      await expect(room.loupe).toHaveAttribute('data-status', 'scaled');
+      await expect(room.loupe.getByText('darkroom_loupe_scaled')).toBeVisible();
+      // The region was asked for, refused, and drawn from a whole frame rendered for it.
+      expect(await sent(page, 'region', (request) => request.sharpening.amount)).toBe(70);
+      const whole = (await recorded(page)).renders.filter((render) => render.region === null);
+      expect(whole.length).toBeGreaterThan(wholeBefore);
+      expect(whole.at(-1)?.request.sharpening.amount).toBe(70);
+      expect(await regionOf(room.loupe, 'data-drawn')).toEqual(await regionOf(room.loupe, 'data-region'));
+    });
   });
 
   test.describe('the Effects panel', () => {

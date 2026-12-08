@@ -24,6 +24,8 @@ export type Recorded = {
   validRequests: EngineRequest[];
   /** Milliseconds a region render takes, for specs about renders that overlap. */
   delay: number;
+  /** Region renders refuse, as the engine does while a grid stage needs the whole frame. */
+  wholeFrame?: boolean;
 };
 
 type Options = {
@@ -83,6 +85,9 @@ export const standInEngine = ({
     recorded.renders.push({ request, region });
     if (region && recorded.delay) {
       await new Promise((resolve) => setTimeout(resolve, recorded.delay));
+    }
+    if (region && recorded.wholeFrame) {
+      throw Object.assign(new Error('A grid stage needs the whole frame.'), { wholeFrame: true });
     }
     const canvas = document.createElement('canvas');
     canvas.width = region ? region.width : 4;

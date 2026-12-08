@@ -100,6 +100,29 @@ test('a rectangle is passed alone, reads inside it only, and matches the whole f
   assert.throws(() => part.read(100, 50, 30, 10), /not run over this part/)
 })
 
+test('a grid stage over a frame made for a region only says it needs the whole frame, and reads no row', async () => {
+  const { source } = frame(300, 200)
+  // As the geometry stage makes a region's frame: its area, and nothing readable outside it.
+  const area = { x: 60, y: 20, width: 140, height: 120 }
+  const read = source.read.bind(source)
+  source.area = area
+  source.read = (x, y, w, h) => {
+    if (x < area.x || y < area.y || x + w > area.x + area.width || y + h > area.y + area.height)
+      throw new Error('The geometry stage was not run over this part of the frame.')
+    return read(x, y, w, h)
+  }
+  const { log, send } = fakeWorker(2)
+  const rect = { x: 100, y: 60, width: 40, height: 30 }
+  await assert.rejects(
+    createScenePass(send, decode)(source, values({ clarity: 0.5 }), { scale: 1, rect }),
+    (error) => error.wholeFrame === true,
+  )
+  assert.deepEqual(log.rows, [])
+  // Without a grid stage the same region passes.
+  const part = await createScenePass(fakeWorker(2).send, decode)(source, values({ sharpenAmount: 1 }), { scale: 1, rect })
+  assert.equal(part.width, 300)
+})
+
 test('nothing to do gives the source back; the same values reuse the last pass', async () => {
   const { source } = frame(40, 30)
   assert.equal(await createScenePass(fakeWorker(-1).send, decode)(source, values({}), { scale: 1 }), source)

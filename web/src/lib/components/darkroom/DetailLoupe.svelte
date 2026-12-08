@@ -7,10 +7,11 @@
   // been overtaken is not drawn.
   import type { Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { LOUPE_PAUSE_MS, panned, regionAt, type Centre, type Size } from '#lib/darkroom/detail-region.ts';
-  import { PreviewRenderer } from '#lib/darkroom/preview-renderer.ts';
+  import { PreviewRenderer, fitEdge } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
+  import { renderRegion, type RegionRender } from '#lib/darkroom/region-render.ts';
   import { mark } from '#lib/darkroom/timing.ts';
-  import type { EngineRegion, EngineRender } from '#lib/engine/engine.ts';
+  import type { EngineRegion } from '#lib/engine/engine.ts';
   import type { Edit, EngineRequest } from '@immich/edit-model';
   import { t } from 'svelte-i18n';
 
@@ -30,7 +31,9 @@
   const KEY_STEP = 1 / 3;
 
   /** A render and what it was asked for, so a result that was overtaken can be told from the latest. */
-  type Drawn = { result: EngineRender; region: EngineRegion; asked: number };
+  type Drawn = { result: RegionRender; region: EngineRegion; asked: number };
+  /** A region refused for its grid stages is drawn from the whole frame at the fitted photo's size. */
+  const fallbackEdge = () => fitEdge(innerWidth, innerHeight, ratio());
 
   let view = $state<HTMLElement>();
   let canvas = $state<HTMLCanvasElement>();
@@ -40,6 +43,8 @@
   let panning = $state(false);
   let frames = $state(0);
   let failed = $state(false);
+  /** The region on the canvas was drawn from the whole frame, scaled up. */
+  let scaled = $state(false);
   let renderer = $state.raw<PreviewRenderer<Drawn>>();
   /** The region on the canvas now. */
   let drawn = $state.raw<EngineRegion>();
@@ -57,7 +62,9 @@
   /** The frame the request renders: the photograph, or what a crop leaves of it. */
   const frame = $derived(source && request ? source.engine.frameSize(source.image, request) : undefined);
   const region = $derived(frame && size.width > 0 ? regionAt(frame, size, centre) : undefined);
-  const status = $derived(failed ? 'failed' : source ? (frames > 0 ? 'ready' : 'rendering') : 'waiting');
+  const status = $derived(
+    failed ? 'failed' : source ? (frames > 0 ? (scaled ? 'scaled' : 'ready') : 'rendering') : 'waiting',
+  );
   /** Until the region wanted is drawn, the last one drawn slides with the pan. */
   const offset = $derived(
     drawn && region ? { x: (drawn.x - region.x) / ratio(), y: (drawn.y - region.y) / ratio() } : { x: 0, y: 0 },
@@ -89,7 +96,7 @@
       render: async (request) => {
         const started = { region: wanted!.region, asked };
         mark('loupe:render', { ...started.region });
-        const result = await engine.render(session, image, request, { region: started.region });
+        const result = await renderRegion(engine, session, image, request, started.region, fallbackEdge());
         mark('loupe:rendered');
         return { ...started, result };
       },
@@ -100,6 +107,7 @@
         }
         frames += 1;
         drawn = rendered;
+        scaled = result.scaled;
         canvas.width = result.width;
         canvas.height = result.height;
         canvas.style.width = `${result.width / ratio()}px`;
@@ -210,6 +218,8 @@
       {$t('darkroom_loupe_unavailable')}
     {:else if status === 'failed'}
       {$t('darkroom_loupe_failed')}
+    {:else if status === 'scaled'}
+      {$t('darkroom_loupe_scaled')}
     {:else if region}
       {$t('darkroom_loupe_caption', { values: { x: region.x, y: region.y } })}
     {/if}

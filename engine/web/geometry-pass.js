@@ -41,6 +41,8 @@ export function createGeometryPass(send, decode) {
     return {
       width,
       height,
+      // What was made: null for the whole frame.
+      area: rect,
       // A read of the whole area hands back the same array, so a worker is sent it once.
       resident: true,
       read(x, y, w, h) {
