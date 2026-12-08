@@ -39,6 +39,8 @@ const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 const integer = (value: number) => signed(Math.round(value));
 export const plain = (value: number) => String(Math.round(value));
 const percent = (value: number) => `${Math.round(value)} %`;
+/** The temperature that leaves the photo's light as shot. */
+const AS_SHOT_KELVIN = PART_SCHEMAS.light.temperature.default;
 
 export const control = (
   part: PartName,
@@ -128,7 +130,11 @@ export const PANELS: Panel[] = [
             'temperature',
             'darkroom_control_temperature',
             { stops: ['#6f93c4', '#a9a9a9', '#d29e5e'] },
-            (value) => `${Math.round(value)} K`,
+            // Relative to the scene's own light (edit.ts): its default leaves the photo as shot.
+            (value) => {
+              const shift = Math.round(value - AS_SHOT_KELVIN);
+              return shift === 0 ? '±0 K' : `${shift > 0 ? '+' : '−'}${Math.abs(shift)} K`;
+            },
           ),
           control('light', 'tint', 'darkroom_control_tint', { stops: ['#77a473', '#a9a9a9', '#b57eae'] }),
         ],

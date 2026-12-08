@@ -133,6 +133,22 @@ describe('where grain and halation are set', () => {
   });
 });
 
+describe('white balance', () => {
+  const temperature = DEVELOP_PANELS.flatMap((panel) => panel.groups.flatMap((group) => group.controls)).find(
+    (each) => each.part === 'light' && each.key === 'temperature',
+  )!;
+
+  it('reads as the shift from the light as shot, which its default leaves alone', () => {
+    expect(temperature.format(temperature.default)).toBe('±0 K');
+    expect(temperature.format(temperature.default + 300)).toBe('+300 K');
+    expect(temperature.format(temperature.default - 1200)).toBe('−1200 K');
+  });
+
+  it('can be set to any whole kelvin, its default among them', () => {
+    expect(temperature.step).toBe(1);
+  });
+});
+
 describe('needsAFilm', () => {
   it("is true of every Film control with No film, and of none once a film is chosen or for another panel's", () => {
     const edit = parts();

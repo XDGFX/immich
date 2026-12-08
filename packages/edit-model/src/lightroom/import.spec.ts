@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCrs, type CrsSettings, type XmpValue } from './crs.js';
 import { crsDigest } from './digest.js';
 import { flagsToShow, importLightroom, isLightroomEdit, needsAsShotWhite, type ImportFlag } from './import.js';
+import { PART_SCHEMAS } from '../edit.js';
 import { MASK_LIMITS } from '../mask-limits.js';
 import type { MaskComp } from '../masks.js';
 import { chromaticityOf } from './white-balance.js';
@@ -157,7 +158,7 @@ describe('white balance', () => {
     // tint +12. 10⁶/5600 − 10⁶/5003 = −21.3 mired from 6504 K is 7550 K; (12 − 9.9) × 10⁴/3000 = +7.
     expect(Math.abs(parts.light.temperature - 7550)).toBeLessThan(15);
     // On the slider's own step, so the control shows what is saved.
-    expect(parts.light.temperature % 10).toBe(0);
+    expect(parts.light.temperature % PART_SCHEMAS.light.temperature.step!).toBe(0);
     expect(Math.abs(parts.light.tint - 7)).toBeLessThan(2);
     for (const setting of ['WhiteBalance', 'Temperature', 'Tint']) {
       expect(kindOf(flags, setting), setting).toBe('approximated');
