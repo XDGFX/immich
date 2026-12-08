@@ -33,8 +33,30 @@ export type ProfileChoice =
   | { id: string; kind: 'lensfun'; profile: LensfunLensProfile; available: true };
 
 const same = (a: string | null, b: string | null) => a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
+
+/**
+A maker by its plain name: Lensfun spells some companies more than one way ("NIKON CORPORATION" and
+"Nikon", "Carl Zeiss" and "Zeiss"), and the Make menu lists each company once.
+*/
+export const plainMaker = (name: string) => {
+  const plain = name.trim().replace(/,?\s+(corporation|camera ag|imaging company(,?\s+ltd\.?)?)$/i, '');
+  if (/^carl zeiss$/i.test(plain)) {
+    return 'Zeiss';
+  }
+  if (/^schneider-kreuznach$/i.test(plain)) {
+    return 'Schneider';
+  }
+  // A shouted word reads as a name: "NIKON" as "Nikon"; an initialism such as "DJI" stays.
+  return plain.replaceAll(/\b[A-Z]{4,}\b/g, (word) => word[0] + word.slice(1).toLowerCase());
+};
+const sameMaker = (a: string | null, b: string | null) =>
+  a !== null && b !== null && same(plainMaker(a), plainMaker(b));
 const sameLens = (a: { maker: string | null; model: string | null }, b: { maker: string; model: string }) =>
-  same(a.maker, b.maker) && same(a.model, b.model);
+  sameMaker(a.maker, b.maker) && same(a.model, b.model);
+
+/** Lensfun's spellings of a maker, from the bundle's list of makers. */
+export const spellingsOf = (maker: string, lensfunMakers: string[]) =>
+  lensfunMakers.filter((name) => sameMaker(name, maker));
 
 const adobeProfile = ({ name, file, digest, maker, model }: OriginalLens['adobe'][number]): AdobeLensProfile => ({
   source: 'adobe',
@@ -73,11 +95,13 @@ export const shownLens = (part: LensPart, original: OriginalLens | null): { make
   return lens && lens.maker && lens.model ? { maker: lens.maker, model: lens.model } : null;
 };
 
-const unique = (values: string[]) => {
+/** Each maker once, by its plain name, in order. */
+const uniqueMakers = (values: string[]) => {
   const seen = new Map<string, string>();
   for (const value of values) {
-    if (value && !seen.has(value.toLowerCase())) {
-      seen.set(value.toLowerCase(), value);
+    const plain = value ? plainMaker(value) : '';
+    if (plain && !seen.has(plain.toLowerCase())) {
+      seen.set(plain.toLowerCase(), plain);
     }
   }
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
@@ -85,7 +109,7 @@ const unique = (values: string[]) => {
 
 /** The Make menu: every maker with a profile in the folder, a Lensfun lens, or the lens shown. */
 export const lensMakers = (original: OriginalLens | null, lensfunMakers: string[], shown: { maker: string } | null) =>
-  unique([
+  uniqueMakers([
     ...(original?.adobe.map((profile) => profile.maker) ?? []),
     ...(original?.lensfun.map((lens) => lens.maker) ?? []),
     ...lensfunMakers,
@@ -96,7 +120,7 @@ export const lensMakers = (original: OriginalLens | null, lensfunMakers: string[
 export const lensModels = (original: OriginalLens | null, maker: string, catalogue: LensfunCatalogue): LensModel[] => {
   const models = new Map<string, LensModel>();
   const add = (lens: { maker: string; model: string }, source: LensSource, detected: boolean) => {
-    if (!same(lens.maker, maker) || !lens.model) {
+    if (!sameMaker(lens.maker, maker) || !lens.model) {
       return;
     }
     const key = lens.model.toLowerCase();
@@ -113,7 +137,7 @@ export const lensModels = (original: OriginalLens | null, maker: string, catalog
   for (const lens of original?.lensfun ?? []) {
     add(lens, 'lensfun', lens.matches);
   }
-  const loaded = Object.entries(catalogue).find(([name]) => same(name, maker))?.[1] ?? [];
+  const loaded = Object.entries(catalogue).flatMap(([name, lenses]) => (sameMaker(name, maker) ? lenses : []));
   for (const lens of loaded) {
     add(lens, 'lensfun', false);
   }

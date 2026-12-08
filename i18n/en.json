@@ -1101,6 +1101,7 @@
   "darkroom_latency_gpu": "GPU took over {seconds} s after opening",
   "darkroom_lens_built_in_applied": "Built-in correction applied",
   "darkroom_lens_choose": "Choose…",
+  "darkroom_lens_correcting_nothing": "No profile is chosen, so only the manual sliders below correct this photo.",
   "darkroom_lens_detected": "Detected: {lens}",
   "darkroom_lens_detected_mark": "Detected",
   "darkroom_lens_enable": "Enable profile corrections",

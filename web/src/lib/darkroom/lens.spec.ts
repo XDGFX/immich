@@ -8,6 +8,7 @@ import {
   profileChoices,
   profileForModel,
   shownLens,
+  spellingsOf,
   toggleProfile,
   withLensToSave,
 } from '#lib/darkroom/lens.ts';
@@ -243,5 +244,36 @@ describe('withLensToSave', () => {
       source: 'lensfun',
       ...LENSFUN_ZOOM,
     });
+  });
+});
+
+describe("Lensfun's spellings of one maker", () => {
+  const spellings = [
+    'Nikon',
+    'NIKON CORPORATION',
+    'Carl Zeiss',
+    'Zeiss',
+    'Schneider-Kreuznach',
+    'Schneider',
+    'RICOH IMAGING COMPANY, LTD.',
+    'Ricoh',
+    'LEICA CAMERA AG',
+    'Leica',
+  ];
+
+  it('are one entry in the Make menu, by its plain name', () => {
+    expect(lensMakers(null, spellings, null)).toEqual(['Leica', 'Nikon', 'Ricoh', 'Schneider', 'Zeiss']);
+  });
+
+  it("give that maker's Model menu the lenses of every spelling", () => {
+    const catalogue = {
+      'NIKON CORPORATION': [{ maker: 'NIKON CORPORATION', model: 'Nikkor A' }],
+      Nikon: [{ maker: 'Nikon', model: 'Nikkor B' }],
+    };
+    expect(lensModels(null, 'Nikon', catalogue).map((lens) => lens.model)).toEqual(['Nikkor A', 'Nikkor B']);
+  });
+
+  it('are found by their plain name', () => {
+    expect(spellingsOf('Nikon', spellings)).toEqual(['Nikon', 'NIKON CORPORATION']);
   });
 });

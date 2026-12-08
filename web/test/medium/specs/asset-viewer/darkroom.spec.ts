@@ -340,6 +340,18 @@ test.describe('darkroom', () => {
     await expect(room.slider('grain', 'darkroom_control_colour_grain')).toHaveCount(0);
   });
 
+  test('says when the Lens switch is on but no profile corrects, and only the manual sliders act', async ({
+    page,
+    app,
+  }) => {
+    await openEditor(page, app);
+    const lens = page.getByTestId('darkroom-lens');
+    await expect(lens).toHaveAttribute('data-profile', 'none');
+    await expect(page.getByTestId('darkroom-lens-none')).toBeVisible();
+    await darkroom(page).panelSwitch('lens').click();
+    await expect(page.getByTestId('darkroom-lens-none')).toHaveCount(0);
+  });
+
   test('turns Film on when a film is chosen from its menu, as the film browser does', async ({ page, app }) => {
     await openEditor(page, app);
     const room = darkroom(page);

@@ -13,9 +13,11 @@
     lensModels,
     lensScalesInUse,
     pickProfile,
+    plainMaker,
     profileChoices,
     profileForModel,
     shownLens,
+    spellingsOf,
     type LensModel,
     type LensfunCatalogue,
     type ProfileChoice,
@@ -78,15 +80,14 @@
 
   // A maker's Lensfun lenses are loaded the first time the Model menu needs them.
   $effect(() => {
-    // The bundle finds a maker only by Lensfun's own spelling of it.
-    const wanted = catalogueMakers.find((name) => name.toLowerCase() === maker?.toLowerCase());
-    if (!wanted || Object.hasOwn(catalogue, wanted)) {
-      return;
+    // The bundle finds a maker only by Lensfun's own spellings of it, of which there may be several.
+    const wanted = maker ? spellingsOf(maker, catalogueMakers).filter((name) => !Object.hasOwn(catalogue, name)) : [];
+    for (const name of wanted) {
+      void getEngine()
+        .then((engine) => lensfunLenses(engine, name))
+        .then((lenses) => (catalogue = { ...catalogue, [name]: lenses }))
+        .catch(() => {});
     }
-    void getEngine()
-      .then((engine) => lensfunLenses(engine, wanted))
-      .then((lenses) => (catalogue = { ...catalogue, [wanted]: lenses }))
-      .catch(() => {});
   });
 
   const choiceLabel = (choice: ProfileChoice) => {
@@ -147,7 +148,7 @@
     <select
       aria-label={$t('darkroom_lens_make')}
       data-testid="darkroom-lens-make"
-      value={maker ?? ''}
+      value={maker ? plainMaker(maker) : ''}
       disabled={!lens.enabled}
       onchange={(event) => pickMaker(event.currentTarget.value)}
     >
@@ -171,11 +172,14 @@
       >
         <span class="txt">
           <span class="chosen">{shown?.model ?? $t('darkroom_lens_choose')}</span>
-          <span class="sub" data-testid="darkroom-lens-detected" data-lens={original?.model ?? ''}>
-            {original?.model
-              ? $t('darkroom_lens_detected', { values: { lens: original.model } })
-              : $t('darkroom_lens_not_detected')}
-          </span>
+          <!-- That the photo records no lens is said until a make is chosen; after, it reads as this menu's state. -->
+          {#if original?.model || maker === null}
+            <span class="sub" data-testid="darkroom-lens-detected" data-lens={original?.model ?? ''}>
+              {original?.model
+                ? $t('darkroom_lens_detected', { values: { lens: original.model } })
+                : $t('darkroom_lens_not_detected')}
+            </span>
+          {/if}
         </span>
         <span class="chev" class:open aria-hidden="true"><DarkroomIcon path={mdiChevronDown} size={14} /></span>
       </button>
@@ -220,6 +224,9 @@
 
   {#if request.builtIn}
     <p class="note" data-testid="darkroom-lens-built-in">{$t('darkroom_lens_built_in_applied')}</p>
+  {/if}
+  {#if lens.enabled && !correcting && !uncorrected}
+    <p class="note" data-testid="darkroom-lens-none">{$t('darkroom_lens_correcting_nothing')}</p>
   {/if}
   {#if uncorrected}
     <p class="note" data-testid="darkroom-lens-uncorrected" data-reason={uncorrected}>
