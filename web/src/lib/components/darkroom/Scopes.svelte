@@ -28,42 +28,49 @@
   /** The skin-tone line: skin of any shade lies near this hue, about 123° on the Cb/Cr plane. */
   const SKIN_DEGREES = 123;
 
-  /** Faint lines at a quarter, half and three quarters of the waveform's height. */
+  /** Faint lines at a quarter, half and three quarters of the waveform's height, built once. */
+  const WAVEFORM_SCALE = (() => {
+    const lines = new Path2D();
+    for (const share of [0.25, 0.5, 0.75]) {
+      const y = Math.round(HEIGHT * share) + 0.5;
+      lines.moveTo(0, y);
+      lines.lineTo(WIDTH, y);
+    }
+    return lines;
+  })();
+
+  /** The vectorscope's rings at half and full saturation and its axes, and the skin-tone line, built once. */
+  const GRATICULE = (() => {
+    const radius = HEIGHT / 2 - 2;
+    const [cx, cy] = [WIDTH / 2, HEIGHT / 2];
+    const rings = new Path2D();
+    for (const share of [0.5, 1]) {
+      rings.moveTo(cx + radius * share, cy);
+      rings.arc(cx, cy, radius * share, 0, Math.PI * 2);
+    }
+    rings.moveTo(cx - radius, cy);
+    rings.lineTo(cx + radius, cy);
+    rings.moveTo(cx, cy - radius);
+    rings.lineTo(cx, cy + radius);
+    const angle = (SKIN_DEGREES * Math.PI) / 180;
+    const skin = new Path2D();
+    skin.moveTo(cx, cy);
+    skin.lineTo(cx + Math.cos(angle) * radius, cy - Math.sin(angle) * radius);
+    return { rings, skin };
+  })();
+
   const drawWaveformScale = (context: CanvasRenderingContext2D) => {
     context.strokeStyle = SCALE;
     context.lineWidth = 1;
-    for (const share of [0.25, 0.5, 0.75]) {
-      const y = Math.round(HEIGHT * share) + 0.5;
-      context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(WIDTH, y);
-      context.stroke();
-    }
+    context.stroke(WAVEFORM_SCALE);
   };
 
-  /** Rings at half and full saturation, the axes, and the skin-tone line. */
   const drawGraticule = (context: CanvasRenderingContext2D) => {
-    const radius = HEIGHT / 2 - 2;
-    const [cx, cy] = [WIDTH / 2, HEIGHT / 2];
-    context.strokeStyle = SCALE;
     context.lineWidth = 1;
-    for (const share of [0.5, 1]) {
-      context.beginPath();
-      context.arc(cx, cy, radius * share, 0, Math.PI * 2);
-      context.stroke();
-    }
-    context.beginPath();
-    context.moveTo(cx - radius, cy);
-    context.lineTo(cx + radius, cy);
-    context.moveTo(cx, cy - radius);
-    context.lineTo(cx, cy + radius);
-    context.stroke();
-    const angle = (SKIN_DEGREES * Math.PI) / 180;
+    context.strokeStyle = SCALE;
+    context.stroke(GRATICULE.rings);
     context.strokeStyle = 'rgb(232 170 130 / 0.45)';
-    context.beginPath();
-    context.moveTo(cx, cy);
-    context.lineTo(cx + Math.cos(angle) * radius, cy - Math.sin(angle) * radius);
-    context.stroke();
+    context.stroke(GRATICULE.skin);
   };
 
   const drawHistogram = (context: CanvasRenderingContext2D, data: Pixels) => {
