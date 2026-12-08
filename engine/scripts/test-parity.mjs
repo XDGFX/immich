@@ -313,22 +313,20 @@ const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--igno
 let failed = 0
 const pages = {}
 const fetched = new Map()
-const openPage = async (backend) => {
-  await pages[backend]?.close()
-  const page = await browser.newPage()
-  // The CPU's developer is what a browser without WebGPU gets: hide it from that page.
-  if (backend === 'simd') await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }))
-  if (backend === 'webgpu')
-    page.on('requestfinished', async (request) => {
-      const path = new URL(request.url()).pathname
-      if (!path.startsWith('/engine/')) return
-      fetched.set(path.slice('/engine/'.length), (await request.sizes().catch(() => null))?.responseBodySize ?? 0)
-    })
-  await page.goto('http://127.0.0.1:5198/')
-  pages[backend] = page
-}
 try {
-  for (const backend of BACKENDS) await openPage(backend)
+  for (const backend of BACKENDS) {
+    const page = await browser.newPage()
+    // The CPU's developer is what a browser without WebGPU gets: hide it from that page.
+    if (backend === 'simd') await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }))
+    if (backend === 'webgpu')
+      page.on('requestfinished', async (request) => {
+        const path = new URL(request.url()).pathname
+        if (!path.startsWith('/engine/')) return
+        fetched.set(path.slice('/engine/'.length), (await request.sizes().catch(() => null))?.responseBodySize ?? 0)
+      })
+    await page.goto('http://127.0.0.1:5198/')
+    pages[backend] = page
+  }
   // The real bundle's camera profile refusals (engine/web/camera-profiles.test.mjs tests them with
   // the worker faked): each must be a CameraProfileError with its code, never Camera default.
   const profileCase = cases.find((c) => c.request.cameraProfile)
@@ -366,9 +364,7 @@ try {
     console.log(`${ok ? 'ok' : 'FAIL'} the bundle's camera profile refusals: ${JSON.stringify(refusals)}`)
   }
   let first = true
-  for (const [index, c] of cases.entries()) {
-    // A fresh CPU page for each case: one page through a whole run grew until Chromium closed it.
-    if (index > 0) await openPage('simd')
+  for (const c of cases) {
     mark = performance.now()
     const response = await postRender(JSON.stringify({ original: containerPath(c), request: c.request }))
     if (!response.ok) {
