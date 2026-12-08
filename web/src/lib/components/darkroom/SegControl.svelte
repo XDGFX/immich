@@ -66,6 +66,7 @@
     position: relative;
     display: grid;
     place-items: center;
+    min-width: 0;
     height: var(--h);
     color: var(--muted);
     transition: color var(--t-fade) ease-out;
@@ -79,7 +80,12 @@
     outline-offset: -1px;
     border-radius: var(--r-sm);
   }
+  /* A label longer than its segment (a long translation) is cut, not let past the track. */
   .text {
+    max-width: 100%;
+    overflow: hidden;
     font-size: 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 </style>

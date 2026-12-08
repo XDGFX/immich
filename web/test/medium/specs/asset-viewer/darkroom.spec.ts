@@ -340,6 +340,18 @@ test.describe('darkroom', () => {
     await expect(room.slider('grain', 'darkroom_control_colour_grain')).toHaveCount(0);
   });
 
+  test('the side panels do not scroll sideways', async ({ page, app }) => {
+    await openEditor(page, app);
+    for (const side of ['.left', '.right']) {
+      const panel = page.getByTestId('darkroom').locator(`aside${side}:not(.gone)`);
+      const { scroll, client } = await panel.evaluate((element) => ({
+        scroll: element.scrollWidth,
+        client: element.clientWidth,
+      }));
+      expect(scroll, side).toBeLessThanOrEqual(client);
+    }
+  });
+
   test('the toolbar names each shortcut in its tooltip, and how to see the before view', async ({ page, app }) => {
     await openEditor(page, app);
     const mode = page.getByRole('radiogroup', { name: 'darkroom_mode' });

@@ -138,9 +138,10 @@
     margin-top: 6px;
     border-radius: var(--r-xs);
   }
+  /* The menu's column may shrink below its longest film name, so it never widens the panel. */
   .pick {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 10px;
     margin-bottom: 6px;
@@ -148,6 +149,8 @@
     font-size: 13px;
   }
   select {
+    min-width: 0;
+    width: 100%;
     padding: 4px 8px;
     border-radius: var(--r-sm);
     background: var(--raised);

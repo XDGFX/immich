@@ -231,9 +231,10 @@
 {/if}
 
 <style>
+  /* The menu's column may shrink below its longest option (a paper's full name), so it never widens the panel. */
   .pick {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 10px;
     margin: 8px 0 2px;
@@ -241,6 +242,8 @@
     font-size: 13px;
   }
   select {
+    min-width: 0;
+    width: 100%;
     padding: 4px 8px;
     border-radius: var(--r-sm);
     background: var(--raised);

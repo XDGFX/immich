@@ -1335,12 +1335,13 @@
     width: var(--right-w);
     border-left: 1px solid var(--line);
   }
+  /* Each pane is its panel's width less the panel's 1 px border, or it scrolls sideways by that pixel. */
   .left .pane {
-    width: var(--left-w);
+    width: calc(var(--left-w) - 1px);
     padding: var(--pad);
   }
   .right .pane {
-    width: var(--right-w);
+    width: calc(var(--right-w) - 1px);
   }
   .left.gone,
   .right.gone {
