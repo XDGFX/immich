@@ -9,6 +9,7 @@
   import { PreviewRenderer, fitEdge, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import { renderRegion } from '#lib/darkroom/region-render.ts';
+  import { ScopeSamples } from '#lib/darkroom/scope-samples.ts';
   import type { Pixels } from '#lib/darkroom/scopes.ts';
   import { mark } from '#lib/darkroom/timing.ts';
   import {
@@ -104,6 +105,10 @@
   let engine: Engine | undefined;
   let image: unknown;
   let session: unknown;
+  /** Presented frames' scope samples, which come after their frames, newest only. */
+  const samples = new ScopeSamples();
+  /** The colour space of the last presented frame, which its sample is in. */
+  let colorSpace: EngineRender['colorSpace'];
   /**
   This photo's preview has gone (another photo, or the darkroom closed): its sessions are ended,
   as the engine frees one only then, and a session opened after it is ended at once.
@@ -223,9 +228,16 @@
             openingProgress = completed / total;
           }
         },
+        // A presented frame's sample comes after the frame: the scopes take it unless a newer one came first.
+        onSample: (sample) => {
+          const taken = samples.take(sample.tag);
+          if (taken) {
+            onframe({ pixels: sample.pixels, width: sample.width, height: sample.height, colorSpace }, taken.whole);
+          }
+        },
       });
       renderer = new PreviewRenderer<(EngineRender | EnginePresented) & { whole: boolean }>({
-        render: async (request, maxEdge) => {
+        render: async (request, maxEdge, dragging) => {
           // Sharpening and noise reduction show at one to one: a change of them is drawn in the
           // loupe first, then here.
           const detail = JSON.stringify([request.sharpening, request.noiseReduction]);
@@ -238,7 +250,7 @@
           // the whole frame's own pixels, not a sample of them.
           const result =
             presenting && darkroom.mode !== 'crop'
-              ? await engine!.render(session, image, request, { maxEdge, present: true })
+              ? await engine!.render(session, image, request, { maxEdge, present: true, sample: !dragging })
               : await engine!.render(session, image, request, { maxEdge });
           mark('preview:rendered');
           return { ...result, whole: !('crop' in request) };
@@ -256,10 +268,16 @@
           if (result.canvas) {
             after = result.canvas;
           }
-          onframe(
-            { pixels: result.pixels, width: result.width, height: result.height, colorSpace: result.colorSpace },
-            result.whole,
-          );
+          // A frame on the GPU canvas brings no pixels: its sample comes later (onSample).
+          if (result.canvas) {
+            onframe(
+              { pixels: result.pixels, width: result.width, height: result.height, colorSpace: result.colorSpace },
+              result.whole,
+            );
+          } else {
+            colorSpace = result.colorSpace;
+            samples.frame(result.sampleTag, result.whole);
+          }
           const size = result.canvas ? result : result.presented;
           mark('preview:frame', { width: size.width, height: size.height, backend: result.backend });
           requestAnimationFrame(() => mark('preview:painted'));

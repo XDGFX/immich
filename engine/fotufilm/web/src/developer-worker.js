@@ -159,10 +159,24 @@ self.onmessage = async ({ data }) => {
           data.output,
         );
       }
+      // Immich fork (Apache-2.0 §4(b) change notice), ours: a presented frame's sample is read back
+      // after it, and sent on its own, tagged with the frame, when it lands.
+      const pending = result?.sample;
+      if (result) delete result.sample;
       self.postMessage(
         { kind: "result", result, backend: developer.backend },
         result ? [result.pixels.buffer] : [],
       );
+      const tag = data.output?.sampleTag ?? null;
+      pending
+        ?.then((sample) => {
+          if (sample)
+            self.postMessage(
+              { kind: "sample", tag, pixels: sample.pixels, width: sample.width, height: sample.height },
+              [sample.pixels.buffer],
+            );
+        })
+        .catch(() => {});
     }
   } catch (error) {
     self.postMessage({

@@ -1,11 +1,11 @@
 // Immich fork: the browser engine (engine/web/immich-engine.js), loaded at runtime from the bundle
 // engine/scripts/build-wasm.sh writes to static/engine. It is not part of the app's own build, so a
-// checkout that has never built the engine still builds and tests. Its API is version 9, which
-// renders request version 6 (film settings and the print paper) and ends a session on request
-// (engine/request/README.md, "The browser bundle").
+// checkout that has never built the engine still builds and tests. Its API is version 10, which
+// renders request version 6 (film settings and the print paper), ends a session on request, and
+// sends a presented frame's scope sample after the frame (engine/request/README.md, "The browser bundle").
 
 export const ENGINE_URL = '/engine/immich-engine.js';
-export const ENGINE_API_VERSION = 9;
+export const ENGINE_API_VERSION = 10;
 
 /** Which developer ran a render: WebGPU, or the CPU's wasm SIMD (or its scalar reference). */
 export type EngineBackend = 'webgpu' | 'simd' | 'reference';
@@ -25,13 +25,19 @@ export type EngineRender = {
 
 /**
 A render drawn into the session's canvas on the GPU (`present`, after `presentTo`): no canvas of its
-own, and its pixels are a small sample of the frame (512 px on the long edge at most), for the scopes.
+own and no pixels. It is done once drawn; its small sample (512 px on the long edge at most), for the
+scopes, comes after to the session's `onSample`, tagged with `sampleTag`.
 */
 export type EnginePresented = Omit<EngineRender, 'canvas'> & {
   canvas: null;
-  /** The frame's size on the canvas. */
+  /** The size of the frame's sample. */
   presented: { width: number; height: number };
+  /** The tag its sample comes with: later frames' tags are larger. */
+  sampleTag: number;
 };
+
+/** A presented frame's sample, read back after the frame. */
+export type EngineSample = { tag: number; pixels: Uint8ClampedArray; width: number; height: number };
 
 type RenderOptions = {
   maxEdge?: number;
@@ -65,6 +71,8 @@ export type Engine = {
   createSession(options?: {
     onGpuReady?: (available?: boolean) => void;
     onGpuProgress?: (state: { completed: number; total: number; label: string }) => void;
+    /** A presented frame's sample, once read back. */
+    onSample?: (sample: EngineSample) => void;
   }): unknown;
   /**
   Ends a session the caller is done with, letting go of what it holds of the originals it rendered:
@@ -94,7 +102,8 @@ export type Engine = {
     session: unknown,
     image: unknown,
     request: object,
-    options: RenderOptions & { present: true },
+    /** `sample: false` reads no sample back (a drag's frames); the default reads one. */
+    options: RenderOptions & { present: true; sample?: boolean },
   ): Promise<EngineRender | EnginePresented>;
   /**
   The size of the frame a request renders at full size, cropped and turned, which a region is

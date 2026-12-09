@@ -18,7 +18,8 @@ export const fitEdge = (width: number, height: number, ratio: number) =>
 export type Resolution = 'full' | 'reduced';
 
 type Options<R> = {
-  render: (request: EngineRequest, maxEdge: number) => Promise<R>;
+  /** `dragging`: the frame is a slider drag's, which reads back no scope sample. */
+  render: (request: EngineRequest, maxEdge: number, dragging: boolean) => Promise<R>;
   fullEdge: () => number;
   onFrame: (result: R, resolution: Resolution) => void;
   now?: () => number;
@@ -48,7 +49,7 @@ export class PreviewRenderer<R> {
       const edge = dragging ? (this.#slow ? Math.round(interactive / 2) : interactive) : full;
       const resolution: Resolution = edge < full ? 'reduced' : 'full';
       const started = now();
-      const result = await this.options.render(request, edge);
+      const result = await this.options.render(request, edge, dragging);
       this.#slow = now() - started > FRAME_BUDGET_MS;
       this.options.onFrame(result, resolution);
     }

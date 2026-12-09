@@ -75,6 +75,21 @@ describe('PreviewRenderer', () => {
     expect(edges).toEqual([1200]);
   });
 
+  it("tells the render whether its frame is a drag's, so a drag's frame can skip its scope sample", async () => {
+    const dragging: boolean[] = [];
+    const renderer = new PreviewRenderer<number>({
+      render: (_, maxEdge, drag) => {
+        dragging.push(drag);
+        return Promise.resolve(maxEdge);
+      },
+      fullEdge: () => 3000,
+      onFrame: () => {},
+    });
+    await renderer.request(request, true);
+    await renderer.request(request, false);
+    expect(dragging).toEqual([true, false]);
+  });
+
   it('renders only the latest request when several arrive during a frame', async () => {
     let finish!: () => void;
     const seen: number[] = [];

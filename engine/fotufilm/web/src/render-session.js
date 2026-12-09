@@ -205,6 +205,9 @@ export class RenderSession {
     this.developer = null
     // Whether the developer has a canvas to draw `present` previews into (presentTo).
     this.presenting = false
+    // Immich fork (Apache-2.0 §4(b) change notice), ours: each presented frame's tag, for its sample
+    // read back after the frame is done (onSample).
+    this.sampleTags = 0
     this.sources = []
     this.scaledImages = []
     this.scenePacks = new WeakMap()
@@ -306,6 +309,8 @@ export class RenderSession {
       {
         signal: this.lifecycle.signal,
         onWarmupProgress: (state) => this.onWarmupProgress?.(state),
+        // Immich fork (Apache-2.0 §4(b) change notice), ours: a presented frame's sample, read back after it.
+        onSample: (sample) => this.onSample?.(sample),
       },
     )
       .then((developer) => {
@@ -612,6 +617,10 @@ export class RenderSession {
     // A frame the developer cannot draw there (on the CPU, in tiles, a print frame, a selection) is
     // read back as before.
     present = false,
+    // Immich fork (Apache-2.0 §4(b) change notice), ours: whether a presented frame's sample is read back
+    // at all (not while a slider is dragged). The frame is done once drawn either way; the sample, when
+    // read, comes to onSample afterwards, with the frame's `sampleTag`.
+    sample = true,
     stale = () => false,
     onProgress = () => {},
   }) {
@@ -1030,8 +1039,9 @@ export class RenderSession {
         const presentable =
           present && this.presenting && bitDepth === 8 && !viewport && !cropMode && stage === null &&
           !difference && !encode && !comparison && !framePlan && !negative && !edit.selective?.sample
+        const sampleTag = presentable ? ++this.sampleTags : null
         const developed = developer
-          ? await developer.develop(developing, controls, rendering, stale, { ...output, present: presentable })
+          ? await developer.develop(developing, controls, rendering, stale, { ...output, present: presentable, sample, sampleTag })
           : await developNormal(developing, controls, rendering, stale, output)
         if (!developed || stale()) return null
         stageMark('developed', { ...marked, ...developed.timing })
@@ -1041,6 +1051,7 @@ export class RenderSession {
             framePlan,
             colorSpace,
             presented: true,
+            sampleTag,
             sceneSource: frameCrop ? scene(whole) : source,
             scanSource: whole,
             // A small sample of the frame on the canvas, for what reads its pixels.

@@ -910,7 +910,7 @@ class Developer {
     controls,
     onProgress = () => {},
     stale = () => false,
-    { bitDepth = 8, colorSpace = 'srgb', region = null, toneGrid = null, present = false } = {},
+    { bitDepth = 8, colorSpace = 'srgb', region = null, toneGrid = null, present = false, sample = true } = {},
   ) {
     // Immich fork (Apache-2.0 §4(b) change notice): where the develop's time goes, in ms, returned
     // with the pixels for the darkroom's latency spec: before the tiles (controls, tone), reading
@@ -1007,17 +1007,20 @@ class Developer {
       const started = performance.now()
       // Only a frame developed whole, as one encoded tile, can be drawn on the device.
       const presenting = present && !codeValues && this.tiles.length === 1 && whole(tile)
-      const status = await this.run(region, codeValues ? undefined : { bitDepth, colorSpace, present: presenting })
+      const status = await this.run(region, codeValues ? undefined : { bitDepth, colorSpace, present: presenting, sample })
       elapsed += performance.now() - started
       lap('run')
       if (status === -2)
         throw new Error('no kernel was built for this stock at this size')
       if (status !== 0) throw new Error(`engine returned ${status}`)
       if (presenting && this.presented) {
-        // On the canvas already: what comes back is the presenter's small sample of it.
-        const sample = await this.presenter.takeSample()
+        // Immich fork (Apache-2.0 §4(b) change notice), ours: the frame is done once it is on the
+        // canvas. Its small sample is read back detached, as `sample` (a promise, or null when none was
+        // asked for), for the worker to send on when it lands: waiting for it cost a whole frame in
+        // Firefox, whose buffer reads take about 100 ms (Fotufilm's own path still waits).
+        const pending = this.presenter.takeSample()
         lap('out')
-        return { pixels: sample.pixels, elapsed, timing, presented: { width: sample.width, height: sample.height } }
+        return { pixels: new Uint8ClampedArray(0), elapsed, timing, presented: this.presenter.sampleSize(), sample: pending }
       }
       // Read the heap after the call, not before: the module can grow its memory mid-render,
       // which detaches any view taken earlier.
@@ -1221,7 +1224,9 @@ export class WebgpuDeveloper extends Developer {
     const present = !!delivery.present && !!this.presenter?.ready && delivery.bitDepth === 8
     this.module.fotufilmPresent = present
       ? (device, buffer, offset, width, height) => {
-          const status = this.presenter.present(device, buffer, offset, width, height, delivery.colorSpace)
+          const status = this.presenter.present(device, buffer, offset, width, height, delivery.colorSpace, {
+            sample: delivery.sample !== false,
+          })
           this.presented = status === 0
           return status
         }

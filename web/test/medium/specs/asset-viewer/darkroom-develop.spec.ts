@@ -265,6 +265,47 @@ test.describe('darkroom develop controls', () => {
     });
   });
 
+  test('a frame on the GPU canvas is done once drawn: a drag reads back no scope sample, the settled frame does, and the scopes take it when it lands', async ({
+    page,
+    app,
+  }) => {
+    await serveStandInEngine(page, { frame: FRAME, filmHalation: FILM_HALATION, presentSampleMs: 1500 });
+    await openEditor(page, app);
+    const preview = page.getByTestId('darkroom-preview');
+    const scopes = page.getByTestId('darkroom-scopes');
+    await expect.poll(async () => Number(await preview.getAttribute('data-frames'))).toBeGreaterThan(0);
+    // The first frame is drawn; its sample is still on the way, so the scopes wait for it.
+    await expect(scopes.getByTestId('darkroom-scope-waiting')).toBeVisible();
+    await expect(scopes.getByTestId('darkroom-scope-waiting')).toHaveCount(0, { timeout: 5000 });
+
+    const { presented: opened } = await recorded(page);
+    const before = opened.length;
+    const slider = page
+      .locator('[data-panel="light"]')
+      .getByRole('slider', { name: 'darkroom_control_exposure', exact: true });
+    await slider.scrollIntoViewIfNeeded();
+    const box = (await slider.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 12; step++) {
+      await page.mouse.move(box.x + box.width / 2 + step * 4, y);
+      await page.waitForTimeout(30);
+    }
+    await page.mouse.up();
+
+    await expect
+      .poll(async () => {
+        const { presented: frames } = await recorded(page);
+        return frames.slice(before).at(-1)?.sample;
+      })
+      .toBe(true);
+    const { presented } = await recorded(page);
+    const drag = presented.slice(before, -1);
+    expect(drag.length).toBeGreaterThan(0);
+    expect(drag.every((frame) => !frame.sample)).toBe(true);
+  });
+
   test('every engine session the darkroom makes is disposed once done with, and none is used after', async ({
     page,
     app,

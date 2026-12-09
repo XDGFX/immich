@@ -29,6 +29,9 @@ export type Recorded = {
   wholeDelay?: number;
   /** Sessions made and disposed, by id; renders asked of a disposed session. */
   sessions: { made: number[]; disposed: number[]; usedAfterDisposal: number };
+  /** With presentSampleMs: each presented frame's tag and whether it asked for a sample; samples sent, by tag. */
+  presented: { tag: number; sample: boolean }[];
+  samplesSent: number[];
   /** Region renders refuse, as the engine does while a grid stage needs the whole frame. */
   wholeFrame?: boolean;
   /** With `wholeFrame`: the refusal's grids are built this many milliseconds later, and regions then pass. */
@@ -53,6 +56,11 @@ type Options = {
   openMs?: number;
   /** Milliseconds after a session is made that its GPU is warm (halfway, its warm-up reports progress); never without. */
   gpuAfterMs?: number;
+  /**
+  With this, the stand-in presents (presentTo, `present`): a presented frame returns at once, and its
+  scope sample, unless asked for none, comes to the session's onSample this many milliseconds later.
+  */
+  presentSampleMs?: number;
 };
 
 /** The stand-in bundle's source. */
@@ -66,10 +74,12 @@ export const standInEngine = ({
   fullSize = false,
   openMs = 0,
   gpuAfterMs,
+  presentSampleMs,
 }: Options = {}) => `
   const recorded = {
     requests: [], renders: [], profiles: [], lensProfiles: [], frameRequests: [], validRequests: [], delay: 0,
     sessions: { made: [], disposed: [], usedAfterDisposal: 0 },
+    presented: [], samplesSent: [],
   };
   globalThis.__engine = recorded;
   const lensfun = ${JSON.stringify(lensfun)};
@@ -81,7 +91,7 @@ export const standInEngine = ({
   };
   export const asShotWhite = () => null;
   export const orientation = () => ${orientation};
-  export const createSession = ({ onGpuReady, onGpuProgress } = {}) => {
+  export const createSession = ({ onGpuReady, onGpuProgress, onSample } = {}) => {
     const after = ${gpuAfterMs ?? 'null'};
     if (after !== null) {
       setTimeout(() => onGpuProgress?.({ completed: 5, total: 10, label: 'Preparing colour films' }), after / 2);
@@ -89,8 +99,9 @@ export const standInEngine = ({
     }
     const id = recorded.sessions.made.length + 1;
     recorded.sessions.made.push(id);
-    return { id, disposed: false };
+    return { id, disposed: false, onSample, tags: 0 };
   };
+  ${presentSampleMs === undefined ? '' : `export const presentTo = async () => true;`}
   export const disposeSession = async (session) => {
     session.disposed = true;
     recorded.sessions.disposed.push(session.id);
@@ -118,6 +129,21 @@ export const standInEngine = ({
       throw new Error('This session has been disposed.');
     }
     const region = options.region ?? null;
+    const sampleMs = ${presentSampleMs ?? 'null'};
+    if (options.present && sampleMs !== null && !region) {
+      recorded.requests.push(request);
+      recorded.renders.push({ request, region, scale: 1, maxEdge: options.maxEdge ?? null });
+      const tag = ++session.tags;
+      const sample = options.sample !== false;
+      recorded.presented.push({ tag, sample });
+      if (sample) {
+        setTimeout(() => {
+          recorded.samplesSent.push(tag);
+          session.onSample?.({ tag, pixels: new Uint8ClampedArray(4 * 3 * 4).fill(128), width: 4, height: 3 });
+        }, sampleMs);
+      }
+      return { canvas: null, presented: { width: 4, height: 3 }, sampleTag: tag, pixels: new Uint8ClampedArray(0), width: 4, height: 3, backend: 'webgpu' };
+    }
     recorded.requests.push(request);
     recorded.renders.push({ request, region, scale: options.scale ?? 1, maxEdge: options.maxEdge ?? null });
     if (region && recorded.delay) {

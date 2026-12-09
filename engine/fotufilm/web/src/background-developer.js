@@ -92,6 +92,12 @@ export async function createBackgroundDeveloper(
   };
   worker.onmessage = async ({ data, reply }) => {
     if (closed) return;
+    // Immich fork (Apache-2.0 §4(b) change notice), ours: a presented frame's sample, read back after
+    // its result: { tag, pixels, width, height }.
+    if (data.kind === "sample") {
+      options.onSample?.(data);
+      return;
+    }
     if (data.kind === "warmup-progress") {
       options.onWarmupProgress?.(data);
       return;

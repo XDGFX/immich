@@ -29,13 +29,15 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 9: `disposeSession(session)`. 8: request version 6 (film settings and the print paper). 7: regions at a `scale`, and a region
+/// 10: a presented frame is done once drawn; its scope sample comes after it, to `createSession`'s
+/// `onSample`, tagged by `render`'s `sampleTag`, and `render`'s `sample: false` asks for none. 9:
+/// `disposeSession(session)`. 8: request version 6 (film settings and the print paper). 7: regions at a `scale`, and a region
 /// refused for its grid stages (`wholeFrame`). 6 added request
 /// version 5 (masks), and `orientation(image)`. 5 added request version 4 (crop and lens
 /// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
 /// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
 /// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 9
+export const ENGINE_API_VERSION = 10
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 
@@ -173,10 +175,12 @@ export const orientation = (image) => (Number.isInteger(image?.orientation) && i
 /// with true when the GPU took over (frames drawn on the CPU until then are worth drawing again),
 /// false when frames stay on the CPU. `onGpuProgress({ completed, total, label })` follows the
 /// warm-up as it compiles.
-export const createSession = ({ onGpuReady, onGpuProgress } = {}) => {
+export const createSession = ({ onGpuReady, onGpuProgress, onSample } = {}) => {
   const session = new RenderSession()
   if (onGpuReady) session.onRendererReady = onGpuReady
   if (onGpuProgress) session.onWarmupProgress = onGpuProgress
+  // A presented frame's sample, once read back: { tag, pixels, width, height }.
+  if (onSample) session.onSample = onSample
   return session
 }
 
@@ -284,21 +288,23 @@ function applyProfile(image, name, blob) {
 /// `colorSpace` if given; the developer encodes sRGB itself, so its clipped highlights differ from
 /// Display P3 converted afterwards. The result names its colour space (`colorSpace`). With `present`,
 /// a plain 8-bit preview the WebGPU developer can draw is drawn into the session's canvas
-/// (`presentTo`) on the GPU instead: the result's `presented` is the frame's size there, it has no
-/// canvas, and its pixels are a small sample of the frame (512 px on the long edge at most).
-export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, scale = 1, colorSpace, present = false } = {}) {
+/// (`presentTo`) on the GPU instead: the result's `presented` is the frame's sample size, it has no
+/// canvas and no pixels, and it is done once drawn. The frame's small sample (512 px on the long edge
+/// at most) comes after, to the session's `onSample` with the result's `sampleTag`; `sample: false`
+/// (a drag's frames) reads none back.
+export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, scale = 1, colorSpace, present = false, sample = true } = {}) {
   // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
   globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
   try {
     if (!(scale > 0 && scale <= 1)) throw new RangeError('The scale must be more than 0 and at most 1.')
     const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? pageCanvasColorSpace())
-    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace: space, present })
+    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace: space, present, sample })
   } finally {
     globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })
   }
 }
 
-async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace, present }) {
+async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace, present, sample }) {
   const parsed = parseEngineRequest(request)
   const { cameraProfile } = parsed
   const full = frameSize(image, request)
@@ -348,12 +354,15 @@ async function renderMarked(session, image, request, { maxEdge, onProgress, bitD
     scenePass,
     geometry,
     present: present && !region,
+    sample,
   })
   if (!result) throw Object.assign(new Error('The render was superseded.'), { superseded: true })
   if (result.presented)
     return {
       canvas: null,
       presented: { width: result.width, height: result.height },
+      // No pixels: the frame's sample comes after it, to the session's onSample, with this tag.
+      sampleTag: result.sampleTag,
       pixels: result.printPixels,
       width: result.printWidth,
       height: result.printHeight,

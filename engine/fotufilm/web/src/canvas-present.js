@@ -36,6 +36,8 @@ export function createPresenter() {
   let configured = null
   let gpu = null
   let sample = null
+  // Immich fork (Apache-2.0 §4(b) change notice), ours: the size of the last frame's sample, known before it is read.
+  let lastSize = { width: 0, height: 0 }
 
   // Pipelines and buffers for one device and canvas format.
   const resources = (device, format) => {
@@ -76,7 +78,7 @@ export function createPresenter() {
      * `colorSpace`, and starts reading back a small sample of them. Returns 0, or -1 when there is
      * no canvas or it cannot draw with this device, for the caller to read the frame back instead.
      */
-    present(device, buffer, offset, width, height, colorSpace) {
+    present(device, buffer, offset, width, height, colorSpace, { sample: wanted = true } = {}) {
       if (!canvas || !(buffer instanceof GPUBuffer) || offset % 256 !== 0) return -1
       context ??= canvas.getContext('webgpu')
       if (!context) return -1
@@ -95,6 +97,7 @@ export function createPresenter() {
       const sampleWidth = Math.max(1, Math.round(width * scale))
       const sampleHeight = Math.max(1, Math.round(height * scale))
       const bytes = sampleWidth * sampleHeight * 4
+      lastSize = { width: sampleWidth, height: sampleHeight }
       const size = SAMPLE_EDGE * SAMPLE_EDGE * 4
       r.sampled ??= device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC })
       // A sample nobody took may still be mapping: the next one reads back into a buffer of its own.
@@ -123,6 +126,13 @@ export function createPresenter() {
       )
       pass.draw(3)
       pass.end()
+      // Immich fork (Apache-2.0 §4(b) change notice), ours: a frame asked for no sample (one of a
+      // slider's drag) is only drawn; nothing is read back.
+      if (!wanted) {
+        device.queue.submit([encoder.finish()])
+        sample = null
+        return 0
+      }
       const compute = encoder.beginComputePass()
       compute.setPipeline(r.sample)
       compute.setBindGroup(
@@ -153,6 +163,10 @@ export function createPresenter() {
           if (r.readback === readback) r.mapping = false
         })
       return 0
+    },
+    /** Immich fork (Apache-2.0 §4(b) change notice), ours: the size of the last frame's sample. */
+    sampleSize() {
+      return lastSize
     },
     /** The sample of the frame last drawn, once read back; null if none was drawn since. */
     takeSample() {
