@@ -443,6 +443,19 @@
     };
   });
   const wantedRegion = $derived(zoomed ? viewRegion(darkroom.view, stageSize, fullFrame!) : null);
+  /**
+  The fitted photo's size on the stage, CSS pixels: the box the photo keeps in the single view,
+  whatever size of frame is drawn into it (a drag's are smaller). The mask overlay measures this same
+  canvas, so it and the photo cannot disagree. Not while zoomed (the frame box places it), comparing
+  or cropping (each lays the photo out itself).
+  */
+  const fitted = $derived.by(() => {
+    if (zoomed || !fullFrame || stageSize.width <= 0 || darkroom.compare !== 'edit' || darkroom.mode === 'crop') {
+      return null;
+    }
+    const placed = placement(FIT, stageSize, fullFrame);
+    return { width: placed.width / ratio(), height: placed.height / ratio() };
+  });
 
   $effect(() => {
     if (!viewport) {
@@ -759,12 +772,16 @@
       class="photo"
       class:hidden={!presented || showUnedited}
       data-view={presented ? 'after' : 'after-gpu'}
+      style:width={fitted ? `${fitted.width}px` : undefined}
+      style:height={fitted ? `${fitted.height}px` : undefined}
       use:presentHere
     ></canvas>
     <canvas
       class="photo"
       class:hidden={presented || showUnedited}
       data-view={presented ? 'after-2d' : 'after'}
+      style:width={fitted ? `${fitted.width}px` : undefined}
+      style:height={fitted ? `${fitted.height}px` : undefined}
       use:paint={after}
     ></canvas>
   {:else if status === 'ready'}

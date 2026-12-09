@@ -265,6 +265,22 @@ test.describe('darkroom develop controls', () => {
     });
   });
 
+  test("the photo keeps the fitted photo's box on the stage, whatever size of frame is drawn into it", async ({
+    page,
+    app,
+  }) => {
+    await useStandInEngine(page);
+    await openEditor(page, app);
+    const preview = page.getByTestId('darkroom-preview');
+    await expect.poll(async () => Number(await preview.getAttribute('data-frames'))).toBeGreaterThan(0);
+    // The stand-in draws 4 × 3 pixel frames of a 3:2 photograph: the box is still the fitted photo's.
+    const viewport = await page.getByTestId('darkroom-viewport').boundingBox();
+    const photo = await page.locator('canvas[data-view="after"]').boundingBox();
+    const fit = Math.min(viewport!.width / FRAME.width, viewport!.height / FRAME.height);
+    expect(photo!.width).toBeCloseTo(FRAME.width * fit, 0);
+    expect(photo!.height).toBeCloseTo(FRAME.height * fit, 0);
+  });
+
   test('a frame on the GPU canvas is done once drawn: a drag reads back no scope sample, the settled frame does, and the scopes take it when it lands', async ({
     page,
     app,
