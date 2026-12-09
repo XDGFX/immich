@@ -291,20 +291,21 @@ function applyProfile(image, name, blob) {
 /// (`presentTo`) on the GPU instead: the result's `presented` is the frame's sample size, it has no
 /// canvas and no pixels, and it is done once drawn. The frame's small sample (512 px on the long edge
 /// at most) comes after, to the session's `onSample` with the result's `sampleTag`; `sample: false`
-/// (a drag's frames) reads none back.
-export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, scale = 1, colorSpace, present = false, sample = true } = {}) {
+/// (a drag's frames) reads none back. `drag: true` (a drag's frames) draws a frame of the canvas's
+/// shape scaled into it rather than resizing the canvas, which would clear it.
+export async function render(session, image, request, { maxEdge = 1600, onProgress, bitDepth = 8, region = null, scale = 1, colorSpace, present = false, sample = true, drag = false } = {}) {
   // Marks for the darkroom's latency spec (render-session.js marks its stages between them).
   globalThis.performance?.mark?.('engine:render', { detail: { region: !!region, maxEdge } })
   try {
     if (!(scale > 0 && scale <= 1)) throw new RangeError('The scale must be more than 0 and at most 1.')
     const space = bitDepth === 16 ? 'display-p3' : (colorSpace ?? pageCanvasColorSpace())
-    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace: space, present, sample })
+    return await renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace: space, present, sample, drag })
   } finally {
     globalThis.performance?.mark?.('engine:returned', { detail: { region: !!region } })
   }
 }
 
-async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace, present, sample }) {
+async function renderMarked(session, image, request, { maxEdge, onProgress, bitDepth, region, scale, colorSpace, present, sample, drag }) {
   const parsed = parseEngineRequest(request)
   const { cameraProfile } = parsed
   const full = frameSize(image, request)
@@ -355,6 +356,7 @@ async function renderMarked(session, image, request, { maxEdge, onProgress, bitD
     geometry,
     present: present && !region,
     sample,
+    drag,
   })
   if (!result) throw Object.assign(new Error('The render was superseded.'), { superseded: true })
   if (result.presented)

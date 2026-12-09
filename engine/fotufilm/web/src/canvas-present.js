@@ -6,7 +6,7 @@
 const SAMPLE_EDGE = 512
 
 const SHADERS = /* wgsl */ `
-struct Frame { width: u32, height: u32, sample_width: u32, sample_height: u32 }
+struct Frame { width: u32, height: u32, sample_width: u32, sample_height: u32, canvas_width: u32, canvas_height: u32, pad0: u32, pad1: u32 }
 @group(0) @binding(0) var<storage, read> pixels: array<u32>;
 @group(0) @binding(1) var<uniform> frame: Frame;
 
@@ -16,8 +16,10 @@ struct Frame { width: u32, height: u32, sample_width: u32, sample_height: u32 }
 }
 
 @fragment fn draw(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let x = min(u32(at.x), frame.width - 1u);
-  let y = min(u32(at.y), frame.height - 1u);
+  // Immich fork (Apache-2.0 §4(b) change notice), ours: a frame smaller than the canvas (a drag's) is
+  // scaled into it; at the canvas's own size this is the frame pixel for pixel, as before.
+  let x = min(u32(at.x * f32(frame.width) / f32(frame.canvas_width)), frame.width - 1u);
+  let y = min(u32(at.y * f32(frame.height) / f32(frame.canvas_height)), frame.height - 1u);
   return vec4f(unpack4x8unorm(pixels[y * frame.width + x]).rgb, 1.0);
 }
 
@@ -56,7 +58,7 @@ export function createPresenter() {
         layout: 'auto',
         compute: { module, entryPoint: 'sample' },
       }),
-      frame: device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+      frame: device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
       sampled: null,
       readback: null,
     }
@@ -78,7 +80,7 @@ export function createPresenter() {
      * `colorSpace`, and starts reading back a small sample of them. Returns 0, or -1 when there is
      * no canvas or it cannot draw with this device, for the caller to read the frame back instead.
      */
-    present(device, buffer, offset, width, height, colorSpace, { sample: wanted = true } = {}) {
+    present(device, buffer, offset, width, height, colorSpace, { sample: wanted = true, drag = false } = {}) {
       if (!canvas || !(buffer instanceof GPUBuffer) || offset % 256 !== 0) return -1
       context ??= canvas.getContext('webgpu')
       if (!context) return -1
@@ -88,7 +90,11 @@ export function createPresenter() {
         context.configure({ device, format, colorSpace: space, alphaMode: 'opaque' })
         configured = { device, space }
       }
-      if (canvas.width !== width || canvas.height !== height) {
+      // Immich fork (Apache-2.0 §4(b) change notice), ours: resizing the canvas clears it, which showed
+      // as a black frame when a drag began and ended. A drag's frame of the canvas's shape is drawn
+      // scaled into it instead; only a settled frame, or a drag's of another shape, sizes it.
+      const sameShape = canvas.height > 0 && Math.abs(canvas.width / canvas.height - width / height) < 0.01
+      if (!(drag && sameShape) && (canvas.width !== width || canvas.height !== height)) {
         canvas.width = width
         canvas.height = height
       }
@@ -105,7 +111,11 @@ export function createPresenter() {
         r.readback = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })
         r.mapping = false
       }
-      device.queue.writeBuffer(r.frame, 0, new Uint32Array([width, height, sampleWidth, sampleHeight]))
+      device.queue.writeBuffer(
+        r.frame,
+        0,
+        new Uint32Array([width, height, sampleWidth, sampleHeight, canvas.width, canvas.height, 0, 0]),
+      )
       const pixels = { buffer, offset, size: width * height * 4 }
       const encoder = device.createCommandEncoder()
       const pass = encoder.beginRenderPass({

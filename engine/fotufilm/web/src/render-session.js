@@ -621,6 +621,9 @@ export class RenderSession {
     // at all (not while a slider is dragged). The frame is done once drawn either way; the sample, when
     // read, comes to onSample afterwards, with the frame's `sampleTag`.
     sample = true,
+    // Immich fork (Apache-2.0 §4(b) change notice), ours: a slider drag's frame, drawn scaled into the
+    // canvas the settled frame sized rather than resizing (and so clearing) it.
+    drag = false,
     stale = () => false,
     onProgress = () => {},
   }) {
@@ -1041,7 +1044,7 @@ export class RenderSession {
           !difference && !encode && !comparison && !framePlan && !negative && !edit.selective?.sample
         const sampleTag = presentable ? ++this.sampleTags : null
         const developed = developer
-          ? await developer.develop(developing, controls, rendering, stale, { ...output, present: presentable, sample, sampleTag })
+          ? await developer.develop(developing, controls, rendering, stale, { ...output, present: presentable, sample, sampleTag, drag })
           : await developNormal(developing, controls, rendering, stale, output)
         if (!developed || stale()) return null
         stageMark('developed', { ...marked, ...developed.timing })

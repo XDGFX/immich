@@ -910,7 +910,7 @@ class Developer {
     controls,
     onProgress = () => {},
     stale = () => false,
-    { bitDepth = 8, colorSpace = 'srgb', region = null, toneGrid = null, present = false, sample = true } = {},
+    { bitDepth = 8, colorSpace = 'srgb', region = null, toneGrid = null, present = false, sample = true, drag = false } = {},
   ) {
     // Immich fork (Apache-2.0 §4(b) change notice): where the develop's time goes, in ms, returned
     // with the pixels for the darkroom's latency spec: before the tiles (controls, tone), reading
@@ -1007,7 +1007,7 @@ class Developer {
       const started = performance.now()
       // Only a frame developed whole, as one encoded tile, can be drawn on the device.
       const presenting = present && !codeValues && this.tiles.length === 1 && whole(tile)
-      const status = await this.run(region, codeValues ? undefined : { bitDepth, colorSpace, present: presenting, sample })
+      const status = await this.run(region, codeValues ? undefined : { bitDepth, colorSpace, present: presenting, sample, drag })
       elapsed += performance.now() - started
       lap('run')
       if (status === -2)
@@ -1226,6 +1226,7 @@ export class WebgpuDeveloper extends Developer {
       ? (device, buffer, offset, width, height) => {
           const status = this.presenter.present(device, buffer, offset, width, height, delivery.colorSpace, {
             sample: delivery.sample !== false,
+            drag: delivery.drag === true,
           })
           this.presented = status === 0
           return status

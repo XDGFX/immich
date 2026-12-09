@@ -102,8 +102,11 @@ export type Engine = {
     session: unknown,
     image: unknown,
     request: object,
-    /** `sample: false` reads no sample back (a drag's frames); the default reads one. */
-    options: RenderOptions & { present: true; sample?: boolean },
+    /**
+    `sample: false` reads no sample back (a drag's frames); the default reads one. `drag: true` draws
+    a frame scaled into the canvas the settled frame sized, rather than resizing (and so clearing) it.
+    */
+    options: RenderOptions & { present: true; sample?: boolean; drag?: boolean },
   ): Promise<EngineRender | EnginePresented>;
   /**
   The size of the frame a request renders at full size, cropped and turned, which a region is

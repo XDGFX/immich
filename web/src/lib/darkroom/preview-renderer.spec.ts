@@ -38,15 +38,51 @@ describe('fitEdge', () => {
 });
 
 describe('PreviewRenderer', () => {
-  it('draws a drag at the interactive edge, halves it once a frame misses its budget, and returns to full on release', async () => {
-    const { renderer, edges, resolutions } = withFrameTimes(FRAME_BUDGET_MS + 30, FRAME_BUDGET_MS + 30, 10);
+  it('draws a drag at the interactive edge, halves it only after three slow frames in a row, and returns to full on release', async () => {
+    const slow = FRAME_BUDGET_MS + 30;
+    const { renderer, edges, resolutions } = withFrameTimes(slow, slow, slow, slow, 10);
 
-    await renderer.request(request, true);
-    await renderer.request(request, true);
+    for (let frame = 0; frame < 4; frame++) {
+      await renderer.request(request, true);
+    }
     await renderer.request(request, false);
 
-    expect(edges).toEqual([INTERACTIVE_EDGE, INTERACTIVE_EDGE / 2, FULL_EDGE]);
-    expect(resolutions).toEqual(['reduced', 'reduced', 'full']);
+    expect(edges).toEqual([INTERACTIVE_EDGE, INTERACTIVE_EDGE, INTERACTIVE_EDGE, INTERACTIVE_EDGE / 2, FULL_EDGE]);
+    expect(resolutions).toEqual(['reduced', 'reduced', 'reduced', 'reduced', 'full']);
+  });
+
+  it('does not halve for slow frames that are not in a row', async () => {
+    const slow = FRAME_BUDGET_MS + 30,
+      quick = FRAME_BUDGET_MS - 10;
+    const { renderer, edges } = withFrameTimes(slow, slow, quick, slow, slow, quick);
+
+    for (let frame = 0; frame < 6; frame++) {
+      await renderer.request(request, true);
+    }
+
+    expect(edges.every((edge) => edge === INTERACTIVE_EDGE)).toBe(true);
+  });
+
+  it('never steps back up within a drag once it has halved, and starts the next drag whole', async () => {
+    const slow = FRAME_BUDGET_MS + 30,
+      quick = 5;
+    const { renderer, edges } = withFrameTimes(slow, slow, slow, quick, quick, quick, quick);
+
+    for (let frame = 0; frame < 5; frame++) {
+      await renderer.request(request, true);
+    }
+    await renderer.request(request, false);
+    await renderer.request(request, true);
+
+    expect(edges).toEqual([
+      INTERACTIVE_EDGE,
+      INTERACTIVE_EDGE,
+      INTERACTIVE_EDGE,
+      INTERACTIVE_EDGE / 2,
+      INTERACTIVE_EDGE / 2,
+      FULL_EDGE,
+      INTERACTIVE_EDGE,
+    ]);
   });
 
   it('stays at the interactive edge while dragging when frames keep to their budget', async () => {

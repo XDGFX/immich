@@ -250,7 +250,12 @@
           // the whole frame's own pixels, not a sample of them.
           const result =
             presenting && darkroom.mode !== 'crop'
-              ? await engine!.render(session, image, request, { maxEdge, present: true, sample: !dragging })
+              ? await engine!.render(session, image, request, {
+                  maxEdge,
+                  present: true,
+                  sample: !dragging,
+                  drag: dragging,
+                })
               : await engine!.render(session, image, request, { maxEdge });
           mark('preview:rendered');
           return { ...result, whole: !('crop' in request) };
