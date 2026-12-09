@@ -10,6 +10,7 @@ final class FrameCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
   private let lock = NSLock()
   private var frames: [Frame] = []
   private var previous: LumaGrid?
+  private var background: UInt8?
   private var processingSeconds = 0.0
   private var stopError: Error?
   private let step: Int
@@ -44,8 +45,13 @@ final class FrameCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     stream = nil
   }
 
-  func frames(from: Double, to: Double) -> [Frame] {
-    lock.withLock { frames.filter { $0.t >= from && $0.t <= to } }
+  /// Frames in the window. `includingPrevious` adds the one before it, which stays on screen into
+  /// the window: ScreenCaptureKit sends nothing while the photo is still.
+  func frames(from: Double, to: Double, includingPrevious: Bool = false) -> [Frame] {
+    lock.withLock {
+      let before = includingPrevious ? frames.last { $0.t < from } : nil
+      return [before].compactMap { $0 } + frames.filter { $0.t >= from && $0.t <= to }
+    }
   }
 
   func lastChange(after t: Double, threshold: Double) -> Double? {
@@ -92,14 +98,21 @@ final class FrameCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     let grid = LumaGrid(
       bgra: UnsafeRawBufferPointer(start: base, count: bytesPerRow * height), width: width,
       height: height, bytesPerRow: bytesPerRow, step: step, exclude: exclude)
+    let mean = grid.mean
+    let firstFrame = lock.withLock { previous == nil }
+    if firstFrame { lock.withLock { background = grid.edgeBackground } }
+    let occupancy = lock.withLock { background }.map { grid.occupancy(background: $0) }
     let cost = HostClock.now() - began
 
     lock.withLock {
-      if let previous {
-        frames.append(Frame(t: t, score: grid.difference(from: previous)))
-        processingSeconds += cost
-      }
+      // The first frame has nothing to differ from; it's kept for its luma.
+      let score = previous.map { grid.difference(from: $0) } ?? 0
+      frames.append(Frame(t: t, score: score, mean: mean, occupancy: occupancy))
+      processingSeconds += cost
       previous = grid
     }
   }
+
+  /// The stage colour from the first frame's edge, if plain; occupancy is recorded only then.
+  var backgroundLuma: UInt8? { lock.withLock { background } }
 }

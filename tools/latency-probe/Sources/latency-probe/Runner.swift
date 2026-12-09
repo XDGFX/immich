@@ -65,6 +65,9 @@ func run(profileName: String, options o: RunOptions, abort: AbortFlag) async thr
 
   app.activate()
   try await Task.sleep(for: .milliseconds(500))
+  if capture.backgroundLuma == nil {
+    print("note: the region's edge isn't plain background, so photo size won't be measured (RUN.md, step 5).\n")
+  }
 
   let poster = EventPoster(abort: abort)
   var results: [RunResult] = []
@@ -94,7 +97,7 @@ func run(profileName: String, options o: RunOptions, abort: AbortFlag) async thr
     let captureEnd = HostClock.now() - delivery
     let timeline = RunTimeline(
       run: i + 1, direction: direction, threshold: threshold, events: events,
-      frames: capture.frames(from: stillStart, to: captureEnd), captureEnd: captureEnd)
+      frames: capture.frames(from: stillStart, to: captureEnd, includingPrevious: true), captureEnd: captureEnd)
     let result = analyse(timeline, quietWindow: o.quiet)
     results.append(result)
     try TimelineCSV.write(timeline)
@@ -136,9 +139,16 @@ private func runLine(_ n: Int, _ d: DragDirection, _ r: RunResult) -> String {
   case .settled(let s): settle = String(format: "%6.1f ms", s * 1000)
   case .unsettled: settle = "unsettled"
   }
-  return String(
+  var line = String(
     format: "run %2d %-7@ first change %@   settled %@   %5.1f fps   longest stall %5.1f ms",
     n, d.rawValue, first, settle, r.fps, r.longestStall * 1000)
+  if let g = r.glitches {
+    line += String(format: "   dark %d (%.0f ms)   jump %.1f", g.darkFrames, g.longestDark * 1000, g.largestJump)
+    if let still = g.stillOccupancy, still > 0, let lo = g.minOccupancy, let hi = g.maxOccupancy {
+      line += String(format: "   size %.0f–%.0f%%", lo / still * 100, hi / still * 100)
+    }
+  }
+  return line
 }
 
 /// The display mode's rate (0 when variable, as with ProMotion) and the screen's maximum.

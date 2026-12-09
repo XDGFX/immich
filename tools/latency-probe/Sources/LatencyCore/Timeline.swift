@@ -21,10 +21,17 @@ public struct InputEvent: Equatable, Sendable {
 public struct Frame: Equatable, Sendable {
   public var t: Double
   public var score: Double
+  /// Mean luma of the region, in 8-bit levels; nil in timelines from before it was recorded.
+  public var mean: Double?
+  /// The photo's bounding box as a share of the region; nil when the region's edge isn't plain
+  /// background to measure against.
+  public var occupancy: Double?
 
-  public init(t: Double, score: Double) {
+  public init(t: Double, score: Double, mean: Double? = nil, occupancy: Double? = nil) {
     self.t = t
     self.score = score
+    self.mean = mean
+    self.occupancy = occupancy
   }
 }
 

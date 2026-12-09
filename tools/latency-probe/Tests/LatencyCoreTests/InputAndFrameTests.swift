@@ -24,7 +24,7 @@ struct DragPlans {
 }
 
 /// A BGRA buffer of grey pixels, `value(x, y)`, with padding at the end of each row.
-private func grey(width: Int, height: Int, _ value: (Int, Int) -> UInt8) -> (bytes: [UInt8], bytesPerRow: Int) {
+func grey(width: Int, height: Int, _ value: (Int, Int) -> UInt8) -> (bytes: [UInt8], bytesPerRow: Int) {
   let bytesPerRow = width * 4 + 16
   var bytes = [UInt8](repeating: 0, count: bytesPerRow * height)
   for y in 0..<height {
@@ -40,7 +40,7 @@ private func grey(width: Int, height: Int, _ value: (Int, Int) -> UInt8) -> (byt
   return (bytes, bytesPerRow)
 }
 
-private func grid(_ image: (bytes: [UInt8], bytesPerRow: Int), width: Int, height: Int, step: Int, exclude: [PixelRect] = [])
+func grid(_ image: (bytes: [UInt8], bytesPerRow: Int), width: Int, height: Int, step: Int, exclude: [PixelRect] = [])
   -> LumaGrid
 {
   image.bytes.withUnsafeBytes {
@@ -102,7 +102,12 @@ struct CSVTimelines {
     var events = [InputEvent(t: 10, kind: .down, point: CGPoint(x: 1, y: 2))]
     events += (1...6).map { InputEvent(t: 10 + Double($0) / 64, kind: .drag, point: CGPoint(x: Double($0), y: 2)) }
     events.append(InputEvent(t: 10 + 7.0 / 64, kind: .up, point: CGPoint(x: 6, y: 2)))
-    let frames = (1...12).map { Frame(t: 10 + Double($0) / 64 + 1.0 / 128, score: $0 % 3 == 0 ? 0 : 1.5) }
+    let frames: [Frame] = (1...12).map { (k: Int) -> Frame in
+      let occupancy: Double? = k % 2 == 0 ? 0.5 : nil
+      return Frame(
+        t: 10 + Double(k) / 64 + 1.0 / 128, score: k % 3 == 0 ? 0 : 1.5, mean: 100 + Double(k),
+        occupancy: occupancy)
+    }
     let tl = RunTimeline(run: 3, direction: .reverse, threshold: 0.02, events: events, frames: frames, captureEnd: 12)
     let result = analyse(tl)
 
@@ -111,7 +116,10 @@ struct CSVTimelines {
     expect(back.direction == .reverse)
     expect(back.threshold == 0.02)
     expect(back.events.map(\.kind) == tl.events.map(\.kind))
-    expect(back.frames.count == frames.count)
+    let means: [Double?] = back.frames.map(\.mean)
+    let occupancies: [Double?] = back.frames.map(\.occupancy)
+    expect(means == frames.map(\.mean))
+    expect(occupancies == frames.map(\.occupancy))
     let again = analyse(back)
     guard case .settled(let a) = again.settle, case .settled(let b) = result.settle else {
       return expect(false, "both should settle")
@@ -120,5 +128,20 @@ struct CSVTimelines {
     expect(abs(again.firstChange! - result.firstChange!) < 1e-6)
     expect(abs(again.fps - result.fps) < 1e-3)
     expect(abs(again.longestStall - result.longestStall) < 1e-6)
+  }
+
+  func aTimelineWithoutLumaColumnsStillReads() throws {
+    let v1 = """
+      # run=1,direction=forward,threshold=0.010000,capture_end_ms=900.000
+      \(TimelineCSV.columnsV1)
+      0.000,down,100.0,500.0,,
+      300.000,drag,103.3,500.0,,
+      340.000,frame,,,1.2000,1
+      316.667,up,103.3,500.0,,
+      """
+    let tl = try TimelineCSV.read(v1)
+    expect(tl.events.count == 3)
+    expect(tl.frames == [Frame(t: 0.34, score: 1.2)])
+    expect(analyse(tl).glitches == nil)
   }
 }

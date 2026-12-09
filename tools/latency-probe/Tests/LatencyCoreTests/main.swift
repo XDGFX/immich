@@ -32,6 +32,17 @@ let tests: [(String, () throws -> Void)] = [
   ("FrameDifference.aResizedFrameCountsAsTotalChange", FrameDifference().aResizedFrameCountsAsTotalChange),
   ("Profiles.mapsThePhotoIntoWindowPointsAndExclusionsIntoPixels", Profiles().mapsThePhotoIntoWindowPointsAndExclusionsIntoPixels),
   ("CSVTimelines.aWrittenTimelineReadsBackToTheSameResult", CSVTimelines().aWrittenTimelineReadsBackToTheSameResult),
+  ("CSVTimelines.aTimelineWithoutLumaColumnsStillReads", CSVTimelines().aTimelineWithoutLumaColumnsStillReads),
+  ("DarkFrames.aBlackFrameMidDragIsCountedWithHowLongItShowed", DarkFrames().aBlackFrameMidDragIsCountedWithHowLongItShowed),
+  ("DarkFrames.aFrameJustAboveTheDarkLineIsNotDark", DarkFrames().aFrameJustAboveTheDarkLineIsNotDark),
+  ("DarkFrames.darkUntilCaptureEndsLastsUntilCaptureEnds", DarkFrames().darkUntilCaptureEndsLastsUntilCaptureEnds),
+  ("DarkFrames.aTimelineWithoutStillLumaHasNoGlitches", DarkFrames().aTimelineWithoutStillLumaHasNoGlitches),
+  ("Flicker.aOneFrameFlickerIsTheLargestJump", Flicker().aOneFrameFlickerIsTheLargestJump),
+  ("PhotoSize.readsTheStageFromAPlainEdge", PhotoSize().readsTheStageFromAPlainEdge),
+  ("PhotoSize.aRegionDrawnTightToThePhotoHasNoBackground", PhotoSize().aRegionDrawnTightToThePhotoHasNoBackground),
+  ("PhotoSize.measuresTheBoxNotThePixels", PhotoSize().measuresTheBoxNotThePixels),
+  ("PhotoSize.aPhotoThatShrinksTo70PercentAndReturnsShowsInTheSummary", PhotoSize().aPhotoThatShrinksTo70PercentAndReturnsShowsInTheSummary),
+  ("PhotoSize.excludedSamplesStayOutOfTheMean", PhotoSize().excludedSamplesStayOutOfTheMean),
 ]
 
 var failed = 0

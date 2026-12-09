@@ -54,9 +54,12 @@ tools/latency-probe/latency-probe calibrate --app fotufilm
 tools/latency-probe/latency-probe calibrate --app zen
 ```
 
-For each prompt, hover (don't click), then press Enter in the terminal: the slider's thumb, the
-point on the track where the drag should end, and the photo's top-left and bottom-right corners.
-If something inside the photo changes by itself and can't be hidden, answer `y` to mark it. The
+Switch to the app, then for each point hover (don't click) and keep still until it chimes: the
+slider's thumb, the point on the track where the drag should end, and the photo's top-left and
+bottom-right corners. Take the two corners about 10 points outside the photo, on plain stage
+background, so a strip of stage shows on every side: the photo-size check reads the stage colour
+from that strip, and is skipped without it. If something inside the area changes by itself and
+can't be hidden, answer `y` in the terminal to mark it. The
 profile is saved to `~/.cache/immich-spec-27/latency/<app>/profile.json`. Calibrate again after
 moving a window.
 
@@ -83,6 +86,9 @@ The report prints at the end and is saved, with one `run-NN.csv` timeline per ru
 | input → settled | mouse-up to the last change before 500 ms without change; a soft-then-sharp redraw settles on the sharp frame |
 | frames per second | changed photo frames a second during the drag |
 | longest stall | longest gap between changed frames during the drag |
+| dark frames, longest dark run | frames, from mouse-down to the end of the settle, whose mean luma is below half the still photo's; how long the longest run of them stayed on screen |
+| largest luma jump | biggest change in mean luma from one frame to the next, in 8-bit levels: a flicker shows as a spike far above a drag's steady steps |
+| smallest / largest photo | the photo's bounding box during the drag and settle, as a % of its still size: 100 means it never resized |
 
 Columns are the median, p90, max and min over the runs. Capture stamps can lag the display by up
 to one refresh; this is the same for both apps.
