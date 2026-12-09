@@ -2,16 +2,17 @@
 // with `pnpm run test:engine`. It is not part of the medium suite: it needs the bundle and fails,
 // rather than skips, without one. Vite's dev server serves the bundle in place instead of copying
 // its 1.4 GB into a production build.
-import { defineConfig } from '@playwright/test';
+import { defineConfig, firefox as firefoxBrowser } from '@playwright/test';
+import { CHROMIUM_ARGS, launchOptions } from '../engine/scripts/browsers.mjs';
 import base from './playwright.config.ts';
 
 const port = 3102;
 const baseURL = `http://127.0.0.1:${port}`;
-// WebGPU in headless Chromium, as engine/README.md launches it.
-const chromium = {
-  browserName: 'chromium' as const,
-  launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] },
-};
+// Launched as ../engine/scripts/browsers.mjs says: WebGPU in headless Chromium; Firefox headed (headless
+// Firefox offers no adapter here), its window off-screen.
+const chromium = { browserName: 'chromium' as const, launchOptions: { args: CHROMIUM_ARGS } };
+const { headless, ...firefoxLaunch } = launchOptions('firefox', { firefox: firefoxBrowser });
+const firefox = { browserName: 'firefox' as const, headless, launchOptions: firefoxLaunch };
 // The latency spec measures rather than checks, so its projects exist only with LATENCY set
 // (`LATENCY=1 pnpm run test:engine --project chromium-latency`). It runs on a laptop's screen (a
 // 16-inch MacBook Pro's) unless LATENCY_SCREEN names another as `<width>x<height>@<ratio>`
@@ -38,10 +39,10 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: chromium, testIgnore: [latency, memory] },
-    // Firefox: no Display P3 canvases; WebGPU only headed (headless Firefox offers no adapter here).
+    // Firefox: no Display P3 canvases.
     {
       name: 'firefox',
-      use: { browserName: 'firefox', headless: false },
+      use: firefox,
       testMatch: /(darkroom-raw|engine-resident|engine-color-space)\.spec\.ts/,
     },
     ...(process.env.LATENCY
@@ -49,7 +50,7 @@ export default defineConfig({
           { name: 'chromium-latency', use: { ...chromium, ...laptop }, testMatch: latency },
           {
             name: 'firefox-latency',
-            use: { browserName: 'firefox' as const, headless: false, ...laptop },
+            use: { ...firefox, ...laptop },
             testMatch: latency,
           },
           { name: 'webkit-latency', use: { browserName: 'webkit' as const, ...laptop }, testMatch: latency },
@@ -67,7 +68,7 @@ export default defineConfig({
             },
             testMatch: memory,
           },
-          { name: 'firefox-memory', use: { browserName: 'firefox' as const, headless: false }, testMatch: memory },
+          { name: 'firefox-memory', use: firefox, testMatch: memory },
         ]
       : []),
   ],

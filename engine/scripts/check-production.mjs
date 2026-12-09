@@ -6,11 +6,11 @@
 //
 // The credentials come on stdin as JSON ({ "email", "password" }), so they are never on the command
 // line or printed: `ssh host cat admin.json | node engine/scripts/check-production.mjs --asset ...`.
-// --base defaults to http://127.0.0.1:2283 (an ssh tunnel to the server). Chromium, the default, is
-// launched with the WebGPU flags (engine/README.md); Firefox runs headed, as headless Firefox offers
-// no adapter on macOS. It prints the page's engine lines and the preview's backend as they change.
+// --base defaults to http://127.0.0.1:2283 (an ssh tunnel to the server). Chromium (the default) and
+// Firefox launch as browsers.mjs says, with no window on the screen. It prints the page's engine lines and the preview's backend as they change.
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { launch } from './browsers.mjs'
 
 const engine = join(import.meta.dirname, '..')
 const { chromium, firefox } = await import(
@@ -51,10 +51,7 @@ if (!login.ok) {
 }
 const { accessToken } = await login.json()
 
-const browser =
-  browserName === 'firefox'
-    ? await firefox.launch({ headless: false })
-    : await chromium.launch({ args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await launch(browserName === 'firefox' ? firefox : chromium)
 let passed = false
 try {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })

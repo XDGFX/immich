@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { launch } from './browsers.mjs'
 import { fixturesDir, requireFixtures } from './fixtures.mjs'
 import { goldenSet } from '../goldens/sets.mjs'
 import { decodePNG16 } from '../render/png16.mjs'
@@ -313,7 +314,7 @@ const server = createServer((request, response) => {
 
 const { chromium } = await import(pathToFileURL(join(engine, 'fotufilm', 'web', 'node_modules', 'playwright', 'index.mjs')).href)
 // The flags Fotufilm's WebGPU gate launches Chromium with (engine/README.md).
-const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await launch(chromium)
 let failed = 0
 const pages = {}
 const fetched = new Map()
