@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
@@ -56,6 +57,11 @@ if let pidFile = take("--pid-file") {
 
 let abort = AbortFlag()
 abort.installSignalHandlers()
+
+// Connects to the window server before any CoreGraphics call, which otherwise asserts
+// (CGS_REQUIRE_INIT); accessory keeps it out of the Dock.
+_ = NSApplication.shared
+NSApp.setActivationPolicy(.accessory)
 
 guard let command = args.first else {
   print(usage)
