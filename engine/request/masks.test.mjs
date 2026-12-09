@@ -68,8 +68,25 @@ test('the frame map: identity, the turns alone with the crop off, and the crop a
   assert.equal(header({}, null)[11], 1)
 })
 
+test('the global exposure is in the blob only when a mask keys its tone by it, so an exposure change leaves the rest alone', () => {
+  const blob = (exposure, adjustments) =>
+    maskBlob(parseEngineRequest({ light: { exposure }, masks: [{ adjustments, comps: [radial] }] }), defaults)
+  for (const adjustments of [{ exposure: 0.5 }, { clarity: 40, saturation: 20, temp: 10 }]) {
+    assert.deepEqual(blob(0.3, adjustments), blob(0, adjustments))
+    assert.equal(blob(0.3, adjustments)[11], 1)
+  }
+  for (const field of ['highlights', 'shadows', 'contrast', 'whites', 'blacks']) {
+    assert.equal(blob(1, { exposure: 0.5, [field]: 30 })[11], 2, field)
+    assert.notDeepEqual(blob(0.3, { [field]: -30 }), blob(0, { [field]: -30 }), field)
+  }
+  // One mask's tone keys every mask's: the gain is the blob's, not a mask's.
+  const two = maskBlob(parseEngineRequest({ light: { exposure: 1 }, masks: [
+    { adjustments: { exposure: 0.5 }, comps: [radial] }, { adjustments: { shadows: 30 }, comps: [radial] }] }), defaults)
+  assert.equal(two[11], 2)
+})
+
 test('masks reach the host beside the scene pass values, which a mask alone switches on; JSON keeps them', () => {
-  const { immich } = fotufilmRequest({ light: { exposure: -1 }, masks: [{ adjustments: { clarity: 20 }, comps: [radial] }] }, 'linux').edit
+  const { immich } = fotufilmRequest({ light: { exposure: -1 }, masks: [{ adjustments: { clarity: 20, highlights: -30 }, comps: [radial] }] }, 'linux').edit
   assert.ok(Array.isArray(immich.masks))
   assert.equal(immich.masks[11], 0.5)
   assert.equal(immich.detail.length, 16)

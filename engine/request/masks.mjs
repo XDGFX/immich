@@ -11,6 +11,9 @@ export const LOCAL_FIELDS = [
   'texture', 'clarity', 'dehaze', 'sharpness', 'noise',
 ]
 
+// The fields keyed by the light as exposed (Immich/Detail.h's metered), as LOCAL_FIELDS indices.
+const TONE_FIELDS = ['contrast', 'highlights', 'shadows', 'whites', 'blacks'].map((field) => LOCAL_FIELDS.indexOf(field))
+
 /** The blob's layout version; Immich/Masks.h refuses any other. */
 export const MASK_BLOB_FORMAT = 1
 const KINDS = { brush: 0, linear: 1, radial: 2 }
@@ -99,7 +102,10 @@ export function maskBlob(parsed, defaults, context = {}) {
   }
   const light = parsed.light.enabled ? parsed.light : defaults.light
   const turned = cropping ? 0 : crop.quarterTurns % 2
-  const out = [MASK_BLOB_FORMAT, masks.length, ...affine, ...size, turned, 2 ** light.exposure, LOCAL_FIELDS.length]
+  // Only a mask's tone keys by the light as exposed (Immich/Detail.h); without one the gain changes
+  // nothing, and leaving it at 1 keeps an exposure change from rerunning the scene pass.
+  const toned = masks.some((mask) => TONE_FIELDS.some((field) => mask.values[field] !== 0))
+  const out = [MASK_BLOB_FORMAT, masks.length, ...affine, ...size, turned, toned ? 2 ** light.exposure : 1, LOCAL_FIELDS.length]
   for (const mask of masks) {
     out.push(...mask.values, mask.comps.length)
     mask.comps.forEach((comp, index) => {
