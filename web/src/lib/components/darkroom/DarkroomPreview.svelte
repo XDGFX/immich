@@ -6,6 +6,7 @@
   import { type Darkroom } from '#lib/darkroom/darkroom.svelte.ts';
   import { hasP3Canvas } from '#lib/darkroom/display-pixels.ts';
   import { getEngine } from '#lib/darkroom/engine-instance.ts';
+  import { FrameVersions } from '#lib/darkroom/frame-versions.ts';
   import { PreviewRenderer, fitEdge, type Resolution } from '#lib/darkroom/preview-renderer.ts';
   import type { PreviewSource } from '#lib/darkroom/preview-source.ts';
   import { renderRegion } from '#lib/darkroom/region-render.ts';
@@ -105,6 +106,8 @@
   let engine: Engine | undefined;
   let image: unknown;
   let session: unknown;
+  /** Each request's edit version: a frame older than the last drawn is never drawn. */
+  const versions = new FrameVersions();
   /** Presented frames' scope samples, which come after their frames, newest only. */
   const samples = new ScopeSamples();
   /** The colour space of the last presented frame, which its sample is in. */
@@ -261,7 +264,10 @@
           return { ...result, whole: !('crop' in request) };
         },
         fullEdge,
-        onFrame: (result, drawn) => {
+        onFrame: (result, drawn, version) => {
+          if (!versions.draw(version)) {
+            return;
+          }
           resolution = drawn;
           backend = result.backend;
           frames += 1;
@@ -385,7 +391,7 @@
     void canvasesGiven;
     if (status === 'ready' && renderer) {
       darkroom.previewing = true;
-      const drawn = renderer.request(request, dragging);
+      const drawn = renderer.request(request, dragging, versions.next());
       // A change that has not drawn within BUSY_AFTER_MS says so on the photo.
       clearTimeout(busyTimer);
       busyTimer = setTimeout(() => (busy = true), BUSY_AFTER_MS);

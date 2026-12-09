@@ -24,7 +24,8 @@ type Options<R> = {
   /** `dragging`: the frame is a slider drag's, which reads back no scope sample. */
   render: (request: EngineRequest, maxEdge: number, dragging: boolean) => Promise<R>;
   fullEdge: () => number;
-  onFrame: (result: R, resolution: Resolution) => void;
+  /** `version`: the version the frame's request was given (frame-versions.ts). */
+  onFrame: (result: R, resolution: Resolution, version: number) => void;
   now?: () => number;
 };
 
@@ -33,13 +34,13 @@ export class PreviewRenderer<R> {
   #slowInARow = 0;
   #halved = false;
   #running: Promise<void> | undefined;
-  #next: { request: EngineRequest; dragging: boolean } | undefined;
+  #next: { request: EngineRequest; dragging: boolean; version: number } | undefined;
 
   constructor(private readonly options: Options<R>) {}
 
   /** Asks for a frame; resolves once the latest request so far has been drawn. */
-  request(request: EngineRequest, dragging: boolean): Promise<void> {
-    this.#next = { request, dragging };
+  request(request: EngineRequest, dragging: boolean, version = 0): Promise<void> {
+    this.#next = { request, dragging, version };
     this.#running ??= this.#drain().finally(() => (this.#running = undefined));
     return this.#running;
   }
@@ -47,7 +48,7 @@ export class PreviewRenderer<R> {
   async #drain() {
     const now = this.options.now ?? (() => performance.now());
     while (this.#next) {
-      const { request, dragging } = this.#next;
+      const { request, dragging, version } = this.#next;
       this.#next = undefined;
       const full = this.options.fullEdge();
       const interactive = Math.min(full, INTERACTIVE_EDGE);
@@ -63,7 +64,7 @@ export class PreviewRenderer<R> {
         this.#slowInARow = now() - started > FRAME_BUDGET_MS ? this.#slowInARow + 1 : 0;
         this.#halved ||= this.#slowInARow >= SLOW_FRAMES;
       }
-      this.options.onFrame(result, resolution);
+      this.options.onFrame(result, resolution, version);
     }
   }
 }
