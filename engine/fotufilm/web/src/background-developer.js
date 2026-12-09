@@ -36,7 +36,8 @@ export async function createBackgroundDeveloper(
     },
     /** Hands the worker an OffscreenCanvas to draw frames asked to be presented into, on the GPU. */
     presentTo(canvas) {
-      if (!closed) worker.postMessage({ kind: "canvas", canvas }, [canvas]);
+      // Immich fork (Apache-2.0 §4(b) change notice), ours: no canvas asks for frames as ImageBitmaps.
+      if (!closed) worker.postMessage({ kind: "canvas", canvas: canvas ?? null }, canvas ? [canvas] : []);
     },
     develop(
       source,

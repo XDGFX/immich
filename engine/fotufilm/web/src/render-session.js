@@ -1055,6 +1055,9 @@ export class RenderSession {
             colorSpace,
             presented: true,
             sampleTag,
+            // Immich fork (Apache-2.0 §4(b) change notice), ours: the frame as an ImageBitmap, when the
+            // session was given no canvas to draw into (presentTo(null)).
+            bitmap: developed.bitmap ?? null,
             sceneSource: frameCrop ? scene(whole) : source,
             scanSource: whole,
             // A small sample of the frame on the canvas, for what reads its pixels.

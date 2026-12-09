@@ -1020,7 +1020,15 @@ class Developer {
         // Firefox, whose buffer reads take about 100 ms (Fotufilm's own path still waits).
         const pending = this.presenter.takeSample()
         lap('out')
-        return { pixels: new Uint8ClampedArray(0), elapsed, timing, presented: this.presenter.sampleSize(), sample: pending }
+        return {
+          pixels: new Uint8ClampedArray(0),
+          elapsed,
+          timing,
+          presented: this.presenter.sampleSize(),
+          sample: pending,
+          // In bitmap mode, the frame itself, whole, for the page to show at once.
+          bitmap: this.presenter.takeBitmap?.() ?? null,
+        }
       }
       // Read the heap after the call, not before: the module can grow its memory mid-render,
       // which detaches any view taken earlier.

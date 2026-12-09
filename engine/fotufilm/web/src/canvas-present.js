@@ -40,6 +40,20 @@ export function createPresenter() {
   let sample = null
   // Immich fork (Apache-2.0 §4(b) change notice), ours: the size of the last frame's sample, known before it is read.
   let lastSize = { width: 0, height: 0 }
+  // Immich fork (Apache-2.0 §4(b) change notice), ours: in bitmap mode the canvas is the presenter's own,
+  // and each frame, once its drawing is submitted, is handed over whole as an ImageBitmap for the page
+  // to show at once (a bitmaprenderer canvas). A canvas the page shows directly could be composited
+  // from a reused texture before the new frame was drawn into it, which Firefox did: an older frame
+  // flashed up between newer ones.
+  let bitmapMode = false
+  let bitmap = null
+  const handOver = () => {
+    if (!bitmapMode) return
+    bitmap?.close?.()
+    bitmap = canvas.transferToImageBitmap()
+    // Firefox leaves the context unconfigured after a transfer: the next frame configures it again.
+    configured = null
+  }
 
   // Pipelines and buffers for one device and canvas format.
   const resources = (device, format) => {
@@ -66,11 +80,23 @@ export function createPresenter() {
   }
 
   return {
-    /** The canvas frames are drawn into (an OffscreenCanvas), or null for none. */
-    setCanvas(next) {
+    /**
+     * The canvas frames are drawn into (an OffscreenCanvas), or null for none. Immich fork (Apache-2.0
+     * §4(b) change notice), ours: with `bitmap`, each frame is handed over as an ImageBitmap (takeBitmap).
+     */
+    setCanvas(next, { bitmap: handsOver = false } = {}) {
       canvas = next
       context = null
       configured = null
+      bitmapMode = handsOver
+      bitmap?.close?.()
+      bitmap = null
+    },
+    /** Immich fork (Apache-2.0 §4(b) change notice), ours: the last frame drawn, whole, in bitmap mode; null if none since. */
+    takeBitmap() {
+      const taken = bitmap
+      bitmap = null
+      return taken
     },
     get ready() {
       return !!canvas
@@ -140,6 +166,7 @@ export function createPresenter() {
       // slider's drag) is only drawn; nothing is read back.
       if (!wanted) {
         device.queue.submit([encoder.finish()])
+        handOver()
         sample = null
         return 0
       }
@@ -160,6 +187,7 @@ export function createPresenter() {
       compute.end()
       encoder.copyBufferToBuffer(r.sampled, 0, r.readback, 0, bytes)
       device.queue.submit([encoder.finish()])
+      handOver()
       const readback = r.readback
       r.mapping = true
       sample = readback

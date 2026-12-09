@@ -84,7 +84,10 @@ self.onmessage = async ({ data }) => {
     return;
   }
   if (data.kind === "canvas") {
-    presenter.setCanvas(data.canvas);
+    // Immich fork (Apache-2.0 §4(b) change notice), ours: with no canvas given, the presenter draws on
+    // one of its own and hands each frame over as an ImageBitmap, sent with the frame's result.
+    if (data.canvas) presenter.setCanvas(data.canvas);
+    else presenter.setCanvas(new OffscreenCanvas(1, 1), { bitmap: true });
     return;
   }
   if (data.kind === "cancel") {
@@ -165,7 +168,7 @@ self.onmessage = async ({ data }) => {
       if (result) delete result.sample;
       self.postMessage(
         { kind: "result", result, backend: developer.backend },
-        result ? [result.pixels.buffer] : [],
+        result ? [result.pixels.buffer, ...(result.bitmap ? [result.bitmap] : [])] : [],
       );
       const tag = data.output?.sampleTag ?? null;
       pending

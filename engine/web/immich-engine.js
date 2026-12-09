@@ -29,7 +29,8 @@ import {
   parseEngineRequest,
 } from '../request/engine-request.mjs'
 
-/// 10: a presented frame is done once drawn; its scope sample comes after it, to `createSession`'s
+/// 11: `presentTo(session)` without a canvas: a presented frame comes back as an ImageBitmap to show
+/// whole (`bitmap`). 10: a presented frame is done once drawn; its scope sample comes after it, to `createSession`'s
 /// `onSample`, tagged by `render`'s `sampleTag`, and `render`'s `sample: false` asks for none. 9:
 /// `disposeSession(session)`. 8: request version 6 (film settings and the print paper). 7: regions at a `scale`, and a region
 /// refused for its grid stages (`wholeFrame`). 6 added request
@@ -37,7 +38,7 @@ import {
 /// corrections): `frameSize(image, request)`, `validRegion`, `setLensProfile`, `lensfunMakers`,
 /// `lensfunLenses`, `builtInLens`, `LensError`. 4 added request version 3 and full-size regions; 3
 /// camera profiles; 2 rendered the engine request without them; 1 took Fotufilm's own edit.
-export const ENGINE_API_VERSION = 10
+export const ENGINE_API_VERSION = 11
 
 export { CAMERA_PROFILES, CameraProfileError, EngineRequestError, PROCESS_VERSIONS, REQUEST_VERSION, parseEngineRequest }
 
@@ -184,10 +185,12 @@ export const createSession = ({ onGpuReady, onGpuProgress, onSample } = {}) => {
   return session
 }
 
-/// Hands `canvas` (an OffscreenCanvas, from a page canvas's transferControlToOffscreen) to the
-/// session's developer, for renders with `present` to be drawn into on the GPU. Resolves whether it
-/// took it.
-export const presentTo = (session, canvas) => session.presentTo(canvas)
+/// Has the session's developer draw renders asked to `present` on the GPU. Without `canvas`, the
+/// developer draws on a canvas of its own and each presented render brings its frame, whole, as an
+/// ImageBitmap (`bitmap`), for a page canvas's bitmaprenderer to show at once; with `canvas` (an
+/// OffscreenCanvas from a page canvas's transferControlToOffscreen), it draws into that. Resolves
+/// whether it took it.
+export const presentTo = (session, canvas = null) => session.presentTo(canvas)
 
 /// Ends a session the caller is done with: its developer and its worker stop, and what it held of
 /// the originals it rendered is let go. A session is never freed otherwise, since its developer's
@@ -365,6 +368,8 @@ async function renderMarked(session, image, request, { maxEdge, onProgress, bitD
       presented: { width: result.width, height: result.height },
       // No pixels: the frame's sample comes after it, to the session's onSample, with this tag.
       sampleTag: result.sampleTag,
+      // The frame itself, whole, when presentTo was given no canvas: shown with transferFromImageBitmap.
+      bitmap: result.bitmap ?? null,
       pixels: result.printPixels,
       width: result.printWidth,
       height: result.printHeight,

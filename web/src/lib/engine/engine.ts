@@ -1,11 +1,12 @@
 // Immich fork: the browser engine (engine/web/immich-engine.js), loaded at runtime from the bundle
 // engine/scripts/build-wasm.sh writes to static/engine. It is not part of the app's own build, so a
-// checkout that has never built the engine still builds and tests. Its API is version 10, which
-// renders request version 6 (film settings and the print paper), ends a session on request, and
-// sends a presented frame's scope sample after the frame (engine/request/README.md, "The browser bundle").
+// checkout that has never built the engine still builds and tests. Its API is version 11, which
+// renders request version 6 (film settings and the print paper), ends a session on request, sends a
+// presented frame's scope sample after the frame, and hands a presented frame over whole as an
+// ImageBitmap (engine/request/README.md, "The browser bundle").
 
 export const ENGINE_URL = '/engine/immich-engine.js';
-export const ENGINE_API_VERSION = 10;
+export const ENGINE_API_VERSION = 11;
 
 /** Which developer ran a render: WebGPU, or the CPU's wasm SIMD (or its scalar reference). */
 export type EngineBackend = 'webgpu' | 'simd' | 'reference';
@@ -34,6 +35,8 @@ export type EnginePresented = Omit<EngineRender, 'canvas'> & {
   presented: { width: number; height: number };
   /** The tag its sample comes with: later frames' tags are larger. */
   sampleTag: number;
+  /** The frame, whole, when presentTo was given no canvas: shown with a bitmaprenderer's transferFromImageBitmap. */
+  bitmap: ImageBitmap | null;
 };
 
 /** A presented frame's sample, read back after the frame. */
@@ -80,10 +83,11 @@ export type Engine = {
   */
   disposeSession(session: unknown): Promise<void>;
   /**
-  Hands the session's developer a canvas (a page canvas's transferControlToOffscreen) to draw renders
-  asked to `present` into, on the GPU; resolves whether it took it. Absent from older bundles.
+  Has the session's developer draw renders asked to `present` on the GPU; resolves whether it took it.
+  Without a canvas, each presented render brings its frame as an ImageBitmap (`bitmap`) to show whole;
+  with one (a page canvas's transferControlToOffscreen), it draws into that.
   */
-  presentTo?(session: unknown, canvas: OffscreenCanvas): Promise<boolean>;
+  presentTo?(session: unknown, canvas?: OffscreenCanvas): Promise<boolean>;
   /**
   With `region`, that part of the render at `scale` of full size (the 1:1 view, a zoomed preview);
   `maxEdge` is then unread. A region whose grid stages need the whole frame rejects with `wholeFrame`.

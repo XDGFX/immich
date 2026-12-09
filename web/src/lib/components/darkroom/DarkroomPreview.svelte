@@ -106,6 +106,8 @@
   let engine: Engine | undefined;
   let image: unknown;
   let session: unknown;
+  /** The GPU canvas's context: each presented frame is shown whole on it. */
+  let shownBitmaps: ImageBitmapRenderingContext | null = null;
   /** Each request's edit version: a frame older than the last drawn is never drawn. */
   const versions = new FrameVersions();
   /** Presented frames' scope samples, which come after their frames, newest only. */
@@ -275,6 +277,9 @@
             opening = gpuSettled ? 'done' : 'gpu';
           }
           presented = result.canvas === null;
+          if (result.canvas === null && result.bitmap) {
+            shownBitmaps?.transferFromImageBitmap(result.bitmap);
+          }
           // Each render's canvas is its own, so it is drawn on the stage as it is, not copied first.
           if (result.canvas) {
             after = result.canvas;
@@ -747,13 +752,34 @@
     return { update };
   };
 
-  /** Hands the after view's GPU canvas to the engine, which draws frames into it on the GPU. */
+  /**
+  Firefox (and Zen, which reports itself as Firefox) composited the GPU canvas from a reused texture
+  before the new frame was drawn into it, so an older frame flashed up between newer ones. There the
+  engine draws on a canvas of its own and hands each frame over whole, as an ImageBitmap the GPU
+  canvas shows at once. Elsewhere it draws into the GPU canvas directly: handing frames over cost
+  Chromium a third of its frame rate. No feature test tells the two apart.
+  */
+  const handsOverFrames = /\bFirefox\//.test(globalThis.navigator?.userAgent ?? '');
+
+  /** Hands the after view's GPU canvas to the engine, which draws frames into it, or hands them over. */
   const presentHere = (canvas: HTMLCanvasElement) => {
-    if (!engine?.presentTo || !session || typeof canvas.transferControlToOffscreen !== 'function') {
+    if (!engine?.presentTo || !session) {
       return;
     }
-    const offscreen = canvas.transferControlToOffscreen();
-    void engine.presentTo(session, offscreen).then((took) => {
+    let given: Promise<boolean>;
+    if (handsOverFrames) {
+      shownBitmaps = canvas.getContext('bitmaprenderer');
+      if (!shownBitmaps) {
+        return;
+      }
+      given = engine.presentTo(session);
+    } else {
+      if (typeof canvas.transferControlToOffscreen !== 'function') {
+        return;
+      }
+      given = engine.presentTo(session, canvas.transferControlToOffscreen());
+    }
+    void given.then((took) => {
       presenting = took;
       // A canvas made again (compare shown and left) is empty until something is drawn on it.
       canvasesGiven += 1;
