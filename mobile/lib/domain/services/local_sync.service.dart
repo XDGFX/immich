@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/utils/cloud_id_resolver.dart';
+import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
@@ -19,6 +20,9 @@ import 'package:immich_mobile/utils/diff.dart';
 import 'package:logging/logging.dart';
 
 const String _kSyncCancelledCode = "SYNC_CANCELLED";
+
+/// The device album, a folder on Android, that Lightroom saves its exports to.
+const lightroomExportAlbumName = 'AdobeLightroom';
 
 class LocalSyncService {
   final LocalAlbumRepository _localAlbumRepository;
@@ -70,7 +74,7 @@ class LocalSyncService {
 
       final deviceAlbums = await _nativeSyncApi.getAlbums();
       await _localAlbumRepository.updateAll(deviceAlbums.toLocalAlbums());
-      final newAssets = delta.updates.toLocalAssets();
+      final newAssets = delta.toLocalAssets(deviceAlbums);
       await _localAlbumRepository.processDelta(
         updates: newAssets,
         deletes: delta.deletes,
@@ -163,7 +167,7 @@ class LocalSyncService {
       _log.fine("Adding device album ${album.name}");
 
       final assets = album.assetCount > 0
-          ? await _nativeSyncApi.getAssetsForAlbum(album.id).then((a) => a.toLocalAssets())
+          ? await _nativeSyncApi.getAssetsForAlbum(album.id).then((a) => a.toLocalAssets(album))
           : <LocalAsset>[];
 
       await _localAlbumRepository.upsert(album, toUpsert: assets);
@@ -242,7 +246,7 @@ class LocalSyncService {
 
       final newAssets = await _nativeSyncApi
           .getAssetsForAlbum(deviceAlbum.id, updatedTimeCond: updatedTime)
-          .then((a) => a.toLocalAssets());
+          .then((a) => a.toLocalAssets(deviceAlbum));
 
       await _localAlbumRepository.upsert(
         deviceAlbum.copyWith(backupSelection: dbAlbum.backupSelection),
@@ -263,7 +267,7 @@ class LocalSyncService {
   Future<bool> fullDiff(LocalAlbum dbAlbum, LocalAlbum deviceAlbum) async {
     try {
       final assetsInDevice = deviceAlbum.assetCount > 0
-          ? await _nativeSyncApi.getAssetsForAlbum(deviceAlbum.id).then((a) => a.toLocalAssets())
+          ? await _nativeSyncApi.getAssetsForAlbum(deviceAlbum.id).then((a) => a.toLocalAssets(deviceAlbum))
           : <LocalAsset>[];
       final assetsInDb = dbAlbum.assetCount > 0 ? await _localAlbumRepository.getAssets(dbAlbum.id) : <LocalAsset>[];
 
@@ -413,8 +417,8 @@ extension on Iterable<PlatformAlbum> {
 }
 
 extension on Iterable<PlatformAsset> {
-  List<LocalAsset> toLocalAssets() {
-    return map((e) => e.toLocalAsset()).toList();
+  List<LocalAsset> toLocalAssets(LocalAlbum album) {
+    return map((e) => e.toLocalAsset(albumNames: [album.name])).toList();
   }
 
   Iterable<TrashedAsset> toTrashedAssets(String albumId) {
@@ -422,8 +426,20 @@ extension on Iterable<PlatformAsset> {
   }
 }
 
+extension SyncDeltaToLocalAssets on SyncDelta {
+  List<LocalAsset> toLocalAssets(Iterable<PlatformAlbum> albums) {
+    final names = {for (final album in albums) album.id: album.name};
+    // The platform decodes each list of album ids as List<Object?>, whatever the field's type says.
+    final albumIds = assetAlbums.cast<String, List<Object?>>();
+    return updates
+        .map((e) => e.toLocalAsset(albumNames: [...?albumIds[e.id]].map((id) => names[id]).nonNulls))
+        .toList();
+  }
+}
+
 extension PlatformToLocalAsset on PlatformAsset {
-  LocalAsset toLocalAsset() => LocalAsset(
+  /// [albumNames] are the device albums the asset is in. A Lightroom export among them is a favourite.
+  LocalAsset toLocalAsset({Iterable<String> albumNames = const []}) => LocalAsset(
     id: id,
     name: name,
     checksum: null,
@@ -433,7 +449,8 @@ extension PlatformToLocalAsset on PlatformAsset {
     width: width,
     height: height,
     durationMs: durationMs,
-    isFavorite: isFavorite,
+    isFavorite:
+        isFavorite || (albumNames.contains(lightroomExportAlbumName) && classifyPhotoName(name).isLightroomExport),
     orientation: orientation,
     playbackStyle: _toPlaybackStyle(playbackStyle),
     adjustmentTime: tryFromSecondsSinceEpoch(adjustmentTime, isUtc: true),
