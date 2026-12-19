@@ -25,6 +25,13 @@ Run them from anywhere; `./build.sh` with no arguments lists them.
 After a build the script prints the APK's application id, version, ABI and the SHA-256 of the
 certificate that signed it.
 
+The release build is `app.alextran.immich.personal` and the debug build `app.alextran.immich.debug`.
+Both install beside the Play Store app (`app.alextran.immich`) and beside each other, each with its own
+data, and the Play Store never replaces either. All three claim the same links. For `immich://` and the
+OAuth callback `app.immich://`, Android asks which app to open when more than one is installed.
+`https://my.immich.app` links are verified only for the Play Store app; for another build they have to
+be turned on under the app's "Open by default" setting.
+
 Timings on an M-series Mac: image about 3 minutes; the first build or check in a new checkout 3 to
 5 minutes; after that an APK takes about 1.5 minutes and `check` about 1.5 minutes.
 
