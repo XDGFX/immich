@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
@@ -10,6 +9,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_info.model.dart';
+import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
@@ -23,13 +24,17 @@ import 'package:immich_mobile/widgets/asset_viewer/cast_dialog.dart';
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_dialog.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 
-const double _kBarHeight = 48;
-const double _kBarOpacity = 0.8;
-// Zero turns the blur off.
-const double _kBarBlurSigma = 8;
-const BorderRadius _kBarRadius = BorderRadius.vertical(bottom: Radius.circular(5));
+// The card the bar's contents sit on. The gaps above and below it are equal, so that the contents, and whatever a
+// page centres over the bar, are centred on the card.
+const double _kCardHeight = 48;
+const double _kCardMarginVertical = 4;
+const double _kToolbarHeight = _kCardHeight + 2 * _kCardMarginVertical;
+// How much of the page's colour a pinned bar lays over the status bar, fading to nothing at the bar's foot.
+const double _kPinnedScrimOpacity = 0.9;
+// From the card's edge to the logo.
+const double _kLogoInset = 12;
 const double _kLogoHeight = 28;
-// With the button's 8 px padding this has to fit in _kBarHeight, or the avatar is squashed.
+// With the button's 8 px padding this has to fit in _kCardHeight, or the avatar is squashed.
 const double _kProfileAvatarSize = 30;
 
 class ImmichSliverAppBar extends ConsumerWidget {
@@ -53,7 +58,7 @@ class ImmichSliverAppBar extends ConsumerWidget {
   });
 
   /// The toolbar height to allow for [appBar]: this bar's own, or the stock height of any other.
-  static double toolbarHeightOf(Widget? appBar) => appBar is ImmichSliverAppBar ? _kBarHeight : kToolbarHeight;
+  static double toolbarHeightOf(Widget? appBar) => appBar is ImmichSliverAppBar ? _kToolbarHeight : kToolbarHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,27 +72,20 @@ class ImmichSliverAppBar extends ConsumerWidget {
         duration: Durations.medium1,
         opacity: isMultiSelectEnabled ? 0 : 1,
         sliver: SliverAppBar(
-          backgroundColor: context.colorScheme.surface.withValues(alpha: _kBarOpacity),
+          // Clear, but still the page's colour, which is what picks dark or light status bar icons.
+          backgroundColor: context.colorScheme.surface.withValues(alpha: 0),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          toolbarHeight: _kBarHeight,
+          toolbarHeight: _kToolbarHeight,
           floating: floating,
           pinned: pinned,
           snap: snap,
           expandedHeight: expandedHeight,
-          shape: const RoundedRectangleBorder(borderRadius: _kBarRadius),
-          flexibleSpace: _kBarBlurSigma > 0
-              ? ClipRRect(
-                  borderRadius: _kBarRadius,
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: _kBarBlurSigma, sigmaY: _kBarBlurSigma),
-                    child: const SizedBox.expand(),
-                  ),
-                )
-              : null,
+          flexibleSpace: _BarCard(statusBarInset: MediaQuery.paddingOf(context).top, hasScrim: pinned),
           automaticallyImplyLeading: false,
           centerTitle: false,
+          titleSpacing: kFloatingSurfaceMargin + _kLogoInset,
           title: title ?? const _ImmichLogo(),
           actions: [
             const _SyncStatusIndicator(),
@@ -99,10 +97,52 @@ class ImmichSliverAppBar extends ConsumerWidget {
             ...?actions,
             if (showUploadButton && !isReadonlyModeEnabled) const _BackupIndicator(),
             const _ProfileIndicator(),
-            const SizedBox(width: 8),
+            const SizedBox(width: kFloatingSurfaceMargin),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The floating card behind the bar's contents, under the status bar
+class _BarCard extends StatelessWidget {
+  final double statusBarInset;
+  final bool hasScrim;
+
+  const _BarCard({required this.statusBarInset, required this.hasScrim});
+
+  @override
+  Widget build(BuildContext context) {
+    final page = context.colorScheme.surface;
+
+    return Stack(
+      children: [
+        if (hasScrim)
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0, statusBarInset / (statusBarInset + _kToolbarHeight), 1],
+                  colors: [
+                    page.withValues(alpha: _kPinnedScrimOpacity),
+                    page.withValues(alpha: _kPinnedScrimOpacity),
+                    page.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          left: kFloatingSurfaceMargin,
+          top: statusBarInset + _kCardMarginVertical,
+          right: kFloatingSurfaceMargin,
+          height: _kCardHeight,
+          child: const FloatingSurface(child: SizedBox.expand()),
+        ),
+      ],
     );
   }
 }

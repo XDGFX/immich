@@ -1,18 +1,17 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 
 const double _kBarHeight = 56;
 const double _kBarInnerPadding = 6;
 const double _kBarMarginTop = 8;
 const double _kBarMarginBottom = 8;
-const double _kBarMarginHorizontal = 16;
 const double _kPillToButtonGap = 10;
 const double _kItemPaddingHorizontal = 16;
 const double _kIconSize = 24;
 const double _kIconLabelGap = 6;
-const double _kSurfaceOpacity = 0.92;
-const double _kBorderOpacity = 0.5;
 const double _kDisabledOpacity = 0.38;
 
 /// How much of the bottom padding comes from something the app draws over the page, such as
@@ -53,9 +52,6 @@ class FloatingTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final systemInset = math.max(mediaQuery.viewPadding.bottom, mediaQuery.systemGestureInsets.bottom);
-    final colorScheme = Theme.of(context).colorScheme;
-    final surface = colorScheme.surfaceContainer.withValues(alpha: _kSurfaceOpacity);
-    final border = BorderSide(color: colorScheme.outlineVariant.withValues(alpha: _kBorderOpacity));
 
     Widget item(int index, {required bool showLabel}) => _Destination(
       destination: destinations[index],
@@ -66,19 +62,16 @@ class FloatingTabBar extends StatelessWidget {
 
     final bar = Padding(
       padding: EdgeInsets.only(
-        left: _kBarMarginHorizontal,
+        left: kFloatingSurfaceMargin,
         top: _kBarMarginTop,
-        right: _kBarMarginHorizontal,
+        right: kFloatingSurfaceMargin,
         bottom: _kBarMarginBottom + systemInset,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Flexible(
-            child: Material(
-              color: surface,
-              shape: StadiumBorder(side: border),
-              clipBehavior: Clip.antiAlias,
+            child: FloatingSurface(
               child: Padding(
                 padding: const EdgeInsets.all(_kBarInnerPadding),
                 child: SizedBox(
@@ -96,10 +89,8 @@ class FloatingTabBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: _kPillToButtonGap),
-          Material(
-            color: surface,
-            shape: CircleBorder(side: border),
-            clipBehavior: Clip.antiAlias,
+          FloatingSurface(
+            circular: true,
             child: Padding(
               padding: const EdgeInsets.all(_kBarInnerPadding),
               child: SizedBox.square(
