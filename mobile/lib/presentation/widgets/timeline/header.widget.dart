@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -9,10 +10,20 @@ import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
+
+const double _kMonthFontSize = 15;
+const double _kDayFontSize = 13;
+const double _kMonthDayGap = 8;
+const double _kHeaderPaddingLeft = 12;
+const double _kHeaderPaddingRight = 16;
+// No taller than kTimelineHeaderExtent, or the header overlaps the first row of the grid.
+const double _kBulkSelectButtonSize = 36;
+const double _kBulkSelectIconSize = 22;
 
 class TimelineHeader extends HookWidget {
   final Bucket bucket;
@@ -50,37 +61,51 @@ class TimelineHeader extends HookWidget {
     final isMonthHeader = header == HeaderType.month || header == HeaderType.monthAndDay;
     final isDayHeader = header == HeaderType.day || header == HeaderType.monthAndDay;
 
-    return Padding(
-      padding: EdgeInsets.only(top: isMonthHeader ? 8.0 : 0.0, left: 12.0, right: 12.0),
-      child: SizedBox(
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            if (isMonthHeader)
-              Row(
-                children: [
-                  Text(
-                    toBeginningOfSentenceCase(_formatMonth(date)),
-                    style: context.textTheme.labelLarge?.copyWith(fontSize: 24),
+    // The row sits at the bottom of the extent, so any extent beyond one row is space above it.
+    return SizedBox(
+      height: height,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: SizedBox(
+          height: math.min(height, kTimelineHeaderExtent),
+          child: Padding(
+            padding: const EdgeInsets.only(left: _kHeaderPaddingLeft, right: _kHeaderPaddingRight),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      if (isMonthHeader)
+                        Flexible(
+                          child: Text(
+                            toBeginningOfSentenceCase(_formatMonth(date)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.labelLarge?.copyWith(fontSize: _kMonthFontSize),
+                          ),
+                        ),
+                      if (isMonthHeader && isDayHeader) const SizedBox(width: _kMonthDayGap),
+                      if (isDayHeader)
+                        Flexible(
+                          child: Text(
+                            toBeginningOfSentenceCase(_formatDay(date)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.labelLarge?.copyWith(
+                              fontSize: _kDayFontSize,
+                              color: context.colorScheme.onSurfaceSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  const Spacer(),
-                  if (header != HeaderType.monthAndDay) _BulkSelectIconButton(bucket: bucket, assetOffset: assetOffset),
-                ],
-              ),
-            if (isDayHeader)
-              Row(
-                children: [
-                  Text(
-                    toBeginningOfSentenceCase(_formatDay(date)),
-                    style: context.textTheme.labelLarge?.copyWith(fontSize: 15),
-                  ),
-                  const Spacer(),
-                  _BulkSelectIconButton(bucket: bucket, assetOffset: assetOffset),
-                ],
-              ),
-          ],
+                ),
+                _BulkSelectIconButton(bucket: bucket, assetOffset: assetOffset),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -112,13 +137,20 @@ class _BulkSelectIconButton extends ConsumerWidget {
     return isReadonlyModeEnabled
         ? const SizedBox.shrink()
         : IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: _kBulkSelectButtonSize, height: _kBulkSelectButtonSize),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             onPressed: () {
               unawaited(ref.read(multiSelectProvider.notifier).toggleBucketSelection(assetOffset, bucket.assetCount));
               ref.read(hapticFeedbackProvider.notifier).heavyImpact();
             },
             icon: isAllSelected
-                ? Icon(Icons.check_circle_rounded, size: 26, color: context.primaryColor)
-                : Icon(Icons.check_circle_outline_rounded, size: 26, color: context.colorScheme.onSurfaceSecondary),
+                ? Icon(Icons.check_circle_rounded, size: _kBulkSelectIconSize, color: context.primaryColor)
+                : Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: _kBulkSelectIconSize,
+                    color: context.colorScheme.onSurfaceSecondary,
+                  ),
           );
   }
 }

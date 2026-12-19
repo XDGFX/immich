@@ -1,6 +1,7 @@
 import 'dart:ui';
 
-const double kTimelineHeaderExtent = 80.0;
+const double kTimelineHeaderExtent = 36.0;
+const double kTimelineMonthHeaderGap = 8.0;
 const Size kTimelineFixedTileExtent = Size.square(256);
 const double kTimelineSpacing = 2.0;
 const int kTimelineColumnCount = 3;
