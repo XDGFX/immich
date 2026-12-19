@@ -264,6 +264,26 @@ class AssetMediaRepository {
     );
   }
 
+  /// Fetches the unedited original as a share does; [cleanupStaleShareFiles] removes it on the next launch.
+  Future<File?> downloadOriginalToCache(
+    BaseAsset asset,
+    String remoteId, {
+    Completer<void>? cancelCompleter,
+    required void Function(double progress) onProgress,
+  }) async {
+    final taskId = 'edit-original-$remoteId-${DateTime.now().microsecondsSinceEpoch}';
+    // A task still waiting to start reports no progress, which is where a share notices a cancellation.
+    unawaited(cancelCompleter?.future.then((_) => FileDownloader().cancelTaskWithId(taskId)));
+    final download = await _downloadRemoteShareFile(
+      taskId: taskId,
+      url: getOriginalUrlForRemoteId(remoteId, edited: false),
+      displayName: _getOriginalShareFilename(asset),
+      cancelCompleter: cancelCompleter,
+      onProgress: onProgress,
+    );
+    return download?.file;
+  }
+
   Future<_ShareFile?> _getPreviewShareFile(
     BaseAsset asset, {
     required String displayName,
