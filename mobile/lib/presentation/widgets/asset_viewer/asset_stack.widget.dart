@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/stack_labels.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 
 const double _kStackItemSize = 48;
 const BorderRadius _kStackItemRadius = BorderRadius.all(Radius.circular(4));
+// Clears the selected thumbnail's 2 px border.
+const double _kStackLabelInset = 3;
+const double _kStackLabelFontSize = 9;
 
 class AssetStackRow extends ConsumerWidget {
   final List<RemoteAsset> stack;
@@ -33,6 +37,7 @@ class AssetStackRow extends ConsumerWidget {
     final showingControls = ref.watch(assetViewerProvider.select((s) => s.showingControls));
     final double opacity =
         ref.watch(assetViewerProvider.select((s) => s.backgroundOpacity)) * (showingControls ? 1 : 0);
+    final labels = stackLabels([for (final asset in stack) asset.name]);
 
     return IgnorePointer(
       ignoring: opacity < 1.0,
@@ -49,7 +54,7 @@ class AssetStackRow extends ConsumerWidget {
                 spacing: 5.0,
                 children: List.generate(stack.length, (i) {
                   final asset = stack[i];
-                  return _StackItem(key: ValueKey(asset.heroTag), asset: asset, index: i);
+                  return _StackItem(key: ValueKey(asset.heroTag), asset: asset, index: i, label: labels[i]);
                 }),
               ),
             ),
@@ -63,8 +68,9 @@ class AssetStackRow extends ConsumerWidget {
 class _StackItem extends ConsumerStatefulWidget {
   final RemoteAsset asset;
   final int index;
+  final String label;
 
-  const _StackItem({super.key, required this.asset, required this.index});
+  const _StackItem({super.key, required this.asset, required this.index, required this.label});
 
   @override
   ConsumerState<_StackItem> createState() => _StackItemState();
@@ -100,6 +106,22 @@ class _StackItemState extends ConsumerState<_StackItem> {
     if (widget.asset.isVideo) {
       thumbnail = Stack(children: [thumbnail, playIcon]);
     }
+    if (widget.label.isNotEmpty) {
+      thumbnail = Stack(
+        children: [
+          thumbnail,
+          Positioned(
+            left: _kStackLabelInset,
+            right: _kStackLabelInset,
+            bottom: _kStackLabelInset,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: FittedBox(fit: BoxFit.scaleDown, child: _StackItemLabel(widget.label)),
+            ),
+          ),
+        ],
+      );
+    }
     thumbnail = ClipRRect(borderRadius: _kStackItemRadius, child: thumbnail);
     final isSelected = ref.watch(assetViewerProvider.select((s) => s.stackIndex == widget.index));
     return SizedBox(
@@ -111,6 +133,35 @@ class _StackItemState extends ConsumerState<_StackItem> {
           decoration: isSelected ? selectedDecoration : unselectedDecoration,
           position: DecorationPosition.foreground,
           child: thumbnail,
+        ),
+      ),
+    );
+  }
+}
+
+class _StackItemLabel extends StatelessWidget {
+  final String label;
+
+  const _StackItemLabel(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(color: Color(0xB3000000), borderRadius: BorderRadius.all(Radius.circular(2))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+        child: Text(
+          label,
+          maxLines: 1,
+          // The thumbnail does not grow with the system's font size.
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: _kStackLabelFontSize,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.4,
+            height: 1.2,
+          ),
         ),
       ),
     );
