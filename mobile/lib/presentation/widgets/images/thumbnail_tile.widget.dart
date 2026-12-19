@@ -9,7 +9,6 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/duration_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
-import 'package:immich_mobile/presentation/widgets/images/tile_badges.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/backup/asset_upload_progress.provider.dart';
@@ -128,17 +127,12 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
   }
 
   List<Widget> _overlays(BaseAsset asset, bool storageIndicator) {
-    final badges = tileBadges(asset, showStackIndicator: widget.showStackIndicator);
     final typeIcons = [
       if (asset.isVideo) _VideoIndicator(asset.duration),
       if (asset.isMotionPhoto) const _TileOverlayIcon(Icons.motion_photos_on_rounded),
       if (asset.isAnimatedImage) const _TileOverlayIcon(Icons.gif_rounded),
-      if (badges.stack || badges.raw)
-        RawStackBadge(
-          raw: badges.raw,
-          stackIcon: badges.stack ? const _TileOverlayIcon(Icons.burst_mode_rounded) : null,
-        ),
-      if (badges.kind case final kind?) _TileOverlayIcon(kind.icon),
+      if (widget.showStackIndicator && asset is RemoteAsset && asset.stackId != null)
+        const _TileOverlayIcon(Icons.burst_mode_rounded),
     ];
     return [
       if (typeIcons.isNotEmpty)

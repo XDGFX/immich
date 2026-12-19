@@ -15,9 +15,6 @@ class RemoteAsset extends BaseAsset {
   final DateTime? uploadedAt;
   final DateTime? deletedAt;
 
-  /// Only the main timeline fills this in, so it is not part of equality.
-  final bool stackHasRaw;
-
   const RemoteAsset({
     required this.id,
     String? localId,
@@ -38,7 +35,6 @@ class RemoteAsset extends BaseAsset {
     this.stackId,
     required super.isEdited,
     this.deletedAt,
-    this.stackHasRaw = false,
   }) : localAssetId = localId;
 
   @override
@@ -179,7 +175,6 @@ class RemoteAsset extends BaseAsset {
       stackId: stackId ?? this.stackId,
       isEdited: isEdited ?? this.isEdited,
       deletedAt: deletedAt ?? this.deletedAt,
-      stackHasRaw: stackHasRaw,
     );
   }
 }
