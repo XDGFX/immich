@@ -373,14 +373,8 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
             return false;
           });
 
-      if (fallbackSegment != null) {
-        // Scroll to the segment with a small offset to show the header
-        final targetOffset = fallbackSegment.startOffset - 50;
-        _scrollController.animateTo(
-          targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent),
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeInOut,
-        );
+      if (fallbackSegment != null && _scrollController.hasClients) {
+        _scrollSegmentToTop(fallbackSegment);
       }
     });
   }
