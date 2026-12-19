@@ -10,6 +10,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
@@ -88,6 +89,7 @@ List<_Segment> _buildSegments({required List<Segment> layoutSegments, required d
 class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixin {
   String? _lastLabel;
   double _thumbTopOffset = 0.0;
+  double? _dragPosition;
   bool _isDragging = false;
   List<_Segment> _segments = [];
   int _monthCount = 0;
@@ -199,6 +201,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       unawaited(_labelAnimationController.forward());
       _fadeOutTimer?.cancel();
       _lastLabel = null;
+      _dragPosition = null;
     });
   }
 
@@ -215,7 +218,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       unawaited(_thumbAnimationController.forward());
     }
 
-    final dragPosition = _calculateDragPosition(details);
+    final dragPosition = _advanceDragPosition(details);
     final isAtTrackBottom = dragPosition >= _scrubberHeight;
     final nearestMonthSegment = _findNearestMonthSegment(dragPosition);
 
@@ -235,6 +238,24 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
     } else if (nearestMonthSegment != null) {
       _snapToSegment(nearestMonthSegment);
     }
+  }
+
+  /// The track position after this drag update, which starts where the thumb is and then follows the finger's
+  /// movement at the rate set by how far the finger is from the scrubber's edge
+  double _advanceDragPosition(DragUpdateDetails details) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) {
+      return _dragPosition = _calculateDragPosition(details);
+    }
+
+    final fingerX = box.globalToLocal(details.globalPosition).dx;
+    final isScrubberOnLeft = Directionality.of(context) == TextDirection.rtl;
+    return _dragPosition = advanceScrubPosition(
+      position: _dragPosition ?? _thumbTopOffset,
+      delta: details.delta.dy,
+      rate: scrubRate(distanceFromEdge: isScrubberOnLeft ? fingerX : box.size.width - fingerX, width: box.size.width),
+      trackLength: _scrubberHeight,
+    );
   }
 
   /// Calculate the drag position relative to the scrubber area
