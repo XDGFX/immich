@@ -6,6 +6,9 @@ import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart'
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 
+const double _kStackItemSize = 48;
+const BorderRadius _kStackItemRadius = BorderRadius.all(Radius.circular(4));
+
 class AssetStackRow extends ConsumerWidget {
   final List<RemoteAsset> stack;
 
@@ -86,22 +89,22 @@ class _StackItemState extends ConsumerState<_StackItem> {
     );
     const selectedDecoration = BoxDecoration(
       border: Border.fromBorderSide(BorderSide(color: Colors.white, width: 2)),
-      borderRadius: BorderRadius.all(Radius.circular(10)),
+      borderRadius: _kStackItemRadius,
     );
     const unselectedDecoration = BoxDecoration(
       border: Border.fromBorderSide(BorderSide(color: Colors.grey, width: 0.5)),
-      borderRadius: BorderRadius.all(Radius.circular(10)),
+      borderRadius: _kStackItemRadius,
     );
 
-    Widget thumbnail = Thumbnail.fromAsset(asset: widget.asset, size: const Size(60, 40));
+    Widget thumbnail = Thumbnail.fromAsset(asset: widget.asset, size: const Size.square(_kStackItemSize));
     if (widget.asset.isVideo) {
       thumbnail = Stack(children: [thumbnail, playIcon]);
     }
-    thumbnail = ClipRRect(borderRadius: const BorderRadius.all(Radius.circular(10)), child: thumbnail);
+    thumbnail = ClipRRect(borderRadius: _kStackItemRadius, child: thumbnail);
     final isSelected = ref.watch(assetViewerProvider.select((s) => s.stackIndex == widget.index));
     return SizedBox(
-      width: 60,
-      height: 40,
+      width: _kStackItemSize,
+      height: _kStackItemSize,
       child: GestureDetector(
         onTap: _onTap,
         child: DecoratedBox(
