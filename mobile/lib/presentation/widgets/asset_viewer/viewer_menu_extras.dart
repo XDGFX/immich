@@ -2,13 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
+import 'package:immich_mobile/presentation/actions/delete_whole_shot.action.dart';
 import 'package:immich_mobile/presentation/actions/edit_asset.action.dart';
 import 'package:immich_mobile/presentation/actions/make_top_photo.action.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_ui/immich_ui.dart';
 
-const _actions = <ActionBuilder>[EditAssetAction(source: .viewer), MakeTopPhotoAction(source: .viewer)];
+const _actions = <ActionBuilder>[
+  EditAssetAction(source: .viewer),
+  MakeTopPhotoAction(source: .viewer),
+  DeleteWholeShotAction(source: .viewer),
+];
 
 /// The personal build's overflow entries, listed apart from the stock ones in action_button.utils.dart.
 ///

@@ -45,6 +45,28 @@ void main() {
     return assets.map((asset) => asset.remoteId).toList();
   }
 
+  group('getWholeShot', () {
+    test('takes the members outside the trash, and the device copies of those members only', () async {
+      await ctx.newRemoteAsset(id: 'raw', ownerId: userId, stackId: stackId, checksum: 'raw-checksum');
+      await ctx.newRemoteAsset(
+        id: 'trashed',
+        ownerId: userId,
+        stackId: stackId,
+        checksum: 'trashed-checksum',
+        deletedAt: DateTime(2026),
+      );
+      await ctx.newRemoteAsset(id: 'other-shot', ownerId: userId, checksum: 'other-checksum');
+      await ctx.newLocalAsset(id: 'raw-on-device', checksum: 'raw-checksum');
+      await ctx.newLocalAsset(id: 'trashed-on-device', checksum: 'trashed-checksum');
+      await ctx.newLocalAsset(id: 'other-on-device', checksum: 'other-checksum');
+
+      final shot = await sut.getWholeShot(stackId);
+
+      expect(shot.remoteIds, unorderedEquals([coverId, exportId, 'raw']));
+      expect(shot.localIds, ['raw-on-device']);
+    });
+  });
+
   group('setPrimaryAsset', () {
     test('puts the chosen photo on the timeline in place of the old top photo', () async {
       when(() => api.updateStack(any(), any())).thenAnswer((_) async => null);
