@@ -69,4 +69,44 @@ void main() {
 
     expect(source, isNull);
   });
+
+  group('a motion photo whose file on the phone is not hashed', () {
+    final still = RemoteAssetFactory.create().copyWith(livePhotoVideoId: 'clip');
+    final onPhone = LocalAssetFactory.create(id: 'motion-1').copyWith(playbackStyle: .livePhoto);
+
+    setUp(() {
+      when(() => context.service.asset.service.getAsset(still)).thenAnswer((_) async => still);
+    });
+
+    void fileOfThatNameIs(LocalAsset? file) =>
+        when(() => context.service.asset.service.getLocalCopyByName(still)).thenAnswer((_) async => file);
+
+    testWidgets('plays the clip from the file of its name', (tester) async {
+      final file = File('/photos/motion-1.jpg');
+      fileOfThatNameIs(onPhone);
+      when(() => storage.getMotionFileForAsset(onPhone)).thenAnswer((_) async => file);
+
+      final source = await pumpViewer(tester, still);
+
+      expect(source?.type, VideoSourceType.file);
+      expect(source?.path, endsWith(file.path));
+    });
+
+    testWidgets('streams the clip when the phone has no file of its name', (tester) async {
+      fileOfThatNameIs(null);
+
+      final source = await pumpViewer(tester, still);
+
+      expect(source?.type, VideoSourceType.network);
+      expect(source?.path, endsWith('/assets/${still.livePhotoVideoId}/video/playback'));
+    });
+
+    testWidgets('streams the clip when the phone does not see a motion photo in that file', (tester) async {
+      fileOfThatNameIs(LocalAssetFactory.create(id: 'plain-1'));
+
+      final source = await pumpViewer(tester, still);
+
+      expect(source?.type, VideoSourceType.network);
+    });
+  });
 }

@@ -182,14 +182,16 @@ class NativeVideoViewerState extends ConsumerState<NativeVideoViewer> with Widge
   }
 
   Future<LocalAsset?> _localPlaybackAsset(BaseAsset baseAsset) async {
-    if (!baseAsset.hasLocal) {
-      return null;
-    }
-
     LocalAsset? localAsset;
 
     if (baseAsset is LocalAsset) {
       localAsset = baseAsset;
+    } else if (!baseAsset.hasLocal) {
+      // Only a hashed file is linked to its server copy; any other is found by name, or the clip would be streamed.
+      localAsset = await ref.read(assetServiceProvider).getLocalCopyByName(baseAsset);
+      if (localAsset == null) {
+        return null;
+      }
     } else {
       final localId = (baseAsset as RemoteAsset).localId;
       localAsset = localId != null ? await ref.read(assetServiceProvider).getLocalAsset(localId) : null;
