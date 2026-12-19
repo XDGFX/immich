@@ -8,7 +8,6 @@ import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
-import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
@@ -17,6 +16,24 @@ import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 part 'scrubber.widget.freezed.dart';
+
+// The look of the handle and the date bubble, tuned on the phone
+const Color _kScrubberSurfaceColor = Color(0xB3000000);
+const Color _kScrubberForegroundColor = Colors.white;
+const BorderSide _kScrubberOutline = BorderSide(color: Color(0x33FFFFFF));
+
+// The area that takes the drag, and the handle drawn in it at the screen's edge
+const Size _kThumbTouchSize = Size(kScrubberThumbHeight * 0.6, kScrubberThumbHeight);
+const Size _kThumbSize = Size(20.0, 44.0);
+const Radius _kThumbInnerRadius = Radius.circular(16.0);
+const Radius _kThumbEdgeRadius = Radius.circular(4.0);
+const IconData _kThumbIcon = Icons.unfold_more_rounded;
+const double _kThumbIconSize = 18.0;
+
+// The date bubble, and the gap between it and the handle's touch area
+const double _kLabelHeight = 28.0;
+const Radius _kLabelRadius = Radius.circular(16.0);
+const double _kLabelGap = 4.0;
 
 /// A widget that will display a BoxScrollView with a ScrollThumb that can be dragged
 /// for quick navigation of the BoxScrollView.
@@ -349,7 +366,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       label = labelText != null
           ? Text(
               labelText,
-              style: ctx.textTheme.bodyLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+              style: ctx.textTheme.bodyLarge?.copyWith(color: _kScrubberForegroundColor, fontWeight: FontWeight.bold),
             )
           : null;
     }
@@ -456,13 +473,12 @@ class _ScrollLabel extends StatelessWidget {
       child: FadeTransition(
         opacity: animation,
         child: Container(
-          margin: const EdgeInsets.only(right: 12.0),
+          margin: const EdgeInsets.only(right: _kLabelGap),
           child: Material(
-            elevation: 4.0,
             color: backgroundColor,
-            borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kLabelRadius), side: _kScrubberOutline),
             child: Container(
-              constraints: const BoxConstraints(maxHeight: 28),
+              constraints: const BoxConstraints(maxHeight: _kLabelHeight),
               padding: const EdgeInsets.symmetric(horizontal: 10.0),
               alignment: Alignment.center,
               child: label,
@@ -483,9 +499,7 @@ class _Scrubber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final backgroundColor = context.isDarkTheme
-        ? context.colorScheme.primary.darken(amount: .5)
-        : context.colorScheme.primary;
+    const backgroundColor = _kScrubberSurfaceColor;
 
     return _SlideFadeTransition(
       animation: thumbAnimation,
@@ -494,7 +508,7 @@ class _Scrubber extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           if (label != null) _ScrollLabel(label: label!, backgroundColor: backgroundColor, animation: labelAnimation),
-          _CircularThumb(backgroundColor),
+          const _CircularThumb(backgroundColor),
         ],
       ),
     );
@@ -508,51 +522,32 @@ class _CircularThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      foregroundPainter: const _ArrowPainter(Colors.white),
-      child: Material(
-        elevation: 4.0,
-        color: backgroundColor,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(kScrubberThumbHeight),
-          bottomLeft: Radius.circular(kScrubberThumbHeight),
-          topRight: Radius.circular(4.0),
-          bottomRight: Radius.circular(4.0),
-        ),
-        child: Container(
-          constraints: BoxConstraints.tight(const Size(kScrubberThumbHeight * 0.6, kScrubberThumbHeight)),
+    return MetaData(
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox.fromSize(
+        size: _kThumbTouchSize,
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Container(
+            width: _kThumbSize.width,
+            height: _kThumbSize.height,
+            decoration: ShapeDecoration(
+              color: backgroundColor,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: _kThumbInnerRadius,
+                  bottomStart: _kThumbInnerRadius,
+                  topEnd: _kThumbEdgeRadius,
+                  bottomEnd: _kThumbEdgeRadius,
+                ),
+                side: _kScrubberOutline,
+              ),
+            ),
+            child: const Icon(_kThumbIcon, size: _kThumbIconSize, color: _kScrubberForegroundColor),
+          ),
         ),
       ),
     );
-  }
-}
-
-class _ArrowPainter extends CustomPainter {
-  final Color color;
-
-  const _ArrowPainter(this.color);
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    const width = 12.0;
-    const height = 8.0;
-    final baseX = size.width / 2;
-    final baseY = size.height / 2;
-
-    canvas.drawPath(_trianglePath(Offset(baseX, baseY - 2.0), width, height, true), paint);
-    canvas.drawPath(_trianglePath(Offset(baseX, baseY + 2.0), width, height, false), paint);
-  }
-
-  static Path _trianglePath(Offset o, double width, double height, bool isUp) {
-    return Path()
-      ..moveTo(o.dx, o.dy)
-      ..lineTo(o.dx + width, o.dy)
-      ..lineTo(o.dx + (width / 2), isUp ? o.dy - height : o.dy + height)
-      ..close();
   }
 }
 

@@ -131,4 +131,19 @@ void main() {
     await gesture.up();
     await letThumbFadeOut(tester);
   });
+
+  testWidgets('a drag can start at the inner edge of the area the stock handle took touches in', (tester) async {
+    const stockHandleWidth = 28.8;
+    final controller = await pumpScrubber(tester, segments: fewMonths, scrolledTo: scrolledTo);
+    final scrollPerTrackPixel = controller.position.maxScrollExtent / screen.height;
+    final grab = Offset(screen.width - stockHandleWidth + 1, thumbTop(controller) + kScrubberThumbHeight / 2);
+
+    final gesture = await tester.startGesture(grab);
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 20));
+    expect(controller.offset, closeTo(scrolledTo + 40 * scrollPerTrackPixel, 1e-6));
+
+    await gesture.up();
+    await letThumbFadeOut(tester);
+  });
 }
