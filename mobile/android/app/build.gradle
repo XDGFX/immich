@@ -84,6 +84,15 @@ flutter {
   source '../..'
 }
 
+gradle.taskGraph.whenReady { graph ->
+  def releaseKeystore = file('../key.jks')
+  def hasReleaseKeystore = releaseKeystore.exists() && releaseKeystore.length() > 0
+  def signsRelease = graph.allTasks.any { it.project == project && it.name ==~ /(package|sign)Release(Bundle)?/ }
+  if (signsRelease && !hasReleaseKeystore && !System.getenv('PR_NUMBER')) {
+    throw new GradleException('android/key.jks is missing or empty, so this release build would be signed with the debug key. Build it with mobile/docker-build/build.sh apk release, which mounts the release key.')
+  }
+}
+
 dependencies {
   implementation libs.okhttp
   implementation libs.cronet.embedded
