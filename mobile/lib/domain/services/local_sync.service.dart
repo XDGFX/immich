@@ -159,6 +159,28 @@ class LocalSyncService {
     }
   }
 
+  /// Brings the device albums called [name] up to date and leaves every other album to the next sync.
+  Future<void> syncAlbumsNamed(String name) async {
+    try {
+      final deviceAlbums = (await _nativeSyncApi.getAlbums()).where((album) => album.name == name).toLocalAlbums();
+      if (deviceAlbums.isEmpty) {
+        return;
+      }
+
+      final dbAlbums = await _localAlbumRepository.getAll();
+      for (final deviceAlbum in deviceAlbums) {
+        final dbAlbum = dbAlbums.firstWhereOrNull((album) => album.id == deviceAlbum.id);
+        if (dbAlbum == null) {
+          await addAlbum(deviceAlbum);
+        } else {
+          await updateAlbum(dbAlbum, deviceAlbum);
+        }
+      }
+    } catch (e, s) {
+      _log.warning("Error syncing device albums named $name", e, s);
+    }
+  }
+
   Future<void> addAlbum(LocalAlbum album) async {
     if (_isCancelled) {
       return;

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/services/hash.service.dart';
+import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -27,6 +28,24 @@ void main() {
 
   group('HashService', () {
     group('hashAssets', () {
+      test("hashes Lightroom's album, and no other, without it being chosen for backup", () async {
+        final lightroom = LocalAlbumFactory.create(name: lightroomExportAlbumName);
+        final other = LocalAlbumFactory.create();
+        final asset = LocalAssetFactory.create();
+        when(mocks.localAlbum.getAll).thenAnswer((_) async => [lightroom, other]);
+        when(() => mocks.localAlbum.repo.getAssetsToHash(lightroom.id)).thenAnswer((_) async => [asset]);
+        when(
+          () => mocks.nativeApi.api.hashAssets([asset.id], allowNetworkAccess: false),
+        ).thenAnswer((_) async => [HashResult(assetId: asset.id, hash: 'export-hash')]);
+
+        await sut.hashAssets();
+
+        expect(verify(() => mocks.localAsset.repo.updateHashes(captureAny())).captured.single, {
+          asset.id: 'export-hash',
+        });
+        verifyNever(() => mocks.localAlbum.repo.getAssetsToHash(other.id));
+      });
+
       test('skips albums with no assets to hash', () async {
         final album = LocalAlbumFactory.create(assetCount: 0);
         when(mocks.localAlbum.getBackupAlbums).thenAnswer((_) async => [album]);

@@ -79,7 +79,8 @@ WHERE NOT EXISTS (
 AND EXISTS (
 	SELECT 1 FROM local_album_asset_entity laa
 	INNER JOIN local_album_entity la on laa.album_id = la.id
-	WHERE laa.asset_id = lae.id AND la.backup_selection = 0 -- selected
+	WHERE laa.asset_id = lae.id
+	AND (la.backup_selection = 0 OR la.name = 'AdobeLightroom') -- selected, or lightroomExportAlbumName
 )
 AND NOT EXISTS (
     SELECT 1 FROM local_album_asset_entity laa
@@ -128,7 +129,8 @@ FROM
 	AND EXISTS (
 		SELECT 1 FROM local_album_asset_entity laa
 		INNER JOIN local_album_entity la on laa.album_id = la.id
-		WHERE laa.asset_id = lae.id AND la.backup_selection = 0 -- selected
+		WHERE laa.asset_id = lae.id
+		AND (la.backup_selection = 0 OR la.name = 'AdobeLightroom') -- selected, or lightroomExportAlbumName
 	)
 	AND NOT EXISTS (
 		SELECT 1 FROM local_album_asset_entity laa

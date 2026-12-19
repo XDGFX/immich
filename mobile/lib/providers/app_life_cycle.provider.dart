@@ -79,6 +79,9 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
     }
     _wasPaused = false;
 
+    // An export just made in Lightroom shows on return, without the wait for the server that precedes the full sync.
+    unawaited(_safeRun(_ref.read(backgroundSyncProvider).syncLightroomExports, "syncLightroomExports"));
+
     final isAuthenticated = _ref.read(authProvider).isAuthenticated;
 
     // Needs to be logged in

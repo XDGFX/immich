@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/migrate_cloud_ids.dart' as m;
 import 'package:immich_mobile/domain/utils/sync_linked_album.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
@@ -95,6 +96,15 @@ class BackgroundSyncManager {
     } on CanceledError {
       // Ignore cancellation errors
     }
+  }
+
+  /// Syncs Lightroom's export album alone, ahead of [syncLocal], which a resume starts only once the server has
+  /// answered or timed out.
+  Future<void> syncLightroomExports() {
+    return runInIsolateGentle(
+      computation: (ref) => ref.read(localSyncServiceProvider).syncAlbumsNamed(lightroomExportAlbumName),
+      debugLabel: 'local-sync-lightroom-exports',
+    ).future.catchError((_) {}, test: (error) => error is CanceledError);
   }
 
   // No need to cancel the task, as it can also be run when the user logs out

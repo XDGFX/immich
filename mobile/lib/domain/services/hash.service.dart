@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
@@ -46,8 +47,12 @@ class HashService {
 
       // Sorted by backupSelection followed by isCloud
       final localAlbums = await _localAlbumRepository.getBackupAlbums();
+      // Lightroom's exports are in the timeline whatever is backed up, and only a checksum joins one to its server copy.
+      final shownAlbums = (await _localAlbumRepository.getAll()).where(
+        (album) => album.name == lightroomExportAlbumName && album.backupSelection == BackupSelection.none,
+      );
 
-      for (final album in localAlbums) {
+      for (final album in [...localAlbums, ...shownAlbums]) {
         if (isCancelled) {
           _log.warning("Hashing cancelled. Stopped processing albums.");
           break;
