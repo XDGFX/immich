@@ -2,18 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/infrastructure/repositories/back_gesture_exclusion.repository.dart';
+import 'package:immich_mobile/platform/system_gesture_api.g.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/fixed/segment_builder.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/scrub_gauge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrubber.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.provider.dart';
 
 class _NoHaptics extends HapticNotifier {
   _NoHaptics(super.ref);
 
   @override
   void selectionClick() {}
+}
+
+// Stands in for the platform, holding what the back gesture is kept out of, in physical pixels
+class _BackGestureApi extends SystemGestureApi {
+  Rect? excluded;
+
+  @override
+  Future<void> setBackGestureExclusion(int left, int top, int right, int bottom) async =>
+      excluded = Rect.fromLTRB(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble());
+
+  @override
+  Future<void> clearBackGestureExclusion() async => excluded = null;
 }
 
 void main() {
@@ -36,16 +52,21 @@ void main() {
     required List<Segment> segments,
     required double scrolledTo,
     ValueChanged<Segment>? scrollSegmentToTop,
+    double pixelRatio = 1.0,
+    SystemGestureApi? backGestureApi,
   }) async {
-    tester.view.devicePixelRatio = 1.0;
-    tester.view.physicalSize = screen;
+    tester.view.devicePixelRatio = pixelRatio;
+    tester.view.physicalSize = screen * pixelRatio;
     addTearDown(tester.view.reset);
     final controller = ScrollController();
     addTearDown(controller.dispose);
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [hapticFeedbackProvider.overrideWith(_NoHaptics.new)],
+        overrides: [
+          hapticFeedbackProvider.overrideWith(_NoHaptics.new),
+          backGestureExclusionProvider.overrideWithValue(BackGestureExclusionRepository(backGestureApi)),
+        ],
         child: MaterialApp(
           home: PrimaryScrollController(
             controller: controller,
@@ -132,11 +153,10 @@ void main() {
     await letThumbFadeOut(tester);
   });
 
-  testWidgets('a drag can start at the inner edge of the area the stock handle took touches in', (tester) async {
-    const stockHandleWidth = 28.8;
+  testWidgets('a drag can start at the inner corner of the handle\'s touch area', (tester) async {
     final controller = await pumpScrubber(tester, segments: fewMonths, scrolledTo: scrolledTo);
     final scrollPerTrackPixel = controller.position.maxScrollExtent / screen.height;
-    final grab = Offset(screen.width - stockHandleWidth + 1, thumbTop(controller) + kScrubberThumbHeight / 2);
+    final grab = Offset(screen.width - kScrubberThumbTouchSize.width + 1, thumbTop(controller) + 1);
 
     final gesture = await tester.startGesture(grab);
     await gesture.moveBy(const Offset(0, 20));
@@ -144,6 +164,79 @@ void main() {
     expect(controller.offset, closeTo(scrolledTo + 40 * scrollPerTrackPixel, 1e-6));
 
     await gesture.up();
+    await letThumbFadeOut(tester);
+  });
+
+  group('the back gesture', () {
+    const pixelRatio = 2.0;
+
+    // The whole pixels the touch area reaches into
+    Rect touchAreaInPixels(ScrollController controller) {
+      final touchArea =
+          Offset(screen.width - kScrubberThumbTouchSize.width, thumbTop(controller)) & kScrubberThumbTouchSize;
+      return Rect.fromLTRB(
+        (touchArea.left * pixelRatio).floorToDouble(),
+        (touchArea.top * pixelRatio).floorToDouble(),
+        (touchArea.right * pixelRatio).ceilToDouble(),
+        (touchArea.bottom * pixelRatio).ceilToDouble(),
+      );
+    }
+
+    testWidgets('is kept out of the handle\'s touch area from when the handle shows, through a drag, until it hides', (
+      tester,
+    ) async {
+      final api = _BackGestureApi();
+      final controller = await pumpScrubber(
+        tester,
+        segments: fewMonths,
+        scrolledTo: scrolledTo,
+        pixelRatio: pixelRatio,
+        backGestureApi: api,
+      );
+      final shownAt = touchAreaInPixels(controller);
+      expect(api.excluded, shownAt, reason: 'shown by a scroll');
+
+      final gesture = await tester.startGesture(lowOnHandle(controller));
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.moveBy(const Offset(0, 100));
+      expect(api.excluded, touchAreaInPixels(controller), reason: 'dragging');
+      expect(api.excluded, isNot(shownAt));
+
+      await gesture.up();
+      expect(api.excluded, isNotNull, reason: 'still showing');
+
+      await letThumbFadeOut(tester);
+      expect(api.excluded, isNull, reason: 'hidden');
+    });
+
+    testWidgets('is let back in when the timeline goes away with its handle showing', (tester) async {
+      final api = _BackGestureApi();
+      await pumpScrubber(tester, segments: fewMonths, scrolledTo: scrolledTo, backGestureApi: api);
+      expect(api.excluded, isNotNull);
+
+      await tester.pumpWidget(const SizedBox());
+
+      expect(api.excluded, isNull);
+    });
+  });
+
+  testWidgets('the gauge beside the date follows how far the finger is from the edge, and rests when it lifts', (
+    tester,
+  ) async {
+    final controller = await pumpScrubber(tester, segments: fewMonths, scrolledTo: scrolledTo);
+    double fineness() => tester.widget<ScrubGauge>(find.byType(ScrubGauge)).fineness.value;
+
+    final gesture = await tester.startGesture(lowOnHandle(controller));
+    await gesture.moveBy(const Offset(0, 40));
+    await gesture.moveBy(const Offset(0, 10));
+    await tester.pump();
+    expect(fineness(), 0.0, reason: 'at the edge');
+
+    await gesture.moveBy(Offset(-screen.width * kScrubSlowestRateWidthFraction, 0));
+    expect(fineness(), 1.0, reason: 'out among the photos');
+
+    await gesture.up();
+    expect(fineness(), 0.0, reason: 'lifted');
     await letThumbFadeOut(tester);
   });
 }

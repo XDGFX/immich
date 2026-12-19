@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -8,11 +9,14 @@ import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
+import 'package:immich_mobile/infrastructure/repositories/back_gesture_exclusion.repository.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/scrub_gauge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.provider.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 part 'scrubber.widget.freezed.dart';
@@ -22,18 +26,21 @@ const Color _kScrubberSurfaceColor = Color(0xB3000000);
 const Color _kScrubberForegroundColor = Colors.white;
 const BorderSide _kScrubberOutline = BorderSide(color: Color(0x33FFFFFF));
 
-// The area that takes the drag, and the handle drawn in it at the screen's edge
-const Size _kThumbTouchSize = Size(kScrubberThumbHeight * 0.6, kScrubberThumbHeight);
-const Size _kThumbSize = Size(20.0, 44.0);
-const Radius _kThumbInnerRadius = Radius.circular(16.0);
+/// The area that takes the drag, which the system's back gesture is kept out of while the handle shows
+const Size kScrubberThumbTouchSize = Size(48.0, kScrubberThumbHeight);
+
+// The handle drawn in that area at the screen's edge
+const Size _kThumbSize = Size(28.0, 60.0);
+const Radius _kThumbInnerRadius = Radius.circular(14.0);
 const Radius _kThumbEdgeRadius = Radius.circular(4.0);
 const IconData _kThumbIcon = Icons.unfold_more_rounded;
-const double _kThumbIconSize = 18.0;
+const double _kThumbIconSize = 20.0;
 
-// The date bubble, and the gap between it and the handle's touch area
-const double _kLabelHeight = 28.0;
-const Radius _kLabelRadius = Radius.circular(16.0);
+// The date bubble, the gap between it and the handle's touch area, and the room under the gauge it holds
+const double _kLabelHeight = 26.0;
+const Radius _kLabelRadius = Radius.circular(14.0);
 const double _kLabelGap = 4.0;
+const double _kLabelGaugeBottomGap = 7.0;
 
 /// A widget that will display a BoxScrollView with a ScrollThumb that can be dragged
 /// for quick navigation of the BoxScrollView.
@@ -118,6 +125,9 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
   late AnimationController _labelAnimationController;
   late Animation<double> _labelAnimation;
 
+  final ValueNotifier<double> _scrubFineness = ValueNotifier(0.0);
+  late BackGestureExclusionRepository _backGestureExclusion;
+
   double get _scrubberHeight => widget.timelineHeight - widget.topPadding - widget.bottomPadding;
 
   late ScrollController _scrollController;
@@ -137,6 +147,8 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
     _segments = _buildSegments(layoutSegments: widget.layoutSegments, timelineHeight: _scrubberHeight);
     _thumbAnimationController = AnimationController(vsync: this, duration: kTimelineScrubberFadeInDuration);
     _thumbAnimation = CurvedAnimation(parent: _thumbAnimationController, curve: Curves.fastEaseInToSlowEaseOut);
+    _backGestureExclusion = ref.read(backGestureExclusionProvider);
+    _thumbAnimationController.addStatusListener((_) => _syncBackGestureExclusion());
     _labelAnimationController = AnimationController(vsync: this, duration: kTimelineScrubberFadeInDuration);
     _monthCount = getMonthCount();
 
@@ -162,14 +174,43 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       _segments = _buildSegments(layoutSegments: widget.layoutSegments, timelineHeight: _scrubberHeight);
       _monthCount = getMonthCount();
     }
+    if (trackChanged) {
+      _syncBackGestureExclusion();
+    }
   }
 
   @override
   void dispose() {
+    _backGestureExclusion.release(this);
     _thumbAnimationController.dispose();
     _labelAnimationController.dispose();
+    _scrubFineness.dispose();
     _fadeOutTimer?.cancel();
     super.dispose();
+  }
+
+  /// Keeps the back gesture off the handle's touch area for as long as the handle shows, so a grab at the screen's
+  /// edge is the scrubber's
+  void _syncBackGestureExclusion() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (_thumbAnimationController.isDismissed || box == null || !box.hasSize) {
+      _backGestureExclusion.release(this);
+      return;
+    }
+
+    final isScrubberOnLeft = Directionality.of(context) == TextDirection.rtl;
+    final left = isScrubberOnLeft ? 0.0 : box.size.width - kScrubberThumbTouchSize.width;
+    final touchArea = box.localToGlobal(Offset(left, widget.topPadding + _thumbTopOffset)) & kScrubberThumbTouchSize;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    _backGestureExclusion.exclude(
+      this,
+      Rect.fromLTRB(
+        touchArea.left * pixelRatio,
+        touchArea.top * pixelRatio,
+        touchArea.right * pixelRatio,
+        touchArea.bottom * pixelRatio,
+      ),
+    );
   }
 
   void _resetThumbTimer() {
@@ -204,6 +245,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
           unawaited(_thumbAnimationController.forward());
         }
         setState(() => _thumbTopOffset = _currentOffset);
+        _syncBackGestureExclusion();
       case ScrollEndNotification():
         ref.read(timelineStateProvider.notifier).setScrolling(false);
         _resetThumbTimer();
@@ -255,6 +297,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
     } else if (nearestMonthSegment != null) {
       _snapToSegment(nearestMonthSegment);
     }
+    _syncBackGestureExclusion();
   }
 
   /// The track position after this drag update, which starts where the thumb is and then follows the finger's
@@ -267,10 +310,15 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
 
     final fingerX = box.globalToLocal(details.globalPosition).dx;
     final isScrubberOnLeft = Directionality.of(context) == TextDirection.rtl;
+    final rate = scrubRate(
+      distanceFromEdge: isScrubberOnLeft ? fingerX : box.size.width - fingerX,
+      width: box.size.width,
+    );
+    _scrubFineness.value = scrubFineness(rate);
     return _dragPosition = advanceScrubPosition(
       position: _dragPosition ?? _thumbTopOffset,
       delta: details.delta.dy,
-      rate: scrubRate(distanceFromEdge: isScrubberOnLeft ? fingerX : box.size.width - fingerX, width: box.size.width),
+      rate: rate,
       trackLength: _scrubberHeight,
     );
   }
@@ -349,6 +397,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
 
   void _onDragEnd(DragEndDetails _) {
     unawaited(_labelAnimationController.reverse());
+    _scrubFineness.value = 0.0;
     setState(() {
       _isDragging = false;
     });
@@ -394,7 +443,12 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
                   onVerticalDragStart: _onDragStart,
                   onVerticalDragUpdate: _onDragUpdate,
                   onVerticalDragEnd: _onDragEnd,
-                  child: _Scrubber(thumbAnimation: _thumbAnimation, labelAnimation: _labelAnimation, label: label),
+                  child: _Scrubber(
+                    thumbAnimation: _thumbAnimation,
+                    labelAnimation: _labelAnimation,
+                    label: label,
+                    scrubFineness: _scrubFineness,
+                  ),
                 ),
               ),
             ),
@@ -464,8 +518,14 @@ class _ScrollLabel extends StatelessWidget {
   final Text label;
   final Color backgroundColor;
   final Animation<double> animation;
+  final ValueListenable<double> scrubFineness;
 
-  const _ScrollLabel({required this.label, required this.backgroundColor, required this.animation});
+  const _ScrollLabel({
+    required this.label,
+    required this.backgroundColor,
+    required this.animation,
+    required this.scrubFineness,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -477,11 +537,23 @@ class _ScrollLabel extends StatelessWidget {
           child: Material(
             color: backgroundColor,
             shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kLabelRadius), side: _kScrubberOutline),
-            child: Container(
-              constraints: const BoxConstraints(maxHeight: _kLabelHeight),
+            child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10.0),
-              alignment: Alignment.center,
-              child: label,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    constraints: BoxConstraints(minWidth: kScrubGaugeSize.width, maxHeight: _kLabelHeight),
+                    alignment: Alignment.center,
+                    child: label,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: _kLabelGaugeBottomGap),
+                    child: ScrubGauge(fineness: scrubFineness),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -494,8 +566,14 @@ class _Scrubber extends StatelessWidget {
   final Text? label;
   final Animation<double> thumbAnimation;
   final Animation<double> labelAnimation;
+  final ValueListenable<double> scrubFineness;
 
-  const _Scrubber({this.label, required this.thumbAnimation, required this.labelAnimation});
+  const _Scrubber({
+    this.label,
+    required this.thumbAnimation,
+    required this.labelAnimation,
+    required this.scrubFineness,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -507,7 +585,13 @@ class _Scrubber extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          if (label != null) _ScrollLabel(label: label!, backgroundColor: backgroundColor, animation: labelAnimation),
+          if (label != null)
+            _ScrollLabel(
+              label: label!,
+              backgroundColor: backgroundColor,
+              animation: labelAnimation,
+              scrubFineness: scrubFineness,
+            ),
           const _CircularThumb(backgroundColor),
         ],
       ),
@@ -525,7 +609,7 @@ class _CircularThumb extends StatelessWidget {
     return MetaData(
       behavior: HitTestBehavior.opaque,
       child: SizedBox.fromSize(
-        size: _kThumbTouchSize,
+        size: kScrubberThumbTouchSize,
         child: Align(
           alignment: AlignmentDirectional.centerEnd,
           child: Container(
