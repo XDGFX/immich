@@ -4,6 +4,7 @@ import 'package:immich_mobile/domain/models/asset_edit.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
+import 'package:immich_mobile/domain/utils/device_copy.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
@@ -44,6 +45,11 @@ class AssetService {
 
   Future<List<LocalAsset?>> getLocalAssetsByChecksum(String checksum) {
     return _localRepository.getByChecksum(checksum);
+  }
+
+  /// The phone's copy of [asset] when no checksum links them yet: the one file of that name. See [deviceCopyByName].
+  Future<LocalAsset?> getLocalCopyByName(BaseAsset asset) async {
+    return deviceCopyByName(asset, await _localRepository.getByName(asset.name));
   }
 
   Future<List<RemoteAsset>> getAllRemoteAssetDebugByChecksum(String checksum) {

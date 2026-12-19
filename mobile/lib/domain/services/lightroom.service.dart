@@ -27,7 +27,7 @@ class LightroomService {
     }
 
     final mimeType = imageMimeType(target.name);
-    final deviceId = target.localId ?? await _deviceIdByChecksum(target.checksum);
+    final deviceId = target.localId ?? await _deviceId(target);
     if (deviceId != null) {
       final result = await _repository.openDeviceImage(deviceId, mimeType);
       // The gallery can have lost a file that the local table still lists.
@@ -72,12 +72,12 @@ class LightroomService {
   }
 
   // Stack members are read from the server's table and carry no device id.
-  Future<String?> _deviceIdByChecksum(String? checksum) async {
-    if (checksum == null) {
-      return null;
-    }
-    final copies = await _assetService.getLocalAssetsByChecksum(checksum);
-    return copies.nonNulls.firstOrNull?.id;
+  Future<String?> _deviceId(BaseAsset target) async {
+    final checksum = target.checksum;
+    final hashed = checksum == null ? const <LocalAsset?>[] : await _assetService.getLocalAssetsByChecksum(checksum);
+    // Only files in albums chosen for backup are hashed, so any other copy is known by its name alone.
+    final copy = hashed.nonNulls.firstOrNull ?? await _assetService.getLocalCopyByName(target);
+    return copy?.id;
   }
 }
 

@@ -40,6 +40,8 @@ void main() {
       when(() => assetService.getLocalAssetsByChecksum(asset.checksum!))
           .thenAnswer((_) async => [LocalAssetFactory.create(id: as)]);
 
+  setUpAll(() => registerFallbackValue(RemoteAssetFactory.create()));
+
   setUp(() {
     assetService = MockAssetService();
     repository = _MockLightroomRepository();
@@ -52,6 +54,7 @@ void main() {
     downloaded = null;
 
     when(() => assetService.getLocalAssetsByChecksum(any())).thenAnswer((_) async => []);
+    when(() => assetService.getLocalCopyByName(any())).thenAnswer((_) async => null);
     when(() => repository.openDeviceImage(any(), any())).thenAnswer((_) async => LightroomOpenResult.opened);
     when(() => repository.openCachedFile(any(), any())).thenAnswer((_) async => LightroomOpenResult.opened);
     when(() => connectivityApi.getCapabilities()).thenAnswer((_) async => [NetworkCapability.wifi]);
@@ -67,6 +70,19 @@ void main() {
 
       expect(outcome, LightroomOutcome.opened);
       verify(() => repository.openDeviceImage('raw-on-device', _dng)).called(1);
+      expect(downloads, isEmpty);
+      verifyNever(() => assetService.getLocalCopyByName(any()));
+    });
+
+    test('opens the RAW found by its name when the phone has not hashed it', () async {
+      stackIs([cover, raw]);
+      when(() => assetService.getLocalCopyByName(raw))
+          .thenAnswer((_) async => LocalAssetFactory.create(id: 'raw-by-name'));
+
+      final outcome = await sut.open(cover, download: download);
+
+      expect(outcome, LightroomOutcome.opened);
+      verify(() => repository.openDeviceImage('raw-by-name', _dng)).called(1);
       expect(downloads, isEmpty);
     });
 

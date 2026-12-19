@@ -56,6 +56,12 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     return query.map((row) => row.toDto()).get();
   }
 
+  Future<List<LocalAsset>> getByName(String name) {
+    final query = _db.localAssetEntity.select()..where((lae) => lae.name.equals(name));
+
+    return query.map((row) => row.toDto()).get();
+  }
+
   Stream<LocalAsset?> watch(String id) => _assetSelectable(id).watchSingleOrNull();
 
   Future<void> updateHashes(Map<String, String> hashes) {
