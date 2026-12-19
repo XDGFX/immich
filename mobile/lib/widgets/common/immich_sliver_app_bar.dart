@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,15 @@ import 'package:immich_mobile/widgets/asset_viewer/cast_dialog.dart';
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_dialog.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 
+const double _kBarHeight = 48;
+const double _kBarOpacity = 0.8;
+// Zero turns the blur off.
+const double _kBarBlurSigma = 8;
+const BorderRadius _kBarRadius = BorderRadius.vertical(bottom: Radius.circular(5));
+const double _kLogoHeight = 28;
+// With the button's 8 px padding this has to fit in _kBarHeight, or the avatar is squashed.
+const double _kProfileAvatarSize = 30;
+
 class ImmichSliverAppBar extends ConsumerWidget {
   final List<Widget>? actions;
   final bool showUploadButton;
@@ -42,6 +52,9 @@ class ImmichSliverAppBar extends ConsumerWidget {
     this.expandedHeight,
   });
 
+  /// The toolbar height to allow for [appBar]: this bar's own, or the stock height of any other.
+  static double toolbarHeightOf(Widget? appBar) => appBar is ImmichSliverAppBar ? _kBarHeight : kToolbarHeight;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isCasting = ref.watch(castProvider.select((c) => c.isCasting));
@@ -54,18 +67,28 @@ class ImmichSliverAppBar extends ConsumerWidget {
         duration: Durations.medium1,
         opacity: isMultiSelectEnabled ? 0 : 1,
         sliver: SliverAppBar(
-          backgroundColor: context.colorScheme.surface,
-          surfaceTintColor: context.colorScheme.surfaceTint,
+          backgroundColor: context.colorScheme.surface.withValues(alpha: _kBarOpacity),
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
-          scrolledUnderElevation: 1.0,
+          scrolledUnderElevation: 0,
+          toolbarHeight: _kBarHeight,
           floating: floating,
           pinned: pinned,
           snap: snap,
           expandedHeight: expandedHeight,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(bottom: Radius.circular(5))),
+          shape: const RoundedRectangleBorder(borderRadius: _kBarRadius),
+          flexibleSpace: _kBarBlurSigma > 0
+              ? ClipRRect(
+                  borderRadius: _kBarRadius,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: _kBarBlurSigma, sigmaY: _kBarBlurSigma),
+                    child: const SizedBox.expand(),
+                  ),
+                )
+              : null,
           automaticallyImplyLeading: false,
           centerTitle: false,
-          title: title ?? const _ImmichLogoWithText(),
+          title: title ?? const _ImmichLogo(),
           actions: [
             const _SyncStatusIndicator(),
             if (isCasting && !isReadonlyModeEnabled)
@@ -84,17 +107,14 @@ class ImmichSliverAppBar extends ConsumerWidget {
   }
 }
 
-class _ImmichLogoWithText extends StatelessWidget {
-  const _ImmichLogoWithText();
+class _ImmichLogo extends StatelessWidget {
+  const _ImmichLogo();
 
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
     opacity: IconTheme.of(context).opacity ?? 1,
     duration: kThemeChangeDuration,
-    child: SvgPicture.asset(
-      context.isDarkTheme ? 'assets/immich-logo-inline-dark.svg' : 'assets/immich-logo-inline-light.svg',
-      height: 40,
-    ),
+    child: SvgPicture.asset('assets/immich-logo.svg', height: _kLogoHeight),
   );
 }
 
@@ -157,7 +177,7 @@ class _ProfileIndicator extends ConsumerWidget {
                 child: AbsorbPointer(
                   child: Builder(
                     builder: (context) => UserCircleAvatar(
-                      size: 34,
+                      size: _kProfileAvatarSize,
                       user: user,
                       opacity: IconTheme.of(context).opacity ?? 1,
                       hasBorder: true,
