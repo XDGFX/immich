@@ -13,6 +13,7 @@ import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/download_status_floating_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
+import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/multi_select_status_button.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrubber.widget.dart';
@@ -414,7 +415,10 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
             // events when we provide our own
             primary: false,
             resizeToAvoidBottomInset: false,
-            floatingActionButton: const DownloadStatusFloatingButton(),
+            floatingActionButton: Padding(
+              padding: EdgeInsets.only(bottom: bottomOverlayInset(MediaQuery.of(context))),
+              child: const DownloadStatusFloatingButton(),
+            ),
             body: asyncSegments.widgetWhen(
               onLoading: widget.loadingWidget != null ? () => widget.loadingWidget! : null,
               onData: (segments) {

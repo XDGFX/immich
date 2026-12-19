@@ -52,7 +52,7 @@ class AlbumOptionsPage extends HookConsumerWidget {
           return;
         }
 
-        unawaited(context.navigateTo(const AlbumsRoute()));
+        unawaited(context.navigateTo(const TabShellRoute(children: [LibraryRoute()])));
       } catch (_) {
         showErrorMessage();
       }

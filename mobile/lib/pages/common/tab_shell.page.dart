@@ -9,6 +9,7 @@ import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
+import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
@@ -16,6 +17,57 @@ import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.da
 import 'package:immich_mobile/providers/search/search_input_focus.provider.dart';
 import 'package:immich_mobile/providers/tab.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
+
+class TabDestination {
+  final PageRouteInfo route;
+  final String Function(Translations t) label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final bool enabledInReadonlyMode;
+
+  const TabDestination({
+    required this.route,
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+    this.enabledInReadonlyMode = false,
+  });
+}
+
+// In tab index order: kPhotoTabIndex, kLibraryTabIndex, kSearchTabIndex and TabEnum follow it.
+final List<TabDestination> kTabs = [
+  TabDestination(
+    route: const MainTimelineRoute(),
+    label: (t) => t.photos,
+    icon: Icons.photo_library_outlined,
+    selectedIcon: Icons.photo_library,
+    enabledInReadonlyMode: true,
+  ),
+  TabDestination(
+    route: const LibraryRoute(),
+    label: (t) => t.library$,
+    icon: Icons.space_dashboard_outlined,
+    selectedIcon: Icons.space_dashboard_rounded,
+  ),
+  TabDestination(
+    route: const SearchRoute(),
+    label: (t) => t.search,
+    icon: Icons.search_rounded,
+    selectedIcon: Icons.search,
+  ),
+];
+
+final List<PageRouteInfo> kTabRoutes = [for (final tab in kTabs) tab.route];
+
+List<NavigationDestination> tabDestinations(BuildContext context, {required bool isReadonlyModeEnabled}) => [
+  for (final tab in kTabs)
+    NavigationDestination(
+      label: tab.label(context.t),
+      icon: Icon(tab.icon),
+      selectedIcon: Icon(tab.selectedIcon, color: context.primaryColor),
+      enabled: tab.enabledInReadonlyMode || !isReadonlyModeEnabled,
+    ),
+];
 
 @RoutePage()
 class TabShellPage extends ConsumerStatefulWidget {
@@ -31,31 +83,7 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
     final isScreenLandscape = context.orientation == Orientation.landscape;
     final isReadonlyModeEnabled = ref.watch(readonlyModeProvider);
 
-    final navigationDestinations = [
-      NavigationDestination(
-        label: context.t.photos,
-        icon: const Icon(Icons.photo_library_outlined),
-        selectedIcon: Icon(Icons.photo_library, color: context.primaryColor),
-      ),
-      NavigationDestination(
-        label: context.t.search,
-        icon: const Icon(Icons.search_rounded),
-        selectedIcon: Icon(Icons.search, color: context.primaryColor),
-        enabled: !isReadonlyModeEnabled,
-      ),
-      NavigationDestination(
-        label: context.t.albums,
-        icon: const Icon(Icons.photo_album_outlined),
-        selectedIcon: Icon(Icons.photo_album_rounded, color: context.primaryColor),
-        enabled: !isReadonlyModeEnabled,
-      ),
-      NavigationDestination(
-        label: context.t.library$,
-        icon: const Icon(Icons.space_dashboard_outlined),
-        selectedIcon: Icon(Icons.space_dashboard_rounded, color: context.primaryColor),
-        enabled: !isReadonlyModeEnabled,
-      ),
-    ];
+    final navigationDestinations = tabDestinations(context, isReadonlyModeEnabled: isReadonlyModeEnabled);
 
     Widget navigationRail(TabsRouter tabsRouter) {
       return NavigationRail(
@@ -77,7 +105,7 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
     }
 
     return AutoTabsRouter(
-      routes: const [MainTimelineRoute(), SearchRoute(), AlbumsRoute(), LibraryRoute()],
+      routes: kTabRoutes,
       duration: const Duration(milliseconds: 600),
       transitionBuilder: (context, child, animation) => FadeTransition(opacity: animation, child: child),
       builder: (context, child) {
@@ -87,6 +115,8 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
           onPopInvokedWithResult: (didPop, _) => !didPop ? tabsRouter.setActiveIndex(0) : null,
           child: Scaffold(
             resizeToAvoidBottomInset: false,
+            // Pages run behind the floating bar and get its height as bottom padding.
+            extendBody: true,
             body: isScreenLandscape
                 ? Row(
                     children: [
@@ -123,8 +153,8 @@ void _onNavigationSelected(TabsRouter router, int index, WidgetRef ref) {
     ref.read(searchInputFocusProvider).requestFocus();
   }
 
-  // Album page
-  if (index == kAlbumTabIndex) {
+  // The Library page lists the albums
+  if (index == kLibraryTabIndex) {
     unawaited(ref.read(remoteAlbumProvider.notifier).refresh());
   }
 
@@ -136,7 +166,7 @@ void _onNavigationSelected(TabsRouter router, int index, WidgetRef ref) {
 class _BottomNavigationBar extends ConsumerStatefulWidget {
   const _BottomNavigationBar({required this.tabsRouter, required this.destinations});
 
-  final List<Widget> destinations;
+  final List<NavigationDestination> destinations;
   final TabsRouter tabsRouter;
 
   @override
@@ -173,8 +203,9 @@ class _BottomNavigationBarState extends ConsumerState<_BottomNavigationBar> {
       return const SizedBox.shrink();
     }
 
-    return NavigationBar(
+    return FloatingTabBar(
       selectedIndex: widget.tabsRouter.activeIndex,
+      detachedIndex: kSearchTabIndex,
       onDestinationSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
       destinations: widget.destinations,
     );

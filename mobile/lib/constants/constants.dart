@@ -49,10 +49,8 @@ const String kImmichPlayStoreLink = "https://play.google.com/store/apps/details?
 const String kImmichLatestRelease = "https://github.com/immich-app/immich/releases/latest";
 
 const int kPhotoTabIndex = 0;
-const int kSearchTabIndex = 1;
-const int kAlbumTabIndex = 2;
-// ignore: unused-code
-const int kLibraryTabIndex = 3;
+const int kLibraryTabIndex = 1;
+const int kSearchTabIndex = 2;
 
 // Workaround for SQLite's variable limit (SQLITE_MAX_VARIABLE_NUMBER = 32766)
 const int kDriftMaxChunk = 32000;
