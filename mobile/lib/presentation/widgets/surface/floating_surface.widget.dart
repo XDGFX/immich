@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_grain.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 
-/// The translucent, outlined surface of whatever floats over a page: fully rounded ends, or a circle.
+/// The translucent, outlined, faintly grained surface of whatever floats over a page: fully rounded ends, or a
+/// circle.
 class FloatingSurface extends StatelessWidget {
   final bool circular;
   final Widget child;
@@ -20,7 +22,13 @@ class FloatingSurface extends StatelessWidget {
       color: colorScheme.surfaceContainer.withValues(alpha: kFloatingSurfaceOpacity),
       shape: circular ? CircleBorder(side: outline) : StadiumBorder(side: outline),
       clipBehavior: Clip.antiAlias,
-      child: child,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          const Positioned.fill(child: SurfaceGrain()),
+          child,
+        ],
+      ),
     );
   }
 }

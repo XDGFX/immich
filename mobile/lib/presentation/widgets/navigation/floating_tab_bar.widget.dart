@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:immich_mobile/presentation/widgets/navigation/tab_emphasis.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 
@@ -53,6 +54,12 @@ class FloatingTabBar extends StatelessWidget {
     final mediaQuery = MediaQuery.of(context);
     final systemInset = math.max(mediaQuery.viewPadding.bottom, mediaQuery.systemGestureInsets.bottom);
 
+    final inPill = [
+      for (var i = 0; i < destinations.length; i++)
+        if (i != detachedIndex) i,
+    ];
+    final selectedInPill = inPill.indexOf(selectedIndex);
+
     Widget item(int index, {required bool showLabel}) => _Destination(
       destination: destinations[index],
       selected: index == selectedIndex,
@@ -76,13 +83,19 @@ class FloatingTabBar extends StatelessWidget {
                 padding: const EdgeInsets.all(_kBarInnerPadding),
                 child: SizedBox(
                   height: _kBarHeight - 2 * _kBarInnerPadding,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < destinations.length; i++)
-                        if (i != detachedIndex) Flexible(child: item(i, showLabel: true)),
-                    ],
+                  child: TabEmphasis(
+                    slotCount: inPill.length,
+                    selected: selectedInPill < 0 ? null : selectedInPill,
+                    builder: (slotKeys) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (slot, index) in inPill.indexed)
+                          Flexible(
+                            child: KeyedSubtree(key: slotKeys[slot], child: item(index, showLabel: true)),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -95,7 +108,12 @@ class FloatingTabBar extends StatelessWidget {
               padding: const EdgeInsets.all(_kBarInnerPadding),
               child: SizedBox.square(
                 dimension: _kBarHeight - 2 * _kBarInnerPadding,
-                child: item(detachedIndex, showLabel: false),
+                child: TabEmphasis(
+                  slotCount: 1,
+                  selected: selectedIndex == detachedIndex ? 0 : null,
+                  builder: (slotKeys) =>
+                      KeyedSubtree(key: slotKeys.single, child: item(detachedIndex, showLabel: false)),
+                ),
               ),
             ),
           ),
@@ -128,8 +146,9 @@ class _Destination extends StatelessWidget {
       color: selected ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
     );
 
+    // Clear: a TabEmphasis behind the destinations marks the selected one.
     final Widget button = Material(
-      color: selected ? barTheme.indicatorColor ?? colorScheme.secondaryContainer : Colors.transparent,
+      type: MaterialType.transparency,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
