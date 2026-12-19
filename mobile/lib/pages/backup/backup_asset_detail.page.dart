@@ -7,9 +7,11 @@ import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/infrastructure/repositories/timeline_day.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/routing/router.dart';
 
@@ -86,13 +88,14 @@ class BackupAssetDetailPage extends ConsumerWidget {
                       child: Icon(Icons.image_search),
                     ),
                     onTap: () async {
+                      final timeline = ref.read(driftProvider).timelineRepository;
                       await context.maybePop();
                       if (!context.mounted) {
                         return;
                       }
 
                       await context.navigateTo(const TabShellRoute(children: [MainTimelineRoute()]));
-                      EventStream.shared.emit(ScrollToDateEvent(asset.createdAt));
+                      EventStream.shared.emit(ScrollToDateEvent(await timeline.dayOf(asset)));
                     },
                   );
                 },
