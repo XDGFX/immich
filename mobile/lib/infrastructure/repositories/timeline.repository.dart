@@ -73,6 +73,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
                   livePhotoVideoId: row.livePhotoVideoId,
                   stackId: row.stackId,
                   isEdited: row.isEdited,
+                  stackHasRaw: row.stackHasRaw,
                 )
               : LocalAsset(
                   id: row.localId!,

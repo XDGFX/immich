@@ -1,7 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-
-const _rawExtensions = {'dng', 'rw2'};
+import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 const _mimeTypes = {
   'dng': 'image/x-adobe-dng',
@@ -23,7 +22,7 @@ String _extension(String name) {
   return dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
 }
 
-bool isRawName(String name) => _rawExtensions.contains(_extension(name));
+bool isRawName(String name) => classifyPhotoName(name).isRaw;
 
 String imageMimeType(String name) => _mimeTypes[_extension(name)] ?? 'image/*';
 

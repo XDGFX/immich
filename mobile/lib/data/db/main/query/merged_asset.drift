@@ -29,7 +29,16 @@ SELECT
 	rae.is_edited,
 	0 as playback_style,
 	rae.uploaded_at,
-	rae.group_date
+	rae.group_date,
+	EXISTS (
+		SELECT 1 FROM remote_asset_entity member
+		WHERE member.stack_id = rae.stack_id
+		AND member.deleted_at IS NULL
+		AND LOWER(SUBSTR(member.name, -4)) IN ( -- rawExtensions in photo_name.dart
+			'.3fr', '.ari', '.arw', '.cap', '.cin', '.cr2', '.cr3', '.crw', '.dcr', '.dng', '.erf', '.fff', '.iiq', '.k25', '.kdc',
+			'.mrw', '.nef', '.nrw', '.orf', '.ori', '.pef', '.raf', '.raw', '.rw2', '.rwl', '.sr2', '.srf', '.srw', '.x3f'
+		)
+	) as stack_has_raw
 FROM
 	remote_asset_entity rae
 LEFT JOIN
@@ -70,7 +79,8 @@ SELECT
 	0 as is_edited,
 	lae.playback_style,
 	NULL as uploaded_at,
-	lae.group_date
+	lae.group_date,
+	0 as stack_has_raw
 FROM
 	local_asset_entity lae
 WHERE NOT EXISTS (
