@@ -256,6 +256,12 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
       unawaited(_onAssetChanged(index));
     }
 
+    // A stack lists its tile first, so the photo on screen moves there once it becomes the tile.
+    final tile = timelineService.getAssetSafe(index);
+    if (tile is RemoteAsset && tile.id == currentAsset?.remoteId) {
+      ref.read(assetViewerProvider.notifier).setStackIndex(0);
+    }
+
     if (_totalAssets != totalAssets) {
       setState(() {
         _totalAssets = totalAssets;
