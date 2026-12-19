@@ -55,6 +55,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
   // Frozen during dismiss drag + settle to prevent widget tree swap mid-animation.
   bool _wasMotionPlayingAtDismiss = false;
   bool _isDismissAnimating = false;
+  bool _playsMotionClip = false;
 
   final _scrollController = SnapScrollController();
   double _snapOffset = 0.0;
@@ -315,6 +316,15 @@ class _AssetPageState extends ConsumerState<AssetPage> {
     _restoreControlsAfterZoom = false;
   }
 
+  // The still and the clip of a motion photo are separate PhotoViews, and the one swapped in starts unzoomed.
+  void _resetZoomAfterBuild() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _onScaleStateChanged(PhotoViewScaleState.initial);
+      }
+    });
+  }
+
   void _listenForScaleBoundaries(PhotoViewControllerBase? controller) {
     unawaited(_scaleBoundarySub?.cancel());
     _scaleBoundarySub = null;
@@ -460,6 +470,13 @@ class _AssetPageState extends ConsumerState<AssetPage> {
 
     final isCurrent = currentAsset != null && currentAsset.refersToSameAsset(displayAsset);
 
+    // Only the photo on screen plays, so one left mid-play is back on its still and starts afresh on return.
+    final playsMotionClip = isPlayingMotionVideo && isCurrent && displayAsset.isMotionPhoto;
+    if (playsMotionClip != _playsMotionClip) {
+      _playsMotionClip = playsMotionClip;
+      _resetZoomAfterBuild();
+    }
+
     final viewportWidth = MediaQuery.widthOf(context);
     final viewportHeight = MediaQuery.heightOf(context);
     final imageHeight = _getImageHeight(viewportWidth, viewportHeight, displayAsset);
@@ -493,7 +510,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
                         ? PhotoViewHeroAttributes(tag: '${asset.heroTag}_${widget.heroOffset}')
                         : null,
                     isCurrent: isCurrent,
-                    isPlayingMotionVideo: isPlayingMotionVideo,
+                    isPlayingMotionVideo: playsMotionClip,
                     localFilePath: viewIntentFilePath,
                     remoteThumbnailSize: thumbnailSize,
                   ),

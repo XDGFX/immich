@@ -50,11 +50,15 @@ class NativeVideoViewerState extends ConsumerState<NativeVideoViewer> with Widge
   bool _isVideoReady = false;
   bool _shouldPlayOnForeground = true;
 
+  // A motion photo's player lives for one play, so how that play started holds for the widget's life.
+  late final bool _playsByItself;
+
   VideoPlayerNotifier get _notifier => ref.read(videoPlayerProvider(widget.asset.id).notifier);
 
   @override
   void initState() {
     super.initState();
+    _playsByItself = widget.asset.isMotionPhoto && ref.read(isPlayingMotionVideoProvider.notifier).muted;
     WidgetsBinding.instance.addObserver(this);
     videoSource = _createSource();
   }
@@ -290,7 +294,7 @@ class NativeVideoViewerState extends ConsumerState<NativeVideoViewer> with Widge
 
     await localNotifier.load(source);
     await localNotifier.setLoop(!widget.asset.isMotionPhoto && loopVideo);
-    await localNotifier.setVolume(1);
+    await localNotifier.setVolume(_playsByItself ? 0 : 1);
   }
 
   void _initController(NativeVideoPlayerController nc) {
@@ -333,7 +337,7 @@ class NativeVideoViewerState extends ConsumerState<NativeVideoViewer> with Widge
             ),
             Center(
               child: AnimatedOpacity(
-                opacity: status == VideoPlaybackStatus.buffering ? 1.0 : 0.0,
+                opacity: status == VideoPlaybackStatus.buffering && !_playsByItself ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 400),
                 child: const CircularProgressIndicator(),
               ),
