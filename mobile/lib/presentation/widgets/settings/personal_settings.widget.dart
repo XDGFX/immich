@@ -27,7 +27,7 @@ const List<PersonalSettingGroup> personalSettingGroups = [
   (
     title: 'Viewer and stacks',
     icon: Icons.burst_mode_outlined,
-    settings: [.playMotionPhotosOnOpen, .stackStripLabels, .stackActions],
+    settings: [.playMotionPhotosOnOpen, .viewerPhotoKind, .stackStripLabels, .stackActions],
   ),
   (title: 'Timeline', icon: Icons.auto_awesome_mosaic_outlined, settings: [.fineScrubbing, .jumpToMonth]),
   (title: 'Locked folder', icon: Icons.lock_outline_rounded, settings: [.lockedFolderTakesPhoneCopies]),
@@ -43,6 +43,7 @@ extension PersonalSettingText on PersonalSetting {
     .lightroomExportsAtShotTime => "Place exports at their shot's time",
     .cueArrivingExports => 'Show new edits arriving',
     .playMotionPhotosOnOpen => 'Play motion photos on open',
+    .viewerPhotoKind => 'Show photo kind in viewer',
     .stackStripLabels => 'Stack strip labels',
     .stackActions => 'Stack actions',
     .fineScrubbing => 'Fine scrubbing',
@@ -65,6 +66,9 @@ extension PersonalSettingText on PersonalSetting {
     .cueArrivingExports =>
       'An export made while away settles into the timeline, and a chip opens it. Needs exports shown at once.',
     .playMotionPhotosOnOpen => 'A motion photo plays its clip once, muted, when it comes on screen.',
+    .viewerPhotoKind =>
+      "The viewer's top bar says what the file is, such as RAW or JPG, with traits like edited or night, and its "
+          'place in a stack.',
     .stackStripLabels => "Each thumbnail in the viewer's stack strip says RAW, JPG or EDIT.",
     .stackActions => "The viewer's menu offers Make top photo and Delete whole shot.",
     .fineScrubbing => 'Dragging the scrubber away from the edge slows it, with a gauge under the date.',

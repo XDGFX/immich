@@ -11,6 +11,7 @@ enum PersonalSetting {
   cueArrivingExports,
   playMotionPhotosOnOpen,
   stackStripLabels,
+  viewerPhotoKind,
   stackActions,
   fineScrubbing,
   jumpToMonth,
