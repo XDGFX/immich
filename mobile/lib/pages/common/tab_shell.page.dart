@@ -9,6 +9,7 @@ import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
+import 'package:immich_mobile/presentation/widgets/export_arrival/export_arrival.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
@@ -117,15 +118,21 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
             resizeToAvoidBottomInset: false,
             // Pages run behind the floating bar and get its height as bottom padding.
             extendBody: true,
-            body: isScreenLandscape
-                ? Row(
-                    children: [
-                      navigationRail(tabsRouter),
-                      const VerticalDivider(),
-                      Expanded(child: child),
-                    ],
-                  )
-                : child,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                isScreenLandscape
+                    ? Row(
+                        children: [
+                          navigationRail(tabsRouter),
+                          const VerticalDivider(),
+                          Expanded(child: child),
+                        ],
+                      )
+                    : child,
+                const ExportArrivalChip(),
+              ],
+            ),
             bottomNavigationBar: _BottomNavigationBar(tabsRouter: tabsRouter, destinations: navigationDestinations),
           ),
         );

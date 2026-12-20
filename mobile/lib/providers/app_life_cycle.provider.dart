@@ -8,6 +8,7 @@ import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
+import 'package:immich_mobile/providers/export_arrival.provider.dart';
 import 'package:immich_mobile/providers/gallery_permission.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
@@ -80,7 +81,12 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
     _wasPaused = false;
 
     // An export just made in Lightroom shows on return, without the wait for the server that precedes the full sync.
-    unawaited(_safeRun(_ref.read(backgroundSyncProvider).syncLightroomExports, "syncLightroomExports"));
+    unawaited(
+      _safeRun(
+        () => _ref.read(exportArrivalsProvider.notifier).watch(_ref.read(backgroundSyncProvider).syncLightroomExports),
+        "syncLightroomExports",
+      ),
+    );
 
     final isAuthenticated = _ref.read(authProvider).isAuthenticated;
 

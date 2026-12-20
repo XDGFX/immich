@@ -19,6 +19,7 @@ import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_preloader.
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.provider.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_bottom_app_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_top_app_bar.widget.dart';
+import 'package:immich_mobile/presentation/widgets/export_arrival/export_arrival.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
@@ -345,6 +346,7 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
                   height: context.padding.top,
                 ),
               ),
+            const ExportArrivalChip(),
           ],
         ),
       ),

@@ -8,10 +8,12 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/duration_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/export_arrival/export_arrival.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/backup/asset_upload_progress.provider.dart';
+import 'package:immich_mobile/providers/export_arrival.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 
@@ -63,8 +65,11 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
     }
 
     final overlays = asset == null ? const <Widget>[] : _overlays(asset, storageIndicator);
+    final localId = asset?.localId;
+    final isArriving =
+        localId != null && ref.watch(exportArrivalsProvider.select((arrivals) => arrivals.tiles.contains(localId)));
 
-    return _SelectionFrame(
+    final tile = _SelectionFrame(
       vsync: this,
       colors: isSelected
           ? (background: _selectionColor, check: widget.lockSelection ? Colors.grey : context.primaryColor)
@@ -117,6 +122,7 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
         ],
       ),
     );
+    return isArriving ? ArrivalSettle(id: localId, child: tile) : tile;
   }
 
   Color get _selectionColor {
