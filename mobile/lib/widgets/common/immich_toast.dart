@@ -1,8 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 
 enum ToastType { info, success, error }
+
+const Color _kSuccessColor = Color.fromARGB(255, 78, 140, 124);
+const double _kGapAboveTabBar = 12;
+const double _kTabBarHeight = 72;
+const double _kTopOffset = 150;
 
 class ImmichToast {
   static void show({
@@ -15,48 +24,47 @@ class ImmichToast {
     final fToast = FToast();
     fToast.init(context);
 
-    Color getColor(ToastType type, BuildContext context) => switch (type) {
-      ToastType.info => context.primaryColor,
-      ToastType.success => const Color.fromARGB(255, 78, 140, 124),
-      ToastType.error => const Color.fromARGB(255, 220, 48, 85),
+    final color = switch (toastType) {
+      ToastType.info => context.colorScheme.primary,
+      ToastType.success => _kSuccessColor,
+      ToastType.error => context.colorScheme.error,
     };
 
-    Icon getIcon(ToastType type) => switch (type) {
-      ToastType.info => Icon(Icons.info_outline_rounded, color: context.primaryColor),
-      ToastType.success => const Icon(Icons.check_circle_rounded, color: Color.fromARGB(255, 78, 140, 124)),
-      ToastType.error => const Icon(Icons.error_outline_rounded, color: Color.fromARGB(255, 240, 162, 156)),
+    final icon = switch (toastType) {
+      ToastType.info => Icons.info_outline_rounded,
+      ToastType.success => Icons.check_circle_rounded,
+      ToastType.error => Icons.error_outline_rounded,
     };
 
     fToast.showToast(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
-        decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(16.0)),
-          color: context.colorScheme.surfaceContainer,
-          border: Border.all(color: context.colorScheme.outline.withValues(alpha: .5), width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            getIcon(toastType),
-            const SizedBox(width: 12.0),
-            Flexible(
-              child: Text(
-                msg,
-                style: TextStyle(color: getColor(toastType, context), fontWeight: FontWeight.w600, fontSize: 14),
+      child: FloatingSurface(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 12.0),
+              Flexible(
+                child: Text(
+                  msg,
+                  style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 14),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       positionedToastBuilder: (context, child, gravity) {
+        final mediaQuery = MediaQuery.of(context);
+        final systemInset = math.max(mediaQuery.viewPadding.bottom, mediaQuery.systemGestureInsets.bottom);
         final isTop = gravity == ToastGravity.TOP;
         return Positioned(
-          top: isTop ? 150 : null,
-          bottom: isTop ? null : 150 + MediaQuery.of(context).viewInsets.bottom,
-          left: MediaQuery.of(context).size.width / 2 - 150,
-          right: MediaQuery.of(context).size.width / 2 - 150,
-          child: IgnorePointer(child: child),
+          top: isTop ? _kTopOffset : null,
+          bottom: isTop ? null : systemInset + _kTabBarHeight + _kGapAboveTabBar + mediaQuery.viewInsets.bottom,
+          left: kFloatingSurfaceMargin,
+          right: kFloatingSurfaceMargin,
+          child: IgnorePointer(child: Center(child: child)),
         );
       },
       gravity: gravity,
