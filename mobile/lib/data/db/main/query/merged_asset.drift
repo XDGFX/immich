@@ -139,7 +139,13 @@ AND EXISTS (
 AND NOT EXISTS (
     SELECT 1 FROM local_album_asset_entity laa
     INNER JOIN local_album_entity la on laa.album_id = la.id
-    WHERE laa.asset_id = lae.id AND la.backup_selection = 2 -- excluded
+    WHERE laa.asset_id = lae.id AND (
+        la.backup_selection = 2 -- excluded
+        -- or Lightroom's copy of a RAW original: rawExtensions, in lightroomExportAlbumName. No replace() for the
+        -- extension: it reorders drift's schema dump.
+        OR (la.name = 'AdobeLightroom' AND substr(lower(lae.name),
+            length(rtrim(lower(lae.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1) IN :raw_extensions)
+    )
 )
 AND lae.group_date IS NOT NULL
 ORDER BY group_date DESC, created_at DESC
@@ -232,7 +238,12 @@ FROM
 	AND NOT EXISTS (
 		SELECT 1 FROM local_album_asset_entity laa
 		INNER JOIN local_album_entity la on laa.album_id = la.id
-		WHERE laa.asset_id = lae.id AND la.backup_selection = 2 -- excluded
+		WHERE laa.asset_id = lae.id AND (
+			la.backup_selection = 2 -- excluded
+			OR (la.name = 'AdobeLightroom' -- as in mergedAsset
+				AND substr(lower(lae.name), length(rtrim(lower(lae.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+					IN :raw_extensions)
+		)
 	)
 	AND lae.group_date IS NOT NULL
 )

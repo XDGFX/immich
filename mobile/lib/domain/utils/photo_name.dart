@@ -3,8 +3,8 @@ typedef PhotoName = ({bool isRaw, bool isLightroomExport, CameraMode? cameraMode
 
 enum CameraMode { panorama, longExposure, night, portrait }
 
-/// The server's RAW extensions (server/src/utils/mime-types.ts) without psd.
-final _rawExtensions = {
+/// The server's RAW extensions (server/src/utils/mime-types.ts) without psd, in lower case.
+final rawExtensions = {
   ...'3fr ari arw cap cin cr2 cr3 crw dcr dng erf fff iiq k25 kdc'.split(' '),
   ...'mrw nef nrw orf ori pef raf raw rw2 rwl sr2 srf srw x3f'.split(' '),
 };
@@ -34,7 +34,7 @@ PhotoName classifyPhotoName(String name) {
   final stem = name.substring(0, dot);
   final extension = name.substring(dot + 1).toLowerCase();
   return (
-    isRaw: _rawExtensions.contains(extension),
+    isRaw: rawExtensions.contains(extension),
     isLightroomExport: (extension == 'jpg' || extension == 'jpeg') && _lightroomExport.hasMatch(stem),
     cameraMode: _cameraModes[_cameraMode.firstMatch(stem)?.group(1)],
   );

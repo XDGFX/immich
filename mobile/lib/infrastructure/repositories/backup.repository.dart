@@ -6,8 +6,20 @@ import 'package:immich_mobile/data/db/main/table/local/album_asset.drift.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/services/local_sync.service.dart';
+import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/infrastructure/repositories/backup.repository.drift.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
+
+/// SQL for the lower-case extension of the file name in [column]: the letters and digits that end it.
+String _extensionOf(String column) =>
+    "substr(lower($column), length(rtrim(lower($column), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)";
+
+/// SQL true when the file named in [assetName] is a RAW file and [albumName] is Lightroom's album, where Lightroom
+/// keeps copies of the originals it edits beside its exports. Those copies are never backed up.
+String _lightroomRawSql({required String albumName, required String assetName}) =>
+    "($albumName = '$lightroomExportAlbumName' AND ${_extensionOf(assetName)} IN "
+    "(${rawExtensions.map((extension) => "'$extension'").join(', ')}))";
 
 @DriftAccessor()
 class BackupRepository extends DatabaseAccessor<Drift> with $BackupRepositoryMixin {
@@ -15,7 +27,9 @@ class BackupRepository extends DatabaseAccessor<Drift> with $BackupRepositoryMix
 
   Drift get _db => attachedDatabase;
 
+  /// The files in an excluded album, and the RAW files in Lightroom's album.
   JoinedSelectStatement<$LocalAlbumAssetEntityTable, LocalAlbumAssetEntityData> _getExcludedSubquery() {
+    final asset = _db.alias(_db.localAssetEntity, 'excluded_asset');
     return _db.localAlbumAssetEntity.selectOnly()
       ..addColumns([_db.localAlbumAssetEntity.assetId])
       ..join([
@@ -24,8 +38,14 @@ class BackupRepository extends DatabaseAccessor<Drift> with $BackupRepositoryMix
           _db.localAlbumAssetEntity.albumId.equalsExp(_db.localAlbumEntity.id),
           useColumns: false,
         ),
+        innerJoin(asset, _db.localAlbumAssetEntity.assetId.equalsExp(asset.id), useColumns: false),
       ])
-      ..where(_db.localAlbumEntity.backupSelection.equalsValue(BackupSelection.excluded));
+      ..where(
+        _db.localAlbumEntity.backupSelection.equalsValue(BackupSelection.excluded) |
+            CustomExpression<bool>(
+              _lightroomRawSql(albumName: '"local_album_entity"."name"', assetName: '"excluded_asset"."name"'),
+            ),
+      );
   }
 
   /// Returns all backup-related counts in a single query.
@@ -36,9 +56,10 @@ class BackupRepository extends DatabaseAccessor<Drift> with $BackupRepositoryMix
   ///              (includes processing)
   /// - processing: number of those assets that are still preparing/have a null checksum
   ///
-  /// Unsupported assets that are not on the server are left out.
+  /// Unsupported assets that are not on the server are left out, as are the RAW files in Lightroom's album.
   Future<({int total, int remainder, int processing})> getAllCounts(String userId) async {
-    const sql = '''
+    final sql =
+        '''
         SELECT
         COUNT(*) AS total_count,
         COUNT(*) FILTER (WHERE lae.checksum IS NULL) AS processing_count,
@@ -59,7 +80,7 @@ class BackupRepository extends DatabaseAccessor<Drift> with $BackupRepositoryMix
             FROM local_album_asset_entity laa
             INNER JOIN main.local_album_entity la on laa.album_id = la.id
             WHERE laa.asset_id = lae.id
-                AND la.backup_selection = ?3
+                AND (la.backup_selection = ?3 OR ${_lightroomRawSql(albumName: 'la.name', assetName: 'lae.name')})
         );
       ''';
 

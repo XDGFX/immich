@@ -36,9 +36,14 @@ void main() {
   Future<void> switchOff(PersonalSetting setting) async =>
       (await PersonalSettingsRepository.ensureInitialized(ctx.db)).write(setting, false);
 
-  Future<String> addFile({required String album, BackupSelection selection = .none, String? checksum}) async {
+  Future<String> addFile({
+    required String album,
+    BackupSelection selection = .none,
+    String? checksum,
+    String? name,
+  }) async {
     final localAlbum = await ctx.newLocalAlbum(name: album, backupSelection: selection);
-    final file = await ctx.newLocalAsset(checksum: checksum, checksumOption: const Option.none());
+    final file = await ctx.newLocalAsset(name: name, checksum: checksum, checksumOption: const Option.none());
     await ctx.newLocalAlbumAsset(albumId: localAlbum.id, assetId: file.id);
     return file.id;
   }
@@ -79,6 +84,16 @@ void main() {
     await addFile(album: lightroomExportAlbumName, selection: .excluded);
 
     await expectTiles({});
+  });
+
+  test('Lightroom\'s copies of RAW originals stay out, backed up or not; the camera\'s RAW files show', () async {
+    const raw = 'PXL_20261201_101010123.RAW-02.ORIGINAL.dng';
+    await addFile(album: lightroomExportAlbumName, name: raw);
+    await addFile(album: lightroomExportAlbumName, name: 'IMG_0001.DNG', selection: .selected);
+    final export = await addFile(album: lightroomExportAlbumName, name: 'PXL_20261201_101010123.RAW-02.ORIGINAL.jpg');
+    final cameraRaw = await addFile(album: 'Camera', name: raw, selection: .selected);
+
+    await expectTiles({export, cameraRaw});
   });
 
   group('an export only on the phone sits with its shot', () {

@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/models/map.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/infrastructure/repositories/map.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.drift.dart';
@@ -53,6 +54,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           groupBy: groupBy.index,
           exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
           exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
+          rawExtensions: rawExtensions.toList(),
         )
         .map((row) {
           final date = row.bucketDate!.truncateDate(groupBy);
@@ -68,6 +70,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           userIds: userIds,
           exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
           exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
+          rawExtensions: rawExtensions.toList(),
           limit: (_) => Limit(count, offset),
         )
         .map(

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
+import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/backup.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -284,6 +285,33 @@ void main() {
 
       expect(await sut.getAllCounts(userId), (total: 3, remainder: 2, processing: 0));
       expect((await sut.getCandidates(userId)).map((asset) => asset.id), unorderedEquals([photo.id, scan.id]));
+    });
+  });
+
+  group('Lightroom\'s album', () {
+    late String userId;
+
+    setUp(() async {
+      userId = (await ctx.newUser()).id;
+    });
+
+    Future<String> addFile(String album, String name) async {
+      final localAlbum = await ctx.newLocalAlbum(name: album, backupSelection: BackupSelection.selected);
+      final file = await ctx.newLocalAsset(name: name);
+      await ctx.newLocalAlbumAsset(albumId: localAlbum.id, assetId: file.id);
+      return file.id;
+    }
+
+    test('backs up its exports but not its copies of RAW originals, which the camera\'s album still backs up', () async {
+      await addFile(lightroomExportAlbumName, 'PXL_20261201_101010123.RAW-02.ORIGINAL.dng');
+      await addFile(lightroomExportAlbumName, 'PXL_20261201_101010124.RAW-02.ORIGINAL.DNG');
+      await addFile(lightroomExportAlbumName, 'IMG_0001.CR3');
+      final export = await addFile(lightroomExportAlbumName, 'PXL_20261201_101010123.RAW-02.ORIGINAL.jpg');
+      final heic = await addFile(lightroomExportAlbumName, 'edit.dng.heic');
+      final cameraRaw = await addFile('Camera', 'PXL_20261201_101010123.RAW-02.ORIGINAL.dng');
+
+      expect(await sut.getAllCounts(userId), (total: 3, remainder: 3, processing: 0));
+      expect((await sut.getCandidates(userId)).map((asset) => asset.id), unorderedEquals([export, heic, cameraRaw]));
     });
   });
 }

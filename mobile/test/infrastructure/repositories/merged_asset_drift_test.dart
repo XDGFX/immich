@@ -24,10 +24,22 @@ void main() {
   // the timeline pairs headers to assets by running offset into one flat list
   Future<List<(String, String)>> headerForEachAsset(GroupAssetsBy groupBy) async {
     final buckets = await ctx.db.mergedAssetDrift
-        .mergedBucket(groupBy: groupBy.index, userIds: [userId], exportsAtShotTime: true, exportsInTimeline: true)
+        .mergedBucket(
+          groupBy: groupBy.index,
+          userIds: [userId],
+          exportsAtShotTime: true,
+          exportsInTimeline: true,
+          rawExtensions: const [],
+        )
         .get();
     final assets = await ctx.db.mergedAssetDrift
-        .mergedAsset(userIds: [userId], exportsAtShotTime: true, exportsInTimeline: true, limit: (_) => Limit(1000, 0))
+        .mergedAsset(
+          userIds: [userId],
+          exportsAtShotTime: true,
+          exportsInTimeline: true,
+          rawExtensions: const [],
+          limit: (_) => Limit(1000, 0),
+        )
         .get();
 
     final pairs = <(String, String)>[];
@@ -59,6 +71,7 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
+          rawExtensions: const [],
         )
         .get();
     expect(buckets.map((b) => b.bucketDate), ['2026-04-26']);
