@@ -32,6 +32,9 @@ String? shotKey(String name) {
   return end <= 0 ? null : name.substring(0, end);
 }
 
+/// How the name of every file of the shot [key] starts.
+String shotNamePrefix(String key) => '$key.RAW-';
+
 /// The asset "Edit in LR" opens for [shown], or null when it offers nothing.
 ///
 /// [stack] is every member of the stack [shown] belongs to, empty when it is not stacked.

@@ -227,35 +227,50 @@ class AssetService {
     }
   }
 
-  Future<void> stackShotUpload(String remoteId, String name) async {
+  Future<void> stackShotUpload(String remoteId, String name, {PersonalSettings? settings}) async {
     final key = shotKey(name);
-    if (key == null || !isShotFile(name, key) || !PersonalSettingsRepository.current[PersonalSetting.stackRawWithJpg]) {
+    if (key == null ||
+        !isShotFile(name, key) ||
+        !(settings ?? PersonalSettingsRepository.current)[PersonalSetting.stackRawWithJpg]) {
       return;
     }
 
-    final prefix = '$key.RAW-';
+    bool isPartner(String id, String name) => id != remoteId && isShotFile(name, key);
+    final prefix = shotNamePrefix(key);
     final uploaded = await _apiRepository.getShotMember(remoteId);
-    var partnerIds = (await _remoteRepository.getOwnedByNamePrefix(
-      prefix,
-    )).where((asset) => asset.id != remoteId && isShotFile(asset.name, key)).map((asset) => asset.id).toList();
+    var partnerIds = [
+      for (final asset in await _remoteRepository.getOwnedByNamePrefix(prefix))
+        if (isPartner(asset.id, asset.name)) asset.id,
+    ];
     if (partnerIds.isEmpty) {
       // the partner's server row may not have synced to the phone yet
-      partnerIds = (await _apiRepository.searchByFileName(prefix))
-          .where(
-            (asset) =>
-                asset.id != remoteId &&
-                asset.ownerId == uploaded.ownerId &&
-                !asset.isHidden &&
-                isShotFile(asset.name, key),
-          )
-          .map((asset) => asset.id)
-          .toList();
+      partnerIds = [
+        for (final asset in await _apiRepository.searchByFileName(prefix))
+          if (isPartner(asset.id, asset.name) && asset.ownerId == uploaded.ownerId && !asset.isHidden) asset.id,
+      ];
     }
     if (partnerIds.isEmpty) {
       return;
     }
 
-    final partners = await Future.wait(partnerIds.map(_apiRepository.getShotMember));
+    final found = await Future.wait(
+      partnerIds.map((id) async {
+        try {
+          return await _apiRepository.getShotMember(id);
+        } catch (_) {
+          // a phone row the server has since deleted; the rest of the shot still stacks
+          return null;
+        }
+      }),
+    );
+    final partners = [
+      for (final partner in found)
+        if (partner != null && !partner.isTrashed) partner,
+    ];
+    if (partners.isEmpty) {
+      return;
+    }
+
     final ids = shotStackAssetIds(uploaded, partners);
     if (ids != null) {
       await _apiRepository.stack(ids);

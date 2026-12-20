@@ -3,7 +3,14 @@ import 'package:immich_mobile/domain/utils/lightroom_target.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 /// One server asset of a Pixel RAW+JPEG shot, with the stack it is in now.
-typedef ShotMember = ({String id, String name, String ownerId, String? stackId, String? stackPrimaryId});
+typedef ShotMember = ({
+  String id,
+  String name,
+  String ownerId,
+  bool isTrashed,
+  String? stackId,
+  String? stackPrimaryId,
+});
 
 /// Whether [name] is one of the camera's own files of the shot [key]; Lightroom's exports share the key but are not.
 bool isShotFile(String name, String key) => shotKey(name) == key && !classifyPhotoName(name).isLightroomExport;

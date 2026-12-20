@@ -11,7 +11,6 @@ import 'package:immich_mobile/domain/services/asset.service.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
-import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -191,8 +190,8 @@ void main() {
     const shot = 'PXL_20261220_101010123';
     const stack = StackResponse(id: 'stack', primaryAssetId: 'jpg', assetIds: ['jpg', 'raw']);
 
-    ShotMember member(String id, String name, {String? stackId, String? primaryId}) =>
-        (id: id, name: name, ownerId: 'me', stackId: stackId, stackPrimaryId: primaryId);
+    ShotMember member(String id, String name, {String? stackId, String? primaryId, bool isTrashed = false}) =>
+        (id: id, name: name, ownerId: 'me', isTrashed: isTrashed, stackId: stackId, stackPrimaryId: primaryId);
 
     void onPhone(List<RemoteAsset> assets) {
       when(() => remoteRepository.getOwnedByNamePrefix('$shot.RAW-')).thenAnswer((_) async => assets);
@@ -267,18 +266,38 @@ void main() {
     });
 
     test('leaves the shot for the nightly stacking when the setting is off', () async {
-      final settings = await PersonalSettingsRepository.ensureInitialized(db);
-      addTearDown(() async {
-        await settings.write(PersonalSetting.stackRawWithJpg, true);
-        PersonalSettingsRepository.reset();
-      });
-      await settings.write(PersonalSetting.stackRawWithJpg, false);
       onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
       onServer([member('jpg', jpgName), member('raw', rawName)]);
 
-      await sut.stackShotUpload('jpg', jpgName);
+      await sut.stackShotUpload('jpg', jpgName, settings: .off([PersonalSetting.stackRawWithJpg]));
 
       verifyNever(() => apiRepository.stack(any()));
+    });
+
+    test('keeps the top photo of the stack the uploaded file is already in', () async {
+      onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+      onServer([member('jpg', jpgName, stackId: 'edits', primaryId: 'jpg'), member('raw', rawName)]);
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      final ids = verify(() => apiRepository.stack(captureAny())).captured.single as List<String>;
+      expect(ids.first, 'jpg');
+      expect(ids, containsAll(['jpg', 'raw']));
+    });
+
+    test('stacks the files it can still find when a partner is gone or trashed on the server', () async {
+      const secondRaw = '$shot.RAW-03.ORIGINAL.dng';
+      onPhone([
+        RemoteAssetFactory.create(id: 'raw', name: rawName),
+        RemoteAssetFactory.create(id: 'gone', name: secondRaw),
+        RemoteAssetFactory.create(id: 'trashed', name: secondRaw),
+      ]);
+      onServer([member('jpg', jpgName), member('raw', rawName), member('trashed', secondRaw, isTrashed: true)]);
+      when(() => apiRepository.getShotMember('gone')).thenThrow(Exception('not found'));
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
     });
 
     test("leaves Lightroom's exports out of the shot", () async {

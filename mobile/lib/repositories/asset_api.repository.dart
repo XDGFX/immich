@@ -86,6 +86,7 @@ class AssetApiRepository extends ApiRepository {
       id: asset.id,
       name: asset.originalFileName,
       ownerId: asset.ownerId,
+      isTrashed: asset.isTrashed,
       stackId: stack?.id,
       stackPrimaryId: stack?.primaryAssetId,
     );
