@@ -441,7 +441,7 @@ class _QuickAccessButtonList extends ConsumerWidget {
       _QuickAccessItem(
         leading: const Icon(Icons.lock_outline_rounded, size: 26),
         title: context.t.locked_folder,
-        onTap: () => context.pushRoute(const LockedFolderRoute()),
+        onTap: () => context.pushRoute(LockedFolderRoute()),
       ),
       _QuickAccessItem(
         leading: const Icon(Icons.group_outlined, size: 26),

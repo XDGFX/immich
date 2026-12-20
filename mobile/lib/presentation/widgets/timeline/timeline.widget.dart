@@ -47,11 +47,17 @@ class Timeline extends ConsumerWidget {
     this.readOnly = false,
     this.persistentBottomBar = false,
     this.loadingWidget,
+    this.initialScrollOffset = 0,
+    this.onScrolled,
   });
 
   final Widget? topSliverWidget;
   final Widget? bottomSliverWidget;
   final bool showStorageIndicator;
+  final double initialScrollOffset;
+
+  /// Called with the scroll offset whenever it changes.
+  final ValueChanged<double>? onScrolled;
   final Widget? appBar;
   final Widget? bottomSheet;
   final bool withStack;
@@ -95,6 +101,8 @@ class Timeline extends ConsumerWidget {
             snapToMonth: snapToMonth,
             maxWidth: constraints.maxWidth,
             loadingWidget: loadingWidget,
+            initialScrollOffset: initialScrollOffset,
+            onScrolled: onScrolled,
           ),
         );
       },
@@ -124,6 +132,8 @@ class _SliverTimeline extends ConsumerStatefulWidget {
     this.snapToMonth = true,
     this.maxWidth,
     this.loadingWidget,
+    this.initialScrollOffset = 0,
+    this.onScrolled,
   });
 
   final Widget? topSliverWidget;
@@ -135,6 +145,8 @@ class _SliverTimeline extends ConsumerStatefulWidget {
   final bool snapToMonth;
   final double? maxWidth;
   final Widget? loadingWidget;
+  final double initialScrollOffset;
+  final ValueChanged<double>? onScrolled;
 
   @override
   ConsumerState createState() => _SliverTimelineState();
@@ -153,7 +165,10 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scrollController = ScrollController(onAttach: _restoreAssetPosition);
+    _scrollController = ScrollController(
+      initialScrollOffset: widget.initialScrollOffset,
+      onAttach: _restoreAssetPosition,
+    )..addListener(_reportScroll);
     _eventSubscription = EventStream.shared.listen(_onEvent);
 
     ref.listenManual(multiSelectProvider.select((s) => s.isEnabled), _onMultiSelectionToggled);
@@ -206,6 +221,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
         setState(() {});
       default:
         break;
+    }
+  }
+
+  void _reportScroll() {
+    if (_scrollController.positions.length == 1) {
+      widget.onScrolled?.call(_scrollController.offset);
     }
   }
 

@@ -30,7 +30,11 @@ const List<PersonalSettingGroup> personalSettingGroups = [
     settings: [.playMotionPhotosOnOpen, .viewerPhotoKind, .timesWhereTaken, .stackStripLabels, .stackActions],
   ),
   (title: 'Timeline', icon: Icons.auto_awesome_mosaic_outlined, settings: [.fineScrubbing, .jumpToMonth]),
-  (title: 'Locked folder', icon: Icons.lock_outline_rounded, settings: [.lockedFolderTakesPhoneCopies]),
+  (
+    title: 'Locked folder',
+    icon: Icons.lock_outline_rounded,
+    settings: [.lockedFolderTakesPhoneCopies, .returnToLockedFolder],
+  ),
   (title: 'Library', icon: Icons.photo_library_outlined, settings: [.placesFromOwnPhotos]),
   (title: 'Look', icon: Icons.palette_outlined, settings: [.surfaceGrain]),
 ];
@@ -50,6 +54,7 @@ extension PersonalSettingText on PersonalSetting {
     .fineScrubbing => 'Fine scrubbing',
     .jumpToMonth => 'Jump to month',
     .lockedFolderTakesPhoneCopies => 'Upload and remove phone copies',
+    .returnToLockedFolder => 'Return to the locked folder after unlocking',
     .placesFromOwnPhotos => 'Places from your own photos',
     .surfaceGrain => 'Grain texture',
   };
@@ -80,6 +85,9 @@ extension PersonalSettingText on PersonalSetting {
     .lockedFolderTakesPhoneCopies =>
       'Move to locked folder takes phone-only files too, uploading them first, and moves phone copies to the '
           "phone's trash once locked.",
+    .returnToLockedFolder =>
+      'Leaving the app while in the locked folder asks to unlock it on return, then goes back to the same place '
+          'and photo. Off leaves you outside it.',
     .placesFromOwnPhotos => 'The Places card centres on somewhere you have taken photos, picked afresh on each visit.',
     .surfaceGrain => 'The floating bars carry a faint grain.',
   };

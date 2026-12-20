@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart' show useState;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/locked_folder_place.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/local_auth.provider.dart';
@@ -15,7 +16,10 @@ import 'package:immich_mobile/widgets/forms/pin_verification_form.dart';
 class PinAuthPage extends HookConsumerWidget {
   final bool createPinCode;
 
-  const PinAuthPage({super.key, this.createPinCode = false});
+  /// Where the locked folder opens once unlocked.
+  final LockedFolderPlace? returnTo;
+
+  const PinAuthPage({super.key, this.createPinCode = false, this.returnTo});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +41,7 @@ class PinAuthPage extends HookConsumerWidget {
         ),
       );
 
-      unawaited(context.replaceRoute(const LockedFolderRoute()));
+      unawaited(context.replaceRoute(LockedFolderRoute(returnTo: returnTo)));
     }
 
     Future<void> enableBiometricAuth() {
@@ -85,7 +89,7 @@ class PinAuthPage extends HookConsumerWidget {
                         child: PinVerificationForm(
                           autoFocus: true,
                           onSuccess: (_) {
-                            unawaited(context.replaceRoute(const LockedFolderRoute()));
+                            unawaited(context.replaceRoute(LockedFolderRoute(returnTo: returnTo)));
                           },
                         ),
                       ),

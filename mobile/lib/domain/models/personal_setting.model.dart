@@ -17,6 +17,7 @@ enum PersonalSetting {
   fineScrubbing,
   jumpToMonth,
   lockedFolderTakesPhoneCopies,
+  returnToLockedFolder,
   placesFromOwnPhotos,
   surfaceGrain;
 

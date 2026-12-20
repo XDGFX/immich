@@ -41,9 +41,11 @@ class LockedGuard extends AutoRouteGuard {
 
     /// Check if the user has the pincode saved in secure storage, meaning
     /// the user has enabled the biometric authentication
+    final args = resolver.route.args;
+    final returnTo = args is LockedFolderRouteArgs ? args.returnTo : null;
     final securePinCode = await _secureStorageService.read(kSecuredPinCode);
     if (securePinCode == null) {
-      unawaited(router.push(PinAuthRoute()));
+      unawaited(router.push(PinAuthRoute(returnTo: returnTo)));
       return;
     }
 
@@ -72,7 +74,7 @@ class LockedGuard extends AutoRouteGuard {
     } on ApiException {
       // PIN code has changed, need to re-enter to access
       await _secureStorageService.delete(kSecuredPinCode);
-      unawaited(router.push(PinAuthRoute()));
+      unawaited(router.push(PinAuthRoute(returnTo: returnTo)));
     } catch (error) {
       _log.severe("Failed to access locked page", error);
       resolver.next(false);

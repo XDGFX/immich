@@ -13,9 +13,11 @@ import 'package:immich_mobile/providers/gallery_permission.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:immich_mobile/providers/locked_folder_place.provider.dart';
 import 'package:immich_mobile/providers/permission.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
+import 'package:immich_mobile/routing/router.dart';
 import 'package:logging/logging.dart';
 
 enum AppLifeCycleEnum { active, inactive, paused, resumed, detached, hidden }
@@ -39,6 +41,7 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
   Future<void> handleAppResume() async {
     state = AppLifeCycleEnum.resumed;
     _log.info("App resumed");
+    _returnToLockedFolder();
 
     // Prevent overlapping resume operations
     if (_resumeOperation != null && !_resumeOperation!.isCompleted) {
@@ -63,6 +66,16 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
       }
       _resumeOperation = null;
     }
+  }
+
+  /// Opens the locked folder where it was left, behind its unlock. Cancelling the unlock leaves it closed.
+  void _returnToLockedFolder() {
+    final place = _ref.read(leftLockedFolderAtProvider);
+    if (place == null) {
+      return;
+    }
+    _ref.read(leftLockedFolderAtProvider.notifier).state = null;
+    unawaited(_ref.read(appRouterProvider).push<void>(LockedFolderRoute(returnTo: place)));
   }
 
   Future<void> _performResume() async {

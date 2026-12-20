@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/config/app_config.dart';
+import 'package:immich_mobile/domain/models/locked_folder_place.model.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
 import 'package:immich_mobile/domain/services/device_permission.service.dart';
 import 'package:immich_mobile/domain/services/log.service.dart';
@@ -18,9 +20,11 @@ import 'package:immich_mobile/providers/gallery_permission.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:immich_mobile/providers/locked_folder_place.provider.dart';
 import 'package:immich_mobile/providers/permission.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
+import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/upload_speed_calculator.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -30,6 +34,10 @@ import '../repository.mocks.dart';
 import '../service.mocks.dart';
 
 class FakeLogMessage extends Fake implements LogMessage {}
+
+class FakePageRouteInfo extends Fake implements PageRouteInfo<dynamic> {}
+
+class MockAppRouter extends Mock implements AppRouter {}
 
 class TestAuthNotifier extends AuthNotifier {
   TestAuthNotifier(Ref ref)
@@ -104,6 +112,7 @@ void main() {
   late ProviderContainer container;
   late TestWebsocketNotifier websocket;
   late AppLifeCycleNotifier lifeCycle;
+  late MockAppRouter router;
   late int serverVersionCount;
   late int memoryLaneBuilds;
 
@@ -111,6 +120,7 @@ void main() {
     final logRepository = MockLogRepository();
     final settingsRepository = MockSettingsRepository();
     registerFallbackValue(FakeLogMessage());
+    registerFallbackValue(FakePageRouteInfo());
     when(() => logRepository.truncate(limit: any(named: 'limit'))).thenAnswer((_) async {});
     when(() => logRepository.insert(any())).thenAnswer((_) async => true);
     when(() => settingsRepository.appConfig).thenReturn(const AppConfig(logLevel: LogLevel.info));
@@ -145,8 +155,12 @@ void main() {
     when(() => backgroundSync.syncRemote()).thenAnswer((_) async => true);
     when(() => backgroundSync.hashAssets()).thenAnswer((_) async {});
 
+    router = MockAppRouter();
+    when(() => router.push<void>(any())).thenAnswer((_) async {});
+
     container = ProviderContainer(
       overrides: [
+        appRouterProvider.overrideWithValue(router),
         authProvider.overrideWith(TestAuthNotifier.new),
         serverInfoProvider.overrideWith((_) => ServerInfoNotifier(serverInfoService)),
         websocketProvider.overrideWith((ref) {
@@ -300,5 +314,24 @@ void main() {
     expect(lifeCycle.state, AppLifeCycleEnum.resumed);
     expect(serverVersionCount, 0);
     expect(websocket.connectCount, 0);
+  });
+
+  test('a resume opens the locked folder where it was left, once', () async {
+    const place = LockedFolderPlace(scrollOffset: 1200, viewer: (index: 7, heroTag: 'locked-7'));
+    container.read(leftLockedFolderAtProvider.notifier).state = place;
+
+    await lifeCycle.handleAppResume();
+    await lifeCycle.handleAppResume();
+
+    final pushed = verify(() => router.push<void>(captureAny())).captured;
+    expect(pushed.map((route) => (route as PageRouteInfo).routeName), [LockedFolderRoute.name]);
+    expect(((pushed.single as PageRouteInfo).args as LockedFolderRouteArgs?)?.returnTo, place);
+    expect(container.read(leftLockedFolderAtProvider), isNull);
+  });
+
+  test('a resume without a place left opens nothing', () async {
+    await lifeCycle.handleAppResume();
+
+    verifyNever(() => router.push<void>(any()));
   });
 }
