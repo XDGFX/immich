@@ -6,6 +6,7 @@ import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
 
 import '../../test_utils/medium_factory.dart';
 
@@ -53,6 +54,23 @@ void main() {
       expect(await counts.next, 2);
       await localAlbumRepo.processDelta(updates: [], deletes: ['1', '2'], assetAlbums: {});
       expect(await counts.next, 0);
+    });
+  });
+
+  group('watchThumbnail', () {
+    test('moves to the next newest asset when the cover is deleted from the phone', () async {
+      final localAlbumRepo = mediumFactory.getRepository<LocalAlbumRepository>();
+      await localAlbumRepo.upsert(
+        mediumFactory.localAlbum(id: 'album'),
+        toUpsert: [_localAsset('older', createdAt: DateTime(2024)), _localAsset('newer', createdAt: DateTime(2025))],
+      );
+
+      final covers = StreamQueue(localAlbumRepo.watchThumbnail('album').map((asset) => asset?.id));
+      addTearDown(covers.cancel);
+
+      expect(await covers.next, 'newer');
+      await LocalAssetRepository(db).deleteAssets(['newer']);
+      expect(await covers.next, 'older');
     });
   });
 
@@ -118,11 +136,11 @@ void main() {
   });
 }
 
-LocalAsset _localAsset(String id) => LocalAsset(
+LocalAsset _localAsset(String id, {DateTime? createdAt}) => LocalAsset(
   id: id,
   name: '$id.jpg',
   type: AssetType.image,
-  createdAt: DateTime(2024),
+  createdAt: createdAt ?? DateTime(2024),
   updatedAt: DateTime(2024),
   playbackStyle: AssetPlaybackStyle.image,
   isEdited: false,
