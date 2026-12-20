@@ -34,13 +34,13 @@ void main() {
 
   test('a setting switched off is kept for the next start, and switching it on removes its row', () async {
     final sut = await PersonalSettingsRepository.ensureInitialized(ctx.db);
-    await sut.write(.stackActions, false);
+    await sut.write(.surfaceGrain, false);
     PersonalSettingsRepository.reset();
 
     final restarted = await PersonalSettingsRepository.ensureInitialized(ctx.db);
-    expect(PersonalSetting.values.where((setting) => !restarted.snapshot[setting]), [PersonalSetting.stackActions]);
+    expect(PersonalSetting.values.where((setting) => !restarted.snapshot[setting]), [PersonalSetting.surfaceGrain]);
 
-    await restarted.write(.stackActions, true);
+    await restarted.write(.surfaceGrain, true);
     expect(await storedKeys(), isEmpty);
   });
 

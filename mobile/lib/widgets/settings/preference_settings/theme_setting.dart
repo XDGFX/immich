@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/settings/personal_settings.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/widgets/settings/preference_settings/primary_color_setting.dart';
 import 'package:immich_ui/immich_ui.dart';
@@ -70,6 +71,7 @@ class ThemeSetting extends HookConsumerWidget {
           subtitle: context.t.theme_setting_colorful_interface_subtitle,
           onChanged: onSurfaceColorSettingChange,
         ),
+        const PersonalSettingSwitches(.theme),
       ],
     );
   }

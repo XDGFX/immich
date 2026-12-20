@@ -5,7 +5,7 @@ import '../table/local/album.dart';
 import '../table/local/album_asset.dart';
 
 -- With :shot, every tile of that shot (shotKey) instead, its RAW included: the members of its phone-side stack.
-mergedAsset(:exports_at_shot_time AS BOOLEAN, :exports_in_timeline AS BOOLEAN, :stack_raw_with_jpg AS BOOLEAN, :shot AS TEXT OR NULL):
+mergedAsset(:stack_raw_with_jpg AS BOOLEAN, :shot AS TEXT OR NULL):
 SELECT * FROM (
 SELECT
 	rae.id as remote_id,
@@ -123,8 +123,7 @@ LEFT JOIN (
 				substr(name, 5, 4) || '-' || substr(name, 9, 2) || '-' || substr(name, 11, 2) || ' ' || substr(name, 14, 2)
 					|| ':' || substr(name, 16, 2) || ':' || substr(name, 18, 2) || '.' || substr(name, 20, 3) AS taken_at
 			FROM local_asset_entity
-			WHERE :exports_at_shot_time
-			AND software GLOB 'Adobe Lightroom*'
+			WHERE software GLOB 'Adobe Lightroom*'
 			AND substr(lower(name), length(rtrim(lower(name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 				NOT IN :raw_extensions
 			AND name GLOB 'PXL_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'
@@ -138,7 +137,7 @@ AND EXISTS (
 	SELECT 1 FROM local_album_asset_entity laa
 	INNER JOIN local_album_entity la on laa.album_id = la.id
 	WHERE laa.asset_id = lae.id
-	AND (la.backup_selection = 0 OR (:exports_in_timeline AND la.name = 'AdobeLightroom')) -- selected, or lightroomExportAlbumName
+	AND (la.backup_selection = 0 OR la.name = 'AdobeLightroom') -- selected, or lightroomExportAlbumName
 )
 AND NOT EXISTS (
     SELECT 1 FROM local_album_asset_entity laa
@@ -193,7 +192,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT (
 ORDER BY group_date DESC, created_at DESC
 LIMIT $limit;
 
-mergedBucket(:group_by AS INTEGER, :exports_at_shot_time AS BOOLEAN, :exports_in_timeline AS BOOLEAN, :stack_raw_with_jpg AS BOOLEAN):
+mergedBucket(:group_by AS INTEGER, :stack_raw_with_jpg AS BOOLEAN):
 SELECT
 	COUNT(*) as asset_count,
 	bucket_date
@@ -264,8 +263,7 @@ FROM
 					substr(name, 5, 4) || '-' || substr(name, 9, 2) || '-' || substr(name, 11, 2) || ' ' || substr(name, 14, 2)
 						|| ':' || substr(name, 16, 2) || ':' || substr(name, 18, 2) || '.' || substr(name, 20, 3) AS taken_at
 				FROM local_asset_entity
-				WHERE :exports_at_shot_time
-				AND software GLOB 'Adobe Lightroom*'
+				WHERE software GLOB 'Adobe Lightroom*'
 				AND substr(lower(name), length(rtrim(lower(name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 					NOT IN :raw_extensions
 				AND name GLOB 'PXL_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'
@@ -279,7 +277,7 @@ FROM
 		SELECT 1 FROM local_album_asset_entity laa
 		INNER JOIN local_album_entity la on laa.album_id = la.id
 		WHERE laa.asset_id = lae.id
-		AND (la.backup_selection = 0 OR (:exports_in_timeline AND la.name = 'AdobeLightroom')) -- selected, or lightroomExportAlbumName
+		AND (la.backup_selection = 0 OR la.name = 'AdobeLightroom') -- selected, or lightroomExportAlbumName
 	)
 	AND NOT EXISTS (
 		SELECT 1 FROM local_album_asset_entity laa

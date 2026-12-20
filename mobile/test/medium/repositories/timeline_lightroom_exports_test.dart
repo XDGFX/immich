@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/lightroom_export_shot.dart';
@@ -33,9 +32,6 @@ void main() {
     await ctx.dispose();
   });
 
-  Future<void> switchOff(PersonalSetting setting) async =>
-      (await PersonalSettingsRepository.ensureInitialized(ctx.db)).write(setting, false);
-
   Future<String> addFile({
     required String album,
     BackupSelection selection = .none,
@@ -62,14 +58,6 @@ void main() {
     final export = await addFile(album: lightroomExportAlbumName);
 
     await expectTiles({export});
-  });
-
-  test('with exports in the timeline switched off, Lightroom\'s album shows only when backed up, as stock', () async {
-    await switchOff(.lightroomExportsInTimeline);
-    await addFile(album: lightroomExportAlbumName);
-    final selected = await addFile(album: lightroomExportAlbumName, selection: .selected);
-
-    await expectTiles({selected});
   });
 
   test('a file in any other album that is not backed up stays out', () async {
@@ -180,15 +168,6 @@ void main() {
       expect(tile.$1, exportId);
       expect(tile.$2.isAtSameMomentAs(takenAt), isTrue);
       expect(tile.$3, timelineGroupDate(takenAt.toLocal()));
-    });
-
-    test('with shot times switched off, an export keeps Android\'s date', () async {
-      await switchOff(.lightroomExportsAtShotTime);
-      await addServerPhoto('$shot.RAW-01.COVER.jpg', takenAt, wallClock);
-      final exportId = await addPhoneFile(export, createdAt: androidDate);
-
-      final tile = (await tiles()).firstWhere((tile) => tile.$1 == exportId);
-      expect(tile.$2.isAtSameMomentAs(androidDate), isTrue);
     });
 
     test('beside its shot under any name Lightroom gave it, even one a few milliseconds off', () async {

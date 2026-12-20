@@ -22,7 +22,7 @@ import 'package:immich_mobile/widgets/settings/preference_settings/preference_se
 import 'package:immich_ui/immich_ui.dart';
 
 enum SettingSection {
-  personal(Icons.tune_rounded),
+  lightroom(Icons.photo_filter_outlined),
   advanced(Icons.build_outlined),
   assetViewer(Icons.image_outlined),
   backup(Icons.cloud_upload_outlined),
@@ -38,7 +38,7 @@ enum SettingSection {
   final IconData icon;
 
   String title(Translations t) => switch (this) {
-    SettingSection.personal => kPersonalSettingsTitle,
+    SettingSection.lightroom => kLightroomSettingsTitle,
     SettingSection.advanced => t.advanced,
     SettingSection.assetViewer => t.asset_viewer_settings_title,
     SettingSection.backup => t.backup,
@@ -53,7 +53,7 @@ enum SettingSection {
   };
 
   String subtitle(Translations t) => switch (this) {
-    SettingSection.personal => kPersonalSettingsSubtitle,
+    SettingSection.lightroom => kLightroomSettingsSubtitle,
     SettingSection.advanced => t.advanced_settings_tile_subtitle,
     SettingSection.assetViewer => t.asset_viewer_settings_subtitle,
     SettingSection.backup => t.backup_settings_subtitle,
@@ -68,7 +68,7 @@ enum SettingSection {
   };
 
   Widget get widget => switch (this) {
-    SettingSection.personal => const PersonalSettingsList(),
+    SettingSection.lightroom => const LightroomSettings(),
     SettingSection.advanced => const AdvancedSettings(),
     SettingSection.assetViewer => const AssetViewerSettings(),
     SettingSection.backup => const BackupSettings(),

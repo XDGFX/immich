@@ -54,8 +54,6 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         .mergedBucket(
           userIds: userIds,
           groupBy: groupBy.index,
-          exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
-          exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
           stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
           rawExtensions: rawExtensions.toList(),
         )
@@ -95,8 +93,6 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     return _db.mergedAssetDrift
         .mergedAsset(
           userIds: userIds,
-          exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
-          exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
           stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
           shot: shot,
           rawExtensions: rawExtensions.toList(),

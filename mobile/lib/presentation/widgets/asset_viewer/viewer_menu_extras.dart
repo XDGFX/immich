@@ -20,7 +20,8 @@ ActionBuilder viewerEditSlotAction(PersonalSettings settings) =>
 /// The personal build's overflow entries, listed apart from the stock ones in action_button.utils.dart.
 List<ActionBuilder> viewerMenuExtraActions(PersonalSettings settings) => [
   if (settings[.editInLightroom]) const EditAssetAction(source: .viewer),
-  if (settings[.stackActions]) ...const [MakeTopPhotoAction(source: .viewer), DeleteWholeShotAction(source: .viewer)],
+  const MakeTopPhotoAction(source: .viewer),
+  const DeleteWholeShotAction(source: .viewer),
   const LockFromPhoneAction(source: .viewer),
 ];
 

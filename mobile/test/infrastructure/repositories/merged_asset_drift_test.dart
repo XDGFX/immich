@@ -27,8 +27,6 @@ void main() {
         .mergedBucket(
           groupBy: groupBy.index,
           userIds: [userId],
-          exportsAtShotTime: true,
-          exportsInTimeline: true,
           stackRawWithJpg: true,
           rawExtensions: const [],
         )
@@ -36,8 +34,6 @@ void main() {
     final assets = await ctx.db.mergedAssetDrift
         .mergedAsset(
           userIds: [userId],
-          exportsAtShotTime: true,
-          exportsInTimeline: true,
           stackRawWithJpg: true,
           rawExtensions: const [],
           limit: Limit(1000, 0),
@@ -71,8 +67,6 @@ void main() {
         .mergedBucket(
           groupBy: GroupAssetsBy.day.index,
           userIds: [userId],
-          exportsAtShotTime: true,
-          exportsInTimeline: true,
           stackRawWithJpg: true,
           rawExtensions: const [],
         )
