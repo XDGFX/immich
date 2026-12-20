@@ -4,7 +4,10 @@
 import 'package:flutter/animation.dart';
 
 /// How opaque a floating surface's fill is.
-const double kFloatingSurfaceOpacity = 0.92;
+const double kFloatingSurfaceOpacity = 0.8;
+
+/// How strongly a floating surface blurs what is behind it.
+const double kFloatingSurfaceBlurSigma = 16;
 
 /// How opaque a floating surface's outline is.
 const double kFloatingSurfaceBorderOpacity = 0.5;
