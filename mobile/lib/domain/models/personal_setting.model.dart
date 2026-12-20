@@ -14,6 +14,7 @@ enum PersonalSetting {
   viewerPhotoKind,
   timesWhereTaken,
   stackActions,
+  stackRawWithJpg,
   fineScrubbing,
   jumpToMonth,
   openOnTimeline,

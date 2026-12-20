@@ -3,6 +3,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_edit.model.dart' hide AssetEditAction;
 import 'package:immich_mobile/domain/models/stack.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
+import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/repositories/api.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -15,6 +16,7 @@ final assetApiRepositoryProvider = Provider(
     ref.watch(apiServiceProvider).assetsApi,
     ref.watch(apiServiceProvider).stacksApi,
     ref.watch(apiServiceProvider).trashApi,
+    ref.watch(apiServiceProvider).searchApi,
   ),
 );
 
@@ -22,8 +24,9 @@ class AssetApiRepository extends ApiRepository {
   final AssetsApi _api;
   final StacksApi _stacksApi;
   final TrashApi _trashApi;
+  final SearchApi _searchApi;
 
-  AssetApiRepository(this._api, this._stacksApi, this._trashApi);
+  AssetApiRepository(this._api, this._stacksApi, this._trashApi, this._searchApi);
 
   Future<void> delete(List<String> ids, bool force) async {
     return _api.deleteAssets(AssetBulkDeleteDto(ids: ids, force: Optional.present(force)));
@@ -74,6 +77,36 @@ class AssetApiRepository extends ApiRepository {
 
   Future<String> getChecksum(String id) async {
     return (await checkNull(_api.getAssetInfo(id))).checksum;
+  }
+
+  Future<ShotMember> getShotMember(String id) async {
+    final asset = await checkNull(_api.getAssetInfo(id));
+    final stack = asset.stack.orElse(null);
+    return (
+      id: asset.id,
+      name: asset.originalFileName,
+      ownerId: asset.ownerId,
+      stackId: stack?.id,
+      stackPrimaryId: stack?.primaryAssetId,
+    );
+  }
+
+  /// The assets whose original file name contains [text], of every user whose assets I can search.
+  Future<List<({String id, String name, String ownerId, bool isHidden})>> searchByFileName(String text) async {
+    final response = await checkNull(
+      _searchApi.searchAssets(
+        MetadataSearchDto(originalFileName: Optional.present(text), size: const Optional.present(100)),
+      ),
+    );
+    return [
+      for (final asset in response.assets.items)
+        (
+          id: asset.id,
+          name: asset.originalFileName,
+          ownerId: asset.ownerId,
+          isHidden: asset.visibility == api.AssetVisibility.hidden,
+        ),
+    ];
   }
 
   Future<void> updateDescription(String assetId, String description) {

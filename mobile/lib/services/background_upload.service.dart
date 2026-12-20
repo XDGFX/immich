@@ -202,7 +202,7 @@ class BackgroundUploadService {
     switch (update.status) {
       case TaskStatus.complete:
         unawaited(_handleLivePhoto(update));
-        unawaited(_stackEditedAsset(update));
+        unawaited(_stackUpload(update));
 
         if (CurrentPlatform.isIOS) {
           try {
@@ -251,25 +251,34 @@ class BackgroundUploadService {
     }
   }
 
-  Future<void> _stackEditedAsset(TaskStatusUpdate update) async {
+  Future<void> _stackUpload(TaskStatusUpdate update) async {
+    final UploadTaskMetadata metadata;
+    final String remoteId;
     try {
       if (update.task.metaData.isEmpty || update.responseBody == null || update.responseBody!.isEmpty) {
         return;
       }
 
-      final metadata = UploadTaskMetadata.fromJson(update.task.metaData);
-      // The video half of a live photo carries isLivePhotos; the still that follows is the final asset
-      if (metadata.isLivePhotos) {
-        return;
-      }
+      metadata = UploadTaskMetadata.fromJson(update.task.metaData);
+      remoteId = jsonDecode(update.responseBody!)['id'] as String;
+    } catch (error, stackTrace) {
+      dPrint(() => "Error reading the upload to stack: $error $stackTrace");
+      return;
+    }
+    // The video half of a live photo carries isLivePhotos; the still that follows is the final asset
+    if (metadata.isLivePhotos) {
+      return;
+    }
 
-      await _assetService.stackEditedUpload(
-        metadata.localAssetId,
-        jsonDecode(update.responseBody!)['id'] as String,
-        metadata.checksum,
-      );
+    try {
+      await _assetService.stackEditedUpload(metadata.localAssetId, remoteId, metadata.checksum);
     } catch (error, stackTrace) {
       dPrint(() => "Error stacking edited asset upload: $error $stackTrace");
+    }
+    try {
+      await _assetService.stackShotUpload(remoteId, update.task.displayName);
+    } catch (error, stackTrace) {
+      dPrint(() => "Error stacking the shot of an upload: $error $stackTrace");
     }
   }
 

@@ -427,6 +427,11 @@ class ForegroundUploadService {
     } catch (error) {
       _logger.warning("Failed to stack the upload of ${asset.localId}: $error");
     }
+    try {
+      await _assetService.stackShotUpload(remoteId, asset.name);
+    } catch (error) {
+      _logger.warning("Failed to stack the shot of ${asset.localId}: $error");
+    }
   }
 
   Future<UploadResult> _uploadSingleFile(

@@ -177,4 +177,28 @@ void main() {
       expect(await groupDate(asset.id), '2024-01-01');
     });
   });
+
+  group('getOwnedByNamePrefix', () {
+    test(
+      "returns my assets whose name starts with the prefix, leaving out trashed, hidden, locked and others' assets",
+      () async {
+        final me = await ctx.newUser();
+        await ctx.newAuthUser(id: me.id);
+        final partner = await ctx.newUser();
+        const prefix = 'PXL_20261220_101010123.RAW-';
+
+        await ctx.newRemoteAsset(id: 'raw', ownerId: me.id, name: '${prefix}02.ORIGINAL.dng');
+        await ctx.newRemoteAsset(id: 'other-shot', ownerId: me.id, name: 'PXL_20261220_101010124.RAW-02.ORIGINAL.dng');
+        await ctx.newRemoteAsset(id: 'wildcard', ownerId: me.id, name: 'PXLx20261220_101010123.RAW-02.ORIGINAL.dng');
+        await ctx.newRemoteAsset(id: 'trashed', ownerId: me.id, name: '${prefix}01.jpg', deletedAt: DateTime(2026));
+        await ctx.newRemoteAsset(id: 'locked', ownerId: me.id, name: '${prefix}01.jpg', visibility: .locked);
+        await ctx.newRemoteAsset(id: 'motion-clip', ownerId: me.id, name: '${prefix}01.MP.mp4', visibility: .hidden);
+        await ctx.newRemoteAsset(id: 'theirs', ownerId: partner.id, name: '${prefix}01.jpg');
+
+        final assets = await sut.getOwnedByNamePrefix(prefix);
+
+        expect(assets.map((asset) => asset.id), ['raw']);
+      },
+    );
+  });
 }

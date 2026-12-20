@@ -68,6 +68,20 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
     return query.map((row) => row.toDto()).get();
   }
 
+  Future<List<RemoteAsset>> getOwnedByNamePrefix(String prefix) {
+    final asset = _db.remoteAssetEntity;
+    final query =
+        asset.select().join([
+          innerJoin(_db.authUserEntity, _db.authUserEntity.id.equalsExp(asset.ownerId), useColumns: false),
+        ])..where(
+          asset.name.substr(1, prefix.length).equals(prefix) &
+              asset.deletedAt.isNull() &
+              asset.visibility.isInValues([AssetVisibility.hidden, AssetVisibility.locked]).not(),
+        );
+
+    return query.map((row) => row.readTable(asset).toDto()).get();
+  }
+
   Future<List<RemoteAsset>> getStackChildren(RemoteAsset asset) {
     final stackId = asset.stackId;
     if (stackId == null) {
