@@ -8,6 +8,7 @@ import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/duration_extensions.dart';
 import 'package:immich_mobile/presentation/actions/edit_datetime.action.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/sheet_tile.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/asset_viewer/lightroom_export_time.provider.dart';
 import 'package:immich_mobile/utils/timezone.dart';
 
 const _kSeparator = '  •  ';
@@ -23,11 +24,12 @@ class DateTimeDetails extends ConsumerWidget {
     final asset = this.asset;
     final exifInfo = this.exifInfo;
     final editDateTime = const EditDateTimeAction(source: .viewer).create(context, ref);
+    final shotTime = ref.watch(lightroomExportShotTimeProvider(asset)).valueOrNull;
 
     return Column(
       children: [
         SheetTile(
-          title: _getDateTime(context, asset, exifInfo),
+          title: _getDateTime(context, shotTime ?? resolveAssetDateTime(asset, exifInfo)),
           titleStyle: context.textTheme.labelLarge,
           trailing: editDateTime == null ? null : const Icon(Icons.edit, size: 18),
           onTap: editDateTime?.onAction,
@@ -36,10 +38,10 @@ class DateTimeDetails extends ConsumerWidget {
     );
   }
 
-  static String _getDateTime(BuildContext ctx, BaseAsset asset, ExifInfo? exifInfo) {
+  static String _getDateTime(BuildContext ctx, (DateTime, Duration) resolved) {
     final alwaysUse24HourFormat = MediaQuery.alwaysUse24HourFormatOf(ctx);
 
-    final (dateTime, timeZoneOffset) = resolveAssetDateTime(asset, exifInfo);
+    final (dateTime, timeZoneOffset) = resolved;
 
     final date = DateFormat.yMMMEd(resolvedDateTimeLocale()).format(dateTime);
     final time = dateTime.formatTime(alwaysUse24HourFormat: alwaysUse24HourFormat);

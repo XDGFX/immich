@@ -13,6 +13,7 @@ import 'package:immich_mobile/presentation/widgets/action_buttons/motion_photo_a
 import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_kebab_menu.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset_viewer/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/asset_viewer/lightroom_export_time.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
@@ -155,7 +156,8 @@ class _AssetInfoTitle extends ConsumerWidget {
     final exifInfo = ref.watch(assetExifProvider(asset)).valueOrNull;
     final alwaysUse24HourFormat = MediaQuery.alwaysUse24HourFormatOf(context);
 
-    final (dateTime, _) = resolveAssetDateTime(asset, exifInfo);
+    final shotTime = ref.watch(lightroomExportShotTimeProvider(asset)).valueOrNull;
+    final (dateTime, _) = shotTime ?? resolveAssetDateTime(asset, exifInfo);
 
     final dateFormatted = dateTime.formatDate();
     final timeFormatted = dateTime.formatTime(alwaysUse24HourFormat: alwaysUse24HourFormat);

@@ -123,6 +123,7 @@ class MediumRepositoryContext {
     String? thumbHash,
     String? libraryId,
     DateTime? localDateTime,
+    String? name,
   }) async {
     id ??= TestUtils.uuid();
     createdAt ??= TestUtils.date();
@@ -132,7 +133,7 @@ class MediumRepositoryContext {
         .insertReturning(
           RemoteAssetEntityCompanion(
             id: .new(id),
-            name: .new('remote_$id.jpg'),
+            name: .new(name ?? 'remote_$id.jpg'),
             checksum: .new(TestUtils.uuid(checksum)),
             type: .new(type ?? .image),
             createdAt: .new(createdAt),
