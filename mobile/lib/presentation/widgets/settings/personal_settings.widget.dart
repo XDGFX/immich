@@ -63,7 +63,7 @@ extension PersonalSettingText on PersonalSetting {
     .timesWhereTaken => 'Show times where photos were taken',
     .stackStripLabels => 'Stack strip labels',
     .stackActions => 'Stack actions',
-    .stackRawWithJpg => 'Stack RAW and JPG on upload',
+    .stackRawWithJpg => 'Stack RAW and JPG',
     .fineScrubbing => 'Fine scrubbing',
     .jumpToMonth => 'Jump to month',
     .openOnTimeline => 'Open straight to the timeline',
@@ -95,8 +95,8 @@ extension PersonalSettingText on PersonalSetting {
     .stackStripLabels => "Each thumbnail in the viewer's stack strip says RAW, JPG or EDIT.",
     .stackActions => "The viewer's menu offers Make top photo and Delete whole shot.",
     .stackRawWithJpg =>
-      "Once both files of a RAW+JPEG shot have uploaded they are stacked, the JPG on top, or join the stack one "
-          'is already in. Off leaves them for the nightly stacking.',
+      'A RAW+JPEG shot shows as one tile before it uploads, and is stacked on the server, the JPG on top, once both '
+          'files are up. Off leaves them apart until the nightly stacking.',
     .fineScrubbing => 'Dragging the scrubber away from the edge slows it, with a gauge under the date.',
     .jumpToMonth => "A calendar button in the timeline's top bar goes straight to a year and month.",
     .openOnTimeline =>
