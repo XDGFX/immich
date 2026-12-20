@@ -5,7 +5,7 @@ import '../table/local/album.dart';
 import '../table/local/album_asset.dart';
 
 -- With :shot, every tile of that shot (shotKey) instead, its RAW included: the members of its phone-side stack.
-mergedAsset(:stack_raw_with_jpg AS BOOLEAN, :shot AS TEXT OR NULL):
+mergedAsset(:stack_raw_with_jpg AS BOOLEAN, :stack_exports AS BOOLEAN, :shot AS TEXT OR NULL):
 SELECT * FROM (
 SELECT
 	rae.id as remote_id,
@@ -97,7 +97,7 @@ AND NOT EXISTS (
 )
 AND lae.group_date IS NOT NULL
 ) tile
-WHERE CASE WHEN :shot IS NULL THEN NOT (
+WHERE CASE WHEN :shot IS NULL THEN NOT ((
 	-- A shot's RAW hides behind its unstacked <shot>.RAW-01.* tile, as a server stack shows only its primary.
 	:stack_raw_with_jpg
 	AND tile.stack_id IS NULL
@@ -133,17 +133,77 @@ WHERE CASE WHEN :shot IS NULL THEN NOT (
 			)
 		)
 	)
-) ELSE tile.name GLOB :shot || '.RAW-*' END
+) OR (
+	-- With stackLightroomExports, a phone-only Lightroom export is its shot's tile: it took the second of its shot's
+	-- RAW, as the server's stack does. Behind it go the shot's camera files and any export it is newer than.
+	:stack_exports
+	AND (
+		(
+			instr(tile.name, '.RAW-') > 1
+			AND NOT EXISTS (
+				SELECT 1 FROM local_asset_entity own
+				WHERE (own.id = tile.local_id OR own.checksum = tile.checksum) AND own.software <> ''
+			)
+			AND EXISTS (
+				SELECT 1 FROM local_asset_entity e
+				WHERE e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
+				AND e.software GLOB 'Adobe Lightroom*'
+				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+					NOT IN :raw_extensions
+				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
+				AND strftime('%s', e.created_at) IN (
+					SELECT strftime('%s', c.created_at) FROM local_asset_entity c
+					WHERE c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+					UNION ALL
+					SELECT strftime('%s', c.created_at) FROM remote_asset_entity c
+					WHERE c.owner_id IN :user_ids AND c.deleted_at IS NULL
+					AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+				)
+			)
+		)
+		OR EXISTS (
+			SELECT 1 FROM local_asset_entity own, local_asset_entity e
+			WHERE (own.id = tile.local_id OR own.checksum = tile.checksum)
+			AND own.software GLOB 'Adobe Lightroom*'
+			AND e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
+			AND e.id <> own.id
+			AND e.software GLOB 'Adobe Lightroom*'
+			AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+				NOT IN :raw_extensions
+			AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
+			AND strftime('%s', e.created_at) = strftime('%s', tile.created_at)
+			AND (e.updated_at > own.updated_at OR (e.updated_at = own.updated_at AND e.id > own.id))
+		)
+	)
+)) ELSE (
+	tile.name GLOB :shot || '.RAW-*'
+	-- and, with stackLightroomExports, the Lightroom exports that took the second of one of the shot's files
+	OR (
+		:stack_exports
+		AND EXISTS (
+			SELECT 1 FROM local_asset_entity own
+			WHERE (own.id = tile.local_id OR own.checksum = tile.checksum) AND own.software GLOB 'Adobe Lightroom*'
+		)
+		AND strftime('%s', tile.created_at) IN (
+			SELECT strftime('%s', c.created_at) FROM local_asset_entity c WHERE c.name GLOB :shot || '.RAW-*'
+			UNION ALL
+			SELECT strftime('%s', c.created_at) FROM remote_asset_entity c
+			WHERE c.owner_id IN :user_ids AND c.deleted_at IS NULL AND c.name GLOB :shot || '.RAW-*'
+		)
+	)
+) END
 ORDER BY group_date DESC, created_at DESC
 LIMIT $limit;
 
-mergedBucket(:group_by AS INTEGER, :stack_raw_with_jpg AS BOOLEAN):
+mergedBucket(:group_by AS INTEGER, :stack_raw_with_jpg AS BOOLEAN, :stack_exports AS BOOLEAN):
 SELECT
 	COUNT(*) as asset_count,
 	bucket_date
 FROM
 (
 	SELECT
+		NULL as local_id,
+		rae.checksum,
 		rae.name,
 		rae.created_at,
 		rae.stack_id,
@@ -166,6 +226,8 @@ FROM
 		)
 	UNION ALL
 	SELECT
+		lae.id as local_id,
+		lae.checksum,
 		lae.name,
 		lae.created_at,
 		NULL as stack_id,
@@ -196,7 +258,7 @@ FROM
 	)
 	AND lae.group_date IS NOT NULL
 ) tile
-WHERE NOT ( -- as in mergedAsset
+WHERE NOT (( -- as in mergedAsset
 	:stack_raw_with_jpg
 	AND tile.stack_id IS NULL
 	AND instr(tile.name, '.RAW-') > 1
@@ -231,6 +293,46 @@ WHERE NOT ( -- as in mergedAsset
 			)
 		)
 	)
-)
+) OR ( -- as in mergedAsset
+	:stack_exports
+	AND (
+		(
+			instr(tile.name, '.RAW-') > 1
+			AND NOT EXISTS (
+				SELECT 1 FROM local_asset_entity own
+				WHERE (own.id = tile.local_id OR own.checksum = tile.checksum) AND own.software <> ''
+			)
+			AND EXISTS (
+				SELECT 1 FROM local_asset_entity e
+				WHERE e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
+				AND e.software GLOB 'Adobe Lightroom*'
+				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+					NOT IN :raw_extensions
+				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
+				AND strftime('%s', e.created_at) IN (
+					SELECT strftime('%s', c.created_at) FROM local_asset_entity c
+					WHERE c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+					UNION ALL
+					SELECT strftime('%s', c.created_at) FROM remote_asset_entity c
+					WHERE c.owner_id IN :user_ids AND c.deleted_at IS NULL
+					AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+				)
+			)
+		)
+		OR EXISTS (
+			SELECT 1 FROM local_asset_entity own, local_asset_entity e
+			WHERE (own.id = tile.local_id OR own.checksum = tile.checksum)
+			AND own.software GLOB 'Adobe Lightroom*'
+			AND e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
+			AND e.id <> own.id
+			AND e.software GLOB 'Adobe Lightroom*'
+			AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+				NOT IN :raw_extensions
+			AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
+			AND strftime('%s', e.created_at) = strftime('%s', tile.created_at)
+			AND (e.updated_at > own.updated_at OR (e.updated_at = own.updated_at AND e.id > own.id))
+		)
+	)
+))
 GROUP BY bucket_date
 ORDER BY bucket_date DESC;

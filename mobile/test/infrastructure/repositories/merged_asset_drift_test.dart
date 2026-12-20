@@ -28,6 +28,7 @@ void main() {
           groupBy: groupBy.index,
           userIds: [userId],
           stackRawWithJpg: true,
+          stackExports: true,
           rawExtensions: const [],
         )
         .get();
@@ -35,6 +36,7 @@ void main() {
         .mergedAsset(
           userIds: [userId],
           stackRawWithJpg: true,
+          stackExports: true,
           rawExtensions: const [],
           limit: Limit(1000, 0),
         )
@@ -68,6 +70,7 @@ void main() {
           groupBy: GroupAssetsBy.day.index,
           userIds: [userId],
           stackRawWithJpg: true,
+          stackExports: true,
           rawExtensions: const [],
         )
         .get();

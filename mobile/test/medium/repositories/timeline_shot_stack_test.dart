@@ -87,11 +87,25 @@ void main() {
     });
 
     test('once the server stack has synced, its primary', () async {
-      await ctx.db.into(ctx.db.stackEntity).insert(
-        StackEntityCompanion.insert(id: 'stack', ownerId: userId, primaryAssetId: 'server-jpg'),
+      await ctx.db
+          .into(ctx.db.stackEntity)
+          .insert(StackEntityCompanion.insert(id: 'stack', ownerId: userId, primaryAssetId: 'server-jpg'));
+      await ctx.newRemoteAsset(
+        id: 'server-jpg',
+        name: _jpg,
+        ownerId: userId,
+        createdAt: shotAt,
+        stackId: 'stack',
+        checksum: 'jpg',
       );
-      await ctx.newRemoteAsset(id: 'server-jpg', name: _jpg, ownerId: userId, createdAt: shotAt, stackId: 'stack', checksum: 'jpg');
-      await ctx.newRemoteAsset(id: 'server-raw', name: _raw, ownerId: userId, createdAt: shotAt, stackId: 'stack', checksum: 'raw');
+      await ctx.newRemoteAsset(
+        id: 'server-raw',
+        name: _raw,
+        ownerId: userId,
+        createdAt: shotAt,
+        stackId: 'stack',
+        checksum: 'raw',
+      );
       await onPhone(_jpg, checksum: 'jpg');
       await onPhone(_raw, checksum: 'raw');
 
@@ -100,9 +114,9 @@ void main() {
   });
 
   test('a server stack whose primary is the RAW keeps its tile beside an unstacked JPG', () async {
-    await ctx.db.into(ctx.db.stackEntity).insert(
-      StackEntityCompanion.insert(id: 'stack', ownerId: userId, primaryAssetId: 'server-raw'),
-    );
+    await ctx.db
+        .into(ctx.db.stackEntity)
+        .insert(StackEntityCompanion.insert(id: 'stack', ownerId: userId, primaryAssetId: 'server-raw'));
     await ctx.newRemoteAsset(id: 'server-raw', name: _raw, ownerId: userId, createdAt: shotAt, stackId: 'stack');
     await ctx.newRemoteAsset(id: 'server-other', name: _export, ownerId: userId, createdAt: shotAt, stackId: 'stack');
     final jpg = await onServer(_jpg);
@@ -128,7 +142,7 @@ void main() {
     expect(await sut.phoneShotStack([userId], tile), isEmpty);
   });
 
-  test('a Lightroom export of the shot keeps its own tile', () async {
+  test('a file with an export\'s name that Lightroom did not write keeps its own tile', () async {
     final lightroom = await ctx.newLocalAlbum(name: lightroomExportAlbumName);
     final jpg = await onPhone(_jpg);
     await onPhone(_raw);
@@ -164,6 +178,96 @@ void main() {
       final tile = await tileNamed(_jpg);
 
       expect(await sut.phoneShotStack([userId], tile), isEmpty);
+    });
+  });
+
+  group('with a Lightroom export only on the phone', () {
+    const lightroomSoftware = 'Adobe Lightroom 9.4.3 (Android)';
+    // Lightroom dates an export with its RAW's capture time, to the second on the phone
+    final jpgAt = shotAt.add(const Duration(milliseconds: 603));
+    final rawAt = shotAt.add(const Duration(milliseconds: 700));
+    late String lightroomId;
+
+    setUp(() async {
+      lightroomId = (await ctx.newLocalAlbum(name: lightroomExportAlbumName)).id;
+    });
+
+    Future<String> cameraFile(String name, DateTime at) async {
+      final file = await ctx.newLocalAsset(
+        name: name,
+        createdAt: at,
+        checksumOption: const Option.none(),
+        software: '',
+      );
+      await ctx.newLocalAlbumAsset(albumId: cameraId, assetId: file.id);
+      return file.id;
+    }
+
+    Future<String> export(String name, {required DateTime savedAt, DateTime? takenAt}) async {
+      final file = await ctx.newLocalAsset(
+        name: name,
+        createdAt: takenAt ?? shotAt,
+        updatedAt: savedAt,
+        checksumOption: const Option.none(),
+        software: lightroomSoftware,
+      );
+      await ctx.newLocalAlbumAsset(albumId: lightroomId, assetId: file.id);
+      return file.id;
+    }
+
+    test('is its shot\'s one tile, whatever Lightroom named it', () async {
+      final jpg = await cameraFile(_jpg, jpgAt);
+      final raw = await cameraFile(_raw, rawAt);
+      final exported = await export('PXL_20261220_013000223.RAW-01.jpg', savedAt: DateTime.utc(2026, 12, 21));
+
+      expect(await tiles(), {exported});
+      final stack = await sut.phoneShotStack([userId], await tileNamed('PXL_20261220_013000223.RAW-01.jpg'));
+      expect(stack.map(_id), [exported, jpg, raw]);
+    });
+
+    test('puts the newest export on top and the older under it', () async {
+      final jpg = await cameraFile(_jpg, jpgAt);
+      final raw = await cameraFile(_raw, rawAt);
+      final older = await export(_export, savedAt: DateTime.utc(2026, 12, 21));
+      final newer = await export('$_shot.RAW-02.ORIGINAL.COVER.jpg', savedAt: DateTime.utc(2026, 12, 22));
+
+      expect(await tiles(), {newer});
+      final stack = await sut.phoneShotStack([userId], await tileNamed('$_shot.RAW-02.ORIGINAL.COVER.jpg'));
+      expect(stack.map(_id), [newer, older, jpg, raw]);
+    });
+
+    test('covers the shot\'s files already on the server', () async {
+      final jpg = await ctx.newRemoteAsset(name: _jpg, ownerId: userId, createdAt: jpgAt);
+      final raw = await ctx.newRemoteAsset(name: _raw, ownerId: userId, createdAt: rawAt);
+      final exported = await export(_export, savedAt: DateTime.utc(2026, 12, 21));
+
+      expect(await tiles(), {exported});
+      final stack = await sut.phoneShotStack([userId], await tileNamed(_export));
+      expect(stack.map(_id), [exported, jpg.id, raw.id]);
+    });
+
+    test('leaves a shot from another second alone', () async {
+      final jpg = await cameraFile(_jpg, jpgAt);
+      await cameraFile(_raw, rawAt);
+      final exported = await export(
+        'PXL_20261220_013005000.RAW-01.jpg',
+        savedAt: DateTime.utc(2026, 12, 21),
+        takenAt: shotAt.add(const Duration(seconds: 5)),
+      );
+
+      expect(await tiles(), {jpg, exported});
+    });
+
+    test('keeps its own tile beside the shot when stacking exports is off', () async {
+      await (await PersonalSettingsRepository.ensureInitialized(
+        ctx.db,
+      )).write(PersonalSetting.stackLightroomExports, false);
+      final jpg = await cameraFile(_jpg, jpgAt);
+      await cameraFile(_raw, rawAt);
+      final exported = await export(_export, savedAt: DateTime.utc(2026, 12, 21));
+
+      expect(await tiles(), {jpg, exported});
+      expect(await sut.phoneShotStack([userId], await tileNamed(_export)), isEmpty);
     });
   });
 }
