@@ -56,7 +56,7 @@ class UserCircleAvatar extends StatelessWidget {
           decoration: BoxDecoration(
             color: userAvatarColor,
             shape: BoxShape.circle,
-            border: hasBorder ? Border.all(color: userAvatarColor.withValues(alpha: opacity), width: 1.5) : null,
+            border: hasBorder && !user.hasProfileImage ? Border.all(color: userAvatarColor.withValues(alpha: opacity), width: 1.5) : null,
           ),
           child: user.hasProfileImage
               ? ClipRRect(

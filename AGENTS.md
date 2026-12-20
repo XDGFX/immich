@@ -3,6 +3,18 @@
 A private copy of Immich v3.4.2 with a Fotufilm-based photo editor. Nothing goes upstream:
 never open issues or PRs against immich-app/immich.
 
+## Nothing private in git
+
+The repo may go public. No commit, on any branch, holds:
+
+- pixels from Cal's photos: originals, renders, crops, thumbnails, screenshots, or image data
+  inlined in tests, docs or snapshots;
+- personal metadata: GPS, serial numbers, names, keywords, captions. Scrub sidecar fixtures to the
+  fields the test needs;
+- Adobe DCP and `.lcp` files, VSCO profiles, or maker logos.
+
+Fixtures from the library live outside git, and the repo holds a manifest of paths and hashes.
+
 ## Gates
 
 - `pnpm --dir server run check:code` (format, lint, typecheck)
