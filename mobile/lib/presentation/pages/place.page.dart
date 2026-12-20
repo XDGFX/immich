@@ -7,6 +7,7 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/places_centre.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
 import 'package:immich_mobile/widgets/map/map_thumbnail.dart';
@@ -95,8 +96,8 @@ class _Map extends StatelessWidget {
                 width: context.width,
                 child: MapThumbnail(
                   onTap: (_, _) => context.pushRoute(MapRoute(initialLocation: currentLocation)),
-                  zoom: 8,
-                  centre: currentLocation ?? const LatLng(21.44950, -157.91959),
+                  zoom: currentLocation == null ? kPlacesCardStockZoom : kPlacesCardPlaceZoom,
+                  centre: currentLocation ?? kPlacesCardStockCentre,
                   showAttribution: false,
                   themeMode: context.isDarkTheme ? ThemeMode.dark : ThemeMode.light,
                 ),
