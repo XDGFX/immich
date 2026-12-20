@@ -4,6 +4,7 @@ import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/export_arrival.dart';
 import 'package:immich_mobile/infrastructure/repositories/lightroom_album_files.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 /// Lightroom exports that a resume has just found.
 ///
@@ -21,10 +22,15 @@ class ExportArrivalsNotifier extends StateNotifier<ExportArrivals> {
 
   ExportArrivalsNotifier(this._ref) : super((tiles: const {}, chip: const []));
 
-  /// Runs [sync] and announces the Lightroom exports it adds.
+  /// Runs [sync] and announces the Lightroom exports it adds, as far as [resumeExportSync] allows.
   Future<void> watch(Future<void> Function() sync) async {
-    if (!cueArrivingExports) {
-      return sync();
+    switch (resumeExportSync(_ref.read(personalSettingsProvider))) {
+      case .none:
+        return;
+      case .sync:
+        return sync();
+      case .syncAndCue:
+        break;
     }
 
     final repository = _ref.read(driftProvider).localAlbumRepository;

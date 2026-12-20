@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/fixed/segment_builder.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/jump_to_date.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 void main() {
   testWidgets('choosing a year and then a month sends the timeline to that month\'s first bucket', (tester) async {
@@ -58,5 +59,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(JumpToDateSheet), findsNothing);
     expect(events.map((event) => event.date), [DateTime(2024, 3, 20)]);
+  });
+
+  testWidgets('with jump to month switched off, there is no button', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          personalSettingsProvider.overrideWithValue(.off([.jumpToMonth])),
+        ],
+        child: const MaterialApp(home: Scaffold(body: JumpToDateButton())),
+      ),
+    );
+
+    expect(find.byType(IconButton), findsNothing);
   });
 }

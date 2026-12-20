@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/tab_emphasis.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
@@ -11,6 +12,11 @@ const _destinations = [
   NavigationDestination(label: 'Third', icon: Icon(Icons.looks_3)),
   NavigationDestination(label: 'Off', icon: Icon(Icons.block), enabled: false),
 ];
+
+extension on WidgetTester {
+  // The bar's surface reads the personal settings.
+  Future<void> pumpApp(Widget app) => pumpWidget(ProviderScope(child: app));
+}
 
 void main() {
   group('bottomOverlayInset', () {
@@ -32,7 +38,7 @@ void main() {
   group('FloatingTabBar', () {
     testWidgets('reports the index of the destination tapped, in the pill or as the round button', (tester) async {
       final selected = <int>[];
-      await tester.pumpWidget(
+      await tester.pumpApp(
         MaterialApp(
           home: Scaffold(
             bottomNavigationBar: FloatingTabBar(
@@ -57,7 +63,7 @@ void main() {
     testWidgets('lets the page run behind it, take touches beside it, and know how much it covers', (tester) async {
       var pageTaps = 0;
       late double pageBottomPadding;
-      await tester.pumpWidget(
+      await tester.pumpApp(
         MaterialApp(
           home: Scaffold(
             extendBody: true,
@@ -92,7 +98,7 @@ void main() {
     testWidgets('stays where it is but pads no page while the keyboard covers it', (tester) async {
       addTearDown(tester.view.reset);
       // As the tab shell and the Library page are: only the page's own scaffold resizes for the keyboard.
-      await tester.pumpWidget(
+      await tester.pumpApp(
         MaterialApp(
           home: Scaffold(
             resizeToAvoidBottomInset: false,
@@ -122,7 +128,7 @@ void main() {
 
     testWidgets('rises by the larger of the system bar and the system gesture area', (tester) async {
       Future<double> barHeight({required double systemBar, required double gestureArea}) async {
-        await tester.pumpWidget(
+        await tester.pumpApp(
           MaterialApp(
             home: MediaQuery(
               data: MediaQueryData(
@@ -152,7 +158,7 @@ void main() {
   });
 
   group('the mark on the selected destination', () {
-    Future<void> pumpBar(WidgetTester tester, {required int selectedIndex}) => tester.pumpWidget(
+    Future<void> pumpBar(WidgetTester tester, {required int selectedIndex}) => tester.pumpApp(
       MaterialApp(
         home: Scaffold(
           bottomNavigationBar: FloatingTabBar(

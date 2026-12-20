@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/jump_to_date.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 /// An app bar action for a timeline's own app bar, which opens a sheet of the timeline's years and months
@@ -14,6 +16,10 @@ class JumpToDateButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(personalSettingProvider(PersonalSetting.jumpToMonth))) {
+      return const SizedBox.shrink();
+    }
+
     return IconButton(
       tooltip: 'Jump to date',
       icon: const Icon(Icons.calendar_month_outlined),

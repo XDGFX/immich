@@ -30,10 +30,11 @@ class IsPlayingMotionVideo extends StateNotifier<bool> {
     state = !state;
   }
 
-  /// A motion photo coming on screen plays once by itself; anything else stops the play in progress.
-  void onShown({required bool isMotionPhoto}) {
-    playing = isMotionPhoto;
-    if (isMotionPhoto) {
+  /// A motion photo coming on screen plays once by itself unless [playsByItself] is false; anything else stops the
+  /// play in progress.
+  void onShown({required bool isMotionPhoto, bool playsByItself = true}) {
+    playing = isMotionPhoto && playsByItself;
+    if (playing) {
       _muted = true;
       // A clip that cannot be fetched never ends, and the photo would not come to rest on the still.
       _automaticPlayTimer = Timer(automaticPlayLimit, () => playing = false);

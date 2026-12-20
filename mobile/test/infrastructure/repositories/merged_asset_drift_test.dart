@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
-import 'package:immich_mobile/domain/utils/lightroom_export_time.dart';
 
 import '../../medium/repository_context.dart';
 
@@ -25,10 +24,10 @@ void main() {
   // the timeline pairs headers to assets by running offset into one flat list
   Future<List<(String, String)>> headerForEachAsset(GroupAssetsBy groupBy) async {
     final buckets = await ctx.db.mergedAssetDrift
-        .mergedBucket(groupBy: groupBy.index, userIds: [userId], exportsAtShotTime: lightroomExportsAtShotTime)
+        .mergedBucket(groupBy: groupBy.index, userIds: [userId], exportsAtShotTime: true, exportsInTimeline: true)
         .get();
     final assets = await ctx.db.mergedAssetDrift
-        .mergedAsset(userIds: [userId], exportsAtShotTime: lightroomExportsAtShotTime, limit: (_) => Limit(1000, 0))
+        .mergedAsset(userIds: [userId], exportsAtShotTime: true, exportsInTimeline: true, limit: (_) => Limit(1000, 0))
         .get();
 
     final pairs = <(String, String)>[];
@@ -58,7 +57,8 @@ void main() {
         .mergedBucket(
           groupBy: GroupAssetsBy.day.index,
           userIds: [userId],
-          exportsAtShotTime: lightroomExportsAtShotTime,
+          exportsAtShotTime: true,
+          exportsInTimeline: true,
         )
         .get();
     expect(buckets.map((b) => b.bucketDate), ['2026-04-26']);

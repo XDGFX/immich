@@ -5,6 +5,7 @@ import 'package:immich_mobile/domain/utils/lock_move.dart';
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/presentation/actions/lock.action.dart';
 import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -98,6 +99,26 @@ void main() {
       expect(server.checked, {merged.id, remoteOnly.id});
       expect(server.locked, unorderedEquals([merged.id, remoteOnly.id]));
       verify(() => assetService.deleteLocal(['local-1'], trash: kLockedPhoneCopyToDeviceTrash)).called(1);
+    });
+
+    testWidgets('with phone copies switched off, asks before locking an asset with a phone copy, as stock', (
+      tester,
+    ) async {
+      final merged = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'local-1');
+
+      await tester.pumpTestAction(
+        context,
+        const LockAction(source: .timeline),
+        overrides: [
+          ...context.selected({merged}),
+          personalSettingsProvider.overrideWithValue(.off([.lockedFolderTakesPhoneCopies])),
+        ],
+      );
+      // The button spins until the dialog is answered, so the frames never settle.
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(ConfirmDialog), findsOneWidget);
+      verifyNever(() => assetService.update(any(), visibility: any(named: 'visibility')));
     });
 
     testWidgets('keeps the phone copies when the lock fails', (tester) async {

@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/providers/asset_viewer/is_motion_video_playing.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/video_player_provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 part 'asset_viewer.provider.freezed.dart';
 
@@ -53,7 +55,12 @@ class AssetViewerStateNotifier extends Notifier<AssetViewerState> {
       stackIndex: 0,
       showingOcr: false,
     );
-    ref.read(isPlayingMotionVideoProvider.notifier).onShown(isMotionPhoto: asset.isMotionPhoto);
+    ref
+        .read(isPlayingMotionVideoProvider.notifier)
+        .onShown(
+          isMotionPhoto: asset.isMotionPhoto,
+          playsByItself: ref.read(personalSettingProvider(PersonalSetting.playMotionPhotosOnOpen)),
+        );
     _watchCurrentAsset(asset);
   }
 

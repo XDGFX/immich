@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/settings/personal_settings.widget.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/settings/advanced_settings.dart';
@@ -21,6 +22,7 @@ import 'package:immich_mobile/widgets/settings/preference_settings/preference_se
 import 'package:immich_ui/immich_ui.dart';
 
 enum SettingSection {
+  personal(Icons.tune_rounded),
   advanced(Icons.build_outlined),
   assetViewer(Icons.image_outlined),
   backup(Icons.cloud_upload_outlined),
@@ -36,6 +38,7 @@ enum SettingSection {
   final IconData icon;
 
   String title(Translations t) => switch (this) {
+    SettingSection.personal => kPersonalSettingsTitle,
     SettingSection.advanced => t.advanced,
     SettingSection.assetViewer => t.asset_viewer_settings_title,
     SettingSection.backup => t.backup,
@@ -50,6 +53,7 @@ enum SettingSection {
   };
 
   String subtitle(Translations t) => switch (this) {
+    SettingSection.personal => kPersonalSettingsSubtitle,
     SettingSection.advanced => t.advanced_settings_tile_subtitle,
     SettingSection.assetViewer => t.asset_viewer_settings_subtitle,
     SettingSection.backup => t.backup_settings_subtitle,
@@ -64,6 +68,7 @@ enum SettingSection {
   };
 
   Widget get widget => switch (this) {
+    SettingSection.personal => const PersonalSettingsList(),
     SettingSection.advanced => const AdvancedSettings(),
     SettingSection.assetViewer => const AssetViewerSettings(),
     SettingSection.backup => const BackupSettings(),

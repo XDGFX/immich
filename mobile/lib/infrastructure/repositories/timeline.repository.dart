@@ -8,10 +8,11 @@ import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/map.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
-import 'package:immich_mobile/domain/utils/lightroom_export_time.dart';
 import 'package:immich_mobile/infrastructure/repositories/map.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.drift.dart';
 import 'package:intl/intl.dart';
 import 'package:stream_transform/stream_transform.dart';
@@ -45,8 +46,14 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
       throw UnsupportedError("$groupBy is not supported for watchMainBucket");
     }
 
+    final settings = PersonalSettingsRepository.current;
     return _db.mergedAssetDrift
-        .mergedBucket(userIds: userIds, groupBy: groupBy.index, exportsAtShotTime: lightroomExportsAtShotTime)
+        .mergedBucket(
+          userIds: userIds,
+          groupBy: groupBy.index,
+          exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
+          exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
+        )
         .map((row) {
           final date = row.bucketDate!.truncateDate(groupBy);
           return TimeBucket(date: date, assetCount: row.assetCount);
@@ -55,10 +62,12 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
   }
 
   Future<List<BaseAsset>> _getMainBucketAssets(List<String> userIds, {required int offset, required int count}) {
+    final settings = PersonalSettingsRepository.current;
     return _db.mergedAssetDrift
         .mergedAsset(
           userIds: userIds,
-          exportsAtShotTime: lightroomExportsAtShotTime,
+          exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
+          exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
           limit: (_) => Limit(count, offset),
         )
         .map(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/export_arrival.dart';
 
@@ -13,6 +14,15 @@ DeviceFile _file(
 }) => (id: id, name: name, albumNames: albums, addedAt: _now.subtract(age));
 
 void main() {
+  test(
+    'a resume syncs and cues exports only while they are shown at once, and syncs without the cue when it is off',
+    () {
+      expect(resumeExportSync(const PersonalSettings()), ResumeExportSync.syncAndCue);
+      expect(resumeExportSync(.off([.cueArrivingExports])), ResumeExportSync.sync);
+      expect(resumeExportSync(.off([.lightroomExportsInTimeline])), ResumeExportSync.none);
+    },
+  );
+
   group('justArrivedExports', () {
     test('finds an export the sync added just now', () {
       expect(justArrivedExports([_file('new')], known: {}, now: _now), ['new']);

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/asset.service.dart';
 import 'package:immich_mobile/domain/utils/lock_move.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -11,6 +12,7 @@ import 'package:immich_mobile/presentation/actions/action.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/repositories/asset_api.repository.dart';
@@ -21,7 +23,8 @@ import 'package:openapi/api.dart' show AssetsApi;
 
 /// Whether "Move to locked folder" takes phone files too: it uploads a phone-only file first, and
 /// removes each phone copy once the server has confirmed the lock.
-bool lockedFolderTakesPhoneCopies(WidgetRef ref) => true;
+bool lockedFolderTakesPhoneCopies(WidgetRef ref) =>
+    ref.watch(personalSettingProvider(PersonalSetting.lockedFolderTakesPhoneCopies));
 
 /// A removed phone copy goes to Android's 30-day trash, as the stock delete action's do.
 const kLockedPhoneCopyToDeviceTrash = true;

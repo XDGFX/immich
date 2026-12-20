@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:mocktail/mocktail.dart';
@@ -28,6 +29,17 @@ bool _isFavourite(String name, {String? album = lightroomExportAlbumName, bool o
 void main() {
   test("a Lightroom export in Lightroom's album is a favourite", () {
     expect(_isFavourite(_export), isTrue);
+  });
+
+  test('with stars switched off an export is not starred, and a favourite on the device stays one', () {
+    final settings = PersonalSettings.off([.starLightroomExports]);
+    bool isFavourite({required bool onDevice}) => _asset(
+      _export,
+      onDevice: onDevice,
+    ).toLocalAsset(albumNames: [lightroomExportAlbumName], settings: settings).isFavorite;
+
+    expect(isFavourite(onDevice: false), isFalse);
+    expect(isFavourite(onDevice: true), isTrue);
   });
 
   test('a file with an export name in any other album is not', () {

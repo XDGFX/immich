@@ -3,7 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 final ValueNotifier<ui.ImageShader?> _grainShader = ValueNotifier(null);
 bool _isGrainStarted = false;
@@ -51,13 +54,15 @@ void _makeGrainTile() {
 /// A faint grain over whatever is behind it, to take the flatness off a translucent surface
 ///
 /// It has a layer of its own, so nothing that moves under or over it makes it paint again.
-class SurfaceGrain extends StatelessWidget {
+class SurfaceGrain extends ConsumerWidget {
   const SurfaceGrain({super.key});
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(child: CustomPaint(painter: _GrainPainter())),
-  );
+  Widget build(BuildContext context, WidgetRef ref) => ref.watch(personalSettingProvider(PersonalSetting.surfaceGrain))
+      ? IgnorePointer(
+          child: RepaintBoundary(child: CustomPaint(painter: _GrainPainter())),
+        )
+      : const SizedBox.shrink();
 }
 
 class _GrainPainter extends CustomPainter {

@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/is_motion_video_playing.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../service.mocks.dart';
@@ -85,5 +86,22 @@ void main() {
 
     final motionPlay = container.read(isPlayingMotionVideoProvider.notifier);
     expect((playing: motionPlay.playing, muted: motionPlay.muted), (playing: true, muted: true));
+  });
+
+  test('with play on open switched off, a motion photo becoming the current asset stays on its still', () {
+    final assetService = MockAssetService();
+    final motionPhoto = RemoteAssetFactory.create().copyWith(livePhotoVideoId: 'clip');
+    when(() => assetService.watchAsset(motionPhoto)).thenAnswer((_) => const Stream.empty());
+    final container = ProviderContainer(
+      overrides: [
+        assetServiceProvider.overrideWithValue(assetService),
+        personalSettingsProvider.overrideWithValue(.off([.playMotionPhotosOnOpen])),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(assetViewerProvider.notifier).setAsset(motionPhoto);
+
+    expect(container.read(isPlayingMotionVideoProvider), isFalse);
   });
 }

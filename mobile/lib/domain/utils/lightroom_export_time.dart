@@ -1,9 +1,6 @@
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 
-/// Whether a Lightroom export only on the phone takes its shot's time in the main timeline and the detail sheet.
-const lightroomExportsAtShotTime = true;
-
 /// How far from the time in an export's name its shot's own files are looked for; merged_asset.drift uses the same.
 const shotFileWindow = Duration(minutes: 10);
 

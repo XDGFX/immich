@@ -1,7 +1,17 @@
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/utils/lightroom_export_time.dart';
 
-/// Whether a Lightroom export that a resume finds is cued in the timeline and by a chip.
-const cueArrivingExports = true;
+/// What a resume does with Lightroom's album before the full sync: nothing, as stock, unless its exports are always in
+/// the timeline; then sync it alone, and cue the exports that sync finds unless [PersonalSetting.cueArrivingExports] is
+/// off.
+enum ResumeExportSync { none, sync, syncAndCue }
+
+ResumeExportSync resumeExportSync(PersonalSettings settings) =>
+    switch ((settings[PersonalSetting.lightroomExportsInTimeline], settings[PersonalSetting.cueArrivingExports])) {
+      (false, _) => .none,
+      (true, false) => .sync,
+      (true, true) => .syncAndCue,
+    };
 
 /// How recently a file must have been added to the phone to count as just exported.
 const exportArrivalWindow = Duration(minutes: 10);

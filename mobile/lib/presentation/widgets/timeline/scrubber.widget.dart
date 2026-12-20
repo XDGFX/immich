@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/constants.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
@@ -17,6 +18,7 @@ import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 part 'scrubber.widget.freezed.dart';
@@ -304,7 +306,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
   /// movement at the rate set by how far the finger is from the scrubber's edge
   double _advanceDragPosition(DragUpdateDetails details) {
     final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) {
+    if (box == null || !box.hasSize || !ref.read(personalSettingProvider(PersonalSetting.fineScrubbing))) {
       return _dragPosition = _calculateDragPosition(details);
     }
 

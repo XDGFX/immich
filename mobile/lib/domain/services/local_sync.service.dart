@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/utils/cloud_id_resolver.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
@@ -460,8 +462,9 @@ extension SyncDeltaToLocalAssets on SyncDelta {
 }
 
 extension PlatformToLocalAsset on PlatformAsset {
-  /// [albumNames] are the device albums the asset is in. A Lightroom export among them is a favourite.
-  LocalAsset toLocalAsset({Iterable<String> albumNames = const []}) => LocalAsset(
+  /// [albumNames] are the device albums the asset is in. A Lightroom export among them is a favourite while
+  /// [PersonalSetting.starLightroomExports] is on in [settings], by default the stored ones.
+  LocalAsset toLocalAsset({Iterable<String> albumNames = const [], PersonalSettings? settings}) => LocalAsset(
     id: id,
     name: name,
     checksum: null,
@@ -472,7 +475,10 @@ extension PlatformToLocalAsset on PlatformAsset {
     height: height,
     durationMs: durationMs,
     isFavorite:
-        isFavorite || (albumNames.contains(lightroomExportAlbumName) && classifyPhotoName(name).isLightroomExport),
+        isFavorite ||
+        ((settings ?? PersonalSettingsRepository.current)[PersonalSetting.starLightroomExports] &&
+            albumNames.contains(lightroomExportAlbumName) &&
+            classifyPhotoName(name).isLightroomExport),
     orientation: orientation,
     playbackStyle: _toPlaybackStyle(playbackStyle),
     adjustmentTime: tryFromSecondsSinceEpoch(adjustmentTime, isUtc: true),

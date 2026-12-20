@@ -5,6 +5,7 @@ import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/stack_labels.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 
 const double _kStackItemSize = 48;
@@ -37,7 +38,7 @@ class AssetStackRow extends ConsumerWidget {
     final showingControls = ref.watch(assetViewerProvider.select((s) => s.showingControls));
     final double opacity =
         ref.watch(assetViewerProvider.select((s) => s.backgroundOpacity)) * (showingControls ? 1 : 0);
-    final labels = stackLabels([for (final asset in stack) asset.name]);
+    final labels = stackStripLabels([for (final asset in stack) asset.name], ref.watch(personalSettingsProvider));
 
     return IgnorePointer(
       ignoring: opacity < 1.0,

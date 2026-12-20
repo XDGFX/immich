@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_grain.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 void main() {
   testWidgets('the tile of noise is made once, however many surfaces and frames draw it', (tester) async {
@@ -15,16 +17,16 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(surfaces(40));
-    await tester.pumpWidget(surfaces(60));
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(surfaces(40));
+    await tester.pumpApp(surfaces(40));
+    await tester.pumpApp(surfaces(60));
+    await tester.pumpApp(const SizedBox());
+    await tester.pumpApp(surfaces(40));
 
     expect(debugGrainTilesMade, 1);
   });
 
   testWidgets('the grain is not painted again while the page scrolls beneath its surface', (tester) async {
-    await tester.pumpWidget(
+    await tester.pumpApp(
       const MaterialApp(
         home: CustomScrollView(
           slivers: [
@@ -45,4 +47,23 @@ void main() {
     expect(grain.debugAsymmetricPaintCount, greaterThan(0), reason: 'the surface around the grain was painted');
     expect(grain.debugSymmetricPaintCount, 0, reason: 'the grain was not');
   });
+
+  testWidgets('with the grain switched off, a surface draws none', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          personalSettingsProvider.overrideWithValue(.off([.surfaceGrain])),
+        ],
+        child: const MaterialApp(home: FloatingSurface(child: SizedBox.square(dimension: 40))),
+      ),
+    );
+
+    expect(find.byType(SurfaceGrain), findsOneWidget);
+    expect(find.descendant(of: find.byType(SurfaceGrain), matching: find.byType(CustomPaint)), findsNothing);
+  });
+}
+
+extension on WidgetTester {
+  // The grain reads the personal settings.
+  Future<void> pumpApp(Widget app) => pumpWidget(ProviderScope(child: app));
 }

@@ -1,3 +1,4 @@
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 const stackLabelRaw = 'RAW';
@@ -40,3 +41,7 @@ List<String> stackLabels(List<String> names) {
         },
   ];
 }
+
+/// The labels the viewer's stack strip shows for [names]: none while [PersonalSetting.stackStripLabels] is off.
+List<String> stackStripLabels(List<String> names, PersonalSettings settings) =>
+    settings[.stackStripLabels] ? stackLabels(names) : List.filled(names.length, '');

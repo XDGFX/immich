@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/back_gesture_exclusion.repository.dart';
 import 'package:immich_mobile/platform/system_gesture_api.g.dart';
@@ -12,6 +13,7 @@ import 'package:immich_mobile/presentation/widgets/timeline/scrubber.widget.dart
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 class _NoHaptics extends HapticNotifier {
   _NoHaptics(super.ref);
@@ -54,6 +56,7 @@ void main() {
     ValueChanged<Segment>? scrollSegmentToTop,
     double pixelRatio = 1.0,
     SystemGestureApi? backGestureApi,
+    PersonalSettings settings = const PersonalSettings(),
   }) async {
     tester.view.devicePixelRatio = pixelRatio;
     tester.view.physicalSize = screen * pixelRatio;
@@ -66,6 +69,7 @@ void main() {
         overrides: [
           hapticFeedbackProvider.overrideWith(_NoHaptics.new),
           backGestureExclusionProvider.overrideWithValue(BackGestureExclusionRepository(backGestureApi)),
+          personalSettingsProvider.overrideWithValue(settings),
         ],
         child: MaterialApp(
           home: PrimaryScrollController(
@@ -120,6 +124,33 @@ void main() {
       closeTo(scrolledTo + (140 + 100 * kScrubSlowestRate) * scrollPerTrackPixel, 1e-6),
       reason: 'slowed',
     );
+
+    await gesture.up();
+    await letThumbFadeOut(tester);
+  });
+
+  testWidgets('with fine scrubbing switched off, the thumb follows the finger at full speed anywhere, with no gauge', (
+    tester,
+  ) async {
+    final controller = await pumpScrubber(
+      tester,
+      segments: fewMonths,
+      scrolledTo: scrolledTo,
+      settings: .off([.fineScrubbing]),
+    );
+    final scrollPerTrackPixel = controller.position.maxScrollExtent / screen.height;
+    final grab = lowOnHandle(controller);
+
+    final gesture = await tester.startGesture(grab);
+    await gesture.moveBy(const Offset(0, 40));
+    await gesture.moveBy(Offset(-screen.width * kScrubSlowestRateWidthFraction, 0));
+    await gesture.moveBy(const Offset(0, 100));
+
+    await tester.pump();
+
+    expect(controller.offset, closeTo((grab.dy + 140) * scrollPerTrackPixel, 1e-6));
+    expect(find.byType(ScrubGauge), findsOneWidget, reason: 'the date shows');
+    expect(find.descendant(of: find.byType(ScrubGauge), matching: find.byType(CustomPaint)), findsNothing);
 
     await gesture.up();
     await letThumbFadeOut(tester);

@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 // A needle at the handle's end of the gauge, and ticks leading away from it that spread out as the scrub slows
 const Size kScrubGaugeSize = Size(72.0, 8.0);
@@ -47,13 +50,17 @@ double _smoothStep(double t) {
 }
 
 /// Shows how fine the scrub is, easing after [fineness] as it changes
-class ScrubGauge extends StatelessWidget {
+class ScrubGauge extends ConsumerWidget {
   final ValueListenable<double> fineness;
 
   const ScrubGauge({super.key, required this.fineness});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(personalSettingProvider(PersonalSetting.fineScrubbing))) {
+      return const SizedBox.shrink();
+    }
+
     final wordStyle = DefaultTextStyle.of(context).style.merge(_kWordStyle);
     final textDirection = Directionality.of(context);
 
