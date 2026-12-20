@@ -55,6 +55,7 @@ void main() {
     mockAssetMediaRepository = MockAssetMediaRepository();
     mockAssetService = MockAssetService();
     when(() => mockAssetService.stackEditedUpload(any(), any(), any())).thenAnswer((_) async {});
+    when(() => mockAssetService.stackShotUpload(any(), any())).thenAnswer((_) async {});
     when(() => mockBackupRepository.markIfUnsupported(any(), any())).thenAnswer((_) async => false);
 
     sut = BackgroundUploadService(
@@ -454,9 +455,32 @@ void main() {
 
       final task = await sut.getUploadTask(asset);
       onStatus(TaskStatusUpdate(task!, TaskStatus.complete, null, '{"id": "remote"}'));
+      await pumpEventQueue();
 
       verify(() => mockAssetService.stackEditedUpload(asset.id, 'remote', 'sha')).called(1);
+      verify(() => mockAssetService.stackShotUpload('remote', 'photo.jpg')).called(1);
       verifyNoMoreInteractions(mockAssetService);
+    });
+
+    test('stacks the shot when stacking over the previous version fails', () async {
+      final asset = LocalAssetStub.image1.copyWith(checksum: 'sha');
+      final mockEntity = MockAssetEntity();
+      final mockFile = File('/path/to/photo.jpg');
+      final void Function(TaskStatusUpdate) onStatus = verify(
+        () => mockUploadRepository.onUploadStatus = captureAny(),
+      ).captured.first;
+
+      when(() => mockEntity.isLivePhoto).thenReturn(false);
+      when(() => mockStorageRepository.getAssetEntityForAsset(asset)).thenAnswer((_) async => mockEntity);
+      when(() => mockStorageRepository.getFileForAsset(asset.id)).thenAnswer((_) async => mockFile);
+      when(() => mockAssetMediaRepository.getOriginalFilename(asset.id)).thenAnswer((_) async => 'photo.jpg');
+      when(() => mockAssetService.stackEditedUpload(any(), any(), any())).thenThrow(Exception('offline'));
+
+      final task = await sut.getUploadTask(asset);
+      onStatus(TaskStatusUpdate(task!, TaskStatus.complete, null, '{"id": "remote"}'));
+      await pumpEventQueue();
+
+      verify(() => mockAssetService.stackShotUpload('remote', 'photo.jpg')).called(1);
     });
 
     test('stacks the still of a live photo, not its video', () async {
@@ -479,8 +503,10 @@ void main() {
       final still = await sut.getLivePhotoUploadTask(asset, 'video');
       onStatus(TaskStatusUpdate(video!, TaskStatus.complete, null, '{"id": "video"}'));
       onStatus(TaskStatusUpdate(still!, TaskStatus.complete, null, '{"id": "still"}'));
+      await pumpEventQueue();
 
       verify(() => mockAssetService.stackEditedUpload(asset.id, 'still', 'sha')).called(1);
+      verify(() => mockAssetService.stackShotUpload('still', 'live.heic')).called(1);
       verifyNoMoreInteractions(mockAssetService);
     });
   });
