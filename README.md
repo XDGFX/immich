@@ -1,132 +1,84 @@
-<p align="center"> 
-  <br/>
-  <a href="https://opensource.org/license/agpl-v3"><img src="https://img.shields.io/badge/License-AGPL_v3-blue.svg?color=3F51B5&style=for-the-badge&label=License&logoColor=000000&labelColor=ececec" alt="License: AGPLv3"></a>
-  <a href="https://discord.immich.app">
-    <img src="https://img.shields.io/discord/979116623879368755.svg?label=Discord&logo=Discord&style=for-the-badge&logoColor=000000&labelColor=ececec" alt="Discord"/>
-  </a>
-  <br/>
-  <br/>
-</p>
+# Immich, personal fork
 
-<p align="center">
-  <picture>
-    <img
-      src="design/immich-logo-stacked-light.svg"
-      alt="Immich Logo"
-      width="300"
-    />
-  </picture>
-</p>
-<h3 align="center">High performance self-hosted photo and video management solution</h3>
-<br/>
-<a href="https://immich.app">
-<img src="design/immich-screenshots.png" title="Main Screenshot">
-</a>
-<br/>
+A personal fork of [Immich](https://github.com/immich-app/immich) v4.0.0, a self-hosted photo and video
+management solution. The fork exists so its Android app can work the way its owner wants, for a library
+shot on cameras and phones and edited in Lightroom.
 
-<p align="center">
-  <a href="readme_i18n/README_ca_ES.md">Català</a>
-  <a href="readme_i18n/README_es_ES.md">Español</a>
-  <a href="readme_i18n/README_fr_FR.md">Français</a>
-  <a href="readme_i18n/README_it_IT.md">Italiano</a>
-  <a href="readme_i18n/README_ja_JP.md">日本語</a>
-  <a href="readme_i18n/README_ko_KR.md">한국어</a>
-  <a href="readme_i18n/README_de_DE.md">Deutsch</a>
-  <a href="readme_i18n/README_nl_NL.md">Nederlands</a>
-  <a href="readme_i18n/README_tr_TR.md">Türkçe</a>
-  <a href="readme_i18n/README_zh_CN.md">简体中文</a>
-  <a href="readme_i18n/README_zh_TW.md">正體中文</a>
-  <a href="readme_i18n/README_uk_UA.md">Українська</a>
-  <a href="readme_i18n/README_ru_RU.md">Русский</a>
-  <a href="readme_i18n/README_bg_BG.md">Български</a>
-  <a href="readme_i18n/README_pl_PL.md">Polski</a>
-  <a href="readme_i18n/README_pt_BR.md">Português Brasileiro</a>
-  <a href="readme_i18n/README_sv_SE.md">Svenska</a>
-  <a href="readme_i18n/README_ar_JO.md">العربية</a>
-  <a href="readme_i18n/README_vi_VN.md">Tiếng Việt</a>
-  <a href="readme_i18n/README_th_TH.md">ภาษาไทย</a>
-  <a href="readme_i18n/README_ml_IN.md">മലയാളം</a>
-</p>
-
+> [!IMPORTANT]
+> This is not an official Immich release, and the Immich team does not support it. Report problems
+> here, not upstream. For Immich itself, see [immich.app](https://immich.app) and its
+> [documentation](https://docs.immich.app/).
 
 > [!WARNING]
-> ⚠️ Always follow [3-2-1](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) backup plan for your precious photos and videos!
-> 
- 
+> Always follow the [3-2-1](https://www.backblaze.com/blog/the-3-2-1-backup-strategy/) backup plan for
+> your photos and videos. This fork is used daily by one person and tested against one library.
 
-> [!NOTE]
-> You can find the main documentation, including installation guides, at https://immich.app/.
+## What's different
 
-## Links
+The server is stock Immich v4.0.0, so the app works against any v4 server. The changes are in the Android
+app.
 
-- [Documentation](https://docs.immich.app/)
-- [About](https://docs.immich.app/overview/introduction)
-- [Installation](https://docs.immich.app/install/requirements)
-- [Roadmap](https://immich.app/roadmap)
-- [Demo](#demo)
-- [Features](#features)
-- [Translations](https://docs.immich.app/developer/translations)
-- [Contributing](https://docs.immich.app/overview/support-the-project)
+The release build is `app.alextran.immich.personal`. It installs beside the Play Store app and is never
+replaced by it. Most changes have a switch under **Settings → Personal**. Each is on until switched
+off, and switching one off returns that part of the app to stock Immich.
 
-## Demo
+### Lightroom
 
-Access the demo [here](https://demo.immich.app). For the mobile app, you can use `https://demo.immich.app` for the `Server Endpoint URL`.
+- **Edit in Lightroom**: the viewer's Edit button opens the shot's RAW in Lightroom; Immich's own editor
+  moves to the menu.
+- **Exports in the timeline at once**: Lightroom's exports are hashed and shown even when they are not
+  backed up, and synced first when the app comes back.
+- **Exports at shot time**: an export that is only on the phone sits beside its originals, with the
+  shot's date and time.
+- **Star Lightroom exports**: an export becomes a favourite once, when the app first finds it.
+- **New edits arriving**: an export made while away settles into the timeline, with a chip to open it.
+- Lightroom's RAW copies are left out of backup and the timeline.
 
-### Login credentials
+### Viewer and stacks
 
-| Email           | Password |
-| --------------- | -------- |
-| demo@immich.app | demo     |
+- **Stack RAW and JPG**: a RAW+JPEG shot shows as one tile before it uploads, and is stacked on the server,
+  JPG on top, once both files are up.
+- **Stack actions**: Make top photo and Delete whole shot, from the viewer's menu.
+- **Stack strip labels**: each thumbnail in the stack strip says RAW, JPG or EDIT.
+- **Photo kind**: the top bar says what the file is, with traits like edited or night, and its place in a
+  stack.
+- **Times where taken**: the clock where a photo was taken, marked like GMT+8 when it is not the phone's
+  zone.
+- **Motion photos** play once, muted, when they come on screen.
 
-## Features
+### Timeline and library
 
-| Features                                     | Mobile | Web |
-| :------------------------------------------- | ------ | --- |
-| Upload and view videos and photos            | Yes    | Yes |
-| Auto backup when the app is opened           | Yes    | N/A |
-| Prevent duplication of assets                | Yes    | Yes |
-| Selective album(s) for backup                | Yes    | N/A |
-| Download photos and videos to local device   | Yes    | Yes |
-| Multi-user support                           | Yes    | Yes |
-| Album and Shared albums                      | Yes    | Yes |
-| Scrubbable/draggable scrollbar               | Yes    | Yes |
-| Support raw formats                          | Yes    | Yes |
-| Metadata view (EXIF, map)                    | Yes    | Yes |
-| Search by metadata, objects, faces, and CLIP | Yes    | Yes |
-| Administrative functions (user management)   | No     | Yes |
-| Background backup                            | Yes    | N/A |
-| Virtual scroll                               | Yes    | Yes |
-| OAuth support                                | Yes    | Yes |
-| API Keys                                     | N/A    | Yes |
-| LivePhoto/MotionPhoto backup and playback    | Yes    | Yes |
-| Support 360 degree image display             | No     | Yes |
-| User-defined storage structure               | Yes    | Yes |
-| Public Sharing                               | Yes    | Yes |
-| Archive and Favorites                        | Yes    | Yes |
-| Global Map                                   | Yes    | Yes |
-| Partner Sharing                              | Yes    | Yes |
-| Facial recognition and clustering            | Yes    | Yes |
-| Memories (x years ago)                       | Yes    | Yes |
-| Offline support                              | Yes    | No  |
-| Read-only gallery                            | Yes    | Yes |
-| Stacked Photos                               | Yes    | Yes |
-| Tags                                         | No     | Yes |
-| Folder View                                  | Yes    | Yes |
+- **Fine scrubbing**: dragging the scrubber away from the edge slows it, with a gauge under the date.
+- **Jump to month** from a calendar button in the timeline's top bar.
+- **Open straight to the timeline**: the splash stays until your photos are ready.
+- **Places from your own photos**: the Places card centres on somewhere you have taken photos.
+- A redesigned shell: a floating pill bar with three destinations (albums live in Library), a compact
+  translucent app bar with an optional grain, one-row date headers, no tile badges, and a new logo.
 
-## Translations
+### Locked folder
 
-Read more about translations [here](https://docs.immich.app/developer/translations).
+- **Upload and remove phone copies**: Move to locked folder takes phone-only files too, uploading them
+  first.
+- **Return to the locked folder** after unlocking, at the same photo.
 
-<a href="https://hosted.weblate.org/engage/immich/">
-<img src="https://hosted.weblate.org/widget/immich/immich/multi-auto.svg" alt="Translation status" />
-</a>
+## Building the Android app
 
-## Repository activity
+The app builds in Docker, so the build machine needs Docker and nothing else. See
+[`mobile/docker-build/README.md`](mobile/docker-build/README.md).
 
-![Activities](https://repobeats.axiom.co/api/embed/9e86d9dc3ddd137161f2f6d2e758d7863b1789cb.svg "Repobeats analytics image")
+```sh
+mobile/docker-build/build.sh keys          # create signing keys, once
+mobile/docker-build/build.sh apk release   # out/immich-arm64-v8a-release.apk
+```
 
-## Contributors
+There are no prebuilt APKs and no iOS build.
 
-<a href="https://github.com/immich-app/immich/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=immich-app/immich" width="100%"/>
-</a>
+## Keeping up with upstream
+
+`main` follows Immich's release tags, not upstream `main`. GitHub's "commits behind" count compares
+against upstream `main`, so it is always higher than the work a sync would bring in.
+
+## Licence
+
+[AGPL-3.0](LICENSE), as upstream. Immich and its logo belong to the
+[Immich team](https://github.com/immich-app/immich).
