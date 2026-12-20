@@ -33,6 +33,31 @@ class TestReadOnlyModeNotifier extends ReadOnlyModeNotifier {
 }
 
 void main() {
+  testWidgets('buttons of different widths have evenly spaced centres', (tester) async {
+    const widths = [64.0, 84.0, 90.0, 64.0];
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: .ltr,
+        child: Align(
+          alignment: .topLeft,
+          child: SizedBox(
+            width: 411,
+            child: EvenlySpacedRow(
+              children: [
+                for (final (index, width) in widths.indexed) SizedBox(key: ValueKey(index), width: width, height: 40),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final centres = [for (var i = 0; i < widths.length; i++) tester.getCenter(find.byKey(ValueKey(i))).dx];
+    final gaps = [for (var i = 1; i < centres.length; i++) centres[i] - centres[i - 1]];
+    expect(gaps, everyElement(moreOrLessEquals(411 / widths.length)));
+    expect(tester.getSize(find.byType(EvenlySpacedRow)).height, 40);
+  });
+
   testWidgets('player stays bound after local id arrives', (tester) async {
     final searchCopy = RemoteAssetFactory.create(type: .video);
     final mergedCopy = searchCopy.copyWith(localId: 'local-1', isFavorite: true);

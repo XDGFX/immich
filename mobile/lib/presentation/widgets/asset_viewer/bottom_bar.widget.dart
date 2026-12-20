@@ -19,7 +19,7 @@ import 'package:immich_mobile/widgets/asset_viewer/video_controls.dart';
 import 'package:immich_ui/immich_ui.dart';
 
 // Resolved here rather than as an ActionColumnButton so a hidden restore
-// takes no slot in the spaceEvenly row below.
+// takes no slot in the row below.
 List<Widget> _actionColumnButtons(BuildContext context, WidgetRef ref, List<ActionBuilder> actions) => actions
     .map((a) => a.create(context, ref))
     .nonNulls
@@ -27,6 +27,18 @@ List<Widget> _actionColumnButtons(BuildContext context, WidgetRef ref, List<Acti
       (item) => .new(icon: item.icon, label: item.label, onPressed: item.onAction, onLongPress: item.onSecondaryAction),
     )
     .toList(growable: false);
+
+/// Gives each child an equal share of the width, so their centres are evenly spaced whatever their widths.
+class EvenlySpacedRow extends StatelessWidget {
+  final List<Widget> children;
+
+  const EvenlySpacedRow({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [for (final child in children) Expanded(child: Center(heightFactor: 1, child: child))],
+  );
+}
 
 class ViewerBottomBar extends ConsumerWidget {
   const ViewerBottomBar({super.key});
@@ -99,7 +111,7 @@ class ViewerBottomBar extends ConsumerWidget {
                           if (!isReadonlyModeEnabled)
                             ImmichColorOverride(
                               color: Colors.white,
-                              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: actions),
+                              child: EvenlySpacedRow(children: actions),
                             ),
                         ],
                       ),
