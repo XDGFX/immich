@@ -3,7 +3,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import '../../utils.dart';
 
 class LocalAssetFactory {
-  static LocalAsset create({String? id, String? name, String? remoteId}) {
+  static LocalAsset create({String? id, String? name, String? remoteId, String? software}) {
     final assetId = TestUtils.uuid(id);
 
     return LocalAsset(
@@ -15,6 +15,7 @@ class LocalAssetFactory {
       updatedAt: TestUtils.now(),
       playbackStyle: .image,
       isEdited: false,
+      software: software,
     );
   }
 }

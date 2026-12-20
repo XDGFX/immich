@@ -16,6 +16,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../../infrastructure/repository.mock.dart';
 import '../../repository.mocks.dart';
+import '../factories/local_asset_factory.dart';
 import '../factories/remote_asset_factory.dart';
 import '../mocks.dart';
 
@@ -190,11 +191,47 @@ void main() {
     const shot = 'PXL_20261220_101010123';
     const stack = StackResponse(id: 'stack', primaryAssetId: 'jpg', assetIds: ['jpg', 'raw']);
 
-    ShotMember member(String id, String name, {String? stackId, String? primaryId, bool isTrashed = false}) =>
-        (id: id, name: name, ownerId: 'me', isTrashed: isTrashed, stackId: stackId, stackPrimaryId: primaryId);
+    final jpgTakenAt = DateTime.utc(2026, 12, 20, 10, 10, 10, 123);
+    final rawTakenAt = DateTime.utc(2026, 12, 20, 10, 10, 10, 180);
+
+    ShotMember member(
+      String id,
+      String name, {
+      DateTime? takenAt,
+      String? stackId,
+      String? primaryId,
+      bool isTrashed = false,
+      bool isFavorite = false,
+    }) => (
+      id: id,
+      name: name,
+      ownerId: 'me',
+      checksum: 'sum-$id',
+      takenAt: takenAt ?? jpgTakenAt,
+      isFavorite: isFavorite,
+      isTrashed: isTrashed,
+      stackId: stackId,
+      stackPrimaryId: primaryId,
+    );
+
+    void savedByLightroom(Map<String, DateTime> savedTimesById) {
+      when(
+        () => mocks.localAsset.repo.getLightroomSavedTimes(any()),
+      ).thenAnswer((_) async => {for (final entry in savedTimesById.entries) 'sum-${entry.key}': entry.value});
+    }
 
     void onPhone(List<RemoteAsset> assets) {
       when(() => remoteRepository.getOwnedByNamePrefix('$shot.RAW-')).thenAnswer((_) async => assets);
+    }
+
+    void takenAtOnPhone(DateTime takenAt, List<RemoteAsset> assets) {
+      when(() => remoteRepository.getOwnedTakenAt(takenAt)).thenAnswer((_) async => assets);
+    }
+
+    void writtenByLightroom(String name) {
+      when(
+        () => mocks.localAsset.repo.getByName(name),
+      ).thenAnswer((_) async => [LocalAssetFactory.create(name: name, software: 'Adobe Lightroom 9.4.3 (Android)')]);
     }
 
     void onServer(List<ShotMember> members) {
@@ -205,6 +242,10 @@ void main() {
 
     setUp(() {
       when(() => apiRepository.stack(any())).thenAnswer((_) async => stack);
+      when(() => mocks.localAsset.repo.getByName(any())).thenAnswer((_) async => []);
+      when(() => remoteRepository.getOwnedTakenAt(any())).thenAnswer((_) async => []);
+      when(() => apiRepository.searchTakenAt(any())).thenAnswer((_) async => []);
+      when(() => apiRepository.searchByFileName(any())).thenAnswer((_) async => []);
     });
 
     test('stacks a JPG uploaded after its RAW with the JPG on top', () async {
@@ -313,6 +354,144 @@ void main() {
 
       await sut.stackShotUpload('jpg', jpgName);
       verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+    });
+
+    group('with Lightroom exports', () {
+      const exportName = '$shot.RAW-02.ORIGINAL.jpg';
+      const otherNameExport = 'PXL_20261220_101010223.RAW-01.jpg';
+      final older = DateTime(2026, 12, 15, 16, 21);
+      final newer = DateTime(2026, 12, 15, 16, 40);
+
+      setUp(() {
+        when(() => apiRepository.update(any(), isFavorite: any(named: 'isFavorite'))).thenAnswer((_) async {});
+      });
+
+      test('puts an export on top of the shot whose RAW has its capture time', () async {
+        writtenByLightroom(exportName);
+        takenAtOnPhone(rawTakenAt, [
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+          RemoteAssetFactory.create(id: 'export', name: exportName),
+        ]);
+        onPhone([
+          RemoteAssetFactory.create(id: 'jpg', name: jpgName),
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+        ]);
+        onServer([
+          member('export', exportName, takenAt: rawTakenAt),
+          member('jpg', jpgName, stackId: 'shot', primaryId: 'jpg'),
+          member('raw', rawName, takenAt: rawTakenAt, stackId: 'shot', primaryId: 'jpg'),
+        ]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('export', exportName);
+
+        final ids = verify(() => apiRepository.stack(captureAny())).captured.single as List<String>;
+        expect(ids.first, 'export');
+        expect(ids, containsAll(['jpg', 'raw']));
+        verifyNever(() => apiRepository.update(any(), isFavorite: any(named: 'isFavorite')));
+      });
+
+      test('finds the shot of an export Lightroom named after another time', () async {
+        writtenByLightroom(otherNameExport);
+        takenAtOnPhone(rawTakenAt, [RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        onPhone([
+          RemoteAssetFactory.create(id: 'jpg', name: jpgName),
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+        ]);
+        onServer([
+          member('export', otherNameExport, takenAt: rawTakenAt),
+          member('jpg', jpgName),
+          member('raw', rawName, takenAt: rawTakenAt),
+        ]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('export', otherNameExport);
+
+        verify(() => apiRepository.stack(['export', 'raw', 'jpg'])).called(1);
+      });
+
+      test('puts the newest export on top and takes the heart off the one it covers', () async {
+        writtenByLightroom(otherNameExport);
+        takenAtOnPhone(rawTakenAt, [
+          RemoteAssetFactory.create(id: 'old', name: exportName),
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+        ]);
+        onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        onServer([
+          member('new', otherNameExport, takenAt: rawTakenAt, isFavorite: true),
+          member('old', exportName, takenAt: rawTakenAt, stackId: 'shot', primaryId: 'old', isFavorite: true),
+          member('raw', rawName, takenAt: rawTakenAt, stackId: 'shot', primaryId: 'old'),
+        ]);
+        savedByLightroom({'old': older, 'new': newer});
+
+        await sut.stackShotUpload('new', otherNameExport);
+
+        final ids = verify(() => apiRepository.stack(captureAny())).captured.single as List<String>;
+        expect(ids.first, 'new');
+        expect(ids, containsAll(['old', 'raw']));
+        verify(() => apiRepository.update(['old'], isFavorite: const .some(false))).called(1);
+      });
+
+      test('keeps the export on top when the RAW is backed up after it', () async {
+        onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        takenAtOnPhone(rawTakenAt, [
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+          RemoteAssetFactory.create(id: 'export', name: otherNameExport),
+        ]);
+        onServer([member('raw', rawName, takenAt: rawTakenAt), member('export', otherNameExport, takenAt: rawTakenAt)]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('raw', rawName);
+
+        verify(() => apiRepository.stack(['export', 'raw'])).called(1);
+      });
+
+      test('asks the server for exports when none have synced to the phone', () async {
+        onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        when(() => apiRepository.searchTakenAt(rawTakenAt)).thenAnswer(
+          (_) async => [
+            (id: 'raw', name: rawName, ownerId: 'me', isHidden: false),
+            (id: 'export', name: otherNameExport, ownerId: 'me', isHidden: false),
+            (id: 'theirs', name: otherNameExport, ownerId: 'partner', isHidden: false),
+          ],
+        );
+        onServer([member('raw', rawName, takenAt: rawTakenAt), member('export', otherNameExport, takenAt: rawTakenAt)]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('raw', rawName);
+
+        verify(() => apiRepository.stack(['export', 'raw'])).called(1);
+      });
+
+      test('leaves a shot alone when its exports are already in its stack', () async {
+        onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        takenAtOnPhone(rawTakenAt, [
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+          RemoteAssetFactory.create(id: 'export', name: exportName),
+        ]);
+        onServer([
+          member('raw', rawName, takenAt: rawTakenAt, stackId: 'shot', primaryId: 'raw'),
+          member('export', exportName, takenAt: rawTakenAt, stackId: 'shot', primaryId: 'raw'),
+        ]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('raw', rawName);
+
+        verifyNever(() => apiRepository.stack(any()));
+      });
+
+      test('leaves exports apart when the setting is off', () async {
+        writtenByLightroom(exportName);
+        takenAtOnPhone(rawTakenAt, [RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        onServer([member('export', exportName, takenAt: rawTakenAt), member('raw', rawName, takenAt: rawTakenAt)]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('export', exportName, settings: .off([PersonalSetting.stackLightroomExports]));
+
+        verifyNever(() => apiRepository.stack(any()));
+        verifyNever(() => mocks.localAsset.repo.getLightroomSavedTimes(any()));
+      });
     });
   });
 }

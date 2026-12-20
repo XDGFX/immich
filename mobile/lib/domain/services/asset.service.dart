@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/utils/device_copy.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -228,52 +229,126 @@ class AssetService {
   }
 
   Future<void> stackShotUpload(String remoteId, String name, {PersonalSettings? settings}) async {
-    final key = shotKey(name);
-    if (key == null ||
-        !isShotFile(name, key) ||
-        !(settings ?? PersonalSettingsRepository.current)[PersonalSetting.stackRawWithJpg]) {
+    final current = settings ?? PersonalSettingsRepository.current;
+    final stackCameraFiles = current[PersonalSetting.stackRawWithJpg];
+    final stackExports = current[PersonalSetting.stackLightroomExports];
+    final uploadedKey = shotKey(name);
+    final hasCameraName = uploadedKey != null && isShotFile(name, uploadedKey);
+    final uploadedByLightroom =
+        stackExports &&
+        (await _localRepository.getByName(name)).any((asset) => editAppOf(asset.software) == EditApp.lightroom);
+    if (!uploadedByLightroom && !(hasCameraName && (stackCameraFiles || stackExports))) {
       return;
     }
 
-    bool isPartner(String id, String name) => id != remoteId && isShotFile(name, key);
-    final prefix = shotNamePrefix(key);
-    final uploaded = await _apiRepository.getShotMember(remoteId);
-    var partnerIds = [
-      for (final asset in await _remoteRepository.getOwnedByNamePrefix(prefix))
-        if (isPartner(asset.id, asset.name)) asset.id,
-    ];
-    if (partnerIds.isEmpty) {
-      // the partner's server row may not have synced to the phone yet
-      partnerIds = [
-        for (final asset in await _apiRepository.searchByFileName(prefix))
-          if (isPartner(asset.id, asset.name) && asset.ownerId == uploaded.ownerId && !asset.isHidden) asset.id,
+    final members = <String, ShotMember>{};
+    final savedTimes = <String, DateTime>{};
+    Future<void> include(Iterable<String> ids) async {
+      final found = await Future.wait(ids.where((id) => !members.containsKey(id)).toSet().map(_shotMemberOrNull));
+      final kept = [
+        for (final member in found)
+          if (member != null && !member.isTrashed) member,
       ];
+      members.addAll({for (final member in kept) member.id: member});
+      if (stackExports) {
+        savedTimes.addAll(await _localRepository.getLightroomSavedTimes(kept.map((member) => member.checksum)));
+      }
     }
-    if (partnerIds.isEmpty) {
+
+    bool isExport(ShotMember member) => savedTimes.containsKey(member.checksum);
+    String? cameraKeyOf(ShotMember member) {
+      final key = shotKey(member.name);
+      return key != null && !isExport(member) && isShotFile(member.name, key) ? key : null;
+    }
+
+    await include([remoteId]);
+    final uploaded = members[remoteId];
+    if (uploaded == null) {
       return;
     }
 
-    final found = await Future.wait(
-      partnerIds.map((id) async {
-        try {
-          return await _apiRepository.getShotMember(id);
-        } catch (_) {
-          // a phone row the server has since deleted; the rest of the shot still stacks
-          return null;
+    // Lightroom dates an export with its RAW's capture time, to the millisecond.
+    if (isExport(uploaded)) {
+      await include(
+        await _ownedIds(
+          _remoteRepository.getOwnedTakenAt(uploaded.takenAt),
+          () => _apiRepository.searchTakenAt(uploaded.takenAt),
+          uploaded.ownerId,
+          members.keys,
+        ),
+      );
+    }
+    for (final key in members.values.map(cameraKeyOf).nonNulls.toSet()) {
+      final prefix = shotNamePrefix(key);
+      await include(
+        await _ownedIds(
+          _remoteRepository.getOwnedByNamePrefix(prefix),
+          () => _apiRepository.searchByFileName(prefix),
+          uploaded.ownerId,
+          members.keys,
+        ),
+      );
+    }
+    final cameraFiles = members.values.where((member) => cameraKeyOf(member) != null).toList();
+    if (stackExports) {
+      for (final takenAt in cameraFiles.map((file) => file.takenAt).toSet()) {
+        await include(
+          await _ownedIds(
+            _remoteRepository.getOwnedTakenAt(takenAt),
+            () => _apiRepository.searchTakenAt(takenAt),
+            uploaded.ownerId,
+            members.keys,
+          ),
+        );
+      }
+    }
+
+    final exports = members.values.where(isExport).toList();
+    if (exports.isNotEmpty) {
+      final withExports = cameraFiles.isEmpty ? null : exportStack([...exports, ...cameraFiles], savedTimes);
+      if (withExports != null) {
+        await _apiRepository.stack(withExports.ids);
+        if (withExports.unheart.isNotEmpty) {
+          await _apiRepository.update(withExports.unheart, isFavorite: const .some(false));
         }
-      }),
-    );
-    final partners = [
-      for (final partner in found)
-        if (partner != null && !partner.isTrashed) partner,
-    ];
-    if (partners.isEmpty) {
+      }
       return;
     }
 
-    final ids = shotStackAssetIds(uploaded, partners);
+    final cameraPartners = cameraFiles.where((file) => file.id != remoteId).toList();
+    if (!stackCameraFiles || cameraKeyOf(uploaded) == null || cameraPartners.isEmpty) {
+      return;
+    }
+    final ids = shotStackAssetIds(uploaded, cameraPartners);
     if (ids != null) {
       await _apiRepository.stack(ids);
+    }
+  }
+
+  /// My assets [onPhone] finds, or when the phone knows of none beyond [known], those the server finds.
+  Future<List<String>> _ownedIds(
+    Future<List<RemoteAsset>> onPhone,
+    Future<List<({String id, String name, String ownerId, bool isHidden})>> Function() onServer,
+    String ownerId,
+    Iterable<String> known,
+  ) async {
+    final phoneIds = [for (final asset in await onPhone) asset.id];
+    if (phoneIds.any((id) => !known.contains(id))) {
+      return phoneIds;
+    }
+    // the server rows may not have synced to the phone yet
+    return [
+      for (final asset in await onServer())
+        if (asset.ownerId == ownerId && !asset.isHidden) asset.id,
+    ];
+  }
+
+  Future<ShotMember?> _shotMemberOrNull(String id) async {
+    try {
+      return await _apiRepository.getShotMember(id);
+    } catch (_) {
+      // a phone row the server has since deleted; the rest of the shot still stacks
+      return null;
     }
   }
 }

@@ -90,6 +90,7 @@ class RepositoryMocks {
     when(localAsset.updateHashes).thenAnswer((_) async => {});
     when(localAsset.deleteAssets).thenAnswer((_) async => {});
     when(() => localAsset.repo.getSoftwareUnread(any())).thenAnswer((_) async => []);
+    when(() => localAsset.repo.getLightroomSavedTimes(any())).thenAnswer((_) async => {});
   }
 
   void _stubNativeSyncApi() {
@@ -237,6 +238,8 @@ void _registerFallbacks() {
   registerFallbackValue(const Option<String>.none());
   registerFallbackValue(const Option<DateTime>.none());
   registerFallbackValue(<BaseAsset>[]);
+  registerFallbackValue(const Iterable<String>.empty());
+  registerFallbackValue(DateTime.utc(2000));
   registerFallbackValue(<RemoteAsset>[]);
   registerFallbackValue(<LocalAsset>[]);
   registerFallbackValue(ShareAssetType.original);

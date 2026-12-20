@@ -82,6 +82,25 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
     return query.map((row) => row.readTable(asset).toDto()).get();
   }
 
+  /// My assets the camera or an editor dated [takenAt], to the millisecond.
+  Future<List<RemoteAsset>> getOwnedTakenAt(DateTime takenAt) async {
+    final asset = _db.remoteAssetEntity;
+    final query =
+        asset.select().join([
+          innerJoin(_db.authUserEntity, _db.authUserEntity.id.equalsExp(asset.ownerId), useColumns: false),
+        ])..where(
+          asset.createdAt.isBetweenValues(
+                takenAt.subtract(const Duration(seconds: 1)),
+                takenAt.add(const Duration(seconds: 1)),
+              ) &
+              asset.deletedAt.isNull() &
+              asset.visibility.isInValues([AssetVisibility.hidden, AssetVisibility.locked]).not(),
+        );
+
+    final near = await query.map((row) => row.readTable(asset).toDto()).get();
+    return near.where((found) => found.createdAt.isAtSameMomentAs(takenAt)).toList();
+  }
+
   Future<List<RemoteAsset>> getStackChildren(RemoteAsset asset) {
     final stackId = asset.stackId;
     if (stackId == null) {
