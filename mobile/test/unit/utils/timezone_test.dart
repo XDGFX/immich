@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/domain/models/exif.model.dart';
 import 'package:immich_mobile/utils/timezone.dart';
 import 'package:timezone/data/latest.dart' as tz;
+
+import '../factories/local_asset_factory.dart';
 
 void main() {
   setUpAll(() {
@@ -299,6 +302,31 @@ void main() {
         // We can verify it's working by checking it's a TZDateTime
         expect(adjustedTime, isNotNull);
       });
+    });
+  });
+
+  group('resolveCaptureTime', () {
+    final asset = LocalAssetFactory.create();
+    final original = DateTime.utc(2025, 1, 1, 15, 30);
+
+    test("has no offset when the EXIF time has no zone, and keeps the camera's clock", () {
+      expect(resolveCaptureTime(asset, ExifInfo(dateTimeOriginal: original)), (original, null));
+    });
+
+    test("has the zone's offset when the EXIF time has one", () {
+      final (wallClock, offset) = resolveCaptureTime(
+        asset,
+        ExifInfo(dateTimeOriginal: original, timeZone: 'Asia/Shanghai'),
+      );
+
+      expect((wallClock.hour, offset), (23, const Duration(hours: 8)));
+    });
+
+    test("has the phone's offset without an EXIF time", () {
+      final (wallClock, offset) = resolveCaptureTime(asset, null);
+
+      expect(wallClock.isAtSameMomentAs(asset.createdAt), isTrue);
+      expect(offset, asset.createdAt.toLocal().timeZoneOffset);
     });
   });
 }

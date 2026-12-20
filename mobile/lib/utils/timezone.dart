@@ -52,3 +52,13 @@ import 'package:timezone/timezone.dart';
 
   return applyTimezoneOffset(dateTime: exifInfo!.dateTimeOriginal!, timeZone: exifInfo.timeZone);
 }
+
+/// Like [resolveAssetDateTime], but the offset is null when the EXIF time has no zone: the server then keeps the
+/// camera's clock as if it were UTC.
+(DateTime, Duration?) resolveCaptureTime(BaseAsset asset, ExifInfo? exifInfo) {
+  final original = exifInfo?.dateTimeOriginal;
+  if (original != null && exifInfo?.timeZone == null) {
+    return (original.toUtc(), null);
+  }
+  return resolveAssetDateTime(asset, exifInfo);
+}

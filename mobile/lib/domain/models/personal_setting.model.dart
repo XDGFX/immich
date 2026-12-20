@@ -12,6 +12,7 @@ enum PersonalSetting {
   playMotionPhotosOnOpen,
   stackStripLabels,
   viewerPhotoKind,
+  timesWhereTaken,
   stackActions,
   fineScrubbing,
   jumpToMonth,

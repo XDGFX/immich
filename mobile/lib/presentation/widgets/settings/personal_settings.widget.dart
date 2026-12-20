@@ -27,7 +27,7 @@ const List<PersonalSettingGroup> personalSettingGroups = [
   (
     title: 'Viewer and stacks',
     icon: Icons.burst_mode_outlined,
-    settings: [.playMotionPhotosOnOpen, .viewerPhotoKind, .stackStripLabels, .stackActions],
+    settings: [.playMotionPhotosOnOpen, .viewerPhotoKind, .timesWhereTaken, .stackStripLabels, .stackActions],
   ),
   (title: 'Timeline', icon: Icons.auto_awesome_mosaic_outlined, settings: [.fineScrubbing, .jumpToMonth]),
   (title: 'Locked folder', icon: Icons.lock_outline_rounded, settings: [.lockedFolderTakesPhoneCopies]),
@@ -44,6 +44,7 @@ extension PersonalSettingText on PersonalSetting {
     .cueArrivingExports => 'Show new edits arriving',
     .playMotionPhotosOnOpen => 'Play motion photos on open',
     .viewerPhotoKind => 'Show photo kind in viewer',
+    .timesWhereTaken => 'Show times where photos were taken',
     .stackStripLabels => 'Stack strip labels',
     .stackActions => 'Stack actions',
     .fineScrubbing => 'Fine scrubbing',
@@ -69,6 +70,9 @@ extension PersonalSettingText on PersonalSetting {
     .viewerPhotoKind =>
       "The viewer's top bar says what the file is, such as RAW or JPG, with traits like edited or night, and its "
           'place in a stack.',
+    .timesWhereTaken =>
+      "The viewer shows the clock where a photo was taken, marked like GMT+8 when it is not the phone's zone. "
+          "Off shows every time on the phone's clock.",
     .stackStripLabels => "Each thumbnail in the viewer's stack strip says RAW, JPG or EDIT.",
     .stackActions => "The viewer's menu offers Make top photo and Delete whole shot.",
     .fineScrubbing => 'Dragging the scrubber away from the edge slows it, with a gauge under the date.',

@@ -44,7 +44,7 @@ class AssetDetails extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const DragHandle(),
-            DateTimeDetails(asset: asset, exifInfo: exifInfo),
+            DateTimeDetails(asset: asset),
             AssetOwnerDetails(asset: asset),
             SheetAssetDescription(asset: asset, exifInfo: exifInfo),
             PeopleDetails(asset: asset),
