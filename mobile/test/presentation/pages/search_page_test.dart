@@ -19,8 +19,9 @@ void main() {
 
   tearDown(() async => context.dispose());
 
-  final contextSearchIcon = find.byIcon(Icons.image_search_rounded);
-  final filenameSearchIcon = find.byIcon(Icons.abc_rounded);
+  final searchField = find.byKey(const Key('search_text_field'));
+  final contextSearchIcon = find.descendant(of: searchField, matching: find.byIcon(Icons.image_search_rounded));
+  final filenameSearchIcon = find.descendant(of: searchField, matching: find.byIcon(Icons.abc_rounded));
 
   Future<DelayedServerInfoNotifier> pumpSearchPage(WidgetTester tester) async {
     final serverInfo = DelayedServerInfoNotifier(context.service.serverInfo);

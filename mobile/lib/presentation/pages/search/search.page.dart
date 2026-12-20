@@ -854,9 +854,15 @@ class _SearchSuggestions extends StatelessWidget {
         children: [
           const SizedBox(height: 40),
           Center(
-            child: Image.asset(
-              context.isDarkTheme ? 'assets/polaroid-dark.png' : 'assets/polaroid-light.png',
-              height: 125,
+            child: SizedBox.square(
+              dimension: 96,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: context.colorScheme.primary.withValues(alpha: 0.08),
+                ),
+                child: Icon(Icons.image_search_rounded, size: 44, color: context.colorScheme.primary),
+              ),
             ),
           ),
           const SizedBox(height: 16),
