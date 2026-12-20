@@ -34,13 +34,21 @@ List<Widget> viewerMenuExtras(BuildContext context, WidgetRef ref) {
   }
 
   final actions = viewerMenuExtraActions(ref.watch(personalSettingsProvider));
-  final items = actions.map((action) => action.create(context, ref)).nonNulls.toList(growable: false);
-  if (items.isEmpty) {
-    return const [];
-  }
+  List<Widget> group(Iterable<ActionBuilder> actions) => [
+    for (final item in actions.map((action) => action.create(context, ref)).nonNulls)
+      ImmichMenuItem(icon: item.icon, label: item.label, onPressed: item.onAction),
+  ];
+  final items = group(actions.where((action) => action is! DeleteWholeShotAction));
+  final destructive = group(actions.whereType<DeleteWholeShotAction>());
 
   return [
-    const Divider(height: 1),
-    for (final item in items) ImmichMenuItem(icon: item.icon, label: item.label, onPressed: item.onAction),
+    if (items.isNotEmpty) ...[const Divider(height: 1), ...items],
+    if (destructive.isNotEmpty) ...[
+      const Divider(height: 1),
+      ImmichColorOverride(
+        color: Theme.of(context).colorScheme.error,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: destructive),
+      ),
+    ],
   ];
 }
