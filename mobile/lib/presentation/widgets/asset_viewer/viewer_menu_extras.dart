@@ -4,6 +4,7 @@ import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
 import 'package:immich_mobile/presentation/actions/delete_whole_shot.action.dart';
 import 'package:immich_mobile/presentation/actions/edit_asset.action.dart';
+import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/presentation/actions/make_top_photo.action.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
@@ -13,6 +14,7 @@ const _actions = <ActionBuilder>[
   EditAssetAction(source: .viewer),
   MakeTopPhotoAction(source: .viewer),
   DeleteWholeShotAction(source: .viewer),
+  LockFromPhoneAction(source: .viewer),
 ];
 
 /// The personal build's overflow entries, listed apart from the stock ones in action_button.utils.dart.

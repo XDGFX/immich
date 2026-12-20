@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/domain/utils/lock_move.dart';
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/presentation/actions/lock.action.dart';
+import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -31,10 +32,12 @@ void main() {
   Future<void> pumpLock(WidgetTester tester, Set<BaseAsset> selection) =>
       tester.pumpTestAction(context, const LockAction(source: .timeline), overrides: context.selected(selection));
 
-  Future<void> respondToDialog(WidgetTester tester, {required bool confirm}) async {
-    await tester.pumpUntilFound(find.byType(ConfirmDialog));
-    expect(find.text(StaticTranslations.instance.move_to_locked_folder), findsOneWidget);
-    await tester.tap(find.text(confirm ? StaticTranslations.instance.confirm : StaticTranslations.instance.cancel));
+  Future<void> pumpLockFromPhone(WidgetTester tester, Set<BaseAsset> selection, _FakeServer server) async {
+    await tester.pumpTestAction(
+      context,
+      const LockAction(source: .timeline),
+      overrides: [...context.selected(selection), lockedFolderServerProvider.overrideWithValue(server)],
+    );
     await tester.pumpAndSettle();
   }
 
@@ -83,23 +86,25 @@ void main() {
       verify(() => assetService.update([stale.id], visibility: const .some(.locked))).called(1);
     });
 
-    testWidgets('removes the local copies of the assets it locks', (tester) async {
+    testWidgets('checks the server, locks, then removes the phone copies, without a warning', (tester) async {
+      when(() => assetService.getLocalAsset(any())).thenAnswer((_) async => null);
+      final server = _FakeServer();
       final merged = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'local-1');
       final remoteOnly = owned();
 
-      await pumpLock(tester, {merged, remoteOnly});
-      await respondToDialog(tester, confirm: true);
+      await pumpLockFromPhone(tester, {merged, remoteOnly}, server);
 
-      verify(() => assetService.deleteLocal(['local-1'], trash: false)).called(1);
+      expect(find.byType(ConfirmDialog), findsNothing);
+      expect(server.checked, {merged.id, remoteOnly.id});
+      expect(server.locked, unorderedEquals([merged.id, remoteOnly.id]));
+      verify(() => assetService.deleteLocal(['local-1'], trash: kLockedPhoneCopyToDeviceTrash)).called(1);
     });
 
-    testWidgets('does nothing when the warning is cancelled', (tester) async {
+    testWidgets('keeps the phone copies when the lock fails', (tester) async {
       final merged = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'local-1');
 
-      await pumpLock(tester, {merged});
-      await respondToDialog(tester, confirm: false);
+      await pumpLockFromPhone(tester, {merged}, _FakeServer(lockFails: true));
 
-      verifyNever(() => assetService.update(any(), visibility: any(named: 'visibility')));
       verifyNever(() => assetService.deleteLocal(any(), trash: any(named: 'trash')));
     });
 
@@ -160,4 +165,27 @@ void main() {
       expect(find.byType(ImmichIconButton), findsNothing);
     });
   });
+}
+
+/// Holds every asset outside its trash, and locks unless told to fail.
+class _FakeServer implements LockedFolderServer {
+  _FakeServer({this.lockFails = false});
+
+  final bool lockFails;
+  final checked = <String>{};
+  final locked = <String>[];
+
+  @override
+  Future<Map<String, ServerAnswer>> check(Set<String> remoteIds) async {
+    checked.addAll(remoteIds);
+    return {for (final id in remoteIds) id: ServerAnswer.holds};
+  }
+
+  @override
+  Future<void> lock(List<String> remoteIds) async {
+    if (lockFails) {
+      throw Exception('lock refused');
+    }
+    locked.addAll(remoteIds);
+  }
 }
