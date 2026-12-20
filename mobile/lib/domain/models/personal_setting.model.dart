@@ -1,26 +1,21 @@
 import 'package:collection/collection.dart';
 
-/// A behaviour of the personal build that can be switched off, which returns that part of the app to stock Immich.
+/// A behaviour of the personal build that a user might reasonably not want, so it can be switched off.
 ///
 /// Every one is on until switched off.
 enum PersonalSetting {
   editInLightroom,
   starLightroomExports,
-  lightroomExportsInTimeline,
-  lightroomExportsAtShotTime,
   cueArrivingExports,
   playMotionPhotosOnOpen,
   stackStripLabels,
   viewerPhotoKind,
   timesWhereTaken,
-  stackActions,
   stackRawWithJpg,
   fineScrubbing,
   jumpToMonth,
-  openOnTimeline,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
-  placesFromOwnPhotos,
   surfaceGrain;
 
   /// The row's key in the settings table. Upstream's keys are bare enum names, which cannot hold a dot.

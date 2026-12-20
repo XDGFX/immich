@@ -5,150 +5,104 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
-import 'package:immich_mobile/utils/cold_start.dart';
 import 'package:immich_ui/immich_ui.dart';
 
-const kPersonalSettingsTitle = 'Personal';
-const kPersonalSettingsSubtitle = 'Lightroom, stacks, locked folder and look';
+const kLightroomSettingsTitle = 'Lightroom';
+const kLightroomSettingsSubtitle = 'Editing and exports';
 
-typedef PersonalSettingGroup = ({String title, IconData icon, List<PersonalSetting> settings});
-
-const List<PersonalSettingGroup> personalSettingGroups = [
-  (
-    title: 'Lightroom',
-    icon: Icons.photo_filter_outlined,
-    settings: [
-      .editInLightroom,
-      .starLightroomExports,
-      .lightroomExportsInTimeline,
-      .lightroomExportsAtShotTime,
-      .cueArrivingExports,
-    ],
-  ),
-  (
-    title: 'Viewer and stacks',
-    icon: Icons.burst_mode_outlined,
-    settings: [
-      .playMotionPhotosOnOpen,
-      .viewerPhotoKind,
-      .timesWhereTaken,
-      .stackStripLabels,
-      .stackActions,
-      .stackRawWithJpg,
-    ],
-  ),
-  (
-    title: 'Timeline',
-    icon: Icons.auto_awesome_mosaic_outlined,
-    settings: [.fineScrubbing, .jumpToMonth, .openOnTimeline],
-  ),
-  (
-    title: 'Locked folder',
-    icon: Icons.lock_outline_rounded,
-    settings: [.lockedFolderTakesPhoneCopies, .returnToLockedFolder],
-  ),
-  (title: 'Library', icon: Icons.photo_library_outlined, settings: [.placesFromOwnPhotos]),
-  (title: 'Look', icon: Icons.palette_outlined, settings: [.surfaceGrain]),
-];
+/// Where in the settings a [PersonalSetting]'s switch sits, beside the stock settings it belongs with.
+enum PersonalSettingPlace { lightroomPage, theme, lockedFolder, viewerVideos, viewerInfo, timeline, backup }
 
 extension PersonalSettingText on PersonalSetting {
+  PersonalSettingPlace get place => switch (this) {
+    .editInLightroom || .starLightroomExports || .cueArrivingExports => .lightroomPage,
+    .surfaceGrain => .theme,
+    .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
+    .playMotionPhotosOnOpen => .viewerVideos,
+    .viewerPhotoKind || .timesWhereTaken || .stackStripLabels => .viewerInfo,
+    .fineScrubbing || .jumpToMonth => .timeline,
+    .stackRawWithJpg => .backup,
+  };
+
   String get title => switch (this) {
     .editInLightroom => 'Edit in Lightroom',
-    .starLightroomExports => 'Star Lightroom exports',
-    .lightroomExportsInTimeline => 'Show exports in the timeline at once',
-    .lightroomExportsAtShotTime => "Place exports at their shot's time",
-    .cueArrivingExports => 'Show new edits arriving',
-    .playMotionPhotosOnOpen => 'Play motion photos on open',
-    .viewerPhotoKind => 'Show photo kind in viewer',
-    .timesWhereTaken => 'Show times where photos were taken',
-    .stackStripLabels => 'Stack strip labels',
-    .stackActions => 'Stack actions',
+    .starLightroomExports => 'Favourite new exports',
+    .cueArrivingExports => 'Highlight new exports',
+    .playMotionPhotosOnOpen => 'Auto play motion photos',
+    .viewerPhotoKind => 'File type in top bar',
+    .timesWhereTaken => 'Local time where taken',
+    .stackStripLabels => 'Label stack thumbnails',
     .stackRawWithJpg => 'Stack RAW and JPG',
     .fineScrubbing => 'Fine scrubbing',
-    .jumpToMonth => 'Jump to month',
-    .openOnTimeline => 'Open straight to the timeline',
-    .lockedFolderTakesPhoneCopies => 'Upload and remove phone copies',
-    .returnToLockedFolder => 'Return to the locked folder after unlocking',
-    .placesFromOwnPhotos => 'Places from your own photos',
-    .surfaceGrain => 'Grain texture',
+    .jumpToMonth => 'Jump to date button',
+    .lockedFolderTakesPhoneCopies => 'Lock phone-only photos',
+    .returnToLockedFolder => 'Return to locked folder',
+    .surfaceGrain => 'Grain on bars',
   };
 
   String get description => switch (this) {
-    .editInLightroom =>
-      "The viewer's Edit button opens the shot's RAW in Lightroom, and Immich's editor moves to the menu.",
-    .starLightroomExports =>
-      'A photo Lightroom saved becomes a favourite once, when the app first finds it, whatever its name. A star '
-          'taken off stays off. Off stops new stars; stars already given stay.',
-    .lightroomExportsInTimeline =>
-      'The AdobeLightroom album is in the timeline and hashed even when it is not backed up, and synced first on '
-          'return to the app.',
-    .lightroomExportsAtShotTime =>
-      "An export only on the phone sits beside its originals and shows the shot's date and time.",
-    .cueArrivingExports =>
-      'An export made while away settles into the timeline, and a chip opens it. Needs exports shown at once.',
-    .playMotionPhotosOnOpen => 'A motion photo plays its clip once, muted, when it comes on screen.',
-    .viewerPhotoKind =>
-      "The viewer's top bar says what the file is, such as RAW or JPG, with traits like edited or night, and its "
-          'place in a stack.',
-    .timesWhereTaken =>
-      "The viewer shows the clock where a photo was taken, marked like GMT+8 when it is not the phone's zone. "
-          "Off shows every time on the phone's clock.",
-    .stackStripLabels => "Each thumbnail in the viewer's stack strip says RAW, JPG or EDIT.",
-    .stackActions => "The viewer's menu offers Make top photo and Delete whole shot.",
-    .stackRawWithJpg =>
-      'A RAW+JPEG shot shows as one tile before it uploads, and is stacked on the server, the JPG on top, once both '
-          'files are up. Off leaves them apart until the nightly stacking.',
-    .fineScrubbing => 'Dragging the scrubber away from the edge slows it, with a gauge under the date.',
-    .jumpToMonth => "A calendar button in the timeline's top bar goes straight to a year and month.",
-    .openOnTimeline =>
-      'At launch the splash stays until your photos are ready, for up to ${ColdStart.splashTimeout.inSeconds} s, '
-          'and syncing waits for them. '
-          'Off shows the loading screen and syncs at once. Takes effect at the next launch.',
-    .lockedFolderTakesPhoneCopies =>
-      'Move to locked folder takes phone-only files too, uploading them first, and moves phone copies to the '
-          "phone's trash once locked.",
-    .returnToLockedFolder =>
-      'Leaving the app while in the locked folder asks to unlock it on return, then goes back to the same place '
-          'and photo. Off leaves you outside it.',
-    .placesFromOwnPhotos => 'The Places card centres on somewhere you have taken photos, picked afresh on each visit.',
-    .surfaceGrain => 'The floating bars carry a faint grain.',
+    .editInLightroom => 'Edit opens the RAW in Lightroom',
+    .starLightroomExports => 'Each export is favourited once, when it first appears',
+    .cueArrivingExports => 'Exports made while you were away get a chip',
+    .playMotionPhotosOnOpen => 'Plays once, muted',
+    .viewerPhotoKind => 'RAW, JPG, edited, night…',
+    .timesWhereTaken => "Off shows the phone's time zone",
+    .stackStripLabels => 'RAW, JPG or EDIT',
+    .stackRawWithJpg => 'One tile before upload, stacked on upload rather than overnight',
+    .fineScrubbing => 'Drag inwards to scrub slower',
+    .jumpToMonth => 'Calendar in the top bar',
+    .lockedFolderTakesPhoneCopies => 'Uploads first, then deletes the phone copy',
+    .returnToLockedFolder => 'Asks to unlock again after you leave the app',
+    .surfaceGrain => 'Faint texture on the floating bars',
   };
 }
 
-/// The Personal page of the settings: one switch for each [PersonalSetting], in [personalSettingGroups].
-class PersonalSettingsList extends ConsumerWidget {
-  const PersonalSettingsList({super.key});
+/// The switches of every [PersonalSetting] in [place], to sit among the stock settings there.
+class PersonalSettingSwitches extends StatelessWidget {
+  final PersonalSettingPlace place;
+
+  const PersonalSettingSwitches(this.place, {super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final exportsInTimeline = ref.watch(personalSettingProvider(PersonalSetting.lightroomExportsInTimeline));
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final setting in PersonalSetting.values)
+        if (setting.place == place) _PersonalSettingSwitch(key: ValueKey(setting), setting: setting),
+    ],
+  );
+}
 
-    return SettingsSubPageScaffold(
-      showDivider: true,
-      settings: [
-        for (final group in personalSettingGroups)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SettingGroupTitle(title: group.title, icon: group.icon),
-              for (final setting in group.settings)
-                _PersonalSettingSwitch(
-                  key: ValueKey(setting),
-                  setting: setting,
-                  enabled: setting != PersonalSetting.cueArrivingExports || exportsInTimeline,
-                ),
-            ],
-          ),
-      ],
-    );
-  }
+/// [PersonalSettingSwitches] under a heading of their own.
+class PersonalSettingGroup extends StatelessWidget {
+  final PersonalSettingPlace place;
+  final String title;
+  final IconData icon;
+
+  const PersonalSettingGroup(this.place, {super.key, required this.title, required this.icon});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SettingGroupTitle(title: title, icon: icon),
+      PersonalSettingSwitches(place),
+    ],
+  );
+}
+
+class LightroomSettings extends StatelessWidget {
+  const LightroomSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const SettingsSubPageScaffold(settings: [PersonalSettingSwitches(.lightroomPage)]);
 }
 
 class _PersonalSettingSwitch extends HookConsumerWidget {
   final PersonalSetting setting;
-  final bool enabled;
 
-  const _PersonalSettingSwitch({super.key, required this.setting, required this.enabled});
+  const _PersonalSettingSwitch({super.key, required this.setting});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -158,11 +112,6 @@ class _PersonalSettingSwitch extends HookConsumerWidget {
       unawaited(ref.read(personalSettingsRepositoryProvider)?.write(setting, isOn.value));
     });
 
-    return SettingsSwitchListTile(
-      valueNotifier: isOn,
-      title: setting.title,
-      subtitle: setting.description,
-      enabled: enabled,
-    );
+    return SettingsSwitchListTile(valueNotifier: isOn, title: setting.title, subtitle: setting.description);
   }
 }

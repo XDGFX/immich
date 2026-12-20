@@ -28,8 +28,4 @@ void main() {
     expect(viewerEditSlotAction(settings), isA<EditAssetAction>());
     expect(menu(settings), isNot(contains(EditAssetAction)));
   });
-
-  test('with stack actions switched off, the menu offers neither of them', () {
-    expect(menu(.off([.stackActions])), [EditAssetAction, LockFromPhoneAction]);
-  });
 }

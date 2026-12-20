@@ -4,25 +4,20 @@ import 'package:flutter/services.dart';
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
-import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:logging/logging.dart';
 
 const String _kHashCancelledCode = "HASH_CANCELLED";
 
-/// The albums not selected for backup that are hashed all the same: Lightroom's, while
-/// [PersonalSetting.lightroomExportsInTimeline] puts its exports in the timeline, because only a checksum joins one to
-/// its server copy.
-Iterable<LocalAlbum> unselectedAlbumsToHash(Iterable<LocalAlbum> albums, PersonalSettings settings) =>
-    settings[PersonalSetting.lightroomExportsInTimeline]
-    ? albums.where((album) => album.name == lightroomExportAlbumName && album.backupSelection == BackupSelection.none)
-    : const [];
+/// The albums not selected for backup that are hashed all the same: Lightroom's, whose exports are in the timeline,
+/// because only a checksum joins one to its server copy.
+Iterable<LocalAlbum> unselectedAlbumsToHash(Iterable<LocalAlbum> albums) =>
+    albums.where((album) => album.name == lightroomExportAlbumName && album.backupSelection == BackupSelection.none);
 
 class HashService {
   final int _batchSize;
@@ -58,10 +53,7 @@ class HashService {
 
       // Sorted by backupSelection followed by isCloud
       final localAlbums = await _localAlbumRepository.getBackupAlbums();
-      final shownAlbums = unselectedAlbumsToHash(
-        await _localAlbumRepository.getAll(),
-        PersonalSettingsRepository.current,
-      );
+      final shownAlbums = unselectedAlbumsToHash(await _localAlbumRepository.getAll());
 
       for (final album in [...localAlbums, ...shownAlbums]) {
         if (isCancelled) {

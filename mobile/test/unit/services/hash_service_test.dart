@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
-import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/hash.service.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
@@ -45,13 +44,6 @@ void main() {
           asset.id: 'export-hash',
         });
         verifyNever(() => mocks.localAlbum.repo.getAssetsToHash(other.id));
-      });
-
-      test("leaves Lightroom's album unhashed while its exports are not in the timeline, as stock", () {
-        final lightroom = LocalAlbumFactory.create(name: lightroomExportAlbumName);
-
-        expect(unselectedAlbumsToHash([lightroom], const PersonalSettings()), [lightroom]);
-        expect(unselectedAlbumsToHash([lightroom], .off([.lightroomExportsInTimeline])), isEmpty);
       });
 
       test('reads the software of photos never read, and stores none for one gone from the phone', () async {

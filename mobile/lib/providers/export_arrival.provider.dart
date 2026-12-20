@@ -24,8 +24,6 @@ class ExportArrivalsNotifier extends StateNotifier<ExportArrivals> {
   /// Runs [sync] and announces the Lightroom exports it adds, as far as [resumeExportSync] allows.
   Future<void> watch(Future<void> Function() sync) async {
     switch (resumeExportSync(_ref.read(personalSettingsProvider))) {
-      case .none:
-        return;
       case .sync:
         return sync();
       case .syncAndCue:

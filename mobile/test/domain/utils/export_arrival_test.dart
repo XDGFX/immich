@@ -14,14 +14,10 @@ DeviceFile _file(
 }) => (id: id, name: name, software: software, addedAt: _now.subtract(age));
 
 void main() {
-  test(
-    'a resume syncs and cues exports only while they are shown at once, and syncs without the cue when it is off',
-    () {
-      expect(resumeExportSync(const PersonalSettings()), ResumeExportSync.syncAndCue);
-      expect(resumeExportSync(.off([.cueArrivingExports])), ResumeExportSync.sync);
-      expect(resumeExportSync(.off([.lightroomExportsInTimeline])), ResumeExportSync.none);
-    },
-  );
+  test('a resume syncs and cues exports, and syncs without the cue when it is off', () {
+    expect(resumeExportSync(const PersonalSettings()), ResumeExportSync.syncAndCue);
+    expect(resumeExportSync(.off([.cueArrivingExports])), ResumeExportSync.sync);
+  });
 
   group('justArrivedExports', () {
     test('finds an export the sync added just now', () {

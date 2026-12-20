@@ -6,36 +6,24 @@ import 'package:immich_mobile/presentation/widgets/settings/personal_settings.wi
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 void main() {
-  Future<void> pumpPage(WidgetTester tester, PersonalSettings settings) => tester.pumpWidget(
-    ProviderScope(
-      overrides: [personalSettingsProvider.overrideWithValue(settings)],
-      child: const MaterialApp(home: Scaffold(body: PersonalSettingsList())),
-    ),
-  );
+  testWidgets('each place shows a switch for each of its settings, showing whether it is on', (tester) async {
+    final off = {PersonalSetting.returnToLockedFolder, PersonalSetting.surfaceGrain};
 
-  Future<SwitchListTile> tileOf(WidgetTester tester, PersonalSetting setting) async {
-    final tile = find.widgetWithText(SwitchListTile, setting.title);
-    await tester.scrollUntilVisible(tile, 100);
-    return tester.widget<SwitchListTile>(tile);
-  }
+    for (final place in PersonalSettingPlace.values) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(place),
+          overrides: [personalSettingsProvider.overrideWithValue(.off(off))],
+          child: MaterialApp(
+            home: Scaffold(body: SingleChildScrollView(child: PersonalSettingSwitches(place))),
+          ),
+        ),
+      );
 
-  testWidgets('the page has one switch for every setting, each showing whether it is on', (tester) async {
-    final off = {PersonalSetting.stackActions, PersonalSetting.surfaceGrain};
-    await pumpPage(tester, .off(off));
-
-    expect(personalSettingGroups.expand((group) => group.settings), unorderedEquals(PersonalSetting.values));
-    for (final setting in PersonalSetting.values) {
-      expect((await tileOf(tester, setting)).value, !off.contains(setting), reason: setting.name);
+      final shown = tester.widgetList<SwitchListTile>(find.byType(SwitchListTile)).toList();
+      final expected = PersonalSetting.values.where((setting) => setting.place == place).toList();
+      expect(shown.map((tile) => (tile.title! as Text).data), [for (final s in expected) s.title], reason: '$place');
+      expect(shown.map((tile) => tile.value), [for (final s in expected) !off.contains(s)], reason: '$place');
     }
-  });
-
-  testWidgets('the arrival cue cannot be switched while exports are not shown at once', (tester) async {
-    await pumpPage(tester, .off([.lightroomExportsInTimeline]));
-    final cue = find.widgetWithText(SwitchListTile, PersonalSetting.cueArrivingExports.title);
-
-    await tester.tap(cue);
-    await tester.pump();
-
-    expect(tester.widget<SwitchListTile>(cue).value, isTrue);
   });
 }
