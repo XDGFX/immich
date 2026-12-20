@@ -1,13 +1,16 @@
 # Cal's Immich fork
 
 A private copy of Immich v4.0.0. `main` holds everything Cal runs: the Android app he uses as his
-main photos app (application id `app.alextran.immich.personal`), and a server that is stock
-Immich. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
+main photos app (application id `app.alextran.immich.personal`), and the server it talks to. Both
+are Cal's to change: the fork exists so they can differ from upstream wherever that helps. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
 is not on `main` and not deployed. Nothing goes upstream: never open issues or PRs against
 immich-app/immich.
 
-Work branches from `main` and lands on `main` as a PR. Server-side jobs that use the API, such as
-the nightly stacking, live in the hailey repo, not here.
+Work branches from `main` and lands on `main` as a PR. Photo behaviour belongs in this fork, in the
+app or the server. The nightly `immich-stack` job in the hailey repo is due to move here.
+
+Behaviour that suits Cal but not every user, such as hearting or stacking Lightroom exports, sits
+behind a personal setting in the app (`PersonalSetting`).
 
 ## Nothing private in git
 
