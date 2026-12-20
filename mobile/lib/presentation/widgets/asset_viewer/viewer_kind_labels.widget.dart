@@ -54,9 +54,9 @@ class ViewerKindLabels extends ConsumerWidget {
 
     final asset = this.asset;
     final showsStack = ref.watch(timelineServiceProvider.select((s) => s.origin != TimelineOrigin.trash));
-    final stack = showsStack && asset is RemoteAsset && asset.stackId != null
-        ? ref.watch(stackChildrenNotifier(asset)).valueOrNull ?? const <RemoteAsset>[]
-        : const <RemoteAsset>[];
+    final stack = showsStack
+        ? ref.watch(stackChildrenNotifier(asset)).valueOrNull ?? const <BaseAsset>[]
+        : const <BaseAsset>[];
     final kind = photoKind(
       asset.name,
       isVideo: asset.isVideo,
@@ -64,7 +64,7 @@ class ViewerKindLabels extends ConsumerWidget {
       isFavorite: asset.isFavorite,
       isEdited: asset.isEdited,
       stackNames: [for (final child in stack) child.name],
-      stackIndex: asset is RemoteAsset ? stack.indexWhere((child) => child.id == asset.id) : -1,
+      stackIndex: stack.indexWhere(asset.refersToSameAsset),
     );
 
     final style = context.textTheme.labelSmall?.copyWith(

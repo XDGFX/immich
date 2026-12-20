@@ -24,7 +24,10 @@ ProviderListenable<bool> personalSettingProvider(PersonalSetting setting) =>
     personalSettingsProvider.select((settings) => settings[setting]);
 
 /// The settings the main timeline's query reads, for the main timeline to be built afresh when one changes.
-final ProviderListenable<(bool, bool)> mainTimelineQuerySettings = personalSettingsProvider.select(
-  (settings) =>
-      (settings[PersonalSetting.lightroomExportsInTimeline], settings[PersonalSetting.lightroomExportsAtShotTime]),
+final ProviderListenable<(bool, bool, bool)> mainTimelineQuerySettings = personalSettingsProvider.select(
+  (settings) => (
+    settings[PersonalSetting.lightroomExportsInTimeline],
+    settings[PersonalSetting.lightroomExportsAtShotTime],
+    settings[PersonalSetting.stackRawWithJpg],
+  ),
 );
