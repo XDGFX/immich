@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_grain.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 
 class BaseBottomSheet extends ConsumerStatefulWidget {
@@ -77,33 +79,45 @@ class _BaseDraggableScrollableSheetState extends ConsumerState<BaseBottomSheet> 
         return Card(
           color: widget.backgroundColor ?? context.colorScheme.surfaceContainer,
           elevation: 3.0,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            side: BorderSide(
+              color: context.colorScheme.outlineVariant.withValues(alpha: kFloatingSurfaceBorderOpacity),
+              width: kFloatingSurfaceBorderWidth,
+            ),
+          ),
           margin: EdgeInsets.zero,
-          child: Column(
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
             children: [
-              Expanded(
-                child: CustomScrollView(
-                  controller: scrollController,
-                  slivers: [
-                    const SliverToBoxAdapter(child: _DragHandle()),
-                    if (widget.actions.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: Column(
-                          children: [
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: widget.actions),
+              const Positioned.fill(child: SurfaceGrain()),
+              Column(
+                children: [
+                  Expanded(
+                    child: CustomScrollView(
+                      controller: scrollController,
+                      slivers: [
+                        const SliverToBoxAdapter(child: _DragHandle()),
+                        if (widget.actions.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Column(
+                              children: [
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: widget.actions),
+                                ),
+                                const Divider(indent: 16, endIndent: 16),
+                                const SizedBox(height: 16),
+                              ],
                             ),
-                            const Divider(indent: 16, endIndent: 16),
-                            const SizedBox(height: 16),
-                          ],
-                        ),
-                      ),
-                    if (widget.slivers != null) ...widget.slivers!,
-                  ],
-                ),
+                          ),
+                        if (widget.slivers != null) ...widget.slivers!,
+                      ],
+                    ),
+                  ),
+                  if (widget.footer != null) widget.footer!,
+                ],
               ),
-              if (widget.footer != null) widget.footer!,
             ],
           ),
         );
