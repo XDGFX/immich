@@ -62,3 +62,6 @@ const double kFocusEdgeNeutralOpacity = 0.12;
 
 /// How long that edge takes to fade in on focus and out on blur.
 const Duration kFocusEdgeFadeDuration = Duration(milliseconds: 200);
+
+/// How long the tab bar takes to slide away when selection starts, and back when it ends.
+const Duration kTabBarHideDuration = Duration(milliseconds: 220);

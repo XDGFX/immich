@@ -11,6 +11,7 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:immich_mobile/presentation/widgets/export_arrival/export_arrival.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
@@ -206,15 +207,28 @@ class _BottomNavigationBarState extends ConsumerState<_BottomNavigationBar> {
   Widget build(BuildContext context) {
     final isScreenLandscape = context.orientation == Orientation.landscape;
 
-    if (isScreenLandscape || hideNavigationBar) {
+    if (isScreenLandscape) {
       return const SizedBox.shrink();
     }
 
-    return FloatingTabBar(
-      selectedIndex: widget.tabsRouter.activeIndex,
-      detachedIndex: kSearchTabIndex,
-      onDestinationSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
-      destinations: widget.destinations,
+    return AnimatedSwitcher(
+      duration: kTabBarHideDuration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => SizeTransition(
+        sizeFactor: animation,
+        alignment: Alignment.topCenter,
+        child: FadeTransition(opacity: animation, child: child),
+      ),
+      child: hideNavigationBar
+          ? const SizedBox(key: ValueKey(false), width: double.infinity)
+          : FloatingTabBar(
+              key: const ValueKey(true),
+              selectedIndex: widget.tabsRouter.activeIndex,
+              detachedIndex: kSearchTabIndex,
+              onDestinationSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
+              destinations: widget.destinations,
+            ),
     );
   }
 }
