@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/partner_detail_bottom_sheet.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
@@ -92,9 +93,13 @@ class _InfoBoxState extends ConsumerState<_InfoBox> {
         child: Padding(
           padding: const EdgeInsets.only(left: 8.0, right: 8.0, top: 16.0),
           child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: context.colorScheme.onSurface.withAlpha(10), width: 1),
-              borderRadius: const BorderRadius.all(Radius.circular(20)),
+            decoration: ShapeDecoration(
+              shape: context.grained(
+                RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(20)),
+                  side: BorderSide(color: context.colorScheme.onSurface.withAlpha(10), width: 1),
+                ),
+              ),
               gradient: LinearGradient(
                 colors: [context.colorScheme.primary.withAlpha(10), context.colorScheme.primary.withAlpha(15)],
                 begin: Alignment.topCenter,

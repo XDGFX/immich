@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/asset_viewer/download.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 
@@ -26,9 +27,11 @@ class DownloadStatusFloatingButton extends ConsumerWidget {
             textColor: context.colorScheme.onPrimary,
             backgroundColor: context.colorScheme.primary,
             child: FloatingActionButton(
-              shape: RoundedRectangleBorder(
-                borderRadius: const BorderRadius.all(Radius.circular(20)),
-                side: BorderSide(color: context.colorScheme.outlineVariant, width: 1),
+              shape: context.grained(
+                RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(20)),
+                  side: BorderSide(color: context.colorScheme.outlineVariant, width: 1),
+                ),
               ),
               backgroundColor: context.isDarkTheme
                   ? context.colorScheme.surfaceContainer

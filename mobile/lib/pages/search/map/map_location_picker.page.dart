@@ -8,6 +8,7 @@ import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/maplibrecontroller_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/utils/map_utils.dart';
 import 'package:immich_mobile/widgets/map/map_theme_override.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -105,7 +106,7 @@ class _AppBar extends StatelessWidget implements PreferredSizeWidget {
         alignment: Alignment.centerLeft,
         child: ElevatedButton(
           onPressed: onClose,
-          style: ElevatedButton.styleFrom(shape: const CircleBorder()),
+          style: ElevatedButton.styleFrom(shape: context.grained(const CircleBorder())),
           child: const Icon(Icons.arrow_back_ios_new_rounded),
         ),
       ),

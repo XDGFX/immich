@@ -5,6 +5,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/utils/bytes_units.dart';
@@ -208,9 +209,11 @@ class _UploadDetailPageState extends ConsumerState<UploadDetailPage> {
     return Card(
       elevation: 0,
       color: context.colorScheme.tertiaryContainer.withValues(alpha: 0.5),
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        side: BorderSide(color: context.colorScheme.tertiary.withValues(alpha: 0.3), width: 1),
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(12)),
+          side: BorderSide(color: context.colorScheme.tertiary.withValues(alpha: 0.3), width: 1),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -285,13 +288,15 @@ class _UploadDetailPageState extends ConsumerState<UploadDetailPage> {
       color: isFailed
           ? context.colorScheme.errorContainer
           : context.colorScheme.primaryContainer.withValues(alpha: 0.5),
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        side: BorderSide(
-          color: isFailed
-              ? context.colorScheme.error.withValues(alpha: 0.3)
-              : context.colorScheme.primary.withValues(alpha: 0.3),
-          width: 1,
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(12)),
+          side: BorderSide(
+            color: isFailed
+                ? context.colorScheme.error.withValues(alpha: 0.3)
+                : context.colorScheme.primary.withValues(alpha: 0.3),
+            width: 1,
+          ),
         ),
       ),
       child: InkWell(
@@ -369,9 +374,11 @@ class _UploadDetailPageState extends ConsumerState<UploadDetailPage> {
     return Card(
       elevation: 0,
       color: context.colorScheme.errorContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        side: BorderSide(color: context.colorScheme.error.withValues(alpha: 0.3), width: 1),
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(12)),
+          side: BorderSide(color: context.colorScheme.error.withValues(alpha: 0.3), width: 1),
+        ),
       ),
       child: InkWell(
         onTap: () => _showFileDetailDialog(context, item),
@@ -416,9 +423,15 @@ class _UploadDetailPageState extends ConsumerState<UploadDetailPage> {
     return Card(
       elevation: 0,
       color: context.colorScheme.surfaceContainerLow.withValues(alpha: 0.5),
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        side: BorderSide(color: context.colorScheme.outline.withValues(alpha: 0.1), width: 1, style: BorderStyle.solid),
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(12)),
+          side: BorderSide(
+            color: context.colorScheme.outline.withValues(alpha: 0.1),
+            width: 1,
+            style: BorderStyle.solid,
+          ),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -546,9 +559,11 @@ class FileDetailDialog extends ConsumerWidget {
     return AlertDialog(
       insetPadding: const EdgeInsets.all(20),
       backgroundColor: context.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
-        side: BorderSide(color: context.colorScheme.outline.withValues(alpha: 0.2), width: 1),
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(16)),
+          side: BorderSide(color: context.colorScheme.outline.withValues(alpha: 0.2), width: 1),
+        ),
       ),
       title: Row(
         children: [
@@ -626,10 +641,14 @@ class FileDetailDialog extends ConsumerWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: context.colorScheme.surfaceContainer,
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        border: Border.all(color: context.colorScheme.outline.withValues(alpha: 0.1), width: 1),
+        shape: context.grained(
+          RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(12)),
+            side: BorderSide(color: context.colorScheme.outline.withValues(alpha: 0.1), width: 1),
+          ),
+        ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
     );

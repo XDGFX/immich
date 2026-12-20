@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/services/localization.service.dart';
 import 'package:immich_mobile/widgets/common/search_field.dart';
 
@@ -235,10 +236,14 @@ class _LanguageItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 8.0),
       child: DecoratedBox(
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: context.colorScheme.surfaceContainerLowest.withValues(alpha: .6),
-          borderRadius: const BorderRadius.all(Radius.circular(16.0)),
-          border: Border.all(color: context.colorScheme.outlineVariant.withValues(alpha: .4), width: 1.0),
+          shape: context.grained(
+            RoundedRectangleBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+              side: BorderSide(color: context.colorScheme.outlineVariant.withValues(alpha: .4), width: 1.0),
+            ),
+          ),
         ),
         child: ListTile(
           title: Text(

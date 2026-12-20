@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class SearchDropdown<T> extends StatelessWidget {
   const SearchDropdown({
@@ -24,9 +25,9 @@ class SearchDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final maxMenuHeight = mediaQuery.size.height * 0.5 - mediaQuery.viewPadding.bottom;
-    const menuStyle = MenuStyle(
+    final menuStyle = MenuStyle(
       shape: WidgetStatePropertyAll<OutlinedBorder>(
-        RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+        context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15)))),
       ),
     );
 

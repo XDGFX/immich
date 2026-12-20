@@ -17,6 +17,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/models/auth/login_response.model.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/feature_message.provider.dart';
@@ -239,7 +240,7 @@ class LoginForm extends HookConsumerWidget {
           context: context,
           builder: (BuildContext context) {
             return AlertDialog(
-              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+              shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
               elevation: 5,
               title: Text(
                 context.t.manage_media_access_title,

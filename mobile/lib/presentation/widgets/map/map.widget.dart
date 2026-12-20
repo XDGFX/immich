@@ -15,6 +15,7 @@ import 'package:immich_mobile/presentation/widgets/bottom_sheet/base_bottom_shee
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/map_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/map/map.state.dart';
 import 'package:immich_mobile/presentation/widgets/map/map_utils.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_mobile/utils/async_mutex.dart';
 import 'package:immich_mobile/utils/debounce.dart';
@@ -296,7 +297,7 @@ class _DynamicBottomButtons extends StatelessWidget {
                 const Spacer(),
                 ElevatedButton(
                   onPressed: onZoomToLocation,
-                  style: ElevatedButton.styleFrom(shape: const CircleBorder()),
+                  style: ElevatedButton.styleFrom(shape: context.grained(const CircleBorder())),
                   child: const Icon(Icons.my_location),
                 ),
               ],
@@ -332,7 +333,7 @@ class _AttributionButtonState extends State<_AttributionButton> {
         children: [
           ElevatedButton(
             onPressed: () => setState(() => _expanded = !_expanded),
-            style: ElevatedButton.styleFrom(shape: const CircleBorder()),
+            style: ElevatedButton.styleFrom(shape: context.grained(const CircleBorder())),
             child: const Icon(Icons.info_outline),
           ),
           AnimatedSwitcher(
@@ -343,7 +344,7 @@ class _AttributionButtonState extends State<_AttributionButton> {
                     key: const ValueKey('attribution'),
                     color: context.colorScheme.surfaceContainerLow,
                     elevation: 1,
-                    shape: const StadiumBorder(),
+                    shape: context.grained(const StadiumBorder()),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: context.width / 2),
                       child: TextButton(

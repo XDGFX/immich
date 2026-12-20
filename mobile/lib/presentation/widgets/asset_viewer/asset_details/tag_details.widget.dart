@@ -11,6 +11,7 @@ import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/tag.action.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -98,7 +99,7 @@ class _TagDetailsState extends ConsumerState<TagDetails> {
               ),
               labelStyle: context.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w300),
               backgroundColor: tagBackground,
-              shape: const StadiumBorder(),
+              shape: context.grained(const StadiumBorder()),
               side: BorderSide(color: tagBorder),
               deleteIcon: Icon(Icons.close, size: 16, color: tagText),
               onDeleted: switch (UntagAction(source: .viewer, tagId: tag.id).create(context, ref)) {

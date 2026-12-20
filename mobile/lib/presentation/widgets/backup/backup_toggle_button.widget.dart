@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 
@@ -102,8 +103,10 @@ class BackupToggleButtonState extends ConsumerState<BackupToggleButton> with Sin
           ),
           child: Container(
             margin: const EdgeInsets.all(1.5),
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.all(Radius.circular(18.5)),
+            decoration: ShapeDecoration(
+              shape: context.grained(
+                const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18.5))),
+              ),
               color: context.colorScheme.surfaceContainerLow,
             ),
             child: Padding(

@@ -8,6 +8,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/feature_message/feature_message_placeholder.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 Future<void> showFeatureMessageDialog(BuildContext context) {
   return showGeneralDialog<void>(
@@ -76,7 +77,7 @@ class _FeatureMessageDialogState extends State<_FeatureMessageDialog> with Singl
       insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 64),
       clipBehavior: Clip.antiAlias,
       backgroundColor: context.isDarkTheme ? context.colorScheme.surfaceContainerLow : Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(_radius))),
+      shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(_radius)))),
       child: AnimatedBuilder(
         animation: _borderController,
         builder: (context, child) => CustomPaint(

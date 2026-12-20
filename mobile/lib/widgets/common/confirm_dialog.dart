@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class ConfirmDialog extends StatelessWidget {
   final Function? onOk;
@@ -19,7 +20,7 @@ class ConfirmDialog extends StatelessWidget {
     }
 
     return AlertDialog(
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+      shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
       title: Text(title),
       content: Text(content),
       actions: [

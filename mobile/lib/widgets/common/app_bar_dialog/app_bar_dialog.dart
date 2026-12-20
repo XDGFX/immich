@@ -8,6 +8,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_disk_info.model.dart';
 import 'package:immich_mobile/pages/common/settings.page.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_server.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
@@ -285,7 +286,7 @@ class ImmichAppBarDialog extends HookConsumerWidget {
           right: horizontalPadding,
           bottom: isHorizontal ? 20 : 100,
         ),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+        shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20)))),
         child: SizedBox(
           child: SingleChildScrollView(
             child: Column(
@@ -293,9 +294,11 @@ class ImmichAppBarDialog extends HookConsumerWidget {
               children: [
                 Container(padding: const EdgeInsets.symmetric(horizontal: 8), child: buildTopRow()),
                 Container(
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: context.colorScheme.surface,
-                    borderRadius: const BorderRadius.all(Radius.circular(10)),
+                    shape: context.grained(
+                      const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+                    ),
                   ),
                   margin: const EdgeInsets.only(left: 12, right: 12, bottom: 8),
                   child: Column(

@@ -11,6 +11,7 @@ import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/backup/backup_toggle_button.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_album.provider.dart';
@@ -371,9 +372,11 @@ class _BackupAlbumSelectionCard extends ConsumerWidget {
     }
 
     return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(20)),
-        side: BorderSide(color: context.colorScheme.outlineVariant, width: 1),
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(20)),
+          side: BorderSide(color: context.colorScheme.outlineVariant, width: 1),
+        ),
       ),
       elevation: 0,
       borderOnForeground: false,
@@ -455,9 +458,11 @@ class _RemainderCard extends ConsumerWidget {
     final syncStatus = ref.watch(syncStatusProvider);
 
     return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(20)),
-        side: BorderSide(color: context.colorScheme.outlineVariant, width: 1),
+      shape: context.grained(
+        RoundedRectangleBorder(
+          borderRadius: const BorderRadius.all(Radius.circular(20)),
+          side: BorderSide(color: context.colorScheme.outlineVariant, width: 1),
+        ),
       ),
       elevation: 0,
       borderOnForeground: false,

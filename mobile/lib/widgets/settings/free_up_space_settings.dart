@@ -10,6 +10,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/cleanup.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
@@ -270,10 +271,14 @@ class _FreeUpSpaceSettingsState extends ConsumerState<FreeUpSpaceSettings> {
               padding: const EdgeInsets.all(16.0),
               child: Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: context.colorScheme.surfaceContainerLow,
-                  borderRadius: const BorderRadius.all(Radius.circular(12)),
-                  border: Border.all(color: context.primaryColor.withValues(alpha: 0.25)),
+                  shape: context.grained(
+                    RoundedRectangleBorder(
+                      borderRadius: const BorderRadius.all(Radius.circular(12)),
+                      side: BorderSide(color: context.primaryColor.withValues(alpha: 0.25)),
+                    ),
+                  ),
                 ),
                 child: Text(context.t.free_up_space_description, style: context.textTheme.bodyMedium),
               ),
@@ -284,13 +289,15 @@ class _FreeUpSpaceSettingsState extends ConsumerState<FreeUpSpaceSettings> {
               padding: const EdgeInsets.symmetric(horizontal: 12.0),
               child: Card(
                 elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: const BorderRadius.all(Radius.circular(12)),
-                  side: BorderSide(
-                    color: hasKeepSettings
-                        ? context.colorScheme.primary.withValues(alpha: 0.5)
-                        : context.colorScheme.outlineVariant,
-                    width: hasKeepSettings ? 1.5 : 1,
+                shape: context.grained(
+                  RoundedRectangleBorder(
+                    borderRadius: const BorderRadius.all(Radius.circular(12)),
+                    side: BorderSide(
+                      color: hasKeepSettings
+                          ? context.colorScheme.primary.withValues(alpha: 0.5)
+                          : context.colorScheme.outlineVariant,
+                      width: hasKeepSettings ? 1.5 : 1,
+                    ),
                   ),
                 ),
                 color: hasKeepSettings
@@ -752,7 +759,7 @@ class _DatePresetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: isSelected ? context.colorScheme.primaryContainer.withAlpha(100) : context.colorScheme.surfaceContainer,
-      borderRadius: const BorderRadius.all(Radius.circular(12)),
+      shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
       child: InkWell(
         onTap: onTap,
         borderRadius: const BorderRadius.all(Radius.circular(12)),

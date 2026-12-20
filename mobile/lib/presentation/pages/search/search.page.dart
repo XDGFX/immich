@@ -19,6 +19,7 @@ import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_s
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/quick_date_picker.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
@@ -544,7 +545,9 @@ class SearchPage extends HookConsumerWidget {
                   style: MenuStyle(
                     elevation: const WidgetStatePropertyAll(1),
                     shape: WidgetStateProperty.all(
-                      const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+                      context.grained(
+                        const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+                      ),
                     ),
                     padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
                   ),
@@ -857,8 +860,8 @@ class _SearchSuggestions extends StatelessWidget {
             child: SizedBox.square(
               dimension: 96,
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                decoration: ShapeDecoration(
+                  shape: context.grained(const CircleBorder()),
                   color: context.colorScheme.primary.withValues(alpha: 0.08),
                 ),
                 child: Icon(Icons.image_search_rounded, size: 44, color: context.colorScheme.primary),
@@ -881,9 +884,13 @@ class _QuickLinkList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: const BorderRadius.all(Radius.circular(20)),
-        border: Border.all(color: context.colorScheme.outline.withAlpha(10), width: 1),
+      decoration: ShapeDecoration(
+        shape: context.grained(
+          RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(20)),
+            side: BorderSide(color: context.colorScheme.outline.withAlpha(10), width: 1),
+          ),
+        ),
         gradient: LinearGradient(
           colors: [
             context.colorScheme.primary.withAlpha(10),

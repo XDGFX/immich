@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class AlbumActionFilledButton extends StatelessWidget {
   final VoidCallback? onPressed;
@@ -15,7 +16,7 @@ class AlbumActionFilledButton extends StatelessWidget {
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+          shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20)))),
           side: BorderSide(color: context.colorScheme.surfaceContainerHighest, width: 1),
           backgroundColor: context.colorScheme.surfaceContainerHigh,
         ),
