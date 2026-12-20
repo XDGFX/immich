@@ -13,6 +13,9 @@ class LocalAsset extends BaseAsset {
   final double? latitude;
   final double? longitude;
 
+  /// The app that wrote the file, from its metadata: empty for none, null when not read.
+  final String? software;
+
   const LocalAsset({
     required this.id,
     String? remoteId,
@@ -31,6 +34,7 @@ class LocalAsset extends BaseAsset {
     this.adjustmentTime,
     this.latitude,
     this.longitude,
+    this.software,
     required super.isEdited,
   }) : remoteAssetId = remoteId;
 
@@ -68,6 +72,7 @@ class LocalAsset extends BaseAsset {
    adjustmentTime: $adjustmentTime,
    latitude: ${latitude ?? "<NA>"},
    longitude: ${longitude ?? "<NA>"},
+   software: ${software ?? "<NA>"},
  }''';
   }
 
@@ -87,7 +92,8 @@ class LocalAsset extends BaseAsset {
         playbackStyle == other.playbackStyle &&
         adjustmentTime == other.adjustmentTime &&
         latitude == other.latitude &&
-        longitude == other.longitude;
+        longitude == other.longitude &&
+        software == other.software;
   }
 
   @override
@@ -99,7 +105,8 @@ class LocalAsset extends BaseAsset {
       playbackStyle.hashCode ^
       adjustmentTime.hashCode ^
       latitude.hashCode ^
-      longitude.hashCode;
+      longitude.hashCode ^
+      software.hashCode;
 
   LocalAsset copyWith({
     String? id,
@@ -119,6 +126,7 @@ class LocalAsset extends BaseAsset {
     DateTime? adjustmentTime,
     double? latitude,
     double? longitude,
+    String? software,
     bool? isEdited,
   }) {
     return LocalAsset(
@@ -140,6 +148,7 @@ class LocalAsset extends BaseAsset {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       isEdited: isEdited ?? this.isEdited,
+      software: software ?? this.software,
     );
   }
 }

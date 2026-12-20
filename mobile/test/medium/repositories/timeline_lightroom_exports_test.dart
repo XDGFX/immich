@@ -110,7 +110,12 @@ void main() {
       String album = lightroomExportAlbumName,
     }) async {
       final localAlbum = await ctx.newLocalAlbum(name: album, backupSelection: album == 'Camera' ? .selected : .none);
-      final file = await ctx.newLocalAsset(name: name, createdAt: createdAt, checksumOption: const Option.none());
+      final file = await ctx.newLocalAsset(
+        name: name,
+        createdAt: createdAt,
+        checksumOption: const Option.none(),
+        software: album == lightroomExportAlbumName ? 'Adobe Lightroom 9.4.3 (Android)' : null,
+      );
       await ctx.newLocalAlbumAsset(albumId: localAlbum.id, assetId: file.id);
       return file.id;
     }

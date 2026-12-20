@@ -1,6 +1,5 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/export_arrival.dart';
 import 'package:immich_mobile/infrastructure/repositories/lightroom_album_files.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
@@ -39,9 +38,7 @@ class ExportArrivalsNotifier extends StateNotifier<ExportArrivals> {
     final after = await repository.lightroomAlbumFiles();
 
     final arrived = justArrivedExports(
-      after.map(
-        (file) => (id: file.id, name: file.name, albumNames: const [lightroomExportAlbumName], addedAt: file.updatedAt),
-      ),
+      after.map((file) => (id: file.id, name: file.name, software: file.software, addedAt: file.updatedAt)),
       known: known,
       now: DateTime.now(),
     );

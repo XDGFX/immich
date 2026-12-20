@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/utils/lightroom_export_time.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
 
 // The camera's own files of a shot, as merged_asset.drift matches them.
@@ -19,14 +20,11 @@ extension LightroomExportShot on TimelineRepository {
     }
 
     final db = attachedDatabase;
-    final albumQuery =
-        db.localAlbumAssetEntity.selectOnly().join([
-            innerJoin(db.localAlbumEntity, db.localAlbumEntity.id.equalsExp(db.localAlbumAssetEntity.albumId)),
-          ])
-          ..addColumns([db.localAlbumEntity.name])
-          ..where(db.localAlbumAssetEntity.assetId.equals(asset.id));
-    final albumNames = await albumQuery.map((row) => row.read(db.localAlbumEntity.name)!).get();
-    if (!isLightroomExportIn(asset.name, albumNames)) {
+    final softwareQuery = db.localAssetEntity.selectOnly()
+      ..addColumns([db.localAssetEntity.software])
+      ..where(db.localAssetEntity.id.equals(asset.id));
+    final software = await softwareQuery.map((row) => row.read(db.localAssetEntity.software)).getSingleOrNull();
+    if (!isLightroomExport(name: asset.name, software: software)) {
       return null;
     }
 
@@ -51,7 +49,7 @@ extension LightroomExportShot on TimelineRepository {
     final phoneFile = onPhone.firstWhereOrNull((row) => _isShotOriginal(row.name, key));
     return lightroomExportShotTime(
       asset.name,
-      albumNames: albumNames,
+      software: software,
       onServer: serverFile == null ? null : (createdAt: serverFile.createdAt, localDateTime: serverFile.localDateTime),
       onPhone: phoneFile == null ? null : (createdAt: phoneFile.createdAt, localDateTime: null),
     );

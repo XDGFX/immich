@@ -54,6 +54,7 @@ class HashService {
     try {
       // Migrate hashes from cloud ID to local ID so we don't have to re-hash them
       await _localAssetRepository.reconcileHashesFromCloudId();
+      await _readUnreadSoftware();
 
       // Sorted by backupSelection followed by isCloud
       final localAlbums = await _localAlbumRepository.getBackupAlbums();
@@ -93,6 +94,19 @@ class HashService {
 
     stopwatch.stop();
     _log.info("Hashing took - ${stopwatch.elapsedMilliseconds}ms");
+  }
+
+  /// Reads the software of the photos that were on the phone before sync started reading it. A file gone from the
+  /// device is stored with none, so that it is not asked for again.
+  Future<void> _readUnreadSoftware() async {
+    while (!isCancelled) {
+      final ids = await _localAssetRepository.getSoftwareUnread(_batchSize);
+      if (ids.isEmpty) {
+        return;
+      }
+      final read = await _nativeSyncApi.readSoftware(ids);
+      await _localAssetRepository.updateSoftware({for (final id in ids) id: read[id] ?? ''});
+    }
   }
 
   /// Processes a list of [LocalAsset]s, storing their hash and updating the assets in the DB

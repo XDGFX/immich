@@ -1,17 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
-import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/export_arrival.dart';
 
 const _export = 'PXL_20250101_153000123.RAW-02.ORIGINAL.jpg';
+const _lightroom = 'Adobe Lightroom 9.4.3 (Android)';
 final _now = DateTime.utc(2025, 1, 5, 10);
 
 DeviceFile _file(
   String id, {
   String name = _export,
-  List<String> albums = const [lightroomExportAlbumName],
+  String? software = _lightroom,
   Duration age = const Duration(minutes: 1),
-}) => (id: id, name: name, albumNames: albums, addedAt: _now.subtract(age));
+}) => (id: id, name: name, software: software, addedAt: _now.subtract(age));
 
 void main() {
   test(
@@ -49,18 +49,20 @@ void main() {
       expect(justArrivedExports([old, edge], known: {}, now: _now), ['edge']);
     });
 
-    test('ignores a file that is not an export', () {
+    test('finds an export Lightroom saved under another name', () {
+      final cover = _file('cover', name: 'PXL_20250101_153000123.RAW-02.ORIGINAL.COVER.jpg');
+
+      expect(justArrivedExports([cover], known: {}, now: _now), ['cover']);
+    });
+
+    test('ignores a file Lightroom did not write, and its RAW copies', () {
       final files = [
-        _file('cover', name: 'PXL_20250101_153000123.RAW-01.COVER.jpg'),
+        _file('camera', name: 'PXL_20250101_153000123.RAW-01.jpg', software: 'HDR+ 1.0.888945374zd'),
+        _file('unread', software: null),
         _file('raw', name: 'PXL_20250101_153000123.RAW-02.ORIGINAL.dng'),
-        _file('other', name: 'IMG_0001.jpg'),
       ];
 
       expect(justArrivedExports(files, known: {}, now: _now), isEmpty);
-    });
-
-    test('ignores an export\'s name outside Lightroom\'s album', () {
-      expect(justArrivedExports([_file('elsewhere', albums: ['Camera'])], known: {}, now: _now), isEmpty);
     });
   });
 

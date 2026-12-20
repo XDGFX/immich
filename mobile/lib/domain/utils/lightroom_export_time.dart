@@ -1,5 +1,4 @@
-import 'package:immich_mobile/domain/services/local_sync.service.dart';
-import 'package:immich_mobile/domain/utils/photo_name.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 
 /// How far from the time in an export's name its shot's own files are looked for; merged_asset.drift uses the same.
 const shotFileWindow = Duration(minutes: 10);
@@ -17,10 +16,6 @@ DateTime? pixelNameInstant(String name) {
   return instant.month == month && instant.day == day ? instant : null;
 }
 
-/// Whether [name], in the device albums [albumNames], is a file Lightroom exported from a Pixel RAW.
-bool isLightroomExportIn(String name, Iterable<String> albumNames) =>
-    albumNames.contains(lightroomExportAlbumName) && classifyPhotoName(name).isLightroomExport;
-
 /// One of the camera's own files of a shot: when it was taken, and the wall clock there when the server has read it.
 typedef ShotFile = ({DateTime createdAt, DateTime? localDateTime});
 
@@ -28,14 +23,14 @@ typedef ShotFile = ({DateTime createdAt, DateTime? localDateTime});
 ///
 /// The server's copy of the shot ([onServer]) knows the wall clock where it was taken; failing that, a copy on the
 /// phone ([onPhone]) or the name give the instant, shown in the phone's zone as for any file on the phone. Null when
-/// [name] in [albumNames] is not a Lightroom export, or nothing dates it.
+/// the file is not a Lightroom export, or nothing dates it.
 (DateTime, Duration)? lightroomExportShotTime(
   String name, {
-  required Iterable<String> albumNames,
+  required String? software,
   ShotFile? onServer,
   ShotFile? onPhone,
 }) {
-  if (!isLightroomExportIn(name, albumNames)) {
+  if (!isLightroomExport(name: name, software: software)) {
     return null;
   }
 

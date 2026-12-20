@@ -40,6 +40,9 @@ class LocalAssetEntity extends Table with DriftDefaultsMixin, AssetEntityMixin {
   /// Set by backup when the server does not accept the name the asset uploads with
   BoolColumn get unsupported => boolean().withDefault(const Constant(false))();
 
+  /// The app that wrote the file, as PlatformAsset.software; null until it is read
+  TextColumn get software => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -64,5 +67,6 @@ extension LocalAssetEntityDataDomainExtension on LocalAssetEntityData {
     longitude: longitude,
     cloudId: iCloudId,
     isEdited: false,
+    software: software,
   );
 }

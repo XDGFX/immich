@@ -89,6 +89,7 @@ class RepositoryMocks {
     when(localAsset.reconcileHashesFromCloudId).thenAnswer((_) async => {});
     when(localAsset.updateHashes).thenAnswer((_) async => {});
     when(localAsset.deleteAssets).thenAnswer((_) async => {});
+    when(() => localAsset.repo.getSoftwareUnread(any())).thenAnswer((_) async => []);
   }
 
   void _stubNativeSyncApi() {

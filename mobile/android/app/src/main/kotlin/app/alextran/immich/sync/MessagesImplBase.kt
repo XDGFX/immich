@@ -206,6 +206,7 @@ open class NativeSyncApiImplBase(context: Context) : ImmichPlugin(), ActivityAwa
             0L,
             isFavorite,
             playbackStyle = playbackStyle,
+            software = if (rawMediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) softwareOf(path) else "",
           )
           yield(AssetResult.ValidAsset(asset, bucketId))
         }
@@ -548,5 +549,23 @@ open class NativeSyncApiImplBase(context: Context) : ImmichPlugin(), ActivityAwa
   @Suppress("unused", "UNUSED_PARAMETER")
   fun getCloudIdForAssetIds(assetIds: List<String>): List<CloudIdResult> {
     return emptyList()
+  }
+
+  fun readSoftware(assetIds: List<String>): Map<String, String> {
+    if (assetIds.isEmpty()) {
+      return emptyMap()
+    }
+    val selection = "${MediaStore.MediaColumns._ID} IN (${assetIds.joinToString(",") { "?" }})"
+    val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA)
+    val software = HashMap<String, String>()
+    getCursor(MediaStore.VOLUME_EXTERNAL, selection, assetIds.toTypedArray(), projection)?.use { c ->
+      val idColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+      val dataColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
+      while (c.moveToNext()) {
+        val path = c.getStringOrNull(dataColumn) ?: continue
+        software[c.getLong(idColumn).toString()] = softwareOf(path)
+      }
+    }
+    return software
   }
 }

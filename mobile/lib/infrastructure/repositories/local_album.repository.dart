@@ -11,8 +11,10 @@ import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.drift.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.drift.dart';
+import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/utils/datetime_helpers.dart';
 
 enum SortLocalAlbumsBy { id, backupSelection, isIosSharedAlbum, name, assetCount, newestAsset }
@@ -282,8 +284,31 @@ class LocalAlbumRepository extends DatabaseAccessor<Drift> with $LocalAlbumRepos
     });
   }
 
-  Future<void> Function(Iterable<LocalAsset>) get _upsertAssets =>
-      CurrentPlatform.isIOS ? _upsertAssetsDarwin : _upsertAssetsAndroid;
+  Future<void> _upsertAssets(Iterable<LocalAsset> localAssets) async {
+    final arrivals = await _heartedOnArrival(localAssets);
+    final assets = localAssets.map((asset) => arrivals.contains(asset.id) ? asset.copyWith(isFavorite: true) : asset);
+    return CurrentPlatform.isIOS ? _upsertAssetsDarwin(assets) : _upsertAssetsAndroid(assets);
+  }
+
+  /// The ids among [localAssets] that the app hearts: [heartsOnArrival], and not yet in the database, so that a file
+  /// is hearted once and a heart taken off is never put back.
+  Future<Set<String>> _heartedOnArrival(Iterable<LocalAsset> localAssets) async {
+    final settings = PersonalSettingsRepository.current;
+    final candidates = {
+      for (final asset in localAssets)
+        if (heartsOnArrival(asset, settings)) asset.id,
+    };
+    for (final slice in candidates.toList().slices(kDriftMaxChunk)) {
+      final known =
+          await (_db.localAssetEntity.selectOnly()
+                ..addColumns([_db.localAssetEntity.id])
+                ..where(_db.localAssetEntity.id.isIn(slice)))
+              .map((row) => row.read(_db.localAssetEntity.id)!)
+              .get();
+      candidates.removeAll(known);
+    }
+    return candidates;
+  }
 
   Future<void> _upsertAssetsDarwin(Iterable<LocalAsset> localAssets) async {
     if (localAssets.isEmpty) {
@@ -355,6 +380,7 @@ class LocalAlbumRepository extends DatabaseAccessor<Drift> with $LocalAlbumRepos
           isFavorite: Value(asset.isFavorite),
           playbackStyle: Value(asset.playbackStyle),
           groupDate: Value(timelineGroupDate(asset.createdAt.toLocal())),
+          software: Value(asset.software),
         );
         batch.insert<$LocalAssetEntityTable, LocalAssetEntityData>(
           _db.localAssetEntity,
