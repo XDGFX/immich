@@ -29,7 +29,7 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
-          shotStacks: true,
+          stackRawWithJpg: true,
           rawExtensions: const [],
         )
         .get();
@@ -38,7 +38,7 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
-          shotStacks: true,
+          stackRawWithJpg: true,
           rawExtensions: const [],
           limit: Limit(1000, 0),
         )
@@ -73,7 +73,7 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
-          shotStacks: true,
+          stackRawWithJpg: true,
           rawExtensions: const [],
         )
         .get();

@@ -56,7 +56,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           groupBy: groupBy.index,
           exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
           exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
-          shotStacks: settings[PersonalSetting.phoneShotStacks],
+          stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
           rawExtensions: rawExtensions.toList(),
         )
         .map((row) {
@@ -69,13 +69,13 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
   Future<List<BaseAsset>> _getMainBucketAssets(List<String> userIds, {required int offset, required int count}) =>
       _mergedAssets(userIds, limit: Limit(count, offset));
 
-  /// The phone-side stack [tile] stands for in the main timeline until a server stack holds its files: the JPG of its
-  /// Pixel RAW+JPEG shot, then the RAW the timeline hides behind it. Empty for any other tile.
+  /// The phone-side stack of [tile] until a server stack holds its files: the JPG of its Pixel RAW+JPEG shot and the
+  /// RAW the main timeline hides behind it, [tile] first as a server stack lists its tile first. Empty for any other.
   Future<List<BaseAsset>> phoneShotStack(List<String> userIds, BaseAsset tile) async {
     final shot = shotKey(tile.name);
     if (shot == null ||
         (tile is RemoteAsset && tile.stackId != null) ||
-        !PersonalSettingsRepository.current[PersonalSetting.phoneShotStacks]) {
+        !PersonalSettingsRepository.current[PersonalSetting.stackRawWithJpg]) {
       return const [];
     }
 
@@ -86,7 +86,8 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     final top = tiles.firstWhereOrNull((asset) => asset.name.startsWith('$shot.RAW-01.'));
     final raws = tiles.where((asset) => isRawName(asset.name)).toList();
     final stack = top == null || raws.isEmpty ? const <BaseAsset>[] : [top, ...raws];
-    return stack.any(tile.refersToSameAsset) ? stack : const [];
+    final own = stack.firstWhereOrNull(tile.refersToSameAsset);
+    return own == null ? const [] : [own, ...stack.where((asset) => !identical(asset, own))];
   }
 
   Future<List<BaseAsset>> _mergedAssets(List<String> userIds, {String? shot, required Limit limit}) {
@@ -96,7 +97,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           userIds: userIds,
           exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
           exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
-          shotStacks: settings[PersonalSetting.phoneShotStacks],
+          stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
           shot: shot,
           rawExtensions: rawExtensions.toList(),
           limit: limit,

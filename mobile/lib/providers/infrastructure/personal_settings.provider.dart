@@ -28,6 +28,6 @@ final ProviderListenable<(bool, bool, bool)> mainTimelineQuerySettings = persona
   (settings) => (
     settings[PersonalSetting.lightroomExportsInTimeline],
     settings[PersonalSetting.lightroomExportsAtShotTime],
-    settings[PersonalSetting.phoneShotStacks],
+    settings[PersonalSetting.stackRawWithJpg],
   ),
 );

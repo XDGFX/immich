@@ -34,7 +34,7 @@ const List<PersonalSettingGroup> personalSettingGroups = [
       .timesWhereTaken,
       .stackStripLabels,
       .stackActions,
-      .phoneShotStacks,
+      .stackRawWithJpg,
     ],
   ),
   (
@@ -63,7 +63,7 @@ extension PersonalSettingText on PersonalSetting {
     .timesWhereTaken => 'Show times where photos were taken',
     .stackStripLabels => 'Stack strip labels',
     .stackActions => 'Stack actions',
-    .phoneShotStacks => 'Stack RAW and JPG before upload',
+    .stackRawWithJpg => 'Stack RAW and JPG',
     .fineScrubbing => 'Fine scrubbing',
     .jumpToMonth => 'Jump to month',
     .openOnTimeline => 'Open straight to the timeline',
@@ -94,9 +94,9 @@ extension PersonalSettingText on PersonalSetting {
           "Off shows every time on the phone's clock.",
     .stackStripLabels => "Each thumbnail in the viewer's stack strip says RAW, JPG or EDIT.",
     .stackActions => "The viewer's menu offers Make top photo and Delete whole shot.",
-    .phoneShotStacks =>
-      "A Pixel shot's RAW shows behind its JPG, in one tile with a stack strip, until the server stacks them. "
-          'Off shows each file on its own until then.',
+    .stackRawWithJpg =>
+      'A RAW+JPEG shot shows as one tile before it uploads, and is stacked on the server, the JPG on top, once both '
+          'files are up. Off leaves them apart until the nightly stacking.',
     .fineScrubbing => 'Dragging the scrubber away from the edge slows it, with a gauge under the date.',
     .jumpToMonth => "A calendar button in the timeline's top bar goes straight to a year and month.",
     .openOnTimeline =>

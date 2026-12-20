@@ -13,7 +13,7 @@ class StackChildrenNotifier extends AutoDisposeFamilyAsyncNotifier<List<BaseAsse
       return ref.watch(assetServiceProvider).getStack(asset);
     }
 
-    ref.watch(personalSettingProvider(PersonalSetting.phoneShotStacks));
+    ref.watch(personalSettingProvider(PersonalSetting.stackRawWithJpg));
     final timelineRepository = ref.watch(driftProvider).timelineRepository;
     final userIds = await ref.watch(timelineUsersProvider.future);
     return timelineRepository.phoneShotStack(userIds, asset);

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/data/db/main/table/remote/stack.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
@@ -57,8 +58,11 @@ void main() {
     final assets = await query.assetSource(0, 100);
     final buckets = await query.bucketSource().first;
     expect(buckets.fold(0, (count, bucket) => count + bucket.assetCount), assets.length);
-    return {for (final asset in assets) asset is RemoteAsset ? asset.id : asset.localId!};
+    return {for (final asset in assets) _id(asset)};
   }
+
+  Future<BaseAsset> tileNamed(String name) async =>
+      (await sut.main([userId], .day).assetSource(0, 100)).firstWhere((asset) => asset.name == name);
 
   group('the main timeline shows a shot as one tile', () {
     test('with both files only on the phone, its JPG', () async {
@@ -95,6 +99,17 @@ void main() {
     });
   });
 
+  test('a server stack whose primary is the RAW keeps its tile beside an unstacked JPG', () async {
+    await ctx.db.into(ctx.db.stackEntity).insert(
+      StackEntityCompanion.insert(id: 'stack', ownerId: userId, primaryAssetId: 'server-raw'),
+    );
+    await ctx.newRemoteAsset(id: 'server-raw', name: _raw, ownerId: userId, createdAt: shotAt, stackId: 'stack');
+    await ctx.newRemoteAsset(id: 'server-other', name: _export, ownerId: userId, createdAt: shotAt, stackId: 'stack');
+    final jpg = await onServer(_jpg);
+
+    expect(await tiles(), {'server-raw', jpg});
+  });
+
   test('a RAW whose JPG stays out of the timeline shows on its own', () async {
     final excluded = await ctx.newLocalAlbum(name: 'Hidden', backupSelection: .excluded);
     await onPhone(_jpg, albumId: excluded.id);
@@ -104,10 +119,10 @@ void main() {
   });
 
   test('with phone-side stacks switched off, the RAW keeps its own tile and no stack', () async {
-    await (await PersonalSettingsRepository.ensureInitialized(ctx.db)).write(PersonalSetting.phoneShotStacks, false);
+    await (await PersonalSettingsRepository.ensureInitialized(ctx.db)).write(PersonalSetting.stackRawWithJpg, false);
     final jpg = await onPhone(_jpg);
     final raw = await onPhone(_raw);
-    final tile = (await sut.main([userId], .day).assetSource(0, 100)).firstWhere((asset) => asset.name == _jpg);
+    final tile = await tileNamed(_jpg);
 
     expect(await tiles(), {jpg, raw});
     expect(await sut.phoneShotStack([userId], tile), isEmpty);
@@ -127,18 +142,30 @@ void main() {
       final raw = await onServer(_raw);
       final jpg = await onPhone(_jpg);
       await onPhone(_export, albumId: (await ctx.newLocalAlbum(name: lightroomExportAlbumName)).id);
-      final tile = (await sut.main([userId], .day).assetSource(0, 100)).firstWhere((asset) => asset.name == _jpg);
+      final tile = await tileNamed(_jpg);
 
       final stack = await sut.phoneShotStack([userId], tile);
 
-      expect([for (final asset in stack) asset is RemoteAsset ? asset.id : asset.localId], [jpg, raw]);
+      expect(stack.map(_id), [jpg, raw]);
+    });
+
+    test('opened from its RAW, lists the RAW first, as a server stack lists its tile first', () async {
+      final jpg = await onPhone(_jpg);
+      final raw = await onPhone(_raw);
+      final rawFile = (await ctx.db.select(ctx.db.localAssetEntity).get()).firstWhere((row) => row.id == raw);
+
+      final stack = await sut.phoneShotStack([userId], rawFile.toDto());
+
+      expect(stack.map(_id), [raw, jpg]);
     });
 
     test('is empty for a file with no RAW beside it', () async {
       await onPhone(_jpg);
-      final tile = (await sut.main([userId], .day).assetSource(0, 100)).single;
+      final tile = await tileNamed(_jpg);
 
       expect(await sut.phoneShotStack([userId], tile), isEmpty);
     });
   });
 }
+
+String _id(BaseAsset asset) => asset is RemoteAsset ? asset.id : asset.localId!;
