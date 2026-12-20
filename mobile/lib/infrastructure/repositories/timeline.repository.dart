@@ -13,6 +13,7 @@ import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/infrastructure/repositories/map.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
@@ -55,6 +56,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           userIds: userIds,
           groupBy: groupBy.index,
           stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
+          stackExports: settings[PersonalSetting.stackLightroomExports],
           rawExtensions: rawExtensions.toList(),
         )
         .map((row) {
@@ -67,13 +69,19 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
   Future<List<BaseAsset>> _getMainBucketAssets(List<String> userIds, {required int offset, required int count}) =>
       _mergedAssets(userIds, limit: Limit(count, offset));
 
-  /// The phone-side stack of [tile] until a server stack holds its files: the JPG of its Pixel RAW+JPEG shot and the
-  /// RAW the main timeline hides behind it, [tile] first as a server stack lists its tile first. Empty for any other.
+  /// The phone-side stack of [tile] until a server stack holds its files, [tile] first as a server stack lists its tile
+  /// first; empty for any other. With stackLightroomExports, a shot with a Lightroom export on the phone stacks under
+  /// its newest export, then older exports, the JPG and the RAW; else a Pixel RAW+JPEG shot stacks under its JPG.
   Future<List<BaseAsset>> phoneShotStack(List<String> userIds, BaseAsset tile) async {
-    final shot = shotKey(tile.name);
-    if (shot == null ||
-        (tile is RemoteAsset && tile.stackId != null) ||
-        !PersonalSettingsRepository.current[PersonalSetting.stackRawWithJpg]) {
+    if (tile is RemoteAsset && tile.stackId != null) {
+      return const [];
+    }
+    final settings = PersonalSettingsRepository.current;
+    final stackExports = settings[PersonalSetting.stackLightroomExports];
+
+    final tileSavedAt = stackExports ? (await _lightroomSavedTimes([tile]))[tile] : null;
+    final shot = tileSavedAt != null ? await _shotTakenWith(userIds, tile.createdAt) : shotKey(tile.name);
+    if (shot == null) {
       return const [];
     }
 
@@ -81,11 +89,72 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
       for (final asset in await _mergedAssets(userIds, shot: shot, limit: Limit(-1, 0)))
         if (!(asset is RemoteAsset && asset.stackId != null)) asset,
     ];
-    final top = tiles.firstWhereOrNull((asset) => asset.name.startsWith('$shot.RAW-01.'));
-    final raws = tiles.where((asset) => isRawName(asset.name)).toList();
-    final stack = top == null || raws.isEmpty ? const <BaseAsset>[] : [top, ...raws];
-    final own = stack.firstWhereOrNull(tile.refersToSameAsset);
+    final savedTimes = stackExports ? await _lightroomSavedTimes(tiles) : const <BaseAsset, DateTime>{};
+    final exports = tiles.where(savedTimes.containsKey).sortedBy((asset) => savedTimes[asset]!).reversed.toList();
+    final cameraFiles = tiles.where((asset) => !savedTimes.containsKey(asset) && shotKey(asset.name) == shot);
+    final top = cameraFiles.firstWhereOrNull((asset) => asset.name.startsWith('$shot.RAW-01.'));
+    final raws = cameraFiles.where((asset) => isRawName(asset.name)).toList();
+
+    final List<BaseAsset> stack;
+    if (exports.isNotEmpty) {
+      stack = [...exports, ?top, ...raws];
+    } else if (settings[PersonalSetting.stackRawWithJpg] && top != null && raws.isNotEmpty) {
+      stack = [top, ...raws];
+    } else {
+      stack = const [];
+    }
+    final own = stack.length < 2 ? null : stack.firstWhereOrNull(tile.refersToSameAsset);
     return own == null ? const [] : [own, ...stack.where((asset) => !identical(asset, own))];
+  }
+
+  /// When Lightroom saved each of [assets] that its phone copy says Lightroom wrote, other than its RAW copies.
+  Future<Map<BaseAsset, DateTime>> _lightroomSavedTimes(List<BaseAsset> assets) async {
+    final localIds = assets.map((asset) => asset.localId).nonNulls.toSet();
+    final checksums = assets.map((asset) => asset.checksum).nonNulls.toSet();
+    if (localIds.isEmpty && checksums.isEmpty) {
+      return const {};
+    }
+
+    final local = _db.localAssetEntity;
+    final rows =
+        await (local.select()
+              ..where((row) => (row.id.isIn(localIds) | row.checksum.isIn(checksums)) & row.software.isNotValue('')))
+            .get();
+    final savedAt = {
+      for (final row in rows)
+        if (isLightroomExport(name: row.name, software: row.software)) ...{
+          row.id: row.updatedAt,
+          ?row.checksum: row.updatedAt,
+        },
+    };
+    return {for (final asset in assets) asset: ?(savedAt[asset.localId] ?? savedAt[asset.checksum])};
+  }
+
+  /// The shot a Lightroom export taken at [takenAt] was made from: the one whose RAW has that second, as Lightroom
+  /// gives an export its RAW's capture time.
+  Future<String?> _shotTakenWith(List<String> userIds, DateTime takenAt) async {
+    final second = DateTime.fromMillisecondsSinceEpoch(takenAt.millisecondsSinceEpoch ~/ 1000 * 1000, isUtc: true);
+    final next = second.add(const Duration(seconds: 1));
+    final local = _db.localAssetEntity;
+    final remote = _db.remoteAssetEntity;
+    final names = [
+      ...await (local.selectOnly()
+            ..addColumns([local.name])
+            ..where(local.createdAt.isBiggerOrEqualValue(second) & local.createdAt.isSmallerThanValue(next)))
+          .map((row) => row.read(local.name)!)
+          .get(),
+      ...await (remote.selectOnly()
+            ..addColumns([remote.name])
+            ..where(
+              remote.ownerId.isIn(userIds) &
+                  remote.deletedAt.isNull() &
+                  remote.createdAt.isBiggerOrEqualValue(second) &
+                  remote.createdAt.isSmallerThanValue(next),
+            ))
+          .map((row) => row.read(remote.name)!)
+          .get(),
+    ];
+    return names.where(isRawName).map(shotKey).nonNulls.firstOrNull;
   }
 
   Future<List<BaseAsset>> _mergedAssets(List<String> userIds, {String? shot, required Limit limit}) {
@@ -94,6 +163,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         .mergedAsset(
           userIds: userIds,
           stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
+          stackExports: settings[PersonalSetting.stackLightroomExports],
           shot: shot,
           rawExtensions: rawExtensions.toList(),
           limit: limit,
