@@ -37,6 +37,10 @@ class PlatformAsset {
 
   final PlatformAssetPlaybackStyle playbackStyle;
 
+  // The app that wrote the file, from EXIF Software or XMP CreatorTool. Empty when there is none or the file is the
+  // camera's own; null when it was not read.
+  final String? software;
+
   const PlatformAsset({
     required this.id,
     required this.name,
@@ -52,6 +56,7 @@ class PlatformAsset {
     this.latitude,
     this.longitude,
     this.playbackStyle = PlatformAssetPlaybackStyle.unknown,
+    this.software,
   });
 }
 
@@ -156,4 +161,8 @@ abstract class NativeSyncApi {
 
   @TaskQueue(type: TaskQueueType.serialBackgroundThread)
   List<CloudIdResult> getCloudIdForAssetIds(List<String> assetIds);
+
+  // The software of each asset, as PlatformAsset.software, keyed by id; an asset gone from the device is left out.
+  @TaskQueue(type: TaskQueueType.serialBackgroundThread)
+  Map<String, String> readSoftware(List<String> assetIds);
 }

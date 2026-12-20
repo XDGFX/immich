@@ -475,6 +475,10 @@ class NativeSyncApiImpl: ImmichPlugin, NativeSyncApi, FlutterPlugin {
     }
   }
 
+  func readSoftware(assetIds: [String]) throws -> [String: String] {
+    return Dictionary(uniqueKeysWithValues: assetIds.map { ($0, "") })
+  }
+
   func getCloudIdForAssetIds(assetIds: [String]) throws -> [CloudIdResult] {
     guard #available(iOS 16, *) else {
       throw PigeonError(code: kUnsupportedOSError, message: "This feature requires iOS 16 or later.", details: nil)

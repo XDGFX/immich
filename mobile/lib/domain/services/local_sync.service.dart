@@ -5,14 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/utils/cloud_id_resolver.dart';
-import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_album.repository.dart';
-import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
@@ -76,7 +73,7 @@ class LocalSyncService {
 
       final deviceAlbums = await _nativeSyncApi.getAlbums();
       await _localAlbumRepository.updateAll(deviceAlbums.toLocalAlbums());
-      final newAssets = delta.toLocalAssets(deviceAlbums);
+      final newAssets = delta.toLocalAssets();
       await _localAlbumRepository.processDelta(
         updates: newAssets,
         deletes: delta.deletes,
@@ -191,7 +188,7 @@ class LocalSyncService {
       _log.fine("Adding device album ${album.name}");
 
       final assets = album.assetCount > 0
-          ? await _nativeSyncApi.getAssetsForAlbum(album.id).then((a) => a.toLocalAssets(album))
+          ? await _nativeSyncApi.getAssetsForAlbum(album.id).then((a) => a.toLocalAssets())
           : <LocalAsset>[];
 
       await _localAlbumRepository.upsert(album, toUpsert: assets);
@@ -270,7 +267,7 @@ class LocalSyncService {
 
       final newAssets = await _nativeSyncApi
           .getAssetsForAlbum(deviceAlbum.id, updatedTimeCond: updatedTime)
-          .then((a) => a.toLocalAssets(deviceAlbum));
+          .then((a) => a.toLocalAssets());
 
       await _localAlbumRepository.upsert(
         deviceAlbum.copyWith(backupSelection: dbAlbum.backupSelection),
@@ -291,7 +288,7 @@ class LocalSyncService {
   Future<bool> fullDiff(LocalAlbum dbAlbum, LocalAlbum deviceAlbum) async {
     try {
       final assetsInDevice = deviceAlbum.assetCount > 0
-          ? await _nativeSyncApi.getAssetsForAlbum(deviceAlbum.id).then((a) => a.toLocalAssets(deviceAlbum))
+          ? await _nativeSyncApi.getAssetsForAlbum(deviceAlbum.id).then((a) => a.toLocalAssets())
           : <LocalAsset>[];
       final assetsInDb = dbAlbum.assetCount > 0 ? await _localAlbumRepository.getAssets(dbAlbum.id) : <LocalAsset>[];
 
@@ -441,8 +438,8 @@ extension on Iterable<PlatformAlbum> {
 }
 
 extension on Iterable<PlatformAsset> {
-  List<LocalAsset> toLocalAssets(LocalAlbum album) {
-    return map((e) => e.toLocalAsset(albumNames: [album.name])).toList();
+  List<LocalAsset> toLocalAssets() {
+    return map((e) => e.toLocalAsset()).toList();
   }
 
   Iterable<TrashedAsset> toTrashedAssets(String albumId) {
@@ -451,20 +448,13 @@ extension on Iterable<PlatformAsset> {
 }
 
 extension SyncDeltaToLocalAssets on SyncDelta {
-  List<LocalAsset> toLocalAssets(Iterable<PlatformAlbum> albums) {
-    final names = {for (final album in albums) album.id: album.name};
-    // The platform decodes each list of album ids as List<Object?>, whatever the field's type says.
-    final albumIds = assetAlbums.cast<String, List<Object?>>();
-    return updates
-        .map((e) => e.toLocalAsset(albumNames: [...?albumIds[e.id]].map((id) => names[id]).nonNulls))
-        .toList();
+  List<LocalAsset> toLocalAssets() {
+    return updates.map((e) => e.toLocalAsset()).toList();
   }
 }
 
 extension PlatformToLocalAsset on PlatformAsset {
-  /// [albumNames] are the device albums the asset is in. A Lightroom export among them is a favourite while
-  /// [PersonalSetting.starLightroomExports] is on in [settings], by default the stored ones.
-  LocalAsset toLocalAsset({Iterable<String> albumNames = const [], PersonalSettings? settings}) => LocalAsset(
+  LocalAsset toLocalAsset() => LocalAsset(
     id: id,
     name: name,
     checksum: null,
@@ -474,17 +464,14 @@ extension PlatformToLocalAsset on PlatformAsset {
     width: width,
     height: height,
     durationMs: durationMs,
-    isFavorite:
-        isFavorite ||
-        ((settings ?? PersonalSettingsRepository.current)[PersonalSetting.starLightroomExports] &&
-            albumNames.contains(lightroomExportAlbumName) &&
-            classifyPhotoName(name).isLightroomExport),
+    isFavorite: isFavorite,
     orientation: orientation,
     playbackStyle: _toPlaybackStyle(playbackStyle),
     adjustmentTime: tryFromSecondsSinceEpoch(adjustmentTime, isUtc: true),
     latitude: latitude,
     longitude: longitude,
     isEdited: false,
+    software: software,
   );
 }
 

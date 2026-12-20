@@ -290,6 +290,7 @@ class MediumRepositoryContext {
     int? orientation,
     DateTime? updatedAt,
     bool? unsupported,
+    String? software,
   }) async {
     id ??= TestUtils.uuid();
     createdAt ??= TestUtils.date();
@@ -315,6 +316,7 @@ class MediumRepositoryContext {
             latitude: .new(latitude ?? TestUtils.randDouble(-90, 90)),
             longitude: .new(longitude ?? TestUtils.randDouble(-180, 180)),
             unsupported: .new(unsupported ?? false),
+            software: .new(software),
           ),
         );
   }

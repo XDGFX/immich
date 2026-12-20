@@ -69,7 +69,8 @@ extension PersonalSettingText on PersonalSetting {
     .editInLightroom =>
       "The viewer's Edit button opens the shot's RAW in Lightroom, and Immich's editor moves to the menu.",
     .starLightroomExports =>
-      'Exports found in the AdobeLightroom album become favourites. Off stops new stars; stars already given stay.',
+      'A photo Lightroom saved becomes a favourite once, when the app first finds it, whatever its name. A star '
+          'taken off stays off. Off stops new stars; stars already given stay.',
     .lightroomExportsInTimeline =>
       'The AdobeLightroom album is in the timeline and hashed even when it is not backed up, and synced first on '
           'return to the app.',

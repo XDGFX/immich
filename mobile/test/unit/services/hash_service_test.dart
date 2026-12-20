@@ -54,6 +54,28 @@ void main() {
         expect(unselectedAlbumsToHash([lightroom], .off([.lightroomExportsInTimeline])), isEmpty);
       });
 
+      test('reads the software of photos never read, and stores none for one gone from the phone', () async {
+        var batches = [
+          ['export', 'gone'],
+        ];
+        when(() => mocks.localAsset.repo.getSoftwareUnread(any())).thenAnswer((_) async {
+          final batch = batches.firstOrNull ?? <String>[];
+          batches = batches.skip(1).toList();
+          return batch;
+        });
+        when(
+          () => mocks.nativeApi.api.readSoftware(['export', 'gone']),
+        ).thenAnswer((_) async => {'export': 'Adobe Lightroom 9.4.3 (Android)'});
+        when(() => mocks.localAsset.repo.updateSoftware(any())).thenAnswer((_) async {});
+
+        await sut.hashAssets();
+
+        expect(verify(() => mocks.localAsset.repo.updateSoftware(captureAny())).captured.single, {
+          'export': 'Adobe Lightroom 9.4.3 (Android)',
+          'gone': '',
+        });
+      });
+
       test('skips albums with no assets to hash', () async {
         final album = LocalAlbumFactory.create(assetCount: 0);
         when(mocks.localAlbum.getBackupAlbums).thenAnswer((_) async => [album]);

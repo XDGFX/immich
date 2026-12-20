@@ -80,6 +80,32 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     });
   }
 
+  /// Up to [limit] ids of photos whose software has not been read.
+  Future<List<String>> getSoftwareUnread(int limit) {
+    final query = _db.localAssetEntity.selectOnly()
+      ..addColumns([_db.localAssetEntity.id])
+      ..where(_db.localAssetEntity.software.isNull() & _db.localAssetEntity.type.equalsValue(AssetType.image))
+      ..limit(limit);
+    return query.map((row) => row.read(_db.localAssetEntity.id)!).get();
+  }
+
+  /// Stores each asset's software. Never hearts: these files were already on the phone.
+  Future<void> updateSoftware(Map<String, String> software) {
+    if (software.isEmpty) {
+      return Future.value();
+    }
+
+    return _db.batch((batch) async {
+      for (final entry in software.entries) {
+        batch.update(
+          _db.localAssetEntity,
+          LocalAssetEntityCompanion(software: Value(entry.value)),
+          where: (e) => e.id.equals(entry.key),
+        );
+      }
+    });
+  }
+
   Future<void> deleteAssets(List<String> ids) {
     if (ids.isEmpty) {
       return Future.value();
