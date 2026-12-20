@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.dart';
@@ -11,6 +12,7 @@ import 'package:immich_mobile/domain/models/map.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/lightroom_target.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/infrastructure/repositories/map.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
@@ -54,6 +56,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           groupBy: groupBy.index,
           exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
           exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
+          stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
           rawExtensions: rawExtensions.toList(),
         )
         .map((row) {
@@ -63,15 +66,41 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         .watch();
   }
 
-  Future<List<BaseAsset>> _getMainBucketAssets(List<String> userIds, {required int offset, required int count}) {
+  Future<List<BaseAsset>> _getMainBucketAssets(List<String> userIds, {required int offset, required int count}) =>
+      _mergedAssets(userIds, limit: Limit(count, offset));
+
+  /// The phone-side stack of [tile] until a server stack holds its files: the JPG of its Pixel RAW+JPEG shot and the
+  /// RAW the main timeline hides behind it, [tile] first as a server stack lists its tile first. Empty for any other.
+  Future<List<BaseAsset>> phoneShotStack(List<String> userIds, BaseAsset tile) async {
+    final shot = shotKey(tile.name);
+    if (shot == null ||
+        (tile is RemoteAsset && tile.stackId != null) ||
+        !PersonalSettingsRepository.current[PersonalSetting.stackRawWithJpg]) {
+      return const [];
+    }
+
+    final tiles = [
+      for (final asset in await _mergedAssets(userIds, shot: shot, limit: Limit(-1, 0)))
+        if (!(asset is RemoteAsset && asset.stackId != null)) asset,
+    ];
+    final top = tiles.firstWhereOrNull((asset) => asset.name.startsWith('$shot.RAW-01.'));
+    final raws = tiles.where((asset) => isRawName(asset.name)).toList();
+    final stack = top == null || raws.isEmpty ? const <BaseAsset>[] : [top, ...raws];
+    final own = stack.firstWhereOrNull(tile.refersToSameAsset);
+    return own == null ? const [] : [own, ...stack.where((asset) => !identical(asset, own))];
+  }
+
+  Future<List<BaseAsset>> _mergedAssets(List<String> userIds, {String? shot, required Limit limit}) {
     final settings = PersonalSettingsRepository.current;
     return _db.mergedAssetDrift
         .mergedAsset(
           userIds: userIds,
           exportsAtShotTime: settings[PersonalSetting.lightroomExportsAtShotTime],
           exportsInTimeline: settings[PersonalSetting.lightroomExportsInTimeline],
+          stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
+          shot: shot,
           rawExtensions: rawExtensions.toList(),
-          limit: (_) => Limit(count, offset),
+          limit: limit,
         )
         .map(
           (row) => row.remoteId != null && row.ownerId != null
