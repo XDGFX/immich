@@ -28,6 +28,14 @@ replaced by it. Most changes have a switch in **Settings**, beside the stock set
 and the Lightroom ones have a page of their own. Each is on until switched off, and switching one off
 returns that part of the app to stock Immich.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/screens-dark.jpg">
+  <img src=".github/readme/screens-light.jpg" alt="Two screenshots. The timeline, grouped by month, under a floating app bar, with Photos, Library and a round Search button in a floating pill. The viewer on a Lightroom edit: its date, time and 'JPG, edited, 1 of 3', a strip of the shot's EDIT, JPG and RAW files, and Edit in LR." width="100%">
+</picture>
+
+<sub>The timeline shows Immich's public demo library. The viewer shows a shot with its RAW, its camera
+JPG and its Lightroom edit stacked as one.</sub>
+
 ### Lightroom
 
 - **Edit in Lightroom**: the viewer's Edit button opens the shot's RAW in Lightroom; Immich's own editor
