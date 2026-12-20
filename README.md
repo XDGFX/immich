@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg">
+  <img src=".github/readme/hero-light.svg" alt="Immich, developed: the fork's timeline, with a floating bar and a fine scrubber, beside its viewer, with a RAW, JPG and edit stack and an Edit in Lightroom button" width="100%">
+</picture>
+
 # Immich, personal fork
 
 A personal fork of [Immich](https://github.com/immich-app/immich) v4.0.0, a self-hosted photo and video
@@ -19,8 +24,9 @@ The server is stock Immich v4.0.0, so the app works against any v4 server. The c
 app.
 
 The release build is `app.alextran.immich.personal`. It installs beside the Play Store app and is never
-replaced by it. Most changes have a switch under **Settings → Personal**. Each is on until switched
-off, and switching one off returns that part of the app to stock Immich.
+replaced by it. Most changes have a switch in **Settings**, beside the stock setting they relate to,
+and the Lightroom ones have a page of their own. Each is on until switched off, and switching one off
+returns that part of the app to stock Immich.
 
 ### Lightroom
 
