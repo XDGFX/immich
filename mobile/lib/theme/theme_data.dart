@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class ImmichTheme {
   final ColorScheme light;
@@ -10,11 +11,13 @@ class ImmichTheme {
   const ImmichTheme({required this.light, required this.dark});
 }
 
-ThemeData getThemeData({required ColorScheme colorScheme, required Locale locale}) {
+ThemeData getThemeData({required ColorScheme colorScheme, required Locale locale, bool grain = false}) {
   final isDark = colorScheme.brightness == Brightness.dark;
+  OutlinedBorder surface(OutlinedBorder shape) => grain ? GrainedBorder(shape) : shape;
 
   return ThemeData(
     useMaterial3: true,
+    extensions: [SurfaceGrainTheme(grain: grain)],
     brightness: colorScheme.brightness,
     colorScheme: colorScheme,
     primaryColor: colorScheme.primary,
@@ -23,7 +26,26 @@ ThemeData getThemeData({required ColorScheme colorScheme, required Locale locale
     scaffoldBackgroundColor: colorScheme.surface,
     splashColor: colorScheme.primary.withValues(alpha: 0.1),
     highlightColor: colorScheme.primary.withValues(alpha: 0.1),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: colorScheme.surfaceContainer),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colorScheme.surfaceContainer,
+      shape: surface(const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
+    ),
+    cardTheme: CardThemeData(
+      shape: surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: ButtonStyle(shape: WidgetStatePropertyAll(surface(const StadiumBorder()))),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      shape: surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16)))),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        shape: WidgetStatePropertyAll(
+          surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(4)))),
+        ),
+      ),
+    ),
     fontFamily: _getFontFamilyFromLocale(locale),
     snackBarTheme: SnackBarThemeData(
       contentTextStyle: TextStyle(
@@ -58,19 +80,24 @@ ThemeData getThemeData({required ColorScheme colorScheme, required Locale locale
       style: ElevatedButton.styleFrom(
         backgroundColor: colorScheme.primary,
         foregroundColor: isDark ? Colors.black87 : Colors.white,
+        shape: surface(const StadiumBorder()),
       ),
     ),
-    chipTheme: const ChipThemeData(side: BorderSide.none),
+    chipTheme: ChipThemeData(
+      side: BorderSide.none,
+      shape: surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8)))),
+    ),
     sliderTheme: const SliderThemeData(
       trackHeight: 12,
       // ignore: deprecated_member_use
       year2023: false,
     ),
     bottomNavigationBarTheme: const BottomNavigationBarThemeData(type: BottomNavigationBarType.fixed),
-    popupMenuTheme: const PopupMenuThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
+    popupMenuTheme: PopupMenuThemeData(
+      shape: surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
     ),
     navigationBarTheme: NavigationBarThemeData(
+      indicatorShape: surface(const StadiumBorder()),
       backgroundColor: isDark ? colorScheme.surfaceContainer : colorScheme.surface,
       labelTextStyle: const WidgetStatePropertyAll(
         TextStyle(fontSize: 14, fontWeight: FontWeight.w500, overflow: TextOverflow.ellipsis),
@@ -90,9 +117,9 @@ ThemeData getThemeData({required ColorScheme colorScheme, required Locale locale
     ),
     textSelectionTheme: TextSelectionThemeData(cursorColor: colorScheme.primary),
     dropdownMenuTheme: DropdownMenuThemeData(
-      menuStyle: const MenuStyle(
+      menuStyle: MenuStyle(
         shape: WidgetStatePropertyAll<OutlinedBorder>(
-          RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+          surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15)))),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -105,7 +132,10 @@ ThemeData getThemeData({required ColorScheme colorScheme, required Locale locale
         hintStyle: const TextStyle(fontSize: 14.0, fontWeight: FontWeight.normal),
       ),
     ),
-    dialogTheme: DialogThemeData(backgroundColor: colorScheme.surfaceContainer),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colorScheme.surfaceContainer,
+      shape: surface(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(28)))),
+    ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       // ignore: deprecated_member_use
       year2023: false,

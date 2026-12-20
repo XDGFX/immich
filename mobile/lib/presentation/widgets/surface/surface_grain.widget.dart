@@ -16,7 +16,9 @@ bool _isGrainStarted = false;
 int debugGrainTilesMade = 0;
 
 /// The shader that repeats the tile of noise, holding null until the tile is ready
-ValueListenable<ui.ImageShader?> _grain() {
+///
+/// The first call starts making the tile, which takes a frame or two.
+ValueListenable<ui.ImageShader?> grainShader() {
   if (!_isGrainStarted) {
     _isGrainStarted = true;
     _makeGrainTile();
@@ -65,8 +67,22 @@ class SurfaceGrain extends ConsumerWidget {
       : const SizedBox.shrink();
 }
 
+/// Lays the grain over [area], or nothing while the tile is still being made
+void paintGrain(Canvas canvas, Path area) {
+  final shader = grainShader().value;
+  if (shader == null) {
+    return;
+  }
+
+  canvas.drawPath(area, _grainPaint(shader));
+}
+
+Paint _grainPaint(ui.ImageShader shader) => Paint()
+  ..shader = shader
+  ..color = Colors.white.withValues(alpha: kGrainOpacity);
+
 class _GrainPainter extends CustomPainter {
-  _GrainPainter() : super(repaint: _grain());
+  _GrainPainter() : super(repaint: grainShader());
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -75,12 +91,7 @@ class _GrainPainter extends CustomPainter {
       return;
     }
 
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = shader
-        ..color = Colors.white.withValues(alpha: kGrainOpacity),
-    );
+    canvas.drawRect(Offset.zero & size, _grainPaint(shader));
   }
 
   @override
