@@ -8,6 +8,7 @@ import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/exif.drift.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' as domain;
 import 'package:immich_mobile/infrastructure/repositories/sync_stream.repository.dart';
 import 'package:immich_mobile/utils/datetime_helpers.dart';
 import 'package:openapi/api.dart';
@@ -34,6 +35,7 @@ SyncAssetV1 _createAsset({
   bool isFavorite = false,
   DateTime? localDateTime,
   bool withoutDates = false,
+  AssetVisibility visibility = AssetVisibility.timeline,
 }) {
   return SyncAssetV1(
     id: id,
@@ -46,7 +48,7 @@ SyncAssetV1 _createAsset({
     fileModifiedAt: DateTime(2024, 1, 1),
     createdAt: DateTime(2024, 1, 1),
     localDateTime: withoutDates ? null : localDateTime ?? DateTime(2024, 1, 1),
-    visibility: AssetVisibility.timeline,
+    visibility: visibility,
     width: width,
     height: height,
     deletedAt: null,
@@ -65,6 +67,7 @@ SyncAssetV2 _createAssetV2({
   required String fileName,
   DateTime? localDateTime,
   bool withoutDates = false,
+  AssetVisibility visibility = AssetVisibility.timeline,
 }) {
   return SyncAssetV2(
     id: id,
@@ -77,7 +80,7 @@ SyncAssetV2 _createAssetV2({
     fileModifiedAt: DateTime(2024, 1, 1),
     createdAt: DateTime(2024, 1, 1),
     localDateTime: withoutDates ? null : localDateTime ?? DateTime(2024, 1, 1),
-    visibility: AssetVisibility.timeline,
+    visibility: visibility,
     width: null,
     height: null,
     deletedAt: null,
@@ -407,6 +410,40 @@ void main() {
       expect((await row('known2')).groupDate, '2024-01-01');
       final freshV2 = await row('fresh2');
       expect(freshV2.groupDate, timelineGroupDate(freshV2.createdAt.toLocal()));
+    });
+  });
+
+  group('SyncStreamRepository - upload snapshots keep what the phone knows', () {
+    Future<RemoteAssetEntityData?> row(String id) =>
+        (db.remoteAssetEntity.select()..where((t) => t.id.equals(id))).getSingleOrNull();
+
+    test('a known asset keeps its state and an unknown one is added', () async {
+      await sut.updateUsersV1([_createUser()]);
+      // The sync stream has already brought the lock that followed the upload.
+      await sut.updateAssetsV1([
+        _createAsset(id: 'locked', checksum: 'AAA', fileName: 'a.jpg', visibility: AssetVisibility.locked),
+      ]);
+
+      await sut.updateAssetsV1([
+        _createAsset(id: 'locked', checksum: 'AAA', fileName: 'a.jpg'),
+        _createAsset(id: 'new', checksum: 'BBB', fileName: 'b.jpg'),
+      ], keepKnown: true);
+
+      expect((await row('locked'))?.visibility, domain.AssetVisibility.locked);
+      expect((await row('new'))?.visibility, domain.AssetVisibility.timeline);
+
+      // same scenario through V2
+      await sut.updateAssetsV2([
+        _createAssetV2(id: 'locked2', checksum: 'CCC', fileName: 'c.jpg', visibility: AssetVisibility.locked),
+      ]);
+
+      await sut.updateAssetsV2([
+        _createAssetV2(id: 'locked2', checksum: 'CCC', fileName: 'c.jpg'),
+        _createAssetV2(id: 'new2', checksum: 'DDD', fileName: 'd.jpg'),
+      ], keepKnown: true);
+
+      expect((await row('locked2'))?.visibility, domain.AssetVisibility.locked);
+      expect((await row('new2'))?.visibility, domain.AssetVisibility.timeline);
     });
   });
 

@@ -230,7 +230,14 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> updateAssetsV1(Iterable<SyncAssetV1> data, {String debugLabel = 'user'}) async {
+  /// With [keepKnown], a row already held keeps its state: an upload's snapshot is older than a change the sync stream
+  /// may have brought since, such as the lock that follows a move to the locked folder.
+  UpsertClause<$RemoteAssetEntityTable, RemoteAssetEntityData> _onKnownAsset(
+    Map<String, Expression> update, {
+    required bool keepKnown,
+  }) => keepKnown ? DoNothing(target: [_db.remoteAssetEntity.id]) : DoUpdate((_) => RawValuesInsertable(update));
+
+  Future<void> updateAssetsV1(Iterable<SyncAssetV1> data, {String debugLabel = 'user', bool keepKnown = false}) async {
     try {
       await _db.batch((batch) {
         for (final asset in data) {
@@ -269,7 +276,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             _db.remoteAssetEntity,
             RawValuesInsertable(insert),
             mode: InsertMode.insertOrReplace,
-            onConflict: DoUpdate((_) => RawValuesInsertable(update)),
+            onConflict: _onKnownAsset(update, keepKnown: keepKnown),
           );
         }
       });
@@ -279,7 +286,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> updateAssetsV2(Iterable<SyncAssetV2> data, {String debugLabel = 'user'}) async {
+  Future<void> updateAssetsV2(Iterable<SyncAssetV2> data, {String debugLabel = 'user', bool keepKnown = false}) async {
     try {
       await _db.batch((batch) {
         for (final asset in data) {
@@ -317,7 +324,7 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             _db.remoteAssetEntity,
             RawValuesInsertable(insert),
             mode: InsertMode.insertOrReplace,
-            onConflict: DoUpdate((_) => RawValuesInsertable(update)),
+            onConflict: _onKnownAsset(update, keepKnown: keepKnown),
           );
         }
       });
