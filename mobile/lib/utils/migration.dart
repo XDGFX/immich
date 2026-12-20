@@ -54,8 +54,9 @@ Future<void> migrateDatabaseIfNeeded(Drift drift, NativeSyncApi nativeSyncApi, P
     await FeatureMessageService(SettingsRepository.instance).markSeen();
   }
 
-  await Store.put(StoreKey.version, targetVersion);
-  return;
+  if (storedVersion != targetVersion) {
+    await Store.put(StoreKey.version, targetVersion);
+  }
 }
 
 // android photos without exif used to get the copy date as created_at,

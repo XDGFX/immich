@@ -49,6 +49,7 @@ class Timeline extends ConsumerWidget {
     this.loadingWidget,
     this.initialScrollOffset = 0,
     this.onScrolled,
+    this.onShown,
   });
 
   final Widget? topSliverWidget;
@@ -67,6 +68,9 @@ class Timeline extends ConsumerWidget {
   final bool readOnly;
   final bool persistentBottomBar;
   final Widget? loadingWidget;
+
+  /// Called after the first frame that lays out the timeline's data.
+  final VoidCallback? onShown;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -103,6 +107,7 @@ class Timeline extends ConsumerWidget {
             loadingWidget: loadingWidget,
             initialScrollOffset: initialScrollOffset,
             onScrolled: onScrolled,
+            onShown: onShown,
           ),
         );
       },
@@ -134,6 +139,7 @@ class _SliverTimeline extends ConsumerStatefulWidget {
     this.loadingWidget,
     this.initialScrollOffset = 0,
     this.onScrolled,
+    this.onShown,
   });
 
   final Widget? topSliverWidget;
@@ -147,6 +153,7 @@ class _SliverTimeline extends ConsumerStatefulWidget {
   final Widget? loadingWidget;
   final double initialScrollOffset;
   final ValueChanged<double>? onScrolled;
+  final VoidCallback? onShown;
 
   @override
   ConsumerState createState() => _SliverTimelineState();
@@ -158,6 +165,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   StreamSubscription? _eventSubscription;
 
   int? _restoreAssetIndex;
+  bool _shownReported = false;
 
   final Debouncer _fastScrollDebouncer = Debouncer(interval: const Duration(milliseconds: 100));
 
@@ -401,6 +409,15 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     });
   }
 
+  void _reportShown() {
+    final onShown = widget.onShown;
+    if (onShown == null || _shownReported) {
+      return;
+    }
+    _shownReported = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onShown());
+  }
+
   @override
   Widget build(BuildContext _) {
     final asyncSegments = ref.watch(timelineSegmentProvider);
@@ -443,6 +460,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
             body: asyncSegments.widgetWhen(
               onLoading: widget.loadingWidget != null ? () => widget.loadingWidget! : null,
               onData: (segments) {
+                _reportShown();
                 final childCount = (segments.lastOrNull?.lastIndex ?? -1) + 1;
                 final systemUiOverScrubber = _systemUiOverScrubber(context, systemOcclusions, maxHeight);
                 final appBarHeight = ImmichSliverAppBar.toolbarHeightOf(isSelectionMode ? null : widget.appBar);

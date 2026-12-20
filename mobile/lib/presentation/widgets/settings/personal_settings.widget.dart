@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
+import 'package:immich_mobile/utils/cold_start.dart';
 import 'package:immich_ui/immich_ui.dart';
 
 const kPersonalSettingsTitle = 'Personal';
@@ -29,7 +30,11 @@ const List<PersonalSettingGroup> personalSettingGroups = [
     icon: Icons.burst_mode_outlined,
     settings: [.playMotionPhotosOnOpen, .viewerPhotoKind, .timesWhereTaken, .stackStripLabels, .stackActions],
   ),
-  (title: 'Timeline', icon: Icons.auto_awesome_mosaic_outlined, settings: [.fineScrubbing, .jumpToMonth]),
+  (
+    title: 'Timeline',
+    icon: Icons.auto_awesome_mosaic_outlined,
+    settings: [.fineScrubbing, .jumpToMonth, .openOnTimeline],
+  ),
   (
     title: 'Locked folder',
     icon: Icons.lock_outline_rounded,
@@ -53,6 +58,7 @@ extension PersonalSettingText on PersonalSetting {
     .stackActions => 'Stack actions',
     .fineScrubbing => 'Fine scrubbing',
     .jumpToMonth => 'Jump to month',
+    .openOnTimeline => 'Open straight to the timeline',
     .lockedFolderTakesPhoneCopies => 'Upload and remove phone copies',
     .returnToLockedFolder => 'Return to the locked folder after unlocking',
     .placesFromOwnPhotos => 'Places from your own photos',
@@ -82,6 +88,10 @@ extension PersonalSettingText on PersonalSetting {
     .stackActions => "The viewer's menu offers Make top photo and Delete whole shot.",
     .fineScrubbing => 'Dragging the scrubber away from the edge slows it, with a gauge under the date.',
     .jumpToMonth => "A calendar button in the timeline's top bar goes straight to a year and month.",
+    .openOnTimeline =>
+      'At launch the splash stays until your photos are ready, for up to ${ColdStart.splashTimeout.inSeconds} s, '
+          'and syncing waits for them. '
+          'Off shows the loading screen and syncs at once. Takes effect at the next launch.',
     .lockedFolderTakesPhoneCopies =>
       'Move to locked folder takes phone-only files too, uploading them first, and moves phone copies to the '
           "phone's trash once locked.",

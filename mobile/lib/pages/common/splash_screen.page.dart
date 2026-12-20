@@ -25,6 +25,7 @@ import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/services/immich_logger.service.dart';
 import 'package:immich_mobile/theme/color_scheme.dart';
 import 'package:immich_mobile/theme/theme_data.dart';
+import 'package:immich_mobile/utils/cold_start.dart';
 import 'package:immich_mobile/utils/fallback_localizations.dart';
 import 'package:immich_mobile/widgets/common/immich_logo.dart';
 import 'package:immich_mobile/widgets/common/immich_title_text.dart';
@@ -341,6 +342,8 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
                   wsProvider.connect();
                   unawaited(infoProvider.getServerInfo());
 
+                  await ColdStart.instance.released;
+                  ColdStart.instance.mark('Sync started');
                   bool syncSuccess = false;
                   await Future.wait([
                     backgroundManager.syncLocal(full: true),
@@ -370,6 +373,7 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
               },
               onError: (exception) {
                 log.severe('Failed to update auth info', exception);
+                ColdStart.instance.skip('session rejected');
                 if (!mounted) {
                   return;
                 }
@@ -381,6 +385,7 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
       );
     } else {
       log.severe('Missing crucial offline login info - Logging out completely');
+      ColdStart.instance.skip('signed out');
       unawaited(ref.read(authProvider.notifier).logout());
       unawaited(context.router.replaceAll([const LoginRoute()]));
       return;

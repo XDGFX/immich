@@ -13,9 +13,13 @@ final timelineArgsProvider = Provider.autoDispose<TimelineArgs>(
 
 final timelineServiceProvider = Provider<TimelineService>(
   (ref) {
-    final timelineUsers = ref.watch(timelineUsersProvider).valueOrNull ?? [];
+    final timelineUsers = ref.watch(timelineUsersProvider);
     ref.watch(mainTimelineQuerySettings);
-    final timelineService = ref.watch(timelineFactoryProvider).main(timelineUsers);
+    final factory = ref.watch(timelineFactoryProvider);
+    // Querying before the users are known would run the bucket query twice and flash a partial timeline
+    final timelineService = timelineUsers.hasValue || timelineUsers.hasError
+        ? factory.main(timelineUsers.valueOrNull ?? [])
+        : factory.pending(TimelineOrigin.main);
     ref.onDispose(timelineService.dispose);
     return timelineService;
   },

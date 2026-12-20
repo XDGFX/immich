@@ -52,6 +52,13 @@ class TimelineFactory {
 
   TimelineService main(List<String> timelineUsers) => TimelineService(_timelineRepository.main(timelineUsers, groupBy));
 
+  /// A timeline that stays loading, for while the inputs of its query are not yet known.
+  TimelineService pending(TimelineOrigin origin) => TimelineService((
+    bucketSource: () => Stream<List<Bucket>>.multi((_) {}),
+    assetSource: (_, _) async => const <BaseAsset>[],
+    origin: origin,
+  ));
+
   TimelineService localAlbum({required String albumId}) =>
       TimelineService(_timelineRepository.localAlbum(albumId, groupBy));
 

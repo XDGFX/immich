@@ -16,6 +16,7 @@ enum PersonalSetting {
   stackActions,
   fineScrubbing,
   jumpToMonth,
+  openOnTimeline,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
   placesFromOwnPhotos,
