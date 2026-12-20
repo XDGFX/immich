@@ -160,7 +160,7 @@ class Drift extends $Drift {
   }
 
   @override
-  int get schemaVersion => 38;
+  int get schemaVersion => 39;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -388,6 +388,10 @@ class Drift extends $Drift {
               },
               from37To38: (m, v38) async {
                 await m.addColumn(v38.localAssetEntity, v38.localAssetEntity.software);
+              },
+              from38To39: (m, v39) async {
+                // read again, now with the time the file says it was taken
+                await customStatement("UPDATE local_asset_entity SET software = NULL WHERE software <> ''");
               },
             ),
           );

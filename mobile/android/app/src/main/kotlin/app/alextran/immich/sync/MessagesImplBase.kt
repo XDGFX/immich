@@ -179,7 +179,10 @@ open class NativeSyncApiImplBase(context: Context) : ImmichPlugin(), ActivityAwa
           // If EXIF date taken exists use it, else if modified is empty use added, else the earliest of the two.
           val modifiedAt = c.getLong(dateModifiedColumn)
           val addedAt = c.getLong(dateAddedColumn)
-          val createdAt = (c.getLong(dateTakenColumn).takeIf { it > 0 }?.div(1000))
+          val madeBy = if (rawMediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) madeByOf(path)
+          else PlatformMadeBy(software = "")
+          val createdAt = madeBy.takenAt
+            ?: (c.getLong(dateTakenColumn).takeIf { it > 0 }?.div(1000))
             ?: if (modifiedAt <= 0) addedAt else minOf(modifiedAt, addedAt)
           val width = c.getInt(widthColumn).toLong()
           val height = c.getInt(heightColumn).toLong()
@@ -206,7 +209,7 @@ open class NativeSyncApiImplBase(context: Context) : ImmichPlugin(), ActivityAwa
             0L,
             isFavorite,
             playbackStyle = playbackStyle,
-            software = if (rawMediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) softwareOf(path) else "",
+            software = madeBy.software,
           )
           yield(AssetResult.ValidAsset(asset, bucketId))
         }
@@ -551,21 +554,21 @@ open class NativeSyncApiImplBase(context: Context) : ImmichPlugin(), ActivityAwa
     return emptyList()
   }
 
-  fun readSoftware(assetIds: List<String>): Map<String, String> {
+  fun readMadeBy(assetIds: List<String>): Map<String, PlatformMadeBy> {
     if (assetIds.isEmpty()) {
       return emptyMap()
     }
     val selection = "${MediaStore.MediaColumns._ID} IN (${assetIds.joinToString(",") { "?" }})"
     val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATA)
-    val software = HashMap<String, String>()
+    val madeBy = HashMap<String, PlatformMadeBy>()
     getCursor(MediaStore.VOLUME_EXTERNAL, selection, assetIds.toTypedArray(), projection)?.use { c ->
       val idColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
       val dataColumn = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
       while (c.moveToNext()) {
         val path = c.getStringOrNull(dataColumn) ?: continue
-        software[c.getLong(idColumn).toString()] = softwareOf(path)
+        madeBy[c.getLong(idColumn).toString()] = madeByOf(path)
       }
     }
-    return software
+    return madeBy
   }
 }

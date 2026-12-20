@@ -49,7 +49,7 @@ class HashService {
     try {
       // Migrate hashes from cloud ID to local ID so we don't have to re-hash them
       await _localAssetRepository.reconcileHashesFromCloudId();
-      await _readUnreadSoftware();
+      await _readUnreadMadeBy();
 
       // Sorted by backupSelection followed by isCloud
       final localAlbums = await _localAlbumRepository.getBackupAlbums();
@@ -88,16 +88,25 @@ class HashService {
     _log.info("Hashing took - ${stopwatch.elapsedMilliseconds}ms");
   }
 
-  /// Reads the software of the photos that were on the phone before sync started reading it. A file gone from the
-  /// device is stored with none, so that it is not asked for again.
-  Future<void> _readUnreadSoftware() async {
+  /// Reads what wrote the photos that were on the phone before sync started reading it. A file gone from the device is
+  /// stored with nothing, so that it is not asked for again.
+  Future<void> _readUnreadMadeBy() async {
     while (!isCancelled) {
-      final ids = await _localAssetRepository.getSoftwareUnread(_batchSize);
+      final ids = await _localAssetRepository.getMadeByUnread(_batchSize);
       if (ids.isEmpty) {
         return;
       }
-      final read = await _nativeSyncApi.readSoftware(ids);
-      await _localAssetRepository.updateSoftware({for (final id in ids) id: read[id] ?? ''});
+      final read = await _nativeSyncApi.readMadeBy(ids);
+      await _localAssetRepository.updateMadeBy({
+        for (final id in ids)
+          id: (
+            software: read[id]?.software ?? '',
+            takenAt: switch (read[id]?.takenAt) {
+              final seconds? => DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true),
+              null => null,
+            },
+          ),
+      });
     }
   }
 

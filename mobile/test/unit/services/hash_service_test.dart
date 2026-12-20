@@ -46,25 +46,25 @@ void main() {
         verifyNever(() => mocks.localAlbum.repo.getAssetsToHash(other.id));
       });
 
-      test('reads the software of photos never read, and stores none for one gone from the phone', () async {
+      test('reads what wrote photos never read and when they say they were taken, storing nothing for one gone', () async {
         var batches = [
           ['export', 'gone'],
         ];
-        when(() => mocks.localAsset.repo.getSoftwareUnread(any())).thenAnswer((_) async {
+        when(() => mocks.localAsset.repo.getMadeByUnread(any())).thenAnswer((_) async {
           final batch = batches.firstOrNull ?? <String>[];
           batches = batches.skip(1).toList();
           return batch;
         });
-        when(
-          () => mocks.nativeApi.api.readSoftware(['export', 'gone']),
-        ).thenAnswer((_) async => {'export': 'Adobe Lightroom 9.4.3 (Android)'});
-        when(() => mocks.localAsset.repo.updateSoftware(any())).thenAnswer((_) async {});
+        when(() => mocks.nativeApi.api.readMadeBy(['export', 'gone'])).thenAnswer(
+          (_) async => {'export': PlatformMadeBy(software: 'Adobe Lightroom 9.4.3 (Android)', takenAt: 1735745400)},
+        );
+        when(() => mocks.localAsset.repo.updateMadeBy(any())).thenAnswer((_) async {});
 
         await sut.hashAssets();
 
-        expect(verify(() => mocks.localAsset.repo.updateSoftware(captureAny())).captured.single, {
-          'export': 'Adobe Lightroom 9.4.3 (Android)',
-          'gone': '',
+        expect(verify(() => mocks.localAsset.repo.updateMadeBy(captureAny())).captured.single, {
+          'export': (software: 'Adobe Lightroom 9.4.3 (Android)', takenAt: DateTime.utc(2025, 1, 1, 15, 30)),
+          'gone': (software: '', takenAt: null),
         });
       });
 
