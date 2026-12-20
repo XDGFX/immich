@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_grain.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 
 void main() {
@@ -46,6 +47,16 @@ void main() {
 
     expect(grain.debugAsymmetricPaintCount, greaterThan(0), reason: 'the surface around the grain was painted');
     expect(grain.debugSymmetricPaintCount, 0, reason: 'the grain was not');
+  });
+
+  testWidgets('a surface blurs what is behind it before laying its fill over the blur', (tester) async {
+    await tester.pumpApp(const MaterialApp(home: FloatingSurface(child: SizedBox.square(dimension: 40))));
+
+    final fill = find.byWidgetPredicate(
+      (widget) => widget is Material && widget.color?.a == kFloatingSurfaceOpacity,
+    );
+    expect(find.ancestor(of: fill, matching: find.byType(BackdropFilter)), findsOneWidget);
+    expect(find.descendant(of: fill, matching: find.byType(BackdropFilter)), findsNothing);
   });
 
   testWidgets('with the grain switched off, a surface draws none', (tester) async {
