@@ -19,6 +19,7 @@ import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_s
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/quick_date_picker.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/focus_edge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
@@ -523,126 +524,129 @@ class SearchPage extends HookConsumerWidget {
         titleSpacing: kFloatingSurfaceMargin,
         title: SizedBox(
           height: 48,
-          child: FloatingSurface(
-            child: Row(
-              children: [
-                Expanded(
-                  child: SearchField(
-                    hintText: searchHintText,
-                    key: const Key('search_text_field'),
-                    controller: textSearchController,
-                    contentPadding: filter.value.assetId != null
-                        ? const EdgeInsets.only(left: 24)
-                        : const EdgeInsets.all(8),
-                    prefixIcon: filter.value.assetId != null
-                        ? null
-                        : Icon(getSearchPrefixIcon(), color: context.colorScheme.primary),
-                    onSubmitted: handleTextSubmitted,
-                    focusNode: ref.watch(searchInputFocusProvider),
-                  ),
-                ),
-                MenuAnchor(
-                  style: MenuStyle(
-                    elevation: const WidgetStatePropertyAll(1),
-                    shape: WidgetStateProperty.all(
-                      context.grained(
-                        const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
-                      ),
+          child: FocusEdge(
+            child: FloatingSurface(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SearchField(
+                      hintText: searchHintText,
+                      key: const Key('search_text_field'),
+                      controller: textSearchController,
+                      contentPadding: filter.value.assetId != null
+                          ? const EdgeInsets.only(left: 24)
+                          : const EdgeInsets.all(8),
+                      prefixIcon: filter.value.assetId != null
+                          ? null
+                          : Icon(getSearchPrefixIcon(), color: context.colorScheme.primary),
+                      onSubmitted: handleTextSubmitted,
+                      focusNode: ref.watch(searchInputFocusProvider),
+                      outlined: false,
                     ),
-                    padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
                   ),
-                  builder: (BuildContext context, MenuController controller, Widget? child) {
-                    return IconButton(
-                      onPressed: () {
-                        if (controller.isOpen) {
-                          controller.close();
-                        } else {
-                          controller.open();
-                        }
-                      },
-                      icon: const Icon(Icons.more_vert_rounded),
-                      tooltip: context.t.show_text_search_menu,
-                    );
-                  },
-                  menuChildren: [
-                    FeatureCheck(
-                      feature: (features) => features.smartSearch,
-                      child: MenuItemButton(
+                  MenuAnchor(
+                    style: MenuStyle(
+                      elevation: const WidgetStatePropertyAll(1),
+                      shape: WidgetStateProperty.all(
+                        context.grained(
+                          const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+                        ),
+                      ),
+                      padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
+                    ),
+                    builder: (BuildContext context, MenuController controller, Widget? child) {
+                      return IconButton(
+                        onPressed: () {
+                          if (controller.isOpen) {
+                            controller.close();
+                          } else {
+                            controller.open();
+                          }
+                        },
+                        icon: const Icon(Icons.more_vert_rounded),
+                        tooltip: context.t.show_text_search_menu,
+                      );
+                    },
+                    menuChildren: [
+                      FeatureCheck(
+                        feature: (features) => features.smartSearch,
+                        child: MenuItemButton(
+                          child: ListTile(
+                            leading: const Icon(Icons.image_search_rounded),
+                            title: Text(
+                              context.t.search_by_context,
+                              style: context.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: textSearchType == TextSearchType.context ? context.colorScheme.primary : null,
+                              ),
+                            ),
+                            selectedColor: context.colorScheme.primary,
+                            selected: textSearchType == TextSearchType.context,
+                          ),
+                          onPressed: () {
+                            selectedTextSearchType.value = TextSearchType.context;
+                          },
+                        ),
+                      ),
+                      MenuItemButton(
                         child: ListTile(
-                          leading: const Icon(Icons.image_search_rounded),
+                          leading: const Icon(Icons.abc_rounded),
                           title: Text(
-                            context.t.search_by_context,
+                            context.t.search_filter_filename,
                             style: context.textTheme.bodyLarge?.copyWith(
                               fontWeight: FontWeight.w500,
-                              color: textSearchType == TextSearchType.context ? context.colorScheme.primary : null,
+                              color: textSearchType == TextSearchType.filename ? context.colorScheme.primary : null,
                             ),
                           ),
                           selectedColor: context.colorScheme.primary,
-                          selected: textSearchType == TextSearchType.context,
+                          selected: textSearchType == TextSearchType.filename,
                         ),
                         onPressed: () {
-                          selectedTextSearchType.value = TextSearchType.context;
+                          selectedTextSearchType.value = TextSearchType.filename;
                         },
                       ),
-                    ),
-                    MenuItemButton(
-                      child: ListTile(
-                        leading: const Icon(Icons.abc_rounded),
-                        title: Text(
-                          context.t.search_filter_filename,
-                          style: context.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: textSearchType == TextSearchType.filename ? context.colorScheme.primary : null,
-                          ),
-                        ),
-                        selectedColor: context.colorScheme.primary,
-                        selected: textSearchType == TextSearchType.filename,
-                      ),
-                      onPressed: () {
-                        selectedTextSearchType.value = TextSearchType.filename;
-                      },
-                    ),
-                    MenuItemButton(
-                      child: ListTile(
-                        leading: const Icon(Icons.text_snippet_outlined),
-                        title: Text(
-                          context.t.search_by_description,
-                          style: context.textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: textSearchType == TextSearchType.description ? context.colorScheme.primary : null,
-                          ),
-                        ),
-                        selectedColor: context.colorScheme.primary,
-                        selected: textSearchType == TextSearchType.description,
-                      ),
-                      onPressed: () {
-                        selectedTextSearchType.value = TextSearchType.description;
-                      },
-                    ),
-                    FeatureCheck(
-                      feature: (features) => features.ocr,
-                      child: MenuItemButton(
+                      MenuItemButton(
                         child: ListTile(
-                          leading: const Icon(Icons.document_scanner_outlined),
+                          leading: const Icon(Icons.text_snippet_outlined),
                           title: Text(
-                            context.t.search_by_ocr,
+                            context.t.search_by_description,
                             style: context.textTheme.bodyLarge?.copyWith(
                               fontWeight: FontWeight.w500,
-                              color: textSearchType == TextSearchType.ocr ? context.colorScheme.primary : null,
+                              color: textSearchType == TextSearchType.description ? context.colorScheme.primary : null,
                             ),
                           ),
                           selectedColor: context.colorScheme.primary,
-                          selected: textSearchType == TextSearchType.ocr,
+                          selected: textSearchType == TextSearchType.description,
                         ),
                         onPressed: () {
-                          selectedTextSearchType.value = TextSearchType.ocr;
+                          selectedTextSearchType.value = TextSearchType.description;
                         },
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 4),
-              ],
+                      FeatureCheck(
+                        feature: (features) => features.ocr,
+                        child: MenuItemButton(
+                          child: ListTile(
+                            leading: const Icon(Icons.document_scanner_outlined),
+                            title: Text(
+                              context.t.search_by_ocr,
+                              style: context.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: textSearchType == TextSearchType.ocr ? context.colorScheme.primary : null,
+                              ),
+                            ),
+                            selectedColor: context.colorScheme.primary,
+                            selected: textSearchType == TextSearchType.ocr,
+                          ),
+                          onPressed: () {
+                            selectedTextSearchType.value = TextSearchType.ocr;
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
             ),
           ),
         ),
