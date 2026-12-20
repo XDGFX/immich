@@ -83,29 +83,39 @@ LEFT JOIN (
 		COALESCE(
 			(SELECT o.created_at FROM remote_asset_entity o WHERE o.owner_id IN :user_ids AND o.visibility = 0
 				AND o.deleted_at IS NULL AND o.group_date IS NOT NULL AND o.created_at BETWEEN e.window_start AND e.window_end
-				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng') LIMIT 1),
+				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng'
+					OR (o.name GLOB 'PXL_*.RAW-01.*' AND o.created_at BETWEEN e.near_start AND e.near_end))
+				ORDER BY o.name GLOB e.shot || '.RAW-*' DESC LIMIT 1),
 			(SELECT o.created_at FROM local_asset_entity o WHERE o.group_date IS NOT NULL
 				AND o.created_at BETWEEN e.window_start AND e.window_end
-				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng') LIMIT 1),
+				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng'
+					OR (o.name GLOB 'PXL_*.RAW-01.*' AND o.created_at BETWEEN e.near_start AND e.near_end))
+				ORDER BY o.name GLOB e.shot || '.RAW-*' DESC LIMIT 1),
 			e.taken_at
 		) AS shot_created_at,
 		COALESCE(
 			(SELECT o.group_date FROM remote_asset_entity o WHERE o.owner_id IN :user_ids AND o.visibility = 0
 				AND o.deleted_at IS NULL AND o.group_date IS NOT NULL AND o.created_at BETWEEN e.window_start AND e.window_end
-				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng') LIMIT 1),
+				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng'
+					OR (o.name GLOB 'PXL_*.RAW-01.*' AND o.created_at BETWEEN e.near_start AND e.near_end))
+				ORDER BY o.name GLOB e.shot || '.RAW-*' DESC LIMIT 1),
 			(SELECT o.group_date FROM local_asset_entity o WHERE o.group_date IS NOT NULL
 				AND o.created_at BETWEEN e.window_start AND e.window_end
-				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng') LIMIT 1),
+				AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng'
+					OR (o.name GLOB 'PXL_*.RAW-01.*' AND o.created_at BETWEEN e.near_start AND e.near_end))
+				ORDER BY o.name GLOB e.shot || '.RAW-*' DESC LIMIT 1),
 			date(e.taken_at, 'localtime')
 		) AS shot_group_date
 	FROM (
-		-- classifyPhotoName's exports in lightroomExportAlbumName: the shot, the time in the name, and shotFileWindow
+		-- isLightroomExport's files with a Pixel name: the shot, the time in the name, shotFileWindow and shotFileNear
 		SELECT
 			x.id,
-			substr(x.name, 1, instr(x.name, '.RAW-') - 1) AS shot,
+			substr(x.name, 1, 22) AS shot,
 			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at) AS taken_at,
 			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '-10 minutes') AS window_start,
-			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '+10 minutes') AS window_end
+			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '+10 minutes') AS window_end,
+			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '-1 seconds') AS near_start,
+			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '+1 seconds') AS near_end
 		FROM (
 			SELECT
 				id,
@@ -113,18 +123,10 @@ LEFT JOIN (
 				substr(name, 5, 4) || '-' || substr(name, 9, 2) || '-' || substr(name, 11, 2) || ' ' || substr(name, 14, 2)
 					|| ':' || substr(name, 16, 2) || ':' || substr(name, 18, 2) || '.' || substr(name, 20, 3) AS taken_at
 			FROM local_asset_entity
-			WHERE id IN (
-				SELECT laa.asset_id FROM local_album_asset_entity laa
-				INNER JOIN local_album_entity la ON laa.album_id = la.id
-				WHERE la.name = 'AdobeLightroom'
-			)
+			WHERE software GLOB 'Adobe Lightroom*'
+			AND substr(lower(name), length(rtrim(lower(name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+				NOT IN :raw_extensions
 			AND name GLOB 'PXL_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'
-			AND (
-				name GLOB '*.RAW-02.ORIGINAL.[jJ][pP][gG]'
-				OR name GLOB '*.RAW-02.ORIGINAL.[jJ][pP][eE][gG]'
-				OR name GLOB '*.RAW-02.ORIGINAL ([0-9]*).[jJ][pP][gG]'
-				OR name GLOB '*.RAW-02.ORIGINAL ([0-9]*).[jJ][pP][eE][gG]'
-			)
 		) x
 	) e
 ) les ON les.id = lae.id
@@ -235,19 +237,25 @@ FROM
 			COALESCE(
 				(SELECT o.group_date FROM remote_asset_entity o WHERE o.owner_id IN :user_ids AND o.visibility = 0
 					AND o.deleted_at IS NULL AND o.group_date IS NOT NULL AND o.created_at BETWEEN e.window_start AND e.window_end
-					AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng') LIMIT 1),
+					AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng'
+					OR (o.name GLOB 'PXL_*.RAW-01.*' AND o.created_at BETWEEN e.near_start AND e.near_end))
+				ORDER BY o.name GLOB e.shot || '.RAW-*' DESC LIMIT 1),
 				(SELECT o.group_date FROM local_asset_entity o WHERE o.group_date IS NOT NULL
 					AND o.created_at BETWEEN e.window_start AND e.window_end
-					AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng') LIMIT 1),
+					AND (o.name GLOB e.shot || '.RAW-01.*' OR o.name = e.shot || '.RAW-02.ORIGINAL.dng'
+					OR (o.name GLOB 'PXL_*.RAW-01.*' AND o.created_at BETWEEN e.near_start AND e.near_end))
+				ORDER BY o.name GLOB e.shot || '.RAW-*' DESC LIMIT 1),
 				date(e.taken_at, 'localtime')
 			) AS shot_group_date
 		FROM (
 			SELECT
 				x.id,
-				substr(x.name, 1, instr(x.name, '.RAW-') - 1) AS shot,
+				substr(x.name, 1, 22) AS shot,
 				strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at) AS taken_at,
 				strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '-10 minutes') AS window_start,
-				strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '+10 minutes') AS window_end
+				strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '+10 minutes') AS window_end,
+			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '-1 seconds') AS near_start,
+			strftime('%Y-%m-%dT%H:%M:%fZ', x.taken_at, '+1 seconds') AS near_end
 			FROM (
 				SELECT
 					id,
@@ -255,18 +263,10 @@ FROM
 					substr(name, 5, 4) || '-' || substr(name, 9, 2) || '-' || substr(name, 11, 2) || ' ' || substr(name, 14, 2)
 						|| ':' || substr(name, 16, 2) || ':' || substr(name, 18, 2) || '.' || substr(name, 20, 3) AS taken_at
 				FROM local_asset_entity
-				WHERE id IN (
-					SELECT laa.asset_id FROM local_album_asset_entity laa
-					INNER JOIN local_album_entity la ON laa.album_id = la.id
-					WHERE la.name = 'AdobeLightroom'
-				)
+				WHERE software GLOB 'Adobe Lightroom*'
+				AND substr(lower(name), length(rtrim(lower(name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+					NOT IN :raw_extensions
 				AND name GLOB 'PXL_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'
-				AND (
-					name GLOB '*.RAW-02.ORIGINAL.[jJ][pP][gG]'
-					OR name GLOB '*.RAW-02.ORIGINAL.[jJ][pP][eE][gG]'
-					OR name GLOB '*.RAW-02.ORIGINAL ([0-9]*).[jJ][pP][gG]'
-					OR name GLOB '*.RAW-02.ORIGINAL ([0-9]*).[jJ][pP][eE][gG]'
-				)
 			) x
 		) e
 	) les ON les.id = lae.id

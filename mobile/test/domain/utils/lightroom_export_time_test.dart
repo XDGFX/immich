@@ -16,6 +16,7 @@ void expectPhoneTime((DateTime, Duration)? shown, DateTime instant) {
   expect(offset, dateTime.timeZoneOffset);
 }
 
+typedef File = ({String name, DateTime createdAt});
 void main() {
   group('pixelNameInstant', () {
     test('reads the name as UTC', () {
@@ -27,6 +28,28 @@ void main() {
       expect(pixelNameInstant('IMG_20250101_153000123.jpg'), isNull);
       expect(pixelNameInstant('PXL_2025_12.RAW-02.ORIGINAL.jpg'), isNull);
       expect(pixelNameInstant('PXL_20251340_153000123.RAW-02.ORIGINAL.jpg'), isNull);
+    });
+  });
+
+  group('shotFileOf', () {
+    File? shotFile(String exportName, List<File> files) =>
+        shotFileOf(exportName, files, name: (file) => file.name, createdAt: (file) => file.createdAt);
+
+    test("prefers a file of the shot's name, wherever its time", () {
+      final named = (name: '$_shot.RAW-02.ORIGINAL.dng', createdAt: _takenAt.add(const Duration(minutes: 5)));
+      final near = (name: 'PXL_20250101_153000200.RAW-01.jpg', createdAt: _takenAt);
+
+      expect(shotFile(_export, [near, named]), named);
+    });
+
+    test('takes a camera JPG of another name only within shotFileNear of the time in the name', () {
+      const offName = 'PXL_20250101_153000223.RAW-01.jpg';
+      final camera = (name: '$_shot.RAW-01.COVER.jpg', createdAt: _takenAt);
+      final tooFar = (name: '$_shot.RAW-01.COVER.jpg', createdAt: _takenAt.subtract(shotFileNear * 2));
+
+      expect(shotFile(offName, [camera]), camera);
+      expect(shotFile(offName, [tooFar]), isNull);
+      expect(shotFile(offName, [(name: 'IMG_0001.jpg', createdAt: _takenAt)]), isNull);
     });
   });
 
@@ -66,17 +89,20 @@ void main() {
 
     test('dates a Lightroom export whatever its name', () {
       for (final name in ['$_shot.RAW-02.ORIGINAL.COVER.jpg', '$_shot.RAW-01.jpg']) {
-        expect(
-          lightroomExportShotTime(name, software: _lightroom, onServer: _onServer),
-          (DateTime.utc(2025, 1, 1, 23, 30, 0, 123), const Duration(hours: 8)),
-          reason: name,
-        );
+        expect(lightroomExportShotTime(name, software: _lightroom, onServer: _onServer), (
+          DateTime.utc(2025, 1, 1, 23, 30, 0, 123),
+          const Duration(hours: 8),
+        ), reason: name);
       }
     });
 
     test('leaves alone a file Lightroom did not write, and its RAW copies', () {
       for (final software in [null, '', 'HDR+ 1.0.888945374zd']) {
-        expect(lightroomExportShotTime(_export, software: software, onServer: _onServer), isNull, reason: software);
+        expect(
+          lightroomExportShotTime(_export, software: software, onServer: _onServer),
+          isNull,
+          reason: software,
+        );
       }
       expect(lightroomExportShotTime('$_shot.RAW-02.ORIGINAL.dng', software: _lightroom, onServer: _onServer), isNull);
     });

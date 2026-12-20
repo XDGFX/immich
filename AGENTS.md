@@ -1,6 +1,6 @@
 # Cal's Immich fork
 
-A private copy of Immich v4.0.0. `main` holds everything Cal runs: the Android app he uses as his
+A public fork of Immich v4.0.0. `main` holds everything Cal runs: the Android app he uses as his
 main photos app (application id `app.alextran.immich.personal`), and the server it talks to. Both
 are Cal's to change: the fork exists so they can differ from upstream wherever that helps. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
 is not on `main` and not deployed. Nothing goes upstream: never open issues or PRs against
@@ -14,13 +14,13 @@ behind a personal setting in the app (`PersonalSetting`).
 
 ## Nothing private in git
 
-The repo may go public. No commit, on any branch, holds:
+The repo is public. No commit, on any branch, holds:
 
 - pixels from Cal's photos: originals, renders, crops, thumbnails, screenshots, or image data
   inlined in tests, docs or snapshots;
 - personal metadata: GPS, serial numbers, names, keywords, captions. Scrub sidecar fixtures to the
   fields the test needs;
-- Adobe DCP and `.lcp` files, VSCO profiles, or maker logos.
+- Adobe DCP and `.lcp` files, or VSCO profiles.
 
 Fixtures from the library live outside git, and the repo holds a manifest of paths and hashes.
 
@@ -33,7 +33,8 @@ Fixtures from the library live outside git, and the repo holds a manifest of pat
 
 ## Agent skills
 
-- Issue tracker: GitHub Issues on XDGFX/immich (private, not a GitHub fork). See
+- Issue tracker: GitHub Issues on XDGFX/immich, a GitHub fork of immich-app/immich. `gh` must
+  target XDGFX/immich (`gh repo set-default XDGFX/immich`), never the parent. See
   `docs/agents/issue-tracker.md`.
 - Triage labels: the five default roles plus `parked`. See `docs/agents/triage-labels.md`.
 
