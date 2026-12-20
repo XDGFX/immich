@@ -6,6 +6,7 @@ import 'package:collection/collection.dart';
 enum PersonalSetting {
   editInLightroom,
   starLightroomExports,
+  stackLightroomExports,
   cueArrivingExports,
   playMotionPhotosOnOpen,
   stackStripLabels,

@@ -86,6 +86,9 @@ class AssetApiRepository extends ApiRepository {
       id: asset.id,
       name: asset.originalFileName,
       ownerId: asset.ownerId,
+      checksum: asset.checksum,
+      takenAt: asset.fileCreatedAt,
+      isFavorite: asset.isFavorite,
       isTrashed: asset.isTrashed,
       stackId: stack?.id,
       stackPrimaryId: stack?.primaryAssetId,
@@ -93,12 +96,25 @@ class AssetApiRepository extends ApiRepository {
   }
 
   /// The assets whose original file name contains [text], of every user whose assets I can search.
-  Future<List<({String id, String name, String ownerId, bool isHidden})>> searchByFileName(String text) async {
-    final response = await checkNull(
-      _searchApi.searchAssets(
-        MetadataSearchDto(originalFileName: Optional.present(text), size: const Optional.present(100)),
+  Future<List<({String id, String name, String ownerId, bool isHidden})>> searchByFileName(String text) {
+    return _searchAssets(
+      MetadataSearchDto(originalFileName: Optional.present(text), size: const Optional.present(100)),
+    );
+  }
+
+  /// The assets dated [takenAt] to the millisecond, of every user whose assets I can search.
+  Future<List<({String id, String name, String ownerId, bool isHidden})>> searchTakenAt(DateTime takenAt) {
+    return _searchAssets(
+      MetadataSearchDto(
+        takenAfter: Optional.present(takenAt),
+        takenBefore: Optional.present(takenAt),
+        size: const Optional.present(100),
       ),
     );
+  }
+
+  Future<List<({String id, String name, String ownerId, bool isHidden})>> _searchAssets(MetadataSearchDto dto) async {
+    final response = await checkNull(_searchApi.searchAssets(dto));
     return [
       for (final asset in response.assets.items)
         (

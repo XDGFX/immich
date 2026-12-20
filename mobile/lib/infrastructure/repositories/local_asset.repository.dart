@@ -10,6 +10,7 @@ import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.drift.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.drift.dart';
 
 class RemovalCandidatesResult {
@@ -87,6 +88,33 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
       ..where(_db.localAssetEntity.software.isNull() & _db.localAssetEntity.type.equalsValue(AssetType.image))
       ..limit(limit);
     return query.map((row) => row.read(_db.localAssetEntity.id)!).get();
+  }
+
+  /// When Lightroom saved each phone file of [checksums] that it wrote, by checksum.
+  Future<Map<String, DateTime>> getLightroomSavedTimes(Iterable<String> checksums) async {
+    final wanted = checksums.toSet();
+    if (wanted.isEmpty) {
+      return const {};
+    }
+
+    final savedTimes = <String, DateTime>{};
+    for (final slice in wanted.slices(kDriftMaxChunk)) {
+      final query = _db.localAssetEntity.selectOnly()
+        ..addColumns([_db.localAssetEntity.checksum, _db.localAssetEntity.software, _db.localAssetEntity.updatedAt])
+        ..where(_db.localAssetEntity.checksum.isIn(slice) & _db.localAssetEntity.software.isNotNull());
+      for (final row in await query.get()) {
+        if (editAppOf(row.read(_db.localAssetEntity.software)) != EditApp.lightroom) {
+          continue;
+        }
+        final checksum = row.read(_db.localAssetEntity.checksum)!;
+        final savedAt = row.read(_db.localAssetEntity.updatedAt)!;
+        final known = savedTimes[checksum];
+        if (known == null || savedAt.isAfter(known)) {
+          savedTimes[checksum] = savedAt;
+        }
+      }
+    }
+    return savedTimes;
   }
 
   /// Stores each asset's software. Never hearts: these files were already on the phone.
