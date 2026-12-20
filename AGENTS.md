@@ -1,4 +1,43 @@
-# AGENTS.md
+# Cal's Immich fork
+
+A private copy of Immich v4.0.0. `main` holds everything Cal runs: the Android app he uses as his
+main photos app (application id `app.alextran.immich.personal`), and a server that is stock
+Immich. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
+is not on `main` and not deployed. Nothing goes upstream: never open issues or PRs against
+immich-app/immich.
+
+Work branches from `main` and lands on `main` as a PR. Server-side jobs that use the API, such as
+the nightly stacking, live in the hailey repo, not here.
+
+## Nothing private in git
+
+The repo may go public. No commit, on any branch, holds:
+
+- pixels from Cal's photos: originals, renders, crops, thumbnails, screenshots, or image data
+  inlined in tests, docs or snapshots;
+- personal metadata: GPS, serial numbers, names, keywords, captions. Scrub sidecar fixtures to the
+  fields the test needs;
+- Adobe DCP and `.lcp` files, VSCO profiles, or maker logos.
+
+Fixtures from the library live outside git, and the repo holds a manifest of paths and hashes.
+
+## Gates
+
+- Mobile: `mobile/docker-build/build.sh check` (analyse, format, unit tests). Build and run the app
+  through `build.sh` too; see `mobile/docker-build/README.md`. One Docker build at a time on the Mac.
+- Server: `pnpm --dir server run check:code` and `pnpm --dir server test --run`, when it changes.
+- Web: `pnpm --dir web run check:code` and `pnpm --dir web test --run`, when it changes.
+
+## Agent skills
+
+- Issue tracker: GitHub Issues on XDGFX/immich (private, not a GitHub fork). See
+  `docs/agents/issue-tracker.md`.
+- Triage labels: the five default roles plus `parked`. See `docs/agents/triage-labels.md`.
+
+## Upstream's notes
+
+The rest is upstream's. Where it disagrees with the sections above (PR text, LLM-written code,
+code comments, `mise` on the Mac), the sections above win.
 
 Immich monorepo: `server/` (NestJS API + job workers), `web/` (SvelteKit SPA), `mobile/` (Flutter), `native/` (Rust core for mobile), `machine-learning/` (FastAPI + ONNX), `e2e/` (API + Playwright tests), `packages/` (`@immich/sdk`, `@immich/cli`, plugin SDK/core, release scripts), `open-api/`, `i18n/`, `docs/`. Before changing code in `server/`, `web/`, `mobile/`, `native/`, `machine-learning/` or `e2e/`, read that folder's `AGENTS.md`.
 

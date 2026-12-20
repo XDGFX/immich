@@ -71,7 +71,7 @@
   let sizeClass = $derived(sizeClasses[size]);
   let title = $derived(label ?? `${user.name ?? ''} (${user.email})`);
   let interactiveClass = $derived(
-    interactive
+    interactive && showFallback
       ? 'border-2 border-immich-primary hover:border-immich-dark-primary dark:hover:border-immich-primary dark:border-immich-dark-primary transition-colors'
       : '',
   );
