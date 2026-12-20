@@ -29,6 +29,7 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
+          shotStacks: true,
           rawExtensions: const [],
         )
         .get();
@@ -37,8 +38,9 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
+          shotStacks: true,
           rawExtensions: const [],
-          limit: (_) => Limit(1000, 0),
+          limit: Limit(1000, 0),
         )
         .get();
 
@@ -71,6 +73,7 @@ void main() {
           userIds: [userId],
           exportsAtShotTime: true,
           exportsInTimeline: true,
+          shotStacks: true,
           rawExtensions: const [],
         )
         .get();

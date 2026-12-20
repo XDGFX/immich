@@ -15,7 +15,7 @@ const double _kStackLabelInset = 3;
 const double _kStackLabelFontSize = 9;
 
 class AssetStackRow extends ConsumerWidget {
-  final List<RemoteAsset> stack;
+  final List<BaseAsset> stack;
 
   const AssetStackRow({super.key, required this.stack});
 
@@ -67,7 +67,7 @@ class AssetStackRow extends ConsumerWidget {
 }
 
 class _StackItem extends ConsumerStatefulWidget {
-  final RemoteAsset asset;
+  final BaseAsset asset;
   final int index;
   final String label;
 
