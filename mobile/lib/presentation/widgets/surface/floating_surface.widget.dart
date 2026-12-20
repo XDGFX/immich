@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_grain.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
@@ -25,6 +27,12 @@ class FloatingSurface extends StatelessWidget {
       child: Stack(
         fit: StackFit.passthrough,
         children: [
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: kFloatingSurfaceBlurSigma, sigmaY: kFloatingSurfaceBlurSigma),
+              child: const SizedBox.expand(),
+            ),
+          ),
           const Positioned.fill(child: SurfaceGrain()),
           child,
         ],

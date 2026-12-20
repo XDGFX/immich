@@ -4,7 +4,10 @@
 import 'package:flutter/animation.dart';
 
 /// How opaque a floating surface's fill is.
-const double kFloatingSurfaceOpacity = 0.92;
+const double kFloatingSurfaceOpacity = 0.8;
+
+/// How strongly a floating surface blurs what is behind it.
+const double kFloatingSurfaceBlurSigma = 16;
 
 /// How opaque a floating surface's outline is.
 const double kFloatingSurfaceBorderOpacity = 0.5;
@@ -59,3 +62,6 @@ const double kFocusEdgeNeutralOpacity = 0.12;
 
 /// How long that edge takes to fade in on focus and out on blur.
 const Duration kFocusEdgeFadeDuration = Duration(milliseconds: 200);
+
+/// How long the tab bar takes to slide away when selection starts, and back when it ends.
+const Duration kTabBarHideDuration = Duration(milliseconds: 220);

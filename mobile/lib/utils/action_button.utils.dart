@@ -31,6 +31,7 @@ import 'package:immich_mobile/presentation/widgets/action_buttons/base_action_bu
 import 'package:immich_mobile/presentation/widgets/action_buttons/like_activity_action_button.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_ui/immich_ui.dart';
 
 class ActionButtonContext {
   final BaseAsset asset;
@@ -278,7 +279,12 @@ class ActionButtonBuilder {
       if (lastGroup != null && type.kebabMenuGroup != lastGroup) {
         result.add(const Divider(height: 1));
       }
-      result.add(type.buildButton(context, buildContext, false, true));
+      final button = type.buildButton(context, buildContext, false, true);
+      result.add(
+        type == ActionButtonType.deleteLocal
+            ? ImmichColorOverride(color: Theme.of(buildContext).colorScheme.error, child: button)
+            : button,
+      );
       lastGroup = type.kebabMenuGroup;
     }
 

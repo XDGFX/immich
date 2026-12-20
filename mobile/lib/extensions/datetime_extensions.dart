@@ -1,9 +1,20 @@
+import 'dart:ui';
+
 import 'package:easy_localization/easy_localization.dart';
 
 /// The active locale for date/time formatting, falling back to `en_US` for
 /// supported locales that intl has no date-formatting data for.
-String resolvedDateTimeLocale() =>
-    Intl.verifiedLocale(Intl.defaultLocale, DateFormat.localeExists, onFailure: (_) => 'en_US')!;
+/// Where the app's language is the phone's own, the phone's region decides the order of day and month.
+String resolvedDateTimeLocale() {
+  final device = PlatformDispatcher.instance.locale;
+  final app = Intl.defaultLocale;
+  final regional = device.countryCode == null ? null : '${device.languageCode}_${device.countryCode}';
+  final preferred =
+      regional != null && app != null && Intl.shortLocale(app) == device.languageCode && !app.contains('_')
+      ? regional
+      : app;
+  return Intl.verifiedLocale(preferred, DateFormat.localeExists, onFailure: (_) => 'en_US')!;
+}
 
 extension TimeAgoExtension on DateTime {
   /// Displays the time difference of this [DateTime] object to the current time as a [String]
