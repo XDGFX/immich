@@ -475,8 +475,8 @@ class NativeSyncApiImpl: ImmichPlugin, NativeSyncApi, FlutterPlugin {
     }
   }
 
-  func readSoftware(assetIds: [String]) throws -> [String: String] {
-    return Dictionary(uniqueKeysWithValues: assetIds.map { ($0, "") })
+  func readMadeBy(assetIds: [String]) throws -> [String: PlatformMadeBy] {
+    return Dictionary(uniqueKeysWithValues: assetIds.map { ($0, PlatformMadeBy(software: "")) })
   }
 
   func getCloudIdForAssetIds(assetIds: [String]) throws -> [CloudIdResult] {

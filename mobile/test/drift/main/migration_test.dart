@@ -92,4 +92,30 @@ void main() {
       },
     );
   });
+
+  test(
+    'v39 reads an app-written file again, so it moves to when it was taken',
+    () async {
+      final schema = await verifier.schemaAt(38);
+      schema.rawDatabase.execute('''
+        INSERT INTO local_asset_entity (id, name, type, created_at, updated_at, software) VALUES
+          ('export', 'e.jpg', 1, '2026-07-24T10:00:00.000Z', '2026-07-24T10:00:00.000Z', 'Adobe Lightroom 9.4.3 (Android)'),
+          ('camera', 'c.jpg', 1, '2026-07-24T10:00:00.000Z', '2026-07-24T10:00:00.000Z', ''),
+          ('unread', 'u.jpg', 1, '2026-07-24T10:00:00.000Z', '2026-07-24T10:00:00.000Z', NULL);
+      ''');
+
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 39);
+
+      final rows = await db
+          .customSelect('SELECT id, software FROM local_asset_entity ORDER BY id')
+          .get();
+      expect({for (final row in rows) row.read<String>('id'): row.readNullable<String>('software')}, {
+        'camera': '',
+        'export': null,
+        'unread': null,
+      });
+      await db.close();
+    },
+  );
 }

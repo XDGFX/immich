@@ -12,6 +12,7 @@ import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.drift.dart';
+import 'package:immich_mobile/utils/datetime_helpers.dart';
 
 class RemovalCandidatesResult {
   final List<LocalAsset> assets;
@@ -81,8 +82,8 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     });
   }
 
-  /// Up to [limit] ids of photos whose software has not been read.
-  Future<List<String>> getSoftwareUnread(int limit) {
+  /// Up to [limit] ids of photos whose maker has not been read.
+  Future<List<String>> getMadeByUnread(int limit) {
     final query = _db.localAssetEntity.selectOnly()
       ..addColumns([_db.localAssetEntity.id])
       ..where(_db.localAssetEntity.software.isNull() & _db.localAssetEntity.type.equalsValue(AssetType.image))
@@ -117,18 +118,23 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     return savedTimes;
   }
 
-  /// Stores each asset's software. Never hearts: these files were already on the phone.
-  Future<void> updateSoftware(Map<String, String> software) {
-    if (software.isEmpty) {
+  /// Stores what wrote each asset, and moves it to when the file says it was taken. Never hearts: these files were
+  /// already on the phone.
+  Future<void> updateMadeBy(Map<String, MadeBy> madeBy) {
+    if (madeBy.isEmpty) {
       return Future.value();
     }
 
     return _db.batch((batch) async {
-      for (final entry in software.entries) {
+      for (final MapEntry(key: id, value: (:software, :takenAt)) in madeBy.entries) {
         batch.update(
           _db.localAssetEntity,
-          LocalAssetEntityCompanion(software: Value(entry.value)),
-          where: (e) => e.id.equals(entry.key),
+          LocalAssetEntityCompanion(
+            software: Value(software),
+            createdAt: takenAt == null ? const Value.absent() : Value(takenAt),
+            groupDate: takenAt == null ? const Value.absent() : Value(timelineGroupDate(takenAt.toLocal())),
+          ),
+          where: (e) => e.id.equals(id),
         );
       }
     });

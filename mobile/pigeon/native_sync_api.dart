@@ -60,6 +60,16 @@ class PlatformAsset {
   });
 }
 
+class PlatformMadeBy {
+  // As PlatformAsset.software.
+  final String software;
+
+  // Seconds since epoch: when the file's own EXIF says it was taken, read only for a file an app wrote.
+  final int? takenAt;
+
+  const PlatformMadeBy({required this.software, this.takenAt});
+}
+
 class PlatformAlbum {
   final String id;
   final String name;
@@ -162,7 +172,7 @@ abstract class NativeSyncApi {
   @TaskQueue(type: TaskQueueType.serialBackgroundThread)
   List<CloudIdResult> getCloudIdForAssetIds(List<String> assetIds);
 
-  // The software of each asset, as PlatformAsset.software, keyed by id; an asset gone from the device is left out.
+  // What wrote each asset, keyed by id; an asset gone from the device is left out.
   @TaskQueue(type: TaskQueueType.serialBackgroundThread)
-  Map<String, String> readSoftware(List<String> assetIds);
+  Map<String, PlatformMadeBy> readMadeBy(List<String> assetIds);
 }

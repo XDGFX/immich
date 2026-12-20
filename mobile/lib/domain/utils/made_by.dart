@@ -4,6 +4,9 @@ import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 enum EditApp { lightroom }
 
+/// What a file says wrote it, and when it says it was taken, read only for a file an app wrote.
+typedef MadeBy = ({String software, DateTime? takenAt});
+
 final _editApps = {RegExp(r'^Adobe Lightroom\b'): EditApp.lightroom};
 
 /// The edit app named by a file's EXIF Software or XMP CreatorTool; null for a camera or any other app.
