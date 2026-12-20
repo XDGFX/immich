@@ -1,7 +1,35 @@
+import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/utils/made_by.dart';
 
 /// How far from the time in an export's name its shot's own files are looked for; merged_asset.drift uses the same.
 const shotFileWindow = Duration(minutes: 10);
+
+/// How close to the time in an export's name a camera JPG of another name counts as its shot's: Lightroom can name an
+/// export a few milliseconds off its shot. merged_asset.drift uses the same.
+const shotFileNear = Duration(seconds: 1);
+
+/// The part of a Pixel name that names its shot, `PXL_yyyyMMdd_HHmmssSSS`.
+String pixelShotOf(String name) => name.substring(0, 22);
+
+/// Of [files], the one that is [exportName]'s shot's camera file: one of its shot's name, else a camera JPG within
+/// [shotFileNear] of the time in the name. Null when none is.
+T? shotFileOf<T>(
+  String exportName,
+  Iterable<T> files, {
+  required String Function(T) name,
+  required DateTime Function(T) createdAt,
+}) {
+  final named = pixelNameInstant(exportName);
+  if (named == null) {
+    return null;
+  }
+  final shot = pixelShotOf(exportName);
+  bool isOriginal(T file) => name(file).startsWith('$shot.RAW-01.') || name(file) == '$shot.RAW-02.ORIGINAL.dng';
+  bool isNear(T file) =>
+      RegExp(r'^PXL_\d{8}_\d{9}\.RAW-01\.').hasMatch(name(file)) &&
+      createdAt(file).difference(named).abs() <= shotFileNear;
+  return files.firstWhereOrNull(isOriginal) ?? files.firstWhereOrNull(isNear);
+}
 
 final _pixelName = RegExp(r'^PXL_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(\d{3})');
 
