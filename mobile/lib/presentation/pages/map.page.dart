@@ -2,10 +2,14 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/map/map.widget.dart';
 import 'package:immich_mobile/presentation/widgets/map/map_settings_sheet.dart';
+import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+
+const double _kButtonSize = 48;
+const double _kButtonMarginTop = 4;
 
 @RoutePage()
 class MapPage extends StatelessWidget {
@@ -25,43 +29,41 @@ class MapPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top + _kButtonMarginTop;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       body: Stack(
         children: [
           MapView(initialLocation: initialLocation),
           Positioned(
-            left: 20,
-            top: 70,
-            child: IconButton.filled(
-              color: Colors.white,
-              onPressed: () => ContextHelper(context).pop(),
-              icon: const Icon(Icons.arrow_back_ios_new_rounded),
-              style: IconButton.styleFrom(
-                padding: const EdgeInsets.all(8),
-                backgroundColor: Colors.indigo,
-                shadowColor: Colors.black26,
-                elevation: 4,
-              ),
-            ),
+            left: kFloatingSurfaceMargin,
+            top: top,
+            child: _MapButton(icon: Icons.arrow_back_rounded, onPressed: () => context.maybePop()),
           ),
           Positioned(
-            right: 20,
-            top: 70,
-            child: IconButton.filled(
-              color: Colors.white,
-              onPressed: () => onSettingsPressed(context),
-              icon: const Icon(Icons.more_vert_rounded),
-              style: IconButton.styleFrom(
-                padding: const EdgeInsets.all(8),
-                backgroundColor: Colors.indigo,
-                shadowColor: Colors.black26,
-                elevation: 4,
-              ),
-            ),
+            right: kFloatingSurfaceMargin,
+            top: top,
+            child: _MapButton(icon: Icons.more_vert_rounded, onPressed: () => onSettingsPressed(context)),
           ),
         ],
       ),
     );
   }
+}
+
+class _MapButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  const _MapButton({required this.icon, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: _kButtonSize,
+    child: FloatingSurface(
+      circular: true,
+      child: InkWell(onTap: onPressed, child: Icon(icon)),
+    ),
+  );
 }
