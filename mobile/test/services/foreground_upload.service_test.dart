@@ -58,6 +58,7 @@ void main() {
     mockAssetService = MockAssetService();
     when(() => mockAssetService.getLocalAsset(any())).thenAnswer((_) async => null);
     when(() => mockAssetService.stackEditedUpload(any(), any(), any())).thenAnswer((_) async {});
+    when(() => mockAssetService.stackShotUpload(any(), any())).thenAnswer((_) async {});
     when(() => mockBackupRepository.markIfUnsupported(any(), any())).thenAnswer((_) async => false);
 
     sut = ForegroundUploadService(
@@ -221,7 +222,25 @@ void main() {
 
       verify(() => mockAssetService.getLocalAsset(asset.id)).called(1);
       verify(() => mockAssetService.stackEditedUpload(asset.localId!, 'remote-1', 'sha')).called(1);
+      verify(() => mockAssetService.stackShotUpload('remote-1', asset.name)).called(1);
       verifyNoMoreInteractions(mockAssetService);
+    });
+
+    test('stacks the shot when stacking over the previous version fails, and succeeds when both fail', () async {
+      final asset = LocalAssetStub.image1.copyWith(checksum: 'sha');
+      final succeeded = <String>[];
+      when(() => mockAssetService.getLocalAsset(asset.id)).thenAnswer((_) async => asset.copyWith(remoteId: 'remote'));
+      when(() => mockAssetService.stackEditedUpload(any(), any(), any())).thenThrow(Exception('offline'));
+      when(() => mockAssetService.stackShotUpload(any(), any())).thenThrow(Exception('offline'));
+
+      await sut.uploadSingleAsset(
+        asset,
+        null,
+        callbacks: UploadCallbacks(onSuccess: (_, remoteId) => succeeded.add(remoteId)),
+      );
+
+      expect(succeeded, equals(['remote']));
+      verify(() => mockAssetService.stackShotUpload('remote', asset.name)).called(1);
     });
 
     test('stacks the still of a live photo, not its video', () async {
@@ -242,6 +261,7 @@ void main() {
 
       verify(() => mockAssetService.getLocalAsset(asset.id)).called(1);
       verify(() => mockAssetService.stackEditedUpload(asset.localId!, 'remote-2', 'sha')).called(1);
+      verify(() => mockAssetService.stackShotUpload('remote-2', asset.name)).called(1);
       verifyNoMoreInteractions(mockAssetService);
     });
 

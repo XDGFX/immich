@@ -3,16 +3,20 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/stack.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/asset.service.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
+import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../infrastructure/repository.mock.dart';
 import '../../repository.mocks.dart';
+import '../factories/remote_asset_factory.dart';
 import '../mocks.dart';
 
 void main() {
@@ -177,6 +181,138 @@ void main() {
 
       verify(() => apiRepository.stack(['remote', 'previous'])).called(1);
       verify(() => mocks.localAsset.repo.updatePreviousChecksum('local', 'srv')).called(1);
+    });
+  });
+
+  group('AssetService.stackShotUpload', () {
+    const jpgName = 'PXL_20261220_101010123.RAW-01.MP.COVER.jpg';
+    const rawName = 'PXL_20261220_101010123.RAW-02.ORIGINAL.dng';
+    const shot = 'PXL_20261220_101010123';
+    const stack = StackResponse(id: 'stack', primaryAssetId: 'jpg', assetIds: ['jpg', 'raw']);
+
+    ShotMember member(String id, String name, {String? stackId, String? primaryId, bool isTrashed = false}) =>
+        (id: id, name: name, ownerId: 'me', isTrashed: isTrashed, stackId: stackId, stackPrimaryId: primaryId);
+
+    void onPhone(List<RemoteAsset> assets) {
+      when(() => remoteRepository.getOwnedByNamePrefix('$shot.RAW-')).thenAnswer((_) async => assets);
+    }
+
+    void onServer(List<ShotMember> members) {
+      for (final m in members) {
+        when(() => apiRepository.getShotMember(m.id)).thenAnswer((_) async => m);
+      }
+    }
+
+    setUp(() {
+      when(() => apiRepository.stack(any())).thenAnswer((_) async => stack);
+    });
+
+    test('stacks a JPG uploaded after its RAW with the JPG on top', () async {
+      onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+      onServer([member('jpg', jpgName), member('raw', rawName)]);
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+    });
+
+    test('stacks a RAW uploaded after its JPG with the JPG on top', () async {
+      onPhone([RemoteAssetFactory.create(id: 'jpg', name: jpgName)]);
+      onServer([member('jpg', jpgName), member('raw', rawName)]);
+
+      await sut.stackShotUpload('raw', rawName);
+
+      verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+    });
+
+    test('joins the stack a partner is already in and keeps its top photo', () async {
+      onPhone([RemoteAssetFactory.create(id: 'jpg', name: jpgName)]);
+      onServer([member('raw', rawName), member('jpg', jpgName, stackId: 'edits', primaryId: 'edited')]);
+
+      await sut.stackShotUpload('raw', rawName);
+
+      final ids = verify(() => apiRepository.stack(captureAny())).captured.single as List<String>;
+      expect(ids.first, 'edited');
+      expect(ids, containsAll(['jpg', 'raw']));
+    });
+
+    test('leaves a shot alone when it is already one stack', () async {
+      onPhone([RemoteAssetFactory.create(id: 'jpg', name: jpgName)]);
+      onServer([
+        member('raw', rawName, stackId: 'shot', primaryId: 'jpg'),
+        member('jpg', jpgName, stackId: 'shot', primaryId: 'jpg'),
+      ]);
+
+      await sut.stackShotUpload('raw', rawName);
+
+      verifyNever(() => apiRepository.stack(any()));
+    });
+
+    test('asks the server for my partner files when none have synced to the phone', () async {
+      onPhone([]);
+      when(() => apiRepository.searchByFileName('$shot.RAW-')).thenAnswer(
+        (_) async => [
+          (id: 'raw', name: rawName, ownerId: 'me', isHidden: false),
+          (id: 'jpg', name: jpgName, ownerId: 'me', isHidden: false),
+          (id: 'theirs', name: rawName, ownerId: 'partner', isHidden: false),
+          (id: 'motion-clip', name: '$shot.RAW-01.MP.mp4', ownerId: 'me', isHidden: true),
+        ],
+      );
+      onServer([member('jpg', jpgName), member('raw', rawName)]);
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+    });
+
+    test('leaves the shot for the nightly stacking when the setting is off', () async {
+      onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+      onServer([member('jpg', jpgName), member('raw', rawName)]);
+
+      await sut.stackShotUpload('jpg', jpgName, settings: .off([PersonalSetting.stackRawWithJpg]));
+
+      verifyNever(() => apiRepository.stack(any()));
+    });
+
+    test('keeps the top photo of the stack the uploaded file is already in', () async {
+      onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+      onServer([member('jpg', jpgName, stackId: 'edits', primaryId: 'jpg'), member('raw', rawName)]);
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      final ids = verify(() => apiRepository.stack(captureAny())).captured.single as List<String>;
+      expect(ids.first, 'jpg');
+      expect(ids, containsAll(['jpg', 'raw']));
+    });
+
+    test('stacks the files it can still find when a partner is gone or trashed on the server', () async {
+      const secondRaw = '$shot.RAW-03.ORIGINAL.dng';
+      onPhone([
+        RemoteAssetFactory.create(id: 'raw', name: rawName),
+        RemoteAssetFactory.create(id: 'gone', name: secondRaw),
+        RemoteAssetFactory.create(id: 'trashed', name: secondRaw),
+      ]);
+      onServer([member('jpg', jpgName), member('raw', rawName), member('trashed', secondRaw, isTrashed: true)]);
+      when(() => apiRepository.getShotMember('gone')).thenThrow(Exception('not found'));
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+    });
+
+    test("leaves Lightroom's exports out of the shot", () async {
+      const exportName = '$shot.RAW-02.ORIGINAL.jpg';
+      onPhone([
+        RemoteAssetFactory.create(id: 'raw', name: rawName),
+        RemoteAssetFactory.create(id: 'export', name: exportName),
+      ]);
+      onServer([member('jpg', jpgName), member('raw', rawName), member('export', exportName)]);
+
+      await sut.stackShotUpload('export', exportName);
+      verifyNever(() => apiRepository.stack(any()));
+
+      await sut.stackShotUpload('jpg', jpgName);
+      verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
     });
   });
 }

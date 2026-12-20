@@ -191,7 +191,20 @@ void main() {
       expect(tile.$2.isAtSameMomentAs(androidDate), isTrue);
     });
 
-    test('a file with an export\'s name outside Lightroom\'s album keeps Android\'s date', () async {
+    test('beside its shot under any name Lightroom gave it, even one a few milliseconds off', () async {
+      final original = await addServerPhoto('$shot.RAW-01.COVER.jpg', takenAt, wallClock);
+      await addServerPhoto('next-day.jpg', androidDate, DateTime.utc(2025, 1, 2, 2, 30));
+
+      for (final name in ['$shot.RAW-02.ORIGINAL.COVER.jpg', 'PXL_20250101_153000223.RAW-01.jpg']) {
+        final exportId = await addPhoneFile(name, createdAt: androidDate);
+        final tile = (await tiles()).firstWhere((tile) => tile.$1 == exportId);
+        final shotTile = (await tiles()).firstWhere((tile) => tile.$1 == original);
+        expect(tile.$3, shotTile.$3, reason: name);
+        expect(tile.$2.isAtSameMomentAs(takenAt), isTrue, reason: name);
+      }
+    });
+
+    test('a file with an export\'s name that Lightroom did not write keeps Android\'s date', () async {
       await addServerPhoto('$shot.RAW-01.COVER.jpg', takenAt, wallClock);
       final lookAlike = await addPhoneFile(export, createdAt: androidDate, album: 'Camera');
 

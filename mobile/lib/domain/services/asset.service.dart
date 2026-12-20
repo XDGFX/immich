@@ -2,12 +2,16 @@ import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_edit.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/utils/device_copy.dart';
+import 'package:immich_mobile/domain/utils/lightroom_target.dart';
+import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_asset.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_exif.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
@@ -220,6 +224,56 @@ class AssetService {
     } finally {
       // the upload went through even when the stack call did not, so this version is the new base
       await _localRepository.updatePreviousChecksum(localId, uploadedChecksum);
+    }
+  }
+
+  Future<void> stackShotUpload(String remoteId, String name, {PersonalSettings? settings}) async {
+    final key = shotKey(name);
+    if (key == null ||
+        !isShotFile(name, key) ||
+        !(settings ?? PersonalSettingsRepository.current)[PersonalSetting.stackRawWithJpg]) {
+      return;
+    }
+
+    bool isPartner(String id, String name) => id != remoteId && isShotFile(name, key);
+    final prefix = shotNamePrefix(key);
+    final uploaded = await _apiRepository.getShotMember(remoteId);
+    var partnerIds = [
+      for (final asset in await _remoteRepository.getOwnedByNamePrefix(prefix))
+        if (isPartner(asset.id, asset.name)) asset.id,
+    ];
+    if (partnerIds.isEmpty) {
+      // the partner's server row may not have synced to the phone yet
+      partnerIds = [
+        for (final asset in await _apiRepository.searchByFileName(prefix))
+          if (isPartner(asset.id, asset.name) && asset.ownerId == uploaded.ownerId && !asset.isHidden) asset.id,
+      ];
+    }
+    if (partnerIds.isEmpty) {
+      return;
+    }
+
+    final found = await Future.wait(
+      partnerIds.map((id) async {
+        try {
+          return await _apiRepository.getShotMember(id);
+        } catch (_) {
+          // a phone row the server has since deleted; the rest of the shot still stacks
+          return null;
+        }
+      }),
+    );
+    final partners = [
+      for (final partner in found)
+        if (partner != null && !partner.isTrashed) partner,
+    ];
+    if (partners.isEmpty) {
+      return;
+    }
+
+    final ids = shotStackAssetIds(uploaded, partners);
+    if (ids != null) {
+      await _apiRepository.stack(ids);
     }
   }
 }
