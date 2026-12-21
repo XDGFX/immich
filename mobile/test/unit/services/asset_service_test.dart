@@ -480,6 +480,31 @@ void main() {
         verifyNever(() => apiRepository.stack(any()));
       });
 
+      test('puts an export on top of a camera shot without Pixel names', () async {
+        const cameraRaw = 'P1000123.RW2';
+        const cameraJpg = 'P1000123.JPG';
+        const cameraExport = 'P1000123.jpg';
+        final takenAt = DateTime.utc(2026, 11, 2, 4, 5, 6);
+        writtenByLightroom(cameraExport);
+        takenAtOnPhone(takenAt, [
+          RemoteAssetFactory.create(id: 'export', name: cameraExport),
+          RemoteAssetFactory.create(id: 'gh5jpg', name: cameraJpg),
+          RemoteAssetFactory.create(id: 'gh5raw', name: cameraRaw),
+        ]);
+        onServer([
+          member('export', cameraExport, takenAt: takenAt),
+          member('gh5jpg', cameraJpg, takenAt: takenAt, stackId: 'shot', primaryId: 'gh5jpg'),
+          member('gh5raw', cameraRaw, takenAt: takenAt, stackId: 'shot', primaryId: 'gh5jpg'),
+        ]);
+        savedByLightroom({'export': older});
+
+        await sut.stackShotUpload('export', cameraExport);
+
+        final ids = verify(() => apiRepository.stack(captureAny())).captured.single as List<String>;
+        expect(ids.first, 'export');
+        expect(ids, containsAll(['gh5jpg', 'gh5raw']));
+      });
+
       test('leaves exports apart when the setting is off', () async {
         writtenByLightroom(exportName);
         takenAtOnPhone(rawTakenAt, [RemoteAssetFactory.create(id: 'raw', name: rawName)]);
