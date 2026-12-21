@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darkroom prototype</title>
+<meta name="claude:search" content="A throwaway phone-screen prototype of a darkroom view for a photo library app. You review one shoot's photos, include or leave out whole neighbouring groups of shots, drop single photos, and send the rest to an editing app in one tap. Three layouts to compare: contact sheet, loupe and time range. Dark interface with a safelight-red accent and placeholder gradient photos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a1a1d;--frame:#000;--panel:#141416;--line:#222226;--ink:#eeeeef;--dim:#8f8f96;--safe:#d63b26;--safe2:#ff6b52}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#3a3a3e}}
+:root[data-theme=light]{--bg:#3a3a3e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--safe2);outline-offset:2px}
+[hidden]{display:none!important}
+small{font-size:13px;color:var(--dim)}
+#app{position:fixed;left:0;right:0;top:0;bottom:60px;margin:0 auto;max-width:430px;background:var(--frame);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:600px){#app{top:16px;bottom:76px;border-radius:28px;border:1px solid var(--line)}}
+header{padding:12px 14px 8px;display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line)}
+.back{width:36px;height:36px;font-size:20px;color:var(--dim);flex:none}
+.ttl{flex:1}
+.nm{font-weight:600;font-size:19px;line-height:1.2;display:block}
+#nm{width:100%;font:600 17px "Inter Tight",sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--safe);border-radius:8px;padding:6px 8px}
+.sub{font-size:13px;color:var(--dim);margin-top:2px}
+.auto{color:var(--safe2)}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.hint{color:var(--dim);font-size:13px;text-align:center;padding:14px 20px 18px;margin:0}
+.bar{padding:10px 12px 12px;border-top:1px solid var(--line)}
+#send{width:100%;background:var(--safe);color:#fff;border-radius:14px;padding:9px 14px;display:flex;flex-direction:column;align-items:center;min-height:54px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+#send small{color:#ffd9d2}
+#send.quiet{background:var(--panel);color:var(--ink)}
+#send.quiet small{color:var(--dim)}
+.chip{font-size:13px;padding:7px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--line);white-space:nowrap}
+.chip.warn{color:var(--safe2)}
+.ph{border-radius:4px}
+.raw{filter:saturate(.5) contrast(.85)}
+.edit{filter:saturate(1.7) contrast(1.25) brightness(1.05)}
+.tile{position:relative;aspect-ratio:3/2;overflow:hidden;border-radius:3px;background:#000}
+.tile .ph{position:absolute;inset:0;border-radius:0}
+.tile.sw{touch-action:pan-y;transition:transform .15s,opacity .15s}
+.tile.drag{transition:none}
+.tile.opened{box-shadow:inset 0 0 0 2px var(--safe2)}
+.tile.opened::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--safe2)}
+.kind{position:absolute;left:4px;bottom:4px;font-size:13px;line-height:1;padding:3px 5px;border-radius:4px;background:rgba(0,0,0,.6)}
+.sent{position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.6);font-size:13px;line-height:18px;text-align:center;color:#cfe8c4}
+.ex{position:absolute;right:4px;bottom:4px;width:36%;aspect-ratio:3/2;border:1.5px solid #fff;border-radius:3px;box-shadow:0 1px 4px rgba(0,0,0,.6);filter:saturate(1.7) contrast(1.25) brightness(1.05)}
+/* A */
+.grp{padding:6px 8px 4px}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 4px 8px}
+.gh b{display:block}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.gone{margin:8px 4px 2px}
+.gone summary{color:var(--dim);font-size:13px;cursor:pointer;padding:6px 0}
+.grid.small{grid-template-columns:repeat(5,minmax(0,1fr));opacity:.5}
+.tile.out{cursor:pointer}
+.gap{display:flex;align-items:center;gap:10px;padding:8px 16px;color:var(--dim);font-size:13px}
+.gap::before,.gap::after{content:"";flex:1;border-top:1px dashed var(--line)}
+.nb{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;margin:4px 12px;padding:10px 12px;border-radius:12px;border:1px dashed #44444b;width:calc(100% - 24px)}
+.nb .plus{width:32px;height:32px;border-radius:50%;background:var(--panel);display:grid;place-items:center;font-size:20px;color:var(--safe2)}
+.nb b{display:block;font-weight:500}
+.strip{display:flex;gap:2px;grid-column:1/-1;margin-top:4px}
+.strip i{flex:1;aspect-ratio:3/2;border-radius:2px;filter:saturate(.5) contrast(.85);opacity:.7}
+/* B */
+.vb{display:flex;flex-direction:column;overflow:hidden}
+.loupe{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;flex:none;scrollbar-width:none;padding:10px 0 0}
+.loupe::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:center;padding:0 10px;position:relative}
+.slide .ph{aspect-ratio:3/2;width:100%}
+.slide .ex{width:30%;right:18px;bottom:8px}
+.meta{display:flex;gap:6px;align-items:center;padding:10px 12px;flex-wrap:wrap}
+.meta span{flex:1;font-size:13px;color:var(--dim);white-space:nowrap}
+.thumbs{display:flex;gap:3px;overflow-x:auto;padding:4px 12px 10px;scrollbar-width:none;flex:none}
+.th{flex:0 0 54px;aspect-ratio:3/2;border-radius:3px;filter:saturate(.5) contrast(.85);opacity:.6}
+.th.on{opacity:1;outline:2px solid var(--safe2);outline-offset:1px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:6px 12px 8px;flex:none;scrollbar-width:none}
+.gchip{flex:none;display:flex;flex-direction:column;padding:8px 12px;border-radius:12px;border:1px dashed #44444b;min-width:104px}
+.gchip.on{border:1px solid var(--safe);background:rgba(214,59,38,.14)}
+.gchip b{font-weight:500;font-size:14px}
+.blab{padding:8px 12px 0;font-size:13px;color:var(--dim)}
+.link{color:var(--safe2);font-size:13px;padding:8px 12px}
+/* C */
+.vc{padding:6px 0 10px}
+.vc .cb{margin:0 6px;padding:4px 4px 6px;opacity:.55}
+.vc .cb.on{opacity:1;border-color:transparent;background:none}
+.vc .cb:not(.on){border:1px dashed #44444b;background:none}
+.cbh{display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;min-height:52px}
+.gt{flex:1}.gt b{display:block;font-weight:600}
+.gck{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;border:2px solid #77777f;font-weight:700}
+.on .gck{background:var(--safe);border-color:var(--safe);color:#fff}
+.mos{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:3px}
+.ct{position:relative;aspect-ratio:1;overflow:hidden;cursor:pointer;background:#000;display:grid;place-items:center}
+.ct .ph{width:100%;aspect-ratio:3/2;border-radius:0;transition:opacity .12s}
+.ct .ph.p{width:auto;height:100%;aspect-ratio:2/3}
+.ct.x .ph{opacity:.22;filter:grayscale(1)}
+.ct.opened{box-shadow:0 0 0 2px var(--safe2)}
+.ck{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.4)}
+.ck::after{content:"✓";color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center;height:100%}
+.ct.x .ck{background:rgba(0,0,0,.3);border:2px solid #bbb}
+.ct.x .ck::after{content:""}
+.ct.x .ex,.ct.x .kind,.ct.x .sent{opacity:.4}
+#cols{flex:none;font-size:13px;padding:7px 10px;border-radius:999px;border:1px solid var(--line);margin-top:4px}
+.cb{margin:0 12px;border-radius:12px;background:var(--panel);padding:10px;border:1px solid transparent;opacity:.5;transition:opacity .12s}
+.cb:not(.on){cursor:pointer}
+.cb.on{opacity:1;border-color:rgba(214,59,38,.7)}
+.cb.pend{opacity:1;outline:2px dashed var(--safe2)}
+.cb.drop{opacity:.3}
+.cbh{display:flex;gap:8px;align-items:baseline}
+.cbh .tm{font-size:13px;color:var(--dim);width:72px;flex:none}
+.cbh b{flex:1;font-weight:500}
+.cb .strip{margin-top:8px}
+.mt{aspect-ratio:1;position:relative;border-radius:2px;filter:saturate(.5) contrast(.85)}
+.mt.x{opacity:.15;filter:grayscale(1)}
+.mt.opened{outline:2px solid var(--safe2);outline-offset:-2px}
+.mt .ed{position:absolute;right:3px;top:3px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.5)}
+.hd{touch-action:none;text-align:center;color:var(--safe2);padding:10px;font-size:13px;cursor:ns-resize;user-select:none;-webkit-user-select:none;background:rgba(214,59,38,.14);border-radius:8px}
+.hd.top{margin-bottom:8px}.hd.bot{margin-top:8px}
+.cgap{text-align:center;color:var(--dim);font-size:13px;padding:5px 0}
+/* overlay, toast, switcher */
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--panel);width:100%;max-width:430px;border-radius:18px 18px 0 0;padding:18px 16px 20px;max-height:92%;overflow:auto}
+.sheet h3{margin:0 0 6px;font-size:18px}
+.sheet p{margin:0 0 12px;color:var(--dim)}
+.sheet figure{margin:0 0 12px}
+.sheet figure .ph{aspect-ratio:3/2}
+.sheet figcaption{font-size:13px;color:var(--dim);margin-top:4px}
+.sheet pre{font-size:13px;white-space:pre-wrap;background:#0d0d0f;border-radius:8px;padding:10px;margin:0 0 12px;color:#d8d8dc}
+.btn{display:block;width:100%;min-height:46px;border-radius:12px;background:#2a2a2f;text-align:center;margin-top:8px}
+.btn.pri{background:var(--safe);color:#fff}
+.prog{height:6px;border-radius:3px;background:#2a2a2f;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--safe2)}
+#toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:#f2efe8;color:#111;border-radius:10px;padding:10px 14px;display:flex;gap:14px;align-items:center;z-index:30;font-size:14px;max-width:calc(100% - 32px)}
+#toast button{color:var(--safe);font-weight:600}
+#sw{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;background:#f2efe8;color:#111;border-radius:999px;padding:3px;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:25;font-size:14px}
+#sw button{min-width:44px;height:40px;border-radius:999px;text-align:center;font-size:18px}
+#sw #vl{font-size:14px;font-weight:600;padding:0 6px;min-width:120px;white-space:nowrap}
+#sw #st{font-size:13px;padding:0 12px;background:#dedad1;min-width:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="ov" hidden></div>
+<div id="toast" hidden></div>
+<nav id="sw" aria-label="Prototype variants">
+  <button id="prev" aria-label="Previous variant">‹</button>
+  <button id="vl"></button>
+  <button id="next" aria-label="Next variant">›</button>
+  <button id="st">State</button>
+</nav>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let seed = 11;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const DAYS = {13:'Fri 13 Dec', 14:'Sat 14 Dec', 15:'Sun 15 Dec'};
+const DEF = [
+  {place:'Hobart waterfront', d:13, at:'17:40', span:30, n:6, hue:25},
+  {place:'Hobart', d:14, at:'07:50', span:15, n:4, hue:45, phone:1},
+  {place:'kunanyi / Mt Wellington', d:14, at:'10:30', span:105, n:22, hue:210},
+  {place:'Bruny Island', d:14, at:'15:20', span:80, n:16, hue:175},
+  {place:'Adventure Bay', d:14, at:'18:30', span:45, n:12, hue:15},
+  {place:'Bruny Island', d:15, at:'09:00', span:40, n:8, hue:150}
+];
+const groups = DEF.map((g, gi) => {
+  const [h, m] = g.at.split(':').map(Number);
+  const t0 = g.d * 1440 + h * 60 + m;
+  const shots = Array.from({length: g.n}, (_, i) => {
+    const raw = !g.phone && rnd() > .12;
+    return {id: gi * 100 + i, g: gi, t: t0 + Math.round(i * g.span / Math.max(1, g.n - 1)),
+      kind: g.phone ? 'Phone' : raw ? 'RAW' : 'JPG', mb: raw ? 24 + Math.round(rnd() * 7) : 4 + Math.round(rnd() * 3),
+      local: rnd() > .4, p: rnd() < .3, edited: gi >= 2 && gi <= 4 && rnd() < .22,
+      hue: g.hue + Math.round(rnd() * 40 - 20), x: 15 + rnd() * 70, y: 20 + rnd() * 55, r: 6 + rnd() * 14, a: 150 + Math.round(rnd() * 60)};
+  });
+  return {...g, i: gi, shots, t0: shots[0].t, t1: shots[shots.length - 1].t};
+});
+const all = groups.flatMap(g => g.shots);
+const byId = new Map(all.map(s => [s.id, s]));
+const OPENED = 207;
+
+let S, vi = 2, cols = 2, cur = 0, editing = false, pressT = null, pressed = false, sendT = null, toastT = null, switched = true;
+const fresh = () => ({inc: [2], exc: [], sent: [], name: ''});
+
+const inc = i => S.inc.includes(i);
+const isExc = id => S.exc.includes(id);
+const chosen = () => groups.filter(g => inc(g.i)).flatMap(g => g.shots).filter(s => !isExc(s.id));
+const toSend = () => chosen().filter(s => !S.sent.includes(s.id));
+const hm = t => { const m = t % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const dur = m => m >= 1440 ? Math.round(m / 1440) + ' d' : m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' m' : '') : m + ' m';
+const size = mb => mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB';
+const sum = list => list.reduce((a, s) => a + s.mb, 0);
+const art = s => `background:radial-gradient(circle at ${s.x}% ${s.y}%,hsl(${s.hue + 35} 55% 68%) 0 ${s.r}%,transparent ${s.r + .5}%),linear-gradient(${s.a}deg,hsl(${s.hue} 30% 14%),hsl(${s.hue + 15} 32% 40%) 58%,hsl(${s.hue + 45} 40% 72%))`;
+
+function autoName() {
+  const gs = groups.filter(g => inc(g.i));
+  if (!gs.length) return 'Empty shoot';
+  const places = [...new Set(gs.map(g => g.place))];
+  const days = [...new Set(gs.map(g => g.d))];
+  const p = places.length === 1 ? places[0] : places.length === 2 ? places.join(' & ') : places[0] + ', ' + places[1] + ' +' + (places.length - 2);
+  const d = days.length === 1 ? DAYS[days[0]] : days[0] + '–' + DAYS[days[days.length - 1]].slice(4);
+  return p + ' · ' + d;
+}
+
+function head() {
+  const name = S.name || autoName();
+  const c = chosen();
+  const n = groups.filter(g => inc(g.i)).length;
+  const title = editing
+    ? `<input id="nm" value="${esc(name)}" aria-label="Shoot name" enterkeyhint="done">`
+    : `<button id="ren" class="nm" aria-label="Rename shoot">${esc(name)}</button>`;
+  return `<header><button class="back" aria-label="Back">←</button><div class="ttl">${title}<div class="sub">${S.name ? '' : '<span class="auto">Auto-named</span> · '}${c.length} shots · ${n} group${n === 1 ? '' : 's'} · ${size(sum(c))}</div></div>${vi === 2 ? `<button id="cols" aria-label="Columns">${cols === 2 ? '3' : '2'} across</button>` : ''}</header>`;
+}
+
+function tile(s, cls) {
+  const kind = s.kind === 'RAW' ? '' : `<span class="kind">${s.kind}</span>`;
+  const sent = S.sent.includes(s.id) ? '<span class="sent" title="Already in Lightroom">✓</span>' : '';
+  const ex = s.edited ? `<button class="ex" data-ex="${s.id}" aria-label="See your edit" style="${art(s)}"></button>` : '';
+  return `<div class="tile ${cls}${s.id === OPENED ? ' opened' : ''}" data-id="${s.id}"><div class="ph raw" style="${art(s)}"></div>${kind}${sent}${ex}</div>`;
+}
+
+function sendBar() {
+  const c = chosen(), n = toSend(), dl = n.filter(s => !s.local);
+  let label, sub, quiet = false;
+  if (!c.length) { label = 'Nothing to send'; sub = 'Include a group first'; quiet = true; }
+  else if (!n.length) { label = 'All in Lightroom'; sub = `Hold to send all ${c.length} again`; quiet = true; }
+  else {
+    label = `Send ${n.length}${S.sent.length ? ' new' : ''} to Lightroom`;
+    sub = (dl.length ? `${dl.length} to download · ` : '') + size(sum(n)) + (S.sent.length ? ' · hold to resend all' : '');
+  }
+  return `<div class="bar"><button id="send" class="${quiet ? 'quiet' : ''}"><b>${label}</b><small>${sub}</small></button></div>`;
+}
+
+function strip(g, k) {
+  return `<span class="strip">${g.shots.slice(0, k).map(s => `<i style="${art(s)}"></i>`).join('')}</span>`;
+}
+
+function vA() {
+  const idx = S.inc.length ? S.inc : [2];
+  const mn = Math.min(...idx), mx = Math.max(...idx);
+  const lo = Math.max(0, mn - 1), hi = Math.min(groups.length - 1, mx + 1);
+  let h = '';
+  for (let i = lo; i <= hi; i++) {
+    const g = groups[i];
+    if (i > lo) h += `<div class="gap"><span>${dur(g.t0 - groups[i - 1].t1)} gap${g.d !== groups[i - 1].d ? ' · ' + DAYS[g.d] : ''}</span></div>`;
+    if (inc(i)) {
+      const keep = g.shots.filter(s => !isExc(s.id)), gone = g.shots.filter(s => isExc(s.id));
+      h += `<section class="grp"><div class="gh"><div><b>${esc(g.place)}</b><small>${hm(g.t0)}–${hm(g.t1)} · ${keep.length} shots</small></div>${S.inc.length > 1 ? `<button class="chip" data-drop="${i}">Leave out</button>` : ''}</div>`
+        + `<div class="grid">${keep.map(s => tile(s, 'sw')).join('')}</div>`
+        + (gone.length ? `<details class="gone"><summary>${gone.length} removed · tap one to put it back</summary><div class="grid small">${gone.map(s => tile(s, 'out')).join('')}</div></details>` : '')
+        + `</section>`;
+    } else {
+      const where = i < mn ? 'earlier' : i > mx ? 'later' : 'left out';
+      h += `<button class="nb" data-inc="${i}"><span class="plus">+</span><span><b>${g.shots.length} shots · ${esc(g.place)}</b><small>${DAYS[g.d].slice(0, 3)} ${hm(g.t0)}–${hm(g.t1)} · ${where}</small></span>${strip(g, 6)}</button>`;
+    }
+  }
+  return `<main class="va">${h}<p class="hint">Swipe a photo sideways to drop it. Tap a dashed group to pull it in.<br>Prototype · made-up shots</p></main>`;
+}
+
+function vB() {
+  const c = chosen();
+  if (cur >= c.length) cur = Math.max(0, c.length - 1);
+  const s = c[cur];
+  const slides = c.map(x => `<div class="slide" data-id="${x.id}"><div class="ph raw" style="${art(x)}"></div>${x.edited ? `<button class="ex" data-ex="${x.id}" aria-label="See your edit" style="${art(x)}"></button>` : ''}</div>`).join('');
+  const meta = s ? `<div class="meta"><span>${cur + 1} / ${c.length} · ${DAYS[groups[s.g].d].slice(0, 3)} ${hm(s.t)} · ${s.kind}${S.sent.includes(s.id) ? ' · in Lightroom' : ''}</span>${s.edited ? `<button class="chip" data-ex="${s.id}">Your edit</button>` : ''}<button class="chip warn" data-rm="${s.id}">Remove</button></div>` : '<p class="hint">Nothing included. Pick a group below.</p>';
+  return `<main class="vb"><div class="loupe" id="lp">${slides}</div>${meta}`
+    + `<div class="thumbs" id="th">${c.map((x, i) => `<button class="th${i === cur ? ' on' : ''}" data-go="${i}" style="${art(x)}" aria-label="Shot ${i + 1}"></button>`).join('')}</div>`
+    + `<div class="blab">Groups in this shoot</div><div class="chips" id="gc">${groups.map(g => `<button class="gchip${inc(g.i) ? ' on' : ''}" data-tog="${g.i}"><b>${esc(g.place.split(' /')[0])}</b><small>${DAYS[g.d].slice(0, 3)} ${hm(g.t0)} · ${g.shots.length}</small></button>`).join('')}</div>`
+    + (S.exc.length ? `<button class="link" id="restore">${S.exc.length} removed · put them all back</button>` : '')
+    + `<p class="hint">Swipe the big photo. Tap a group to add or drop it.<br>Prototype · made-up shots</p></main>`;
+}
+
+function vC() {
+  const lo = 0, hi = groups.length - 1;
+  let h = '<div class="cgap">Earlier groups keep loading as you scroll</div>';
+  for (let i = lo; i <= hi; i++) {
+    const g = groups[i];
+    if (i > lo) h += `<div class="cgap">${dur(g.t0 - groups[i - 1].t1)} gap${g.d !== groups[i - 1].d ? ' · ' + DAYS[g.d] : ''}</div>`;
+    const on = inc(i);
+    const kept = g.shots.filter(s => !isExc(s.id)).length;
+    const mark = !on ? '' : kept === g.shots.length ? '✓' : '–';
+    const body = on
+      ? `<div class="mos">${g.shots.map(s => `<div role="button" tabindex="0" class="ct${isExc(s.id) ? ' x' : ''}${s.id === OPENED ? ' opened' : ''}" data-tx="${s.id}" aria-label="${isExc(s.id) ? 'Put back' : 'Leave out'}"><div class="ph raw${s.p ? ' p' : ''}" style="${art(s)}"></div>${s.kind === 'RAW' ? '' : `<span class="kind">${s.kind}</span>`}${S.sent.includes(s.id) ? '<span class="sent">✓</span>' : ''}${s.edited ? `<button class="ex" data-ex="${s.id}" aria-label="See your edit" style="${art(s)}"></button>` : ''}<span class="ck"></span></div>`).join('')}</div>`
+      : `<div class="strip">${g.shots.slice(0, 6).map(s => `<i style="${art(s)}"></i>`).join('')}</div>`;
+    h += `<section class="cb${on ? ' on' : ''}" data-gi="${i}"><button class="cbh" data-gt="${i}" aria-pressed="${on}"><span class="gt"><b>${esc(g.place)}</b><small>${DAYS[g.d].slice(0, 3)} ${hm(g.t0)}–${hm(g.t1)} · ${on ? kept + ' of ' : ''}${g.shots.length}</small></span><span class="gck">${mark}</span></button>${body}</section>`;
+  }
+  return `<main class="vc" id="vc" style="--cols:${cols}">${h}<div class="cgap">Later groups keep loading as you scroll</div></main>`;
+}
+
+const V = [['contact-sheet', 'A', 'Contact sheet', vA], ['loupe', 'B', 'Loupe', vB], ['range', 'C', 'Time range', vC]];
+
+function render() {
+  const app = $('#app');
+  const old = app.querySelector('main');
+  const top = old && !switched ? old.scrollTop : 0;
+  app.innerHTML = head() + V[vi][3]() + sendBar();
+  const m = app.querySelector('main');
+  if (m) m.scrollTop = top;
+  if (m && switched && vi === 2) { const o = m.querySelector(`[data-gi="${groups[Math.floor(OPENED / 100)].i}"]`); if (o) m.scrollTop = o.getBoundingClientRect().top - m.getBoundingClientRect().top - 140; }
+  switched = false;
+  $('#vl').textContent = `${V[vi][1]} · ${V[vi][2]}`;
+  if (vi === 1) afterB();
+  if (editing) { const i = $('#nm'); i.focus(); i.select(); }
+}
+
+let lpT = null;
+function afterB() {
+  const lp = $('#lp'), th = $('#th');
+  if (lp) {
+    lp.scrollLeft = cur * lp.clientWidth;
+    lp.addEventListener('scroll', () => {
+      clearTimeout(lpT);
+      lpT = setTimeout(() => { const k = Math.round(lp.scrollLeft / lp.clientWidth); if (k !== cur) { cur = k; render(); } }, 110);
+    });
+  }
+  const on = th && th.querySelector('.on');
+  if (on) th.scrollLeft = on.offsetLeft - th.clientWidth / 2 + on.offsetWidth / 2;
+}
+
+function ov(html) { const o = $('#ov'); o.innerHTML = `<div class="sheet" role="dialog">${html}<button class="btn" data-close>Close</button></div>`; o.hidden = false; }
+function closeOv() { clearTimeout(sendT); $('#ov').hidden = true; }
+function toast(msg, undo) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button id="undo">Undo</button>' : ''}`;
+  t.hidden = false;
+  t.onclick = e => { if (e.target.id === 'undo') { undo(); t.hidden = true; render(); } };
+  clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500);
+}
+
+function showEdit(id) {
+  const s = byId.get(id);
+  ov(`<h3>Already edited</h3><p>The original is what goes to Lightroom. This is just your last export of it.</p><figure><div class="ph edit" style="${art(s)}"></div><figcaption>Your Lightroom export</figcaption></figure><figure><div class="ph raw" style="${art(s)}"></div><figcaption>${s.kind} original · ${hm(s.t)} · this is what gets sent</figcaption></figure>`);
+}
+
+function doSend(everything) {
+  const list = everything ? chosen() : toSend();
+  if (!list.length) return;
+  const dl = list.filter(s => !s.local);
+  ov(`<h3>Sending ${list.length} to Lightroom</h3><p>${dl.length ? `Downloading ${dl.length} original${dl.length > 1 ? 's' : ''} from the server (${size(sum(dl))}). ${list.length - dl.length} already on the phone.` : 'Every original is already on the phone.'}</p><div class="prog"><i id="pg"></i></div><p id="pt" style="margin-top:8px">0%</p>`);
+  let p = 0;
+  const step = () => {
+    p += dl.length ? 5 : 25;
+    $('#pg').style.width = Math.min(p, 100) + '%';
+    $('#pt').textContent = p >= 100 ? 'Handing over to Lightroom…' : p + '%';
+    if (p < 100) { sendT = setTimeout(step, 70); return; }
+    sendT = setTimeout(() => {
+      list.forEach(s => { if (!S.sent.includes(s.id)) S.sent.push(s.id); });
+      closeOv(); toast(`Lightroom opened with ${list.length} photo${list.length > 1 ? 's' : ''}`); render();
+    }, 700);
+  };
+  step();
+}
+
+function resendSheet() {
+  const c = chosen();
+  if (!c.length) return;
+  const already = c.filter(s => S.sent.includes(s.id)).length;
+  ov(`<h3>Send all ${c.length} again?</h3><p>${already} of these went to Lightroom before. Use this if you removed them there.</p><button class="btn pri" data-all>Send all ${c.length} again</button>`);
+}
+
+function stateSheet() {
+  const c = chosen(), n = toSend();
+  const st = {
+    view: V[vi][2],
+    name: S.name ? S.name + ' (typed)' : autoName() + ' (auto)',
+    groupsIncluded: groups.filter(g => inc(g.i)).map(g => `${g.place} ${DAYS[g.d].slice(0, 3)} ${hm(g.t0)}`),
+    shotsInShoot: c.length,
+    removedShots: S.exc.length,
+    alreadySent: S.sent.length,
+    toSendNext: n.length,
+    toDownload: n.filter(s => !s.local).length + ` (${size(sum(n.filter(s => !s.local)))})`
+  };
+  ov(`<h3>Prototype state</h3><p>Made-up shots and places; nothing is real or saved.</p><pre>${esc(JSON.stringify(st, null, 2))}</pre><button class="btn" id="reset">Reset to a fresh shoot</button>`);
+}
+
+function go(d) {
+  vi = (vi + d + V.length) % V.length;
+  history.replaceState(null, '', '#' + V[vi][0]);
+  switched = true; editing = false; render();
+}
+
+function commitName() {
+  const i = $('#nm');
+  if (!i) return;
+  const v = i.value.trim();
+  editing = false;
+  S.name = v && v !== autoName() ? v : '';
+  render();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  const q = sel => t.closest(sel);
+  let x;
+  if (q('#prev')) return go(-1);
+  if (q('#next')) return go(1);
+  if (q('#vl')) return go(1);
+  if (q('#st')) return stateSheet();
+  if (q('#reset')) { S = fresh(); cur = 0; closeOv(); return render(); }
+  if (q('[data-close]') || t.id === 'ov') return closeOv();
+  if (q('[data-all]')) return doSend(true);
+  if (x = q('[data-ex]')) { e.stopPropagation(); return showEdit(+x.dataset.ex); }
+  if (q('#ren')) { editing = true; return render(); }
+  if (q('#cols')) { cols = cols === 2 ? 3 : 2; return render(); }
+  if (x = q('[data-gt]')) {
+    const i = +x.dataset.gt, ids = groups[i].shots.map(s => s.id);
+    const partial = inc(i) && ids.some(isExc);
+    S.exc = S.exc.filter(k => !ids.includes(k));
+    if (!partial) S.inc = inc(i) ? S.inc.filter(k => k !== i) : [...S.inc, i].sort((a, b) => a - b);
+    return render();
+  }
+  if (x = q('#send')) {
+    if (pressed) { pressed = false; return; }
+    return toSend().length ? doSend(false) : resendSheet();
+  }
+  if (x = q('[data-inc]')) { S.inc.push(+x.dataset.inc); S.inc.sort((a, b) => a - b); return render(); }
+  if (x = q('[data-drop]')) { const i = +x.dataset.drop; S.inc = S.inc.filter(k => k !== i); toast(`Left out ${groups[i].place}`, () => { S.inc.push(i); S.inc.sort((a, b) => a - b); }); return render(); }
+  if (x = q('.tile.out')) { const id = +x.dataset.id; S.exc = S.exc.filter(k => k !== id); return render(); }
+  if (x = q('[data-rm]')) { const id = +x.dataset.rm; S.exc.push(id); toast('Removed from shoot', () => { S.exc = S.exc.filter(k => k !== id); }); return render(); }
+  if (x = q('[data-go]')) { cur = +x.dataset.go; return render(); }
+  if (x = q('[data-tog]')) { const i = +x.dataset.tog; S.inc = inc(i) ? S.inc.filter(k => k !== i) : [...S.inc, i].sort((a, b) => a - b); return render(); }
+  if (q('#restore')) { S.exc = []; return render(); }
+  if (x = q('[data-tx]')) { const id = +x.dataset.tx; S.exc = isExc(id) ? S.exc.filter(k => k !== id) : [...S.exc, id]; return render(); }
+  if (x = q('.cb:not(.on)')) {
+    const b = x.querySelector('[data-gt]');
+    if (b) b.click();
+    return;
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'nm') {
+    if (e.key === 'Enter') commitName();
+    if (e.key === 'Escape') { editing = false; render(); }
+    return;
+  }
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+  if (e.key === 'Escape') closeOv();
+});
+document.addEventListener('focusout', e => { if (e.target.id === 'nm') setTimeout(commitName, 0); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('#send')) e.preventDefault(); });
+
+let sw = null, dr = null;
+document.addEventListener('pointerdown', e => {
+  const t = e.target;
+  if (t.closest('#send')) {
+    pressed = false; clearTimeout(pressT);
+    pressT = setTimeout(() => { pressed = true; resendSheet(); }, 550);
+    return;
+  }
+  const tl = t.closest('.tile.sw');
+  if (tl && !t.closest('.ex')) { sw = {el: tl, x: e.clientX, y: e.clientY, dx: 0, on: false}; return; }
+  const hd = t.closest('.hd');
+  if (hd) {
+    const idx = S.inc.length ? S.inc : [2];
+    dr = {h: hd.dataset.h, a: Math.min(...idx), b: Math.max(...idx), na: 0, nb: 0};
+    dr.na = dr.a; dr.nb = dr.b;
+    hd.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+});
+document.addEventListener('pointermove', e => {
+  if (sw) {
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { sw.on = true; sw.el.classList.add('drag'); }
+    if (sw.on) { sw.dx = dx; sw.el.style.transform = `translateX(${dx}px)`; sw.el.style.opacity = String(Math.max(.2, 1 - Math.abs(dx) / 160)); }
+    return;
+  }
+  if (dr) {
+    const main = $('#vc');
+    const r = main.getBoundingClientRect();
+    if (e.clientY < r.top + 40) main.scrollTop -= 12;
+    if (e.clientY > r.bottom - 40) main.scrollTop += 12;
+    let k = null, best = 1e9;
+    document.querySelectorAll('.cb').forEach(el => {
+      const b = el.getBoundingClientRect();
+      const d = e.clientY < b.top ? b.top - e.clientY : e.clientY > b.bottom ? e.clientY - b.bottom : 0;
+      if (d < best) { best = d; k = +el.dataset.gi; }
+    });
+    if (k === null) return;
+    if (dr.h === 'top') { dr.na = Math.min(k, dr.b); dr.nb = dr.b; } else { dr.nb = Math.max(k, dr.a); dr.na = dr.a; }
+    document.querySelectorAll('.cb').forEach(el => {
+      const i = +el.dataset.gi, now = i >= dr.a && i <= dr.b, next = i >= dr.na && i <= dr.nb;
+      el.classList.toggle('pend', next && !now);
+      el.classList.toggle('drop', now && !next);
+    });
+  }
+});
+const endPointer = () => {
+  clearTimeout(pressT);
+  if (sw) {
+    const s = sw; sw = null;
+    if (s.on && Math.abs(s.dx) > 80) {
+      const id = +s.el.dataset.id;
+      S.exc.push(id);
+      toast('Removed from shoot', () => { S.exc = S.exc.filter(k => k !== id); });
+      render();
+    } else { s.el.classList.remove('drag'); s.el.style.transform = ''; s.el.style.opacity = ''; }
+  }
+  if (dr) {
+    const d = dr; dr = null;
+    S.inc = Array.from({length: d.nb - d.na + 1}, (_, k) => d.na + k);
+    render();
+  }
+};
+document.addEventListener('pointerup', endPointer);
+document.addEventListener('pointercancel', endPointer);
+
+addEventListener('hashchange', () => {
+  const k = V.findIndex(v => v[0] === location.hash.slice(1));
+  if (k >= 0 && k !== vi) { vi = k; switched = true; render(); }
+});
+
+const H = window.claude && window.claude.hot;
+const start = d => {
+  S = d && d.S ? d.S : fresh();
+  const k = V.findIndex(v => v[0] === location.hash.slice(1));
+  vi = k >= 0 ? k : d && d.vi != null ? d.vi : 2;
+  if (d && d.cols) cols = d.cols;
+  cur = (d && d.cur) || 0;
+  if (H && H.snapshot) H.snapshot(() => ({S, vi, cur, cols}));
+  render();
+};
+if (H && H.ready) H.ready(start); else start(H && H.data ? H.data : {});
+}
+</script>
+</body>
+</html>
