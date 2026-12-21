@@ -1,6 +1,5 @@
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
-import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 /// One server asset of a Pixel RAW+JPEG shot, with the stack it is in now.
 typedef ShotMember = ({
@@ -17,9 +16,6 @@ typedef ShotMember = ({
 
 /// The stack to create for a shot with Lightroom exports, and the exports that lose their heart as they go under.
 typedef ExportStack = ({List<String> ids, List<String> unheart});
-
-/// Whether [name] is one of the camera's own files of the shot [key]; Lightroom's exports share the key but are not.
-bool isShotFile(String name, String key) => shotKey(name) == key && !classifyPhotoName(name).isLightroomExport;
 
 bool _isOneStack(List<ShotMember> members) {
   final stackIds = members.map((member) => member.stackId).toSet();

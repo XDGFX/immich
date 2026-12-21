@@ -57,13 +57,14 @@ class ViewerKindLabels extends ConsumerWidget {
     final stack = showsStack
         ? ref.watch(stackChildrenNotifier(asset)).valueOrNull ?? const <BaseAsset>[]
         : const <BaseAsset>[];
+    final exportTimes = ref.watch(lightroomExportTimesProvider(asset)).valueOrNull ?? const <BaseAsset, DateTime>{};
     final kind = photoKind(
       asset.name,
       isVideo: asset.isVideo,
       isMotionPhoto: asset.isMotionPhoto,
-      isFavorite: asset.isFavorite,
       isEdited: asset.isEdited,
-      stackNames: [for (final child in stack) child.name],
+      isLightroomExport: exportTimes.containsKey(asset),
+      stackSize: stack.length,
       stackIndex: stack.indexWhere(asset.refersToSameAsset),
     );
 

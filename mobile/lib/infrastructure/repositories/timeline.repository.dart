@@ -79,7 +79,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     final settings = PersonalSettingsRepository.current;
     final stackExports = settings[PersonalSetting.stackLightroomExports];
 
-    final tileSavedAt = stackExports ? (await _lightroomSavedTimes([tile]))[tile] : null;
+    final tileSavedAt = stackExports ? (await lightroomSavedTimes([tile]))[tile] : null;
     final shot = tileSavedAt != null ? await _shotTakenWith(userIds, tile.createdAt) : shotKey(tile.name);
     if (shot == null) {
       return const [];
@@ -89,7 +89,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
       for (final asset in await _mergedAssets(userIds, shot: shot, limit: Limit(-1, 0)))
         if (!(asset is RemoteAsset && asset.stackId != null)) asset,
     ];
-    final savedTimes = stackExports ? await _lightroomSavedTimes(tiles) : const <BaseAsset, DateTime>{};
+    final savedTimes = stackExports ? await lightroomSavedTimes(tiles) : const <BaseAsset, DateTime>{};
     final exports = tiles.where(savedTimes.containsKey).sortedBy((asset) => savedTimes[asset]!).reversed.toList();
     final cameraFiles = tiles.where((asset) => !savedTimes.containsKey(asset) && shotKey(asset.name) == shot);
     final top = cameraFiles.firstWhereOrNull((asset) => asset.name.startsWith('$shot.RAW-01.'));
@@ -108,7 +108,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
   }
 
   /// When Lightroom saved each of [assets] that its phone copy says Lightroom wrote, other than its RAW copies.
-  Future<Map<BaseAsset, DateTime>> _lightroomSavedTimes(List<BaseAsset> assets) async {
+  Future<Map<BaseAsset, DateTime>> lightroomSavedTimes(List<BaseAsset> assets) async {
     final localIds = assets.map((asset) => asset.localId).nonNulls.toSet();
     final checksums = assets.map((asset) => asset.checksum).nonNulls.toSet();
     if (localIds.isEmpty && checksums.isEmpty) {
