@@ -1,8 +1,12 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_edit_birthday_modal.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_edit_name_modal.widget.dart';
+
+/// The person's new name, and the person they were merged into when another already had it
+typedef PersonNameChange = ({String name, Person? mergedInto});
 
 String? formatAge(DateTime birthDate, DateTime referenceDate) {
   final int ageInYears = _calculateAge(birthDate, referenceDate);
@@ -38,8 +42,33 @@ int _calculateAgeInMonths(DateTime birthDate, DateTime referenceDate) {
       (referenceDate.day < birthDate.day ? 1 : 0);
 }
 
-Future<String?> showNameEditModal(BuildContext context, Person person) {
-  return showDialog<String?>(
+/// The person among [among], other than [except], already called [name]
+Person? personNamed(String name, {required List<Person> among, required Person except}) {
+  final wanted = name.trim().toLowerCase();
+  if (wanted.isEmpty) {
+    return null;
+  }
+  return among.firstWhereOrNull((person) => person.id != except.id && person.name.trim().toLowerCase() == wanted);
+}
+
+/// Asks whether to go ahead with an irreversible merge
+Future<bool> confirmPeopleMerge(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (context) => AlertDialog(
+        title: Text(context.t.merge_people),
+        content: Text(context.t.merge_people_prompt),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.t.no)),
+          TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.t.yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+Future<PersonNameChange?> showNameEditModal(BuildContext context, Person person) {
+  return showDialog<PersonNameChange?>(
     context: context,
     useRootNavigator: false,
     builder: (BuildContext context) {
