@@ -49,7 +49,9 @@ Timings on an M-series Mac: image about 3 minutes; the first build or check in a
 | Generated Dart, Kotlin and Swift | in the checkout, git-ignored | no |
 | Signing keys | `~/.config/immich-app/` on the Mac | every checkout |
 
-Build output is per checkout, so two worktrees can build at the same time. The shared volumes are
+Build output is per checkout, so two worktrees can build at the same time. Each output volume is
+labelled with its checkout's path, and every build or `clean` frees the output volumes of checkouts
+that no longer exist, so removing a worktree is enough to get its 1 to 5 GB back. The shared volumes are
 caches that their tools lock. Gradle runs with its daemon off (`GRADLE_OPTS`): daemons are listed in
 the shared Gradle volume and reached over loopback, which two `run` containers share, so the second
 would otherwise hand its build to the first one's daemon and checkout. Docker leaves empty folders in
