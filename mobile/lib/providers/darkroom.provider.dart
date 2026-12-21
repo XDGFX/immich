@@ -100,6 +100,7 @@ class DarkroomController extends StateNotifier<DarkroomState> {
   Future<void> _open(BaseAsset opened) async {
     final owner = _owner;
     if (owner == null) {
+      _set(_latest.copyWith(isOpen: true));
       return;
     }
     try {

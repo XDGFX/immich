@@ -71,11 +71,12 @@ class LightroomPlugin : FlutterPlugin, LightroomApi {
       return LightroomOpenResult.FILE_MISSING
     }
 
+    val all = deviceUris + cachedUris
     return try {
-      send(ctx, deviceUris + cachedUris, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      send(ctx, all, granted = all)
     } catch (_: SecurityException) {
-      // As in openDeviceImage; the cache's own files are granted through their provider either way.
-      send(ctx, deviceUris + cachedUris, 0)
+      // As in openDeviceImage: grant only the cache's files, and rely on Lightroom's own access to the gallery.
+      send(ctx, all, granted = cachedUris)
     }
   }
 
@@ -85,17 +86,20 @@ class LightroomPlugin : FlutterPlugin, LightroomApi {
   private fun cacheUri(ctx: Context, file: File): Uri =
     FileProvider.getUriForFile(ctx, ctx.packageName + CACHE_PROVIDER_SUFFIX, file)
 
-  private fun send(ctx: Context, uris: List<Uri>, grantFlags: Int): LightroomOpenResult {
+  // Android grants read access to the URIs in the ClipData, so it holds [granted]. A ClipData is always set, as
+  // otherwise Android builds one from EXTRA_STREAM and grants every URI.
+  private fun send(ctx: Context, uris: List<Uri>, granted: List<Uri>): LightroomOpenResult {
     if (uris.isEmpty()) {
       return LightroomOpenResult.FILE_MISSING
     }
-    val clip = ClipData.newRawUri(null, uris.first())
-    uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+    val clipUris = granted.ifEmpty { uris }
+    val clip = ClipData.newRawUri(null, clipUris.first())
+    clipUris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
     val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
       .setType("image/*")
       .setComponent(ComponentName(LIGHTROOM_PACKAGE, LIGHTROOM_IMPORT_ACTIVITY))
       .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or grantFlags)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or if (granted.isEmpty()) 0 else Intent.FLAG_GRANT_READ_URI_PERMISSION)
     intent.clipData = clip
 
     return try {
