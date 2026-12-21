@@ -12,6 +12,12 @@ app or the server. The nightly `immich-stack` job in the hailey repo is due to m
 Behaviour that suits Cal but not every user, such as hearting or stacking Lightroom exports, sits
 behind a personal setting in the app (`PersonalSetting`).
 
+An edit, such as a Lightroom export, is recognised by what wrote the file (`software`, from EXIF
+Software or XMP CreatorTool; see `made_by.dart`), never by its file name. Exports of shots from any
+camera must work, not only the Pixel's `….RAW-02.ORIGINAL.jpg`. A server asset's `software` comes
+from its phone copy, matched by checksum. Cal has corrected this several times: never add or reuse
+a name pattern for edit status.
+
 ## Nothing private in git
 
 The repo is public. No commit, on any branch, holds:
