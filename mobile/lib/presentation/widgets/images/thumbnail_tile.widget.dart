@@ -28,7 +28,6 @@ class ThumbnailTile extends ConsumerStatefulWidget {
     this.showStorageIndicator = false,
     this.lockSelection = false,
     this.heroOffset,
-    this.showStackIndicator = false,
     super.key,
   });
 
@@ -40,7 +39,6 @@ class ThumbnailTile extends ConsumerStatefulWidget {
   final bool showStorageIndicator;
   final bool lockSelection;
   final int? heroOffset;
-  final bool showStackIndicator;
 
   @override
   ConsumerState<ThumbnailTile> createState() => _ThumbnailTileState();
@@ -171,8 +169,6 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
       if (asset.isVideo) _VideoIndicator(asset.duration),
       if (asset.isMotionPhoto) const _TileOverlayIcon(Icons.motion_photos_on_rounded),
       if (asset.isAnimatedImage) const _TileOverlayIcon(Icons.gif_rounded),
-      if (widget.showStackIndicator && asset is RemoteAsset && asset.stackId != null)
-        const _TileOverlayIcon(Icons.burst_mode_rounded),
     ];
     final kindIcon = _kindIcon(asset);
     if (kindIcon != null && typeIcons.length < _maxTypeIconRows) {
@@ -190,12 +186,8 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
             children: typeIcons,
           ),
         ),
-      if (storageIndicator && asset.storage != AssetState.merged)
-        Positioned(
-          right: 10,
-          bottom: 6,
-          child: _TileOverlayIcon(asset.storage == AssetState.local ? Icons.cloud_off_outlined : Icons.cloud_outlined),
-        ),
+      if (storageIndicator && asset.storage == AssetState.local)
+        const Positioned(right: 10, bottom: 6, child: _TileOverlayIcon(Icons.cloud_off_outlined)),
       if (asset.isFavorite) const Positioned(left: 10, bottom: 6, child: _TileOverlayIcon(Icons.favorite_rounded)),
     ];
   }

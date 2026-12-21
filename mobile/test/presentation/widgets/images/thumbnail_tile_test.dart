@@ -23,9 +23,15 @@ void main() {
 
   const lightroom = 'Adobe Lightroom 9.4.3 (Android)';
 
-  RemoteAsset photo(String name, {bool isFavorite = false, String? stackId, String? software}) => RemoteAsset(
+  RemoteAsset photo(
+    String name, {
+    bool isFavorite = false,
+    String? stackId,
+    String? software,
+    String? localId = 'local',
+  }) => RemoteAsset(
     id: 'asset',
-    localId: 'local',
+    localId: localId,
     name: name,
     ownerId: 'owner',
     checksum: 'checksum',
@@ -38,26 +44,56 @@ void main() {
     software: software,
   );
 
-  Future<void> pumpTile(WidgetTester tester, RemoteAsset asset) => tester.pumpWidget(
+  Future<void> pumpTile(WidgetTester tester, BaseAsset asset) => tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
         home: Center(
           child: SizedBox.square(
             dimension: 100,
-            child: ThumbnailTile(asset, showStorageIndicator: true, showStackIndicator: true),
+            child: ThumbnailTile(asset, showStorageIndicator: true),
           ),
         ),
       ),
     ),
   );
 
-  testWidgets('a backed-up photo on the phone keeps its heart and stack badges on the tile', (tester) async {
-    await pumpTile(tester, photo('photo.jpg', isFavorite: true, stackId: 'stack'));
+  testWidgets('a backed-up photo on the phone keeps its heart badge on the tile', (tester) async {
+    await pumpTile(tester, photo('photo.jpg', isFavorite: true));
 
     final tile = tester.getRect(find.byType(ThumbnailTile));
-    for (final icon in [Icons.favorite_rounded, Icons.burst_mode_rounded]) {
-      final badge = tester.getRect(find.byIcon(icon));
-      expect(tile.contains(badge.topLeft) && tile.contains(badge.bottomRight), isTrue, reason: '$icon at $badge');
+    final heart = tester.getRect(find.byIcon(Icons.favorite_rounded));
+    expect(tile.contains(heart.topLeft) && tile.contains(heart.bottomRight), isTrue, reason: 'heart at $heart');
+  });
+
+  testWidgets('a stacked photo shows no stack badge', (tester) async {
+    await pumpTile(tester, photo('photo.jpg', stackId: 'stack'));
+
+    expect(find.byIcon(Icons.burst_mode_rounded), findsNothing);
+  });
+
+  testWidgets('a photo not yet backed up shows it is only on the phone', (tester) async {
+    await pumpTile(
+      tester,
+      LocalAsset(
+        id: 'local',
+        name: 'photo.jpg',
+        type: AssetType.image,
+        createdAt: DateTime(2025),
+        updatedAt: DateTime(2025),
+        playbackStyle: AssetPlaybackStyle.image,
+        isEdited: false,
+      ),
+    );
+
+    expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+  });
+
+  testWidgets('a backed-up photo shows no storage badge, on the phone or not', (tester) async {
+    for (final localId in ['local', null]) {
+      await pumpTile(tester, photo('photo.jpg', localId: localId));
+
+      expect(find.byIcon(Icons.cloud_outlined), findsNothing, reason: 'localId $localId');
+      expect(find.byIcon(Icons.cloud_done_outlined), findsNothing, reason: 'localId $localId');
     }
   });
 
