@@ -1,6 +1,10 @@
 import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/services/timeline_snapshot.service.dart';
+import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/timeline_snapshot.repository.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
@@ -17,8 +21,18 @@ final timelineServiceProvider = Provider<TimelineService>(
     ref.watch(mainTimelineQuerySettings);
     final factory = ref.watch(timelineFactoryProvider);
     // Querying before the users are known would run the bucket query twice and flash a partial timeline
+    final users = timelineUsers.valueOrNull ?? [];
+    final settings = PersonalSettingsRepository.current;
     final timelineService = timelineUsers.hasValue || timelineUsers.hasError
-        ? factory.main(timelineUsers.valueOrNull ?? [])
+        ? factory.main(
+            users,
+            snapshots: ref.watch(timelineSnapshotServiceProvider),
+            snapshotKey: [
+              ...([...users]..sort()),
+              settings[PersonalSetting.stackRawWithJpg],
+              settings[PersonalSetting.stackLightroomExports],
+            ].join('|'),
+          )
         : factory.pending(TimelineOrigin.main);
     ref.onDispose(timelineService.dispose);
     return timelineService;
@@ -27,6 +41,15 @@ final timelineServiceProvider = Provider<TimelineService>(
   // might be used in a ProviderScope
   dependencies: const [],
 );
+
+final timelineSnapshotRepositoryProvider = Provider<TimelineSnapshotRepository>(
+  (_) => const TimelineSnapshotRepository(),
+);
+
+final timelineSnapshotServiceProvider = Provider<TimelineSnapshotService>((ref) {
+  final repository = ref.watch(timelineSnapshotRepositoryProvider);
+  return TimelineSnapshotService(read: repository.read, write: repository.write);
+});
 
 final timelineFactoryProvider = Provider<TimelineFactory>(
   (ref) => TimelineFactory(

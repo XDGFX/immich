@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/models/map.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/domain/services/timeline_snapshot.service.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
@@ -50,7 +51,11 @@ class TimelineFactory {
     return group == GroupAssetsBy.auto ? GroupAssetsBy.day : group;
   }
 
-  TimelineService main(List<String> timelineUsers) => TimelineService(_timelineRepository.main(timelineUsers, groupBy));
+  /// The main timeline; with [snapshots], drawn from the last one saved under [snapshotKey] until its queries return.
+  TimelineService main(List<String> timelineUsers, {TimelineSnapshotService? snapshots, String snapshotKey = ''}) {
+    final query = _timelineRepository.main(timelineUsers, groupBy);
+    return TimelineService(snapshots == null ? query : snapshots.startFrom(query, '$groupBy|$snapshotKey'));
+  }
 
   /// A timeline that stays loading, for while the inputs of its query are not yet known.
   TimelineService pending(TimelineOrigin origin) => TimelineService((
@@ -109,6 +114,8 @@ class TimelineService {
   int _bufferOffset = 0;
   List<BaseAsset> _buffer = [];
   StreamSubscription? _bucketSubscription;
+  final StreamController<List<Bucket>> _loaded = StreamController.broadcast();
+  List<Bucket>? _loadedBuckets;
 
   int _totalAssets = 0;
   int get totalAssets => _totalAssets;
@@ -143,13 +150,27 @@ class TimelineService {
 
           // change the state's total assets count only after the buffer is reloaded
           _totalAssets = totalAssets;
+          _loadedBuckets = buckets;
+          if (!_loaded.isClosed) {
+            _loaded.add(buckets);
+          }
           EventStream.shared.emit(const TimelineReloadEvent());
         }),
       );
-    });
+    }, onError: _loaded.addError);
   }
 
-  Stream<List<Bucket>> Function() get watchBuckets => _bucketSource;
+  /// The buckets whose assets are loaded: the latest straight away, then each one as its assets load, so a layout
+  /// built from them never shows the assets of the buckets before.
+  Stream<List<Bucket>> Function() get watchBuckets =>
+      () => Stream.multi((controller) {
+        final latest = _loadedBuckets;
+        if (latest != null) {
+          controller.add(latest);
+        }
+        final subscription = _loaded.stream.listen(controller.add, onError: controller.addError);
+        controller.onCancel = subscription.cancel;
+      });
 
   Future<List<BaseAsset>> loadAssets(int index, int count) => _mutex.run(() => _loadAssets(index, count));
 
@@ -250,6 +271,7 @@ class TimelineService {
   Future<void> dispose() async {
     await _bucketSubscription?.cancel();
     _bucketSubscription = null;
+    await _loaded.close();
     _buffer = [];
     _bufferOffset = 0;
   }

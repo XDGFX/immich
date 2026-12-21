@@ -178,6 +178,50 @@ class _ArrivalSettleState extends ConsumerState<ArrivalSettle> with SingleTicker
   }
 }
 
+/// Draws [child] settling in as an arriving tile does, without the ring, once, from when it is first built.
+class SettleIn extends StatefulWidget {
+  final Widget child;
+
+  const SettleIn({super.key, required this.child});
+
+  @override
+  State<SettleIn> createState() => _SettleInState();
+}
+
+class _SettleInState extends State<SettleIn> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, duration: kArrivalSettleDuration);
+  late final _settle = CurvedAnimation(parent: _controller, curve: kArrivalSettleCurve);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller.isDismissed) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1;
+      } else {
+        unawaited(_controller.forward());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _settle.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _settle,
+    child: widget.child,
+    builder: (context, child) => Opacity(
+      opacity: kArrivalStartOpacity + (1 - kArrivalStartOpacity) * _settle.value,
+      child: Transform.scale(scale: kArrivalStartScale + (1 - kArrivalStartScale) * _settle.value, child: child),
+    ),
+  );
+}
+
 class _RingPainter extends CustomPainter {
   final Color start;
   final Color end;
