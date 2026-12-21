@@ -23,3 +23,12 @@ class StackChildrenNotifier extends AutoDisposeFamilyAsyncNotifier<List<BaseAsse
 
 final stackChildrenNotifier = AsyncNotifierProvider.autoDispose
     .family<StackChildrenNotifier, List<BaseAsset>, BaseAsset>(StackChildrenNotifier.new);
+
+/// When Lightroom saved each of [BaseAsset] and the files of its stack that its phone copy says Lightroom exported.
+final lightroomExportTimesProvider = FutureProvider.autoDispose.family<Map<BaseAsset, DateTime>, BaseAsset>((
+  ref,
+  asset,
+) async {
+  final stack = await ref.watch(stackChildrenNotifier(asset).future);
+  return ref.watch(driftProvider).timelineRepository.lightroomSavedTimes([asset, ...stack]);
+});

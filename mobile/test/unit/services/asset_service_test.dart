@@ -243,6 +243,7 @@ void main() {
     setUp(() {
       when(() => apiRepository.stack(any())).thenAnswer((_) async => stack);
       when(() => mocks.localAsset.repo.getByName(any())).thenAnswer((_) async => []);
+      when(() => mocks.localAsset.repo.getLightroomSavedTimes(any())).thenAnswer((_) async => {});
       when(() => remoteRepository.getOwnedTakenAt(any())).thenAnswer((_) async => []);
       when(() => apiRepository.searchTakenAt(any())).thenAnswer((_) async => []);
       when(() => apiRepository.searchByFileName(any())).thenAnswer((_) async => []);
@@ -341,19 +342,34 @@ void main() {
       verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
     });
 
-    test("leaves Lightroom's exports out of the shot", () async {
+    test("leaves the files Lightroom wrote out of the camera's pair", () async {
       const exportName = '$shot.RAW-02.ORIGINAL.jpg';
+      final settings = PersonalSettings.off([PersonalSetting.stackLightroomExports]);
       onPhone([
         RemoteAssetFactory.create(id: 'raw', name: rawName),
         RemoteAssetFactory.create(id: 'export', name: exportName),
       ]);
       onServer([member('jpg', jpgName), member('raw', rawName), member('export', exportName)]);
+      savedByLightroom({'export': DateTime(2026, 12, 15, 16, 21)});
 
-      await sut.stackShotUpload('export', exportName);
+      await sut.stackShotUpload('export', exportName, settings: settings);
       verifyNever(() => apiRepository.stack(any()));
 
-      await sut.stackShotUpload('jpg', jpgName);
+      await sut.stackShotUpload('jpg', jpgName, settings: settings);
       verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+    });
+
+    test('pairs a file named as Lightroom names its exports when Lightroom did not write it', () async {
+      const lookalikeName = '$shot.RAW-02.ORIGINAL.jpg';
+      onPhone([
+        RemoteAssetFactory.create(id: 'raw', name: rawName),
+        RemoteAssetFactory.create(id: 'lookalike', name: lookalikeName),
+      ]);
+      onServer([member('jpg', jpgName), member('raw', rawName), member('lookalike', lookalikeName)]);
+
+      await sut.stackShotUpload('jpg', jpgName);
+
+      verify(() => apiRepository.stack(['jpg', 'raw', 'lookalike'])).called(1);
     });
 
     group('with Lightroom exports', () {
@@ -490,7 +506,6 @@ void main() {
         await sut.stackShotUpload('export', exportName, settings: .off([PersonalSetting.stackLightroomExports]));
 
         verifyNever(() => apiRepository.stack(any()));
-        verifyNever(() => mocks.localAsset.repo.getLightroomSavedTimes(any()));
       });
     });
   });

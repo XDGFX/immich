@@ -39,19 +39,19 @@ const _traitsByCameraMode = {
   CameraMode.longExposure: PhotoTrait.longExposure,
 };
 
-/// The kind of the file [name]. [stackNames] are the names of its stack's files in the strip's order, and
-/// [stackIndex] is its own place among them.
+/// The kind of the file [name]. [isEdited] is an edit made in Immich, [isLightroomExport] a file Lightroom wrote, and
+/// [stackIndex] its place among the [stackSize] files of its stack.
 PhotoKind photoKind(
   String name, {
   required bool isVideo,
   required bool isMotionPhoto,
-  required bool isFavorite,
   required bool isEdited,
-  List<String> stackNames = const [],
+  required bool isLightroomExport,
+  int stackSize = 0,
   int stackIndex = -1,
 }) {
-  final stackPlace = stackNames.length > 1 && stackIndex >= 0 && stackIndex < stackNames.length
-      ? (place: stackIndex + 1, count: stackNames.length)
+  final stackPlace = stackSize > 1 && stackIndex >= 0 && stackIndex < stackSize
+      ? (place: stackIndex + 1, count: stackSize)
       : null;
   if (isVideo) {
     return (format: .video, formatName: _formatNames[PhotoFormat.video]!, traits: const [], stackPlace: stackPlace);
@@ -63,15 +63,12 @@ PhotoKind photoKind(
   final format = classified.isRaw ? PhotoFormat.raw : _formatsByExtension[extension] ?? PhotoFormat.other;
   final formatName = _formatNames[format] ?? (extension.isEmpty ? _unknownFormatName : extension.toUpperCase());
 
-  // Other files carry the same name as a Lightroom export; the owner's exports are favourites or stacked on the RAW.
-  final stackHasRaw = stackNames.any((stackName) => classifyPhotoName(stackName).isRaw);
-  final isLightroomEdit = classified.isLightroomExport && (isFavorite || stackHasRaw);
   final cameraTrait = _traitsByCameraMode[classified.cameraMode];
 
   return (
     format: format,
     formatName: formatName,
-    traits: [if (isEdited || isLightroomEdit) PhotoTrait.edited, if (isMotionPhoto) PhotoTrait.motion, ?cameraTrait],
+    traits: [if (isEdited || isLightroomExport) PhotoTrait.edited, if (isMotionPhoto) PhotoTrait.motion, ?cameraTrait],
     stackPlace: stackPlace,
   );
 }
