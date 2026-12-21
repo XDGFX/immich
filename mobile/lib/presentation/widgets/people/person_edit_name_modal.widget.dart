@@ -5,8 +5,13 @@ import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_merge_picker.widget.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
+import 'package:immich_mobile/utils/people.utils.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
+
+/// The person's new name, and the person they were merged into when another already had it
+typedef PersonNameChange = ({String name, Person? mergedInto});
 
 class PersonNameEditForm extends ConsumerStatefulWidget {
   final Person person;
@@ -28,9 +33,22 @@ class _PersonNameEditFormState extends ConsumerState<PersonNameEditForm> {
 
   Future<void> onEdit(String personId, String newName) async {
     try {
+      final namesake = personNamed(
+        newName,
+        among: ref.read(Store.people.all()).valueOrNull ?? const [],
+        except: widget.person,
+      );
+      if (namesake != null && await confirmPeopleMerge(context)) {
+        await ref.read(Store.people).merge(namesake.id, [personId]);
+        if (mounted) {
+          context.pop<PersonNameChange>((name: namesake.name, mergedInto: namesake));
+        }
+        return;
+      }
+
       final result = await ref.read(Store.people).updateName(personId, newName);
       if (result != 0 && mounted) {
-        context.pop<String>(newName);
+        context.pop<PersonNameChange>((name: newName, mergedInto: null));
       }
     } catch (error) {
       dPrint(() => 'Error updating name: $error');
@@ -50,6 +68,7 @@ class _PersonNameEditFormState extends ConsumerState<PersonNameEditForm> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(Store.people.all());
     return AlertDialog(
       title: Text(context.t.edit_name, style: const TextStyle(fontWeight: FontWeight.bold)),
       content: SingleChildScrollView(

@@ -74,4 +74,38 @@ void main() {
       expect(people, isEmpty);
     });
   });
+
+  group('merge', () {
+    test('leaves one person holding the faces of everyone merged into them', () async {
+      final user = await ctx.newUser();
+      final kept = await ctx.newPerson(ownerId: user.id, name: 'Alex');
+      final first = await ctx.newPerson(ownerId: user.id, name: 'Alex');
+      final second = await ctx.newPerson(ownerId: user.id);
+      for (final person in [kept, first, second]) {
+        await ctx.newFace(
+          assetId: (await ctx.newRemoteAsset(ownerId: user.id)).id,
+          personId: person.id,
+        );
+      }
+
+      await sut.merge(kept.id, [first.id, second.id]);
+
+      final people = await sut.watchAll(minFaces: 1).first;
+      expect(people.map((person) => person.id), [kept.id]);
+      expect(await sut.watchPerson(first.id).first, isNull);
+    });
+
+    test('shows the kept person on every photo the merged people were on', () async {
+      final user = await ctx.newUser();
+      final asset = await ctx.newRemoteAsset(ownerId: user.id);
+      final kept = await ctx.newPerson(ownerId: user.id);
+      final merged = await ctx.newPerson(ownerId: user.id);
+      await ctx.newFace(assetId: asset.id, personId: merged.id);
+
+      await sut.merge(kept.id, [merged.id]);
+
+      final people = await sut.watchPeopleForAsset(asset.id).first;
+      expect(people.map((person) => person.id), [kept.id]);
+    });
+  });
 }
