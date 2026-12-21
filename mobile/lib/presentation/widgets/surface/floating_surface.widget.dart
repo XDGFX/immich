@@ -20,22 +20,24 @@ class FloatingSurface extends StatelessWidget {
       width: kFloatingSurfaceBorderWidth,
     );
 
-    return Material(
-      color: colorScheme.surfaceContainer.withValues(alpha: kFloatingSurfaceOpacity),
-      shape: circular ? CircleBorder(side: outline) : StadiumBorder(side: outline),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          Positioned.fill(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: kFloatingSurfaceBlurSigma, sigmaY: kFloatingSurfaceBlurSigma),
-              child: const SizedBox.expand(),
-            ),
+    final ShapeBorder shape = circular ? CircleBorder(side: outline) : StadiumBorder(side: outline);
+
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: kFloatingSurfaceBlurSigma, sigmaY: kFloatingSurfaceBlurSigma),
+        child: Material(
+          color: colorScheme.surfaceContainer.withValues(alpha: kFloatingSurfaceOpacity),
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              const Positioned.fill(child: SurfaceGrain()),
+              child,
+            ],
           ),
-          const Positioned.fill(child: SurfaceGrain()),
-          child,
-        ],
+        ),
       ),
     );
   }
