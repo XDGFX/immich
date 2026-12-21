@@ -137,4 +137,18 @@ void main() {
     verify(() => api.update(person.id, birthday: birthday)).called(1);
     expect((await byId(person.id))?.birthDate, birthday);
   });
+
+  test('updateFeaturePhoto asks the server to use a face from the given asset', () async {
+    final user = await ctx.newUser();
+    final person = await ctx.newPerson(ownerId: user.id);
+    final asset = await ctx.newRemoteAsset(ownerId: user.id);
+
+    when(
+      () => api.update(person.id, featureFaceAssetId: asset.id),
+    ).thenAnswer((_) async => Person(id: person.id, name: person.name));
+
+    await container.read(Store.people).updateFeaturePhoto(person.id, asset.id);
+
+    verify(() => api.update(person.id, featureFaceAssetId: asset.id)).called(1);
+  });
 }

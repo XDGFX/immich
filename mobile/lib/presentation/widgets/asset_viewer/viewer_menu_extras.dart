@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
@@ -8,6 +9,8 @@ import 'package:immich_mobile/presentation/actions/edit_asset.action.dart';
 import 'package:immich_mobile/presentation/actions/edit_in_lightroom.action.dart';
 import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/presentation/actions/make_top_photo.action.dart';
+import 'package:immich_mobile/presentation/actions/set_feature_photo.action.dart';
+import 'package:immich_mobile/providers/infrastructure/current_person.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
@@ -18,9 +21,10 @@ ActionBuilder viewerEditSlotAction(PersonalSettings settings) =>
     settings[.editInLightroom] ? const EditInLightroomAction(source: .viewer) : const EditAssetAction(source: .viewer);
 
 /// The personal build's overflow entries, listed apart from the stock ones in action_button.utils.dart.
-List<ActionBuilder> viewerMenuExtraActions(PersonalSettings settings) => [
+List<ActionBuilder> viewerMenuExtraActions(PersonalSettings settings, {Person? currentPerson}) => [
   if (settings[.editInLightroom]) const EditAssetAction(source: .viewer),
   const MakeTopPhotoAction(source: .viewer),
+  if (currentPerson != null) SetFeaturePhotoAction(source: .viewer, personId: currentPerson.id),
   const DeleteWholeShotAction(source: .viewer),
   const LockFromPhoneAction(source: .viewer),
 ];
@@ -33,7 +37,10 @@ List<Widget> viewerMenuExtras(BuildContext context, WidgetRef ref) {
     return const [];
   }
 
-  final actions = viewerMenuExtraActions(ref.watch(personalSettingsProvider));
+  final actions = viewerMenuExtraActions(
+    ref.watch(personalSettingsProvider),
+    currentPerson: ref.watch(currentPersonProvider),
+  );
   List<Widget> group(Iterable<ActionBuilder> actions) => [
     for (final item in actions.map((action) => action.create(context, ref)).nonNulls)
       ImmichMenuItem(icon: item.icon, label: item.label, onPressed: item.onAction),

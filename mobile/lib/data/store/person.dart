@@ -62,4 +62,11 @@ class PersonMutations extends StoreMutations {
     await read(personApiRepositoryProvider).update(personId, birthday: birthday);
     return read(_peopleDb).updateBirthday(personId, birthday);
   }
+
+  /// Make a face from [assetId] the person's thumbnail
+  ///
+  /// The server renders the new thumbnail in the background, and sync brings it to the local DB
+  Future<void> updateFeaturePhoto(String personId, String assetId) async {
+    await read(personApiRepositoryProvider).update(personId, featureFaceAssetId: assetId);
+  }
 }
