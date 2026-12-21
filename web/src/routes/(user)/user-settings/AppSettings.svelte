@@ -6,6 +6,7 @@
     alwaysLoadOriginalFile,
     alwaysLoadOriginalVideo,
     autoPlayVideo,
+    editInCameraRaw,
     localeSetting,
     loopVideo,
     playVideoThumbnailOnHover,
@@ -110,6 +111,10 @@
 
       <Field label={$t('play_original_video')} description={$t('play_original_video_setting_description')}>
         <Switch bind:checked={$alwaysLoadOriginalVideo} />
+      </Field>
+
+      <Field label={$t('edit_in_camera_raw')} description={$t('edit_in_camera_raw_setting_description')}>
+        <Switch bind:checked={$editInCameraRaw} />
       </Field>
 
       <Field

@@ -116,9 +116,6 @@ during codegen); an APK build compiles it. No Rust test or lint runs.
 
 ## run
 
-Not for Cal's phone: it installs the debug build, which he doesn't use. Put a release APK on it
-instead (see the repo's `AGENTS.md`).
-
 `./build.sh run` starts `flutter run` on the phone the Mac's adb server sees, in debug mode. In a
 terminal, `r` hot-reloads, `R` restarts and `q` quits. Without a terminal, keep standard input open
 and write the keys to it, for example through a FIFO:

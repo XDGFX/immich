@@ -117,6 +117,7 @@
             onUnlink={handleUnlink}
           />
         {/if}
+        <ActionMenuItem action={Actions.EditInCameraRaw} />
         <ActionMenuItem action={Actions.ChangeDate} />
         <ActionMenuItem action={Actions.ChangeDescription} />
         <ActionMenuItem action={Actions.ChangeLocation} />

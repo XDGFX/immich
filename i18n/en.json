@@ -978,6 +978,8 @@
   "edit_description": "Edit description",
   "edit_exclusion_pattern": "Edit exclusion pattern",
   "edit_faces": "Edit faces",
+  "edit_in_camera_raw": "Edit in Camera Raw",
+  "edit_in_camera_raw_setting_description": "Show an action that opens photos in Adobe Camera Raw on this computer. Needs the Immich Edit helper installed.",
   "edit_key": "Edit key",
   "edit_link": "Edit link",
   "edit_location": "Edit location",

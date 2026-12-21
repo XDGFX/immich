@@ -25,7 +25,7 @@ import { executeMutation, queryClient, readPreloadedQuery, type ConfirmOptions }
 import { getUserConfigQuery } from '#lib/queries/config-user.query.ts';
 import { restoreAssetsMutation } from '#lib/queries/trash.query.ts';
 import { Route } from '#lib/route.ts';
-import { showDeleteModal } from '#lib/stores/preferences.store.ts';
+import { editInCameraRaw, showDeleteModal } from '#lib/stores/preferences.store.ts';
 import { SlideshowState, slideshowStore } from '#lib/stores/slideshow.store.ts';
 import type { LatLng } from '#lib/types.ts';
 import { downloadUrl, getAssetMediaUrl, getSharedLink } from '#lib/utils.ts';
@@ -48,6 +48,7 @@ import {
   mdiArchiveArrowDownOutline,
   mdiArchiveArrowUpOutline,
   mdiCalendarEditOutline,
+  mdiCameraIris,
   mdiCogRefreshOutline,
   mdiCompare,
   mdiContentCopy,
@@ -235,6 +236,17 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     $if: () => ownedAssets.every((asset) => asset.isVideo),
   };
 
+  const ownedImageIds = ownedAssets.filter((asset) => asset.isImage).map(({ id }) => id);
+  const EditInCameraRaw: ActionItem = {
+    title: $t('edit_in_camera_raw'),
+    icon: mdiCameraIris,
+    $if: () => get(editInCameraRaw) && ownedImageIds.length > 0,
+    onAction: () => {
+      openInCameraRaw(ownedImageIds);
+      assetMultiSelectManager.clear();
+    },
+  };
+
   return {
     AddToAlbum,
     Archive,
@@ -251,7 +263,15 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
     RefreshMetadataJob,
     RegenerateThumbnailJob,
     TranscodeVideoJob,
+    EditInCameraRaw,
   };
+};
+
+export const openInCameraRaw = (assetIds: string[]) => {
+  const url = new URL('immich-edit://open');
+  url.searchParams.set('server', location.origin);
+  url.searchParams.set('ids', assetIds.join(','));
+  location.assign(url.href);
 };
 
 export const getAssetActions = (
@@ -428,6 +448,13 @@ export const getAssetActions = (
     shortcuts: [{ key: 'e' }],
   };
 
+  const EditInCameraRaw: ActionItem = {
+    title: $t('edit_in_camera_raw'),
+    icon: mdiCameraIris,
+    $if: () => get(editInCameraRaw) && !sharedLink && isOwner && asset.type === AssetTypeEnum.Image && !asset.isTrashed,
+    onAction: () => openInCameraRaw([asset.id]),
+  };
+
   const Trash: ActionItem = {
     title: $t('delete'),
     icon: mdiDeleteOutline,
@@ -549,6 +576,7 @@ export const getAssetActions = (
     Tag,
     TagPeople,
     Edit,
+    EditInCameraRaw,
     Trash,
     PermanentlyDelete,
     Restore,
