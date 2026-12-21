@@ -32,7 +32,13 @@ import '../utils.dart';
 class MediumRepositoryContext {
   final Drift db;
 
-  MediumRepositoryContext() : db = Drift(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+  MediumRepositoryContext({QueryInterceptor? interceptor})
+    : db = Drift(
+        DatabaseConnection(
+          interceptor == null ? NativeDatabase.memory() : NativeDatabase.memory().interceptWith(interceptor),
+          closeStreamsSynchronously: true,
+        ),
+      );
 
   Future<void> dispose() async {
     await db.close();
