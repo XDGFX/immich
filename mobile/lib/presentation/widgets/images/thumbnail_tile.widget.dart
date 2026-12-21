@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
+import 'package:immich_mobile/domain/utils/photo_kind.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/duration_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
@@ -138,6 +140,32 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
     return context.isDarkTheme ? context.primaryColor.darken(amount: 0.4) : context.primaryColor.lighten(amount: 0.75);
   }
 
+  /// The rows of the top-right column that fit above the bottom corner's badges at six tiles per row.
+  static const _maxTypeIconRows = 2;
+
+  static const _traitIcons = {
+    PhotoTrait.edited: Icons.tune_rounded,
+    PhotoTrait.panorama: Icons.panorama_horizontal_rounded,
+    PhotoTrait.longExposure: Icons.shutter_speed_rounded,
+    PhotoTrait.night: Icons.nightlight_rounded,
+    PhotoTrait.portrait: Icons.portrait_rounded,
+  };
+
+  static IconData? _kindIcon(BaseAsset asset) {
+    final software = switch (asset) {
+      LocalAsset() => asset.software,
+      RemoteAsset() => asset.software,
+    };
+    final kind = photoKind(
+      asset.name,
+      isVideo: asset.isVideo,
+      isMotionPhoto: asset.isMotionPhoto,
+      isEdited: asset.isEdited,
+      isLightroomExport: isLightroomExport(name: asset.name, software: software),
+    );
+    return kind.traits.map((trait) => _traitIcons[trait]).nonNulls.firstOrNull;
+  }
+
   List<Widget> _overlays(BaseAsset asset, bool storageIndicator) {
     final typeIcons = [
       if (asset.isVideo) _VideoIndicator(asset.duration),
@@ -146,6 +174,10 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
       if (widget.showStackIndicator && asset is RemoteAsset && asset.stackId != null)
         const _TileOverlayIcon(Icons.burst_mode_rounded),
     ];
+    final kindIcon = _kindIcon(asset);
+    if (kindIcon != null && typeIcons.length < _maxTypeIconRows) {
+      typeIcons.add(_TileOverlayIcon(kindIcon));
+    }
     return [
       if (typeIcons.isNotEmpty)
         Positioned(

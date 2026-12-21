@@ -15,6 +15,9 @@ class RemoteAsset extends BaseAsset {
   final DateTime? uploadedAt;
   final DateTime? deletedAt;
 
+  /// The app that wrote the phone's copy, as LocalAsset.software; null when the query that loaded it doesn't read it
+  final String? software;
+
   const RemoteAsset({
     required this.id,
     String? localId,
@@ -35,6 +38,7 @@ class RemoteAsset extends BaseAsset {
     this.stackId,
     required super.isEdited,
     this.deletedAt,
+    this.software,
   }) : localAssetId = localId;
 
   @override
@@ -118,7 +122,8 @@ class RemoteAsset extends BaseAsset {
         stackId == other.stackId &&
         livePhotoVideoId == other.livePhotoVideoId &&
         uploadedAt == other.uploadedAt &&
-        deletedAt == other.deletedAt;
+        deletedAt == other.deletedAt &&
+        software == other.software;
   }
 
   @override
@@ -132,7 +137,8 @@ class RemoteAsset extends BaseAsset {
       stackId.hashCode ^
       livePhotoVideoId.hashCode ^
       uploadedAt.hashCode ^
-      deletedAt.hashCode;
+      deletedAt.hashCode ^
+      software.hashCode;
 
   RemoteAsset copyWith({
     String? id,
@@ -154,6 +160,7 @@ class RemoteAsset extends BaseAsset {
     String? stackId,
     bool? isEdited,
     DateTime? deletedAt,
+    String? software,
   }) {
     return RemoteAsset(
       id: id ?? this.id,
@@ -175,6 +182,7 @@ class RemoteAsset extends BaseAsset {
       stackId: stackId ?? this.stackId,
       isEdited: isEdited ?? this.isEdited,
       deletedAt: deletedAt ?? this.deletedAt,
+      software: software ?? this.software,
     );
   }
 }
@@ -202,6 +210,7 @@ class RemoteAssetExif extends RemoteAsset {
     super.livePhotoVideoId,
     super.stackId,
     super.isEdited = false,
+    super.software,
     this.exifInfo = const ExifInfo(),
   });
 
@@ -240,6 +249,7 @@ class RemoteAssetExif extends RemoteAsset {
     String? livePhotoVideoId,
     String? stackId,
     bool? isEdited,
+    String? software,
     ExifInfo? exifInfo,
   }) {
     return RemoteAssetExif(
@@ -262,6 +272,7 @@ class RemoteAssetExif extends RemoteAsset {
       livePhotoVideoId: livePhotoVideoId ?? this.livePhotoVideoId,
       stackId: stackId ?? this.stackId,
       isEdited: isEdited ?? this.isEdited,
+      software: software ?? this.software,
       exifInfo: exifInfo ?? this.exifInfo, // Use the new parameter
     );
   }

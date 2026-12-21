@@ -21,38 +21,81 @@ void main() {
 
   tearDownAll(SettingsRepository.reset);
 
-  testWidgets('a backed-up photo on the phone keeps its heart and stack badges on the tile', (tester) async {
-    final asset = RemoteAsset(
-      id: 'asset',
-      localId: 'local',
-      name: 'photo.jpg',
-      ownerId: 'owner',
-      checksum: 'checksum',
-      type: AssetType.image,
-      createdAt: DateTime(2025),
-      updatedAt: DateTime(2025),
-      stackId: 'stack',
-      isFavorite: true,
-      isEdited: false,
-    );
+  const lightroom = 'Adobe Lightroom 9.4.3 (Android)';
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          home: Center(
-            child: SizedBox.square(
-              dimension: 100,
-              child: ThumbnailTile(asset, showStorageIndicator: true, showStackIndicator: true),
-            ),
+  RemoteAsset photo(String name, {bool isFavorite = false, String? stackId, String? software}) => RemoteAsset(
+    id: 'asset',
+    localId: 'local',
+    name: name,
+    ownerId: 'owner',
+    checksum: 'checksum',
+    type: AssetType.image,
+    createdAt: DateTime(2025),
+    updatedAt: DateTime(2025),
+    stackId: stackId,
+    isFavorite: isFavorite,
+    isEdited: false,
+    software: software,
+  );
+
+  Future<void> pumpTile(WidgetTester tester, RemoteAsset asset) => tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        home: Center(
+          child: SizedBox.square(
+            dimension: 100,
+            child: ThumbnailTile(asset, showStorageIndicator: true, showStackIndicator: true),
           ),
         ),
       ),
-    );
+    ),
+  );
+
+  testWidgets('a backed-up photo on the phone keeps its heart and stack badges on the tile', (tester) async {
+    await pumpTile(tester, photo('photo.jpg', isFavorite: true, stackId: 'stack'));
 
     final tile = tester.getRect(find.byType(ThumbnailTile));
     for (final icon in [Icons.favorite_rounded, Icons.burst_mode_rounded]) {
       final badge = tester.getRect(find.byIcon(icon));
       expect(tile.contains(badge.topLeft) && tile.contains(badge.bottomRight), isTrue, reason: '$icon at $badge');
     }
+  });
+
+  for (final (name, icon) in [
+    ('PXL_20250101_120000000.NIGHT.RAW-01.jpg', Icons.nightlight_rounded),
+    ('PXL_20250101_120000000.PANO.jpg', Icons.panorama_horizontal_rounded),
+    ('PXL_20250101_120000000.LONG_EXPOSURE-01.COVER.jpg', Icons.shutter_speed_rounded),
+    ('PXL_20250101_120000000.PORTRAIT.jpg', Icons.portrait_rounded),
+  ]) {
+    testWidgets('a tile shows its camera mode: $name', (tester) async {
+      await pumpTile(tester, photo(name));
+
+      expect(find.byIcon(icon), findsOneWidget);
+    });
+  }
+
+  testWidgets('a file Lightroom wrote shows as edited, whatever camera it came from', (tester) async {
+    await pumpTile(tester, photo('P1000123.jpg', software: lightroom));
+
+    expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+  });
+
+  testWidgets('a Lightroom export shows as edited rather than by its camera mode', (tester) async {
+    await pumpTile(tester, photo('PXL_20250101_120000000.NIGHT.jpg', software: lightroom));
+
+    expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.nightlight_rounded), findsNothing);
+  });
+
+  testWidgets('a hearted file named like a Lightroom export, but not written by it, is not edited', (tester) async {
+    await pumpTile(tester, photo('PXL_20250101_120000000.RAW-02.ORIGINAL.jpg', isFavorite: true));
+
+    expect(find.byIcon(Icons.tune_rounded), findsNothing);
+  });
+
+  testWidgets('a tile never says RAW', (tester) async {
+    await pumpTile(tester, photo('PXL_20250101_120000000.RAW-01.MP.dng', stackId: 'stack'));
+
+    expect(find.text('RAW'), findsNothing);
   });
 }

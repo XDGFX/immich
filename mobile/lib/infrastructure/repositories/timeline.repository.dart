@@ -188,6 +188,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
                   livePhotoVideoId: row.livePhotoVideoId,
                   stackId: row.stackId,
                   isEdited: row.isEdited,
+                  software: row.software,
                 )
               : LocalAsset(
                   id: row.localId!,
@@ -208,6 +209,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
                   longitude: row.longitude,
                   adjustmentTime: row.adjustmentTime,
                   isEdited: row.isEdited,
+                  software: row.software,
                 ),
         )
         .get();
