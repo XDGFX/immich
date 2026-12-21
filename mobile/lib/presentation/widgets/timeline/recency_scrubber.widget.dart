@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
@@ -8,7 +9,6 @@ import 'package:immich_mobile/domain/utils/scrub_axis.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/back_gesture_exclusion.repository.dart';
-import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrubber_chrome.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
@@ -18,15 +18,15 @@ import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.pr
 import 'package:intl/intl.dart' hide TextDirection;
 
 const ScrubTuning _kTuning = ScrubTuning();
-const double _kTrackWidth = 44.0;
-const double _kWindowWidth = 40.0;
-const Radius _kPanelRadius = Radius.circular(14.0);
-const Radius _kEdgeRadius = Radius.circular(4.0);
-const double _kTickerHeight = 66.0;
-const double _kTickerGap = 32.0;
-const double _kMinLabelSpacing = 13.0;
-const Duration _kRollDuration = Duration(milliseconds: 160);
-const Duration _kPanelFadeDuration = Duration(milliseconds: 120);
+const double _kTickerGap = 64.0;
+const double _kTickerLift = 20.0;
+const double _kDrumSpacing = 12.0;
+const int _kNeighbours = 2;
+const Duration _kRollDuration = Duration(milliseconds: 180);
+const List<Shadow> _kTextShadows = [
+  Shadow(color: Color(0x99000000), blurRadius: 12),
+  Shadow(color: Color(0x66000000), blurRadius: 3),
+];
 
 List<ScrubBucket> _bucketsOf(List<Segment> segments) => [
   for (final segment in segments) (date: (segment.bucket as TimeBucket).date, assetCount: segment.bucket.assetCount),
@@ -76,7 +76,8 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   double _thumbTop = 0.0;
   double _fingerY = 0.0;
   double _fingerDistanceFromEdge = 0.0;
-  int _rollDirection = 1;
+  ScrubPeriod? _shownSelection;
+  List<ScrubPeriod> _years = const [];
 
   double get _trackExtent => widget.timelineHeight - widget.topPadding - widget.bottomPadding;
 
@@ -130,7 +131,10 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       _axis = null;
       return;
     }
-    final years = scrubPeriodsOf(_bucketsOf(segments), bucketsAreDays: segments.first.header != HeaderType.month);
+    final years = _years = scrubPeriodsOf(
+      _bucketsOf(segments),
+      bucketsAreDays: segments.first.header != HeaderType.month,
+    );
     _axis = ScrubAxis(years, extent: _trackExtent, currentYear: DateTime.now().year, tuning: _kTuning);
   }
 
@@ -215,7 +219,6 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     final isScrubberOnLeft = Directionality.of(context) == TextDirection.rtl;
     final distanceFromEdge = isScrubberOnLeft ? local.dx : box.size.width - local.dx;
     final y = (local.dy - _axisOrigin).clamp(0.0, session.axis.extent);
-    final before = session.selection;
 
     final step = session.move(y: y, distanceFromEdge: distanceFromEdge);
     if (step.laneChanged) {
@@ -224,13 +227,13 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       ref.read(hapticFeedbackProvider.notifier).selectionClick();
     }
     if (step.selectionChanged) {
-      _rollDirection = session.selection.date.isBefore(before.date) ? 1 : -1;
       widget.scrollSegmentToTop(widget.layoutSegments[session.selection.firstBucket]);
     }
 
     setState(() {
       _fingerY = y;
       _fingerDistanceFromEdge = distanceFromEdge;
+      _shownSelection = session.selection;
       if (session.lane == 0) {
         _thumbTop = y;
       }
@@ -250,7 +253,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   @override
   Widget build(BuildContext context) {
     final axis = _axis;
-    final session = _session;
+    final selection = _shownSelection;
     final canScroll = _scrollController.hasClients && _scrollController.position.maxScrollExtent > 0;
 
     return NotificationListener<ScrollNotification>(
@@ -258,20 +261,18 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       child: Stack(
         children: [
           RepaintBoundary(child: widget.child),
-          if (axis != null)
+          if (axis != null && selection != null)
             Positioned.fill(
               child: IgnorePointer(
                 child: FadeTransition(
                   opacity: _panelAnimation,
-                  child: _Lanes(
-                    axis: axis,
-                    session: session,
-                    origin: _axisOrigin,
-                    fingerY: _fingerY,
+                  child: _TickerLayer(
+                    years: _years,
+                    selection: selection,
+                    fingerY: _axisOrigin + _fingerY,
                     fingerDistanceFromEdge: _fingerDistanceFromEdge,
-                    rollDirection: _rollDirection,
-                    minTop: widget.topPadding,
-                    maxBottom: _axisOrigin + axis.extent + kScrubberThumbHeight / 2,
+                    minY: widget.topPadding,
+                    maxY: _axisOrigin + axis.extent,
                   ),
                 ),
               ),
@@ -296,363 +297,151 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   }
 }
 
-/// The track, the open windows and the date ticker, shown while the handle is held
-class _Lanes extends StatelessWidget {
-  final ScrubAxis axis;
-  final ScrubSession? session;
-  final double origin;
+/// A soft shade from the scrubber's edge and the year, month and day beside the finger, drawn straight over the photos
+class _TickerLayer extends StatelessWidget {
+  final List<ScrubPeriod> years;
+  final ScrubPeriod selection;
   final double fingerY;
   final double fingerDistanceFromEdge;
-  final int rollDirection;
-  final double minTop;
-  final double maxBottom;
+  final double minY;
+  final double maxY;
 
-  const _Lanes({
-    required this.axis,
-    required this.session,
-    required this.origin,
+  const _TickerLayer({
+    required this.years,
+    required this.selection,
     required this.fingerY,
     required this.fingerDistanceFromEdge,
-    required this.rollDirection,
-    required this.minTop,
-    required this.maxBottom,
+    required this.minY,
+    required this.maxY,
   });
-
-  @override
-  Widget build(BuildContext context) {
-    final session = this.session;
-    final locale = resolvedDateTimeLocale();
-    final monthFormat = DateFormat.MMM(locale);
-    final windows = session?.windows ?? const <ScrubWindow>[];
-
-    return Stack(
-      children: [
-        PositionedDirectional(
-          top: origin,
-          end: 0,
-          width: _kTrackWidth,
-          height: axis.extent,
-          child: _LanePanel(
-            attachedToEdge: true,
-            marks: [
-              for (final slot in axis.slots)
-                _LaneMark(
-                  slot.top,
-                  slot.extent,
-                  slot.period.level == ScrubLevel.year
-                      ? '${slot.period.date.year}'
-                      : monthFormat.format(slot.period.date),
-                ),
-            ],
-            selected: session == null ? null : axis.slots.indexOf(session.slot),
-            emphasisedDivider: axis.slots.indexWhere((slot) => slot.period.level == ScrubLevel.year),
-          ),
-        ),
-        for (final (i, window) in windows.indexed)
-          PositionedDirectional(
-            key: ObjectKey(window),
-            top: origin + window.top,
-            end: (i + 1) * _kTuning.laneWidth + (_kTuning.laneWidth - _kWindowWidth) / 2,
-            width: _kWindowWidth,
-            height: window.extent,
-            child: _FadeIn(
-              child: _LanePanel(
-                marks: [
-                  for (final (j, period) in window.periods.indexed)
-                    _LaneMark(
-                      j * window.slotExtent,
-                      window.slotExtent,
-                      period.level == ScrubLevel.day ? '${period.date.day}' : monthFormat.format(period.date),
-                    ),
-                ],
-                selected: i + 1 < windows.length
-                    ? window.periods.indexWhere((period) => identical(period.children, windows[i + 1].periods))
-                    : window.indexAt(fingerY),
-              ),
-            ),
-          ),
-        if (session != null)
-          PositionedDirectional(
-            top: (origin + fingerY - _kTickerHeight / 2).clamp(minTop, math.max(minTop, maxBottom - _kTickerHeight)),
-            end: fingerDistanceFromEdge + _kTickerGap,
-            height: _kTickerHeight,
-            child: _Ticker(
-              selection: session.selection,
-              lane: session.lane,
-              deepestLane: session.deepestLane,
-              rollDirection: rollDirection,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _LaneMark {
-  final double top;
-  final double extent;
-  final String label;
-
-  const _LaneMark(this.top, this.extent, this.label);
-}
-
-class _LanePanel extends StatelessWidget {
-  final List<_LaneMark> marks;
-  final int? selected;
-  final int emphasisedDivider;
-  final bool attachedToEdge;
-
-  const _LanePanel({required this.marks, this.selected, this.emphasisedDivider = -1, this.attachedToEdge = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final labelStyle = context.textTheme.labelSmall?.copyWith(
-      fontFamily: 'GoogleSansCode',
-      fontWeight: FontWeight.w600,
-      fontSize: 10,
-      height: 1.0,
-    );
-    return Material(
-      color: kScrubberSurfaceColor,
-      shape: context.grained(
-        RoundedRectangleBorder(
-          borderRadius: attachedToEdge
-              ? const BorderRadiusDirectional.only(
-                  topStart: _kPanelRadius,
-                  bottomStart: _kPanelRadius,
-                  topEnd: _kEdgeRadius,
-                  bottomEnd: _kEdgeRadius,
-                )
-              : const BorderRadius.all(_kPanelRadius),
-          side: kScrubberOutline,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: CustomPaint(
-        painter: _LanePainter(
-          marks: marks,
-          selected: selected,
-          emphasisedDivider: emphasisedDivider,
-          labelStyle: labelStyle ?? const TextStyle(fontSize: 10),
-          textDirection: Directionality.of(context),
-        ),
-      ),
-    );
-  }
-}
-
-class _LanePainter extends CustomPainter {
-  final List<_LaneMark> marks;
-  final int? selected;
-  final int emphasisedDivider;
-  final TextStyle labelStyle;
-  final TextDirection textDirection;
-
-  const _LanePainter({
-    required this.marks,
-    required this.selected,
-    required this.emphasisedDivider,
-    required this.labelStyle,
-    required this.textDirection,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final divider = Paint()
-      ..color = kScrubberForegroundColor.withValues(alpha: 0.12)
-      ..strokeWidth = 1;
-    final emphasised = Paint()
-      ..color = kScrubberForegroundColor.withValues(alpha: 0.5)
-      ..strokeWidth = 1.5;
-    final highlight = Paint()..color = kScrubberForegroundColor;
-
-    final selected = this.selected;
-    if (selected != null && selected >= 0 && selected < marks.length) {
-      final mark = marks[selected];
-      final height = math.max(mark.extent, 14.0);
-      final rect = Rect.fromLTWH(3, mark.top + mark.extent / 2 - height / 2, size.width - 6, height);
-      canvas.drawRRect(RRect.fromRectAndRadius(rect.deflate(0.5), const Radius.circular(8)), highlight);
-    }
-
-    var lastLabelBottom = double.negativeInfinity;
-    for (final (i, mark) in marks.indexed) {
-      if (i > 0) {
-        canvas.drawLine(
-          Offset(i == emphasisedDivider ? 4 : 10, mark.top),
-          Offset(size.width - (i == emphasisedDivider ? 4 : 10), mark.top),
-          i == emphasisedDivider ? emphasised : divider,
-        );
-      }
-      final isSelected = i == selected;
-      final centre = mark.top + mark.extent / 2;
-      if (!isSelected && centre - _kMinLabelSpacing / 2 < lastLabelBottom) {
-        continue;
-      }
-      final painter = TextPainter(
-        text: TextSpan(
-          text: mark.label,
-          style: labelStyle.copyWith(
-            color: isSelected ? Colors.black : kScrubberForegroundColor.withValues(alpha: 0.75),
-          ),
-        ),
-        textDirection: textDirection,
-        maxLines: 1,
-      )..layout(maxWidth: size.width);
-      painter.paint(canvas, Offset((size.width - painter.width) / 2, centre - painter.height / 2));
-      lastLabelBottom = centre + _kMinLabelSpacing / 2;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LanePainter old) =>
-      old.selected != selected || old.marks != marks || old.labelStyle != labelStyle;
-}
-
-class _FadeIn extends StatelessWidget {
-  final Widget child;
-
-  const _FadeIn({required this.child});
-
-  @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0.0, end: 1.0),
-    duration: _kPanelFadeDuration,
-    builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
-    child: child,
-  );
-}
-
-/// The year, month and day the drag has landed on, each rolling as it changes, with the level being picked largest
-class _Ticker extends StatelessWidget {
-  final ScrubPeriod selection;
-  final int lane;
-  final int deepestLane;
-  final int rollDirection;
-
-  const _Ticker({required this.selection, required this.lane, required this.deepestLane, required this.rollDirection});
 
   @override
   Widget build(BuildContext context) {
     final locale = resolvedDateTimeLocale();
     final date = selection.date;
-    final level = selection.level;
-    final picked = context.textTheme.titleMedium?.copyWith(
+    final year = years.firstWhereOrNull((period) => period.date.year == date.year);
+    final month = selection.level == ScrubLevel.year
+        ? null
+        : year?.children.firstWhereOrNull((period) => period.date.month == date.month);
+    final picked = context.textTheme.headlineMedium?.copyWith(
       color: kScrubberForegroundColor,
-      fontWeight: FontWeight.bold,
+      fontWeight: FontWeight.w700,
       fontFeatures: const [FontFeature.tabularFigures()],
+      shadows: _kTextShadows,
     );
-    final muted = context.textTheme.bodyMedium?.copyWith(
-      color: kScrubberForegroundColor.withValues(alpha: 0.7),
-      fontWeight: FontWeight.w500,
+    final around = context.textTheme.titleMedium?.copyWith(
+      color: kScrubberForegroundColor.withValues(alpha: 0.8),
+      fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
+      shadows: _kTextShadows,
     );
-    TextStyle? styleFor(ScrubLevel drum) => drum == level ? picked : muted;
+    TextStyle styleFor(ScrubLevel level) => (level == selection.level ? picked : around) ?? const TextStyle();
 
-    return Material(
-      color: kScrubberSurfaceColor,
-      shape: context.grained(
-        const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kPanelRadius), side: kScrubberOutline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 8.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            AnimatedSize(
-              duration: _kRollDuration,
-              curve: Curves.easeOut,
-              alignment: AlignmentDirectional.centerEnd,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  _Drum(text: '${date.year}', style: styleFor(ScrubLevel.year), rollDirection: rollDirection),
-                  if (level != ScrubLevel.year) ...[
-                    const SizedBox(width: 8),
-                    _Drum(
-                      text: DateFormat.MMMM(locale).format(date),
-                      style: styleFor(ScrubLevel.month),
-                      rollDirection: rollDirection,
-                    ),
-                  ],
-                  if (level == ScrubLevel.day) ...[
-                    const SizedBox(width: 8),
-                    _Drum(
-                      text: DateFormat('E d', locale).format(date),
-                      style: styleFor(ScrubLevel.day),
-                      rollDirection: rollDirection,
-                    ),
-                  ],
-                ],
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.centerEnd,
+                end: AlignmentDirectional.centerStart,
+                colors: [Colors.black.withValues(alpha: 0.55), Colors.black.withValues(alpha: 0.3), Colors.transparent],
+                stops: const [0.0, 0.45, 0.85],
               ),
             ),
-            const SizedBox(height: 6),
-            _LaneDots(lane: lane, deepestLane: deepestLane),
-          ],
+          ),
         ),
-      ),
+        PositionedDirectional(
+          top: (fingerY - _kTickerLift).clamp(minY, math.max(minY, maxY)),
+          end: fingerDistanceFromEdge + _kTickerGap,
+          child: FractionalTranslation(
+            translation: const Offset(0, -0.5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Carousel(
+                  labels: [for (final period in years) '${period.date.year}'],
+                  index: years.indexOf(year ?? years.first),
+                  style: styleFor(ScrubLevel.year),
+                ),
+                if (year != null && month != null) ...[
+                  const SizedBox(width: _kDrumSpacing),
+                  _Carousel(
+                    key: ObjectKey(year),
+                    labels: [for (final period in year.children) DateFormat.MMMM(locale).format(period.date)],
+                    index: year.children.indexOf(month),
+                    style: styleFor(ScrubLevel.month),
+                  ),
+                ],
+                if (month != null && selection.level == ScrubLevel.day) ...[
+                  const SizedBox(width: _kDrumSpacing),
+                  _Carousel(
+                    key: ObjectKey(month),
+                    labels: [for (final period in month.children) DateFormat('E d', locale).format(period.date)],
+                    index: month.children.indexWhere((period) => period.date == date),
+                    style: styleFor(ScrubLevel.day),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _Drum extends StatelessWidget {
-  final String text;
-  final TextStyle? style;
-  final int rollDirection;
+/// [labels], newest at the top, rolled to [index] with its neighbours above and below, fainter and smaller with
+/// distance
+class _Carousel extends StatelessWidget {
+  final List<String> labels;
+  final int index;
+  final TextStyle style;
 
-  const _Drum({required this.text, required this.style, required this.rollDirection});
+  const _Carousel({super.key, required this.labels, required this.index, required this.style});
 
   @override
   Widget build(BuildContext context) {
-    final key = ValueKey(text);
-    return AnimatedDefaultTextStyle(
-      style: style ?? const TextStyle(),
+    if (labels.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final rowExtent = (style.fontSize ?? 16) * 1.3;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: index.clamp(0, labels.length - 1).toDouble()),
       duration: _kRollDuration,
-      child: ClipRect(
-        child: AnimatedSwitcher(
-          duration: _kRollDuration,
-          switchInCurve: Curves.easeOut,
-          switchOutCurve: Curves.easeIn,
-          layoutBuilder: (current, previous) =>
-              Stack(alignment: AlignmentDirectional.centerEnd, children: [...previous, ?current]),
-          transitionBuilder: (child, animation) {
-            final entering = child.key == key;
-            final from = Offset(0, entering ? 0.7 * rollDirection : -0.7 * rollDirection);
-            return SlideTransition(
-              position: Tween(begin: from, end: Offset.zero).animate(animation),
-              child: FadeTransition(opacity: animation, child: child),
-            );
-          },
-          child: Text(text, key: key),
+      curve: Curves.easeOutCubic,
+      builder: (context, position, _) {
+        final centre = position.round().clamp(0, labels.length - 1);
+        final first = math.max(0, position.floor() - _kNeighbours);
+        final last = math.min(labels.length - 1, position.ceil() + _kNeighbours);
+        return Stack(
+          clipBehavior: Clip.none,
+          alignment: AlignmentDirectional.centerEnd,
+          children: [
+            Opacity(opacity: 0, child: Text(labels[centre], style: style)),
+            for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _row(String label, double offset, double rowExtent) {
+    final distance = offset.abs();
+    final opacity = (1 - distance * 0.4).clamp(0.0, 1.0);
+    if (opacity == 0) {
+      return const SizedBox.shrink();
+    }
+    return Transform.translate(
+      offset: Offset(0, offset * rowExtent * (1 - distance * 0.06)),
+      child: Transform.scale(
+        scale: 1 - math.min(distance, _kNeighbours + 0.5) * 0.16,
+        alignment: AlignmentDirectional.centerEnd,
+        child: Opacity(
+          opacity: opacity,
+          child: Text(label, style: style, maxLines: 1),
         ),
       ),
     );
   }
-}
-
-class _LaneDots extends StatelessWidget {
-  final int lane;
-  final int deepestLane;
-
-  const _LaneDots({required this.lane, required this.deepestLane});
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (var i = deepestLane; i >= 0; i--)
-        AnimatedContainer(
-          duration: _kRollDuration,
-          margin: const EdgeInsetsDirectional.only(start: 4),
-          width: i == lane ? 14 : 5,
-          height: 5,
-          decoration: BoxDecoration(
-            color: kScrubberForegroundColor.withValues(alpha: i == lane ? 0.9 : 0.35),
-            borderRadius: const BorderRadius.all(Radius.circular(3)),
-          ),
-        ),
-    ],
-  );
 }

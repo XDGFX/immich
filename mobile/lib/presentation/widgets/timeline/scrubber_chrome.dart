@@ -9,11 +9,10 @@ const BorderSide kScrubberOutline = BorderSide(color: Color(0x33FFFFFF));
 /// The area that takes the drag, which the system's back gesture is kept out of while the handle shows
 const Size kScrubberThumbTouchSize = Size(48.0, kScrubberThumbHeight);
 
-const Size _kThumbSize = Size(28.0, 60.0);
-const Radius _kThumbInnerRadius = Radius.circular(14.0);
-const Radius _kThumbEdgeRadius = Radius.circular(4.0);
+const Size _kThumbSize = Size(30.0, 56.0);
+const double _kThumbEdgeGap = 6.0;
 const IconData _kThumbIcon = Icons.unfold_more_rounded;
-const double _kThumbIconSize = 20.0;
+const double _kThumbIconSize = 18.0;
 
 /// The handle at the screen's edge, centred in its touch area
 class ScrubberThumb extends StatelessWidget {
@@ -30,19 +29,11 @@ class ScrubberThumb extends StatelessWidget {
           child: Container(
             width: _kThumbSize.width,
             height: _kThumbSize.height,
+            margin: const EdgeInsetsDirectional.only(end: _kThumbEdgeGap),
             decoration: ShapeDecoration(
               color: kScrubberSurfaceColor,
-              shape: context.grained(
-                const RoundedRectangleBorder(
-                  borderRadius: BorderRadiusDirectional.only(
-                    topStart: _kThumbInnerRadius,
-                    bottomStart: _kThumbInnerRadius,
-                    topEnd: _kThumbEdgeRadius,
-                    bottomEnd: _kThumbEdgeRadius,
-                  ),
-                  side: kScrubberOutline,
-                ),
-              ),
+              shadows: const [BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 1))],
+              shape: context.grained(const StadiumBorder(side: kScrubberOutline)),
             ),
             child: const Icon(_kThumbIcon, size: _kThumbIconSize, color: kScrubberForegroundColor),
           ),
