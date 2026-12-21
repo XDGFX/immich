@@ -18,8 +18,8 @@ import 'package:intl/intl.dart' hide TextDirection;
 
 const ScrubTuning _kTuning = ScrubTuning();
 
-/// The shortest time between two jumps of the timeline during a drag
-const Duration kRecencyScrubScrollInterval = Duration(milliseconds: 100);
+/// How long the finger rests on a date before the timeline loads the rows it shows
+const Duration kRecencyScrubSettleDelay = Duration(milliseconds: 160);
 const double _kTickerGap = 64.0;
 const double _kTickerLift = 20.0;
 const double _kDrumSpacing = 12.0;
@@ -71,8 +71,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   late final BackGestureExclusionRepository _backGestureExclusion;
   late ScrollController _scrollController;
   Timer? _fadeOutTimer;
-  Timer? _scrollThrottle;
-  Segment? _pendingScroll;
+  Timer? _settleTimer;
 
   ScrubAxis? _axis;
   ScrubSession? _session;
@@ -125,7 +124,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     _thumbController.dispose();
     _panelController.dispose();
     _fadeOutTimer?.cancel();
-    _scrollThrottle?.cancel();
+    _settleTimer?.cancel();
     super.dispose();
   }
 
@@ -231,7 +230,8 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       ref.read(hapticFeedbackProvider.notifier).selectionClick();
     }
     if (step.selectionChanged) {
-      _scrollTo(widget.layoutSegments[session.selection.firstBucket]);
+      _deferLoadingUntilSettled();
+      widget.scrollSegmentToTop(widget.layoutSegments[session.selection.firstBucket]);
     }
 
     setState(() {
@@ -247,28 +247,23 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     }
   }
 
-  /// Moves the timeline at most once per [kRecencyScrubScrollInterval], since each jump lays out and loads a screen
-  /// of thumbnails; the last date picked within an interval is the one shown when it ends
-  void _scrollTo(Segment segment) {
-    if (_scrollThrottle?.isActive ?? false) {
-      _pendingScroll = segment;
-      return;
-    }
-    widget.scrollSegmentToTop(segment);
-    _scrollThrottle = Timer(kRecencyScrubScrollInterval, _flushScroll);
+  /// Rows show placeholders while the date keeps changing, as in a fling, and load once the finger rests on one for
+  /// [kRecencyScrubSettleDelay]; a jump that loaded every row it passed would stall each frame on the database
+  void _deferLoadingUntilSettled() {
+    ref.read(timelineStateProvider.notifier).setRecommendDeferredLoading(true);
+    _settleTimer?.cancel();
+    _settleTimer = Timer(kRecencyScrubSettleDelay, _loadRows);
   }
 
-  void _flushScroll() {
-    _scrollThrottle?.cancel();
-    final pending = _pendingScroll;
-    _pendingScroll = null;
-    if (pending != null) {
-      _scrollTo(pending);
+  void _loadRows() {
+    _settleTimer?.cancel();
+    if (mounted) {
+      ref.read(timelineStateProvider.notifier).setRecommendDeferredLoading(false);
     }
   }
 
   void _onDragEnd(DragEndDetails _) {
-    _flushScroll();
+    _loadRows();
     unawaited(_panelController.reverse());
     setState(() {
       _session = null;
