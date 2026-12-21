@@ -258,6 +258,29 @@ void main() {
       expect(await tiles(), {jpg, exported});
     });
 
+    test('loads a library of exported shots within a second', () async {
+      const shots = 500;
+      final exports = <String>{};
+      for (var i = 0; i < shots; i++) {
+        final at = shotAt.subtract(Duration(hours: 3 * i));
+        final shot = 'PXL_${i.toString().padLeft(8, '0')}_013000123';
+        await cameraFile('$shot.RAW-01.COVER.jpg', at.add(const Duration(milliseconds: 603)));
+        await cameraFile('$shot.RAW-02.ORIGINAL.dng', at.add(const Duration(milliseconds: 700)));
+        exports.add(await export('$shot.RAW-02.ORIGINAL.jpg', savedAt: at, takenAt: at));
+        await ctx.newRemoteAsset(name: 'SRV_$i.jpg', ownerId: userId, createdAt: at.add(const Duration(minutes: 1)));
+      }
+
+      final timer = Stopwatch()..start();
+      final query = sut.main([userId], .day);
+      final buckets = await query.bucketSource().first;
+      final assets = await query.assetSource(0, shots * 2);
+      timer.stop();
+
+      expect(buckets.fold(0, (count, bucket) => count + bucket.assetCount), shots * 2);
+      expect(assets.whereType<LocalAsset>().map(_id).toSet(), exports);
+      expect(timer.elapsed, lessThan(const Duration(seconds: 1)));
+    });
+
     test('keeps its own tile beside the shot when stacking exports is off', () async {
       await (await PersonalSettingsRepository.ensureInitialized(
         ctx.db,
