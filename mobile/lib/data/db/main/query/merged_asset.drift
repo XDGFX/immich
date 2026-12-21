@@ -151,13 +151,22 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 					NOT IN :raw_extensions
 				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
-				AND strftime('%s', e.created_at) IN (
-					SELECT strftime('%s', c.created_at) FROM local_asset_entity c
-					WHERE c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
-					UNION ALL
-					SELECT strftime('%s', c.created_at) FROM remote_asset_entity c
-					WHERE c.owner_id IN :user_ids AND c.deleted_at IS NULL
-					AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+				AND (
+					EXISTS (
+						SELECT 1 FROM local_asset_entity c
+						WHERE c.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '-1 second')
+							AND strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '+1 second')
+						AND strftime('%s', c.created_at) = strftime('%s', e.created_at)
+						AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+					)
+					OR EXISTS (
+						SELECT 1 FROM remote_asset_entity c
+						WHERE c.owner_id IN :user_ids AND c.visibility IN (0, 1, 2, 3) AND c.deleted_at IS NULL
+						AND c.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '-1 second')
+							AND strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '+1 second')
+						AND strftime('%s', c.created_at) = strftime('%s', e.created_at)
+						AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+					)
 				)
 			)
 		)
@@ -309,13 +318,22 @@ WHERE NOT (( -- as in mergedAsset
 				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 					NOT IN :raw_extensions
 				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
-				AND strftime('%s', e.created_at) IN (
-					SELECT strftime('%s', c.created_at) FROM local_asset_entity c
-					WHERE c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
-					UNION ALL
-					SELECT strftime('%s', c.created_at) FROM remote_asset_entity c
-					WHERE c.owner_id IN :user_ids AND c.deleted_at IS NULL
-					AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+				AND (
+					EXISTS (
+						SELECT 1 FROM local_asset_entity c
+						WHERE c.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '-1 second')
+							AND strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '+1 second')
+						AND strftime('%s', c.created_at) = strftime('%s', e.created_at)
+						AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+					)
+					OR EXISTS (
+						SELECT 1 FROM remote_asset_entity c
+						WHERE c.owner_id IN :user_ids AND c.visibility IN (0, 1, 2, 3) AND c.deleted_at IS NULL
+						AND c.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '-1 second')
+							AND strftime('%Y-%m-%dT%H:%M:%fZ', e.created_at, '+1 second')
+						AND strftime('%s', c.created_at) = strftime('%s', e.created_at)
+						AND c.name GLOB substr(tile.name, 1, instr(tile.name, '.RAW-') - 1) || '.RAW-*'
+					)
 				)
 			)
 		)
