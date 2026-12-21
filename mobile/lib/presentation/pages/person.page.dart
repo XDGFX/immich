@@ -10,6 +10,7 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_merge_picker.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_option_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/current_person.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -114,6 +115,8 @@ class _PersonPageState extends ConsumerState<PersonPage> {
 
   @override
   Widget build(BuildContext context) {
+    final person = ref.watch(Store.people.byId(_person.id)).valueOrNull ?? _person;
+
     return ProviderScope(
       overrides: [
         timelineServiceProvider.overrideWith((ref) {
@@ -126,10 +129,11 @@ class _PersonPageState extends ConsumerState<PersonPage> {
           ref.onDispose(timelineService.dispose);
           return timelineService;
         }),
+        currentPersonProvider.overrideWithValue(person),
       ],
       child: Timeline(
         appBar: PersonSliverAppBar(
-          person: _person,
+          person: person,
           onNameTap: () => handleEditName(context),
           onBirthdayTap: () => handleEditBirthday(context),
           onShowOptions: () => showOptionSheet(context),
