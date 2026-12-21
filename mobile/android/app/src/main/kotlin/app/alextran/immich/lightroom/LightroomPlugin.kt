@@ -1,6 +1,7 @@
 package app.alextran.immich.lightroom
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
@@ -13,6 +14,7 @@ import java.io.File
 
 private const val LIGHTROOM_PACKAGE = "com.adobe.lrmobile"
 private const val LIGHTROOM_EDIT_ACTIVITY = "com.adobe.lrmobile.material.loupe.EditInLrActivity"
+private const val LIGHTROOM_IMPORT_ACTIVITY = "com.adobe.lrmobile.lrimport.openewithlrimport.AddToLrActivity"
 
 // background_downloader's provider, whose paths cover the cache folder its downloads land in. Its authority is the
 // application id followed by this.
@@ -33,8 +35,7 @@ class LightroomPlugin : FlutterPlugin, LightroomApi {
 
   override fun openDeviceImage(mediaId: String, mimeType: String): LightroomOpenResult {
     val ctx = requireContext()
-    val id = mediaId.toLongOrNull() ?: return LightroomOpenResult.FILE_MISSING
-    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+    val uri = deviceImageUri(mediaId) ?: return LightroomOpenResult.FILE_MISSING
     if (!exists(ctx, uri)) {
       return LightroomOpenResult.FILE_MISSING
     }
@@ -54,8 +55,55 @@ class LightroomPlugin : FlutterPlugin, LightroomApi {
       return LightroomOpenResult.FILE_MISSING
     }
 
-    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + CACHE_PROVIDER_SUFFIX, file)
-    return open(ctx, uri, mimeType, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return open(ctx, cacheUri(ctx, file), mimeType, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  }
+
+  override fun missingDeviceImages(mediaIds: List<String>): List<String> {
+    val ctx = requireContext()
+    return mediaIds.filter { mediaId -> deviceImageUri(mediaId)?.let { exists(ctx, it) } != true }
+  }
+
+  override fun sendToLightroom(mediaIds: List<String>, cachedPaths: List<String>): LightroomOpenResult {
+    val ctx = requireContext()
+    val deviceUris = mediaIds.mapNotNull(::deviceImageUri)
+    val cachedUris = cachedPaths.map(::File).filter { it.isFile }.map { cacheUri(ctx, it) }
+    if (deviceUris.size + cachedUris.size < mediaIds.size + cachedPaths.size) {
+      return LightroomOpenResult.FILE_MISSING
+    }
+
+    return try {
+      send(ctx, deviceUris + cachedUris, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } catch (_: SecurityException) {
+      // As in openDeviceImage; the cache's own files are granted through their provider either way.
+      send(ctx, deviceUris + cachedUris, 0)
+    }
+  }
+
+  private fun deviceImageUri(mediaId: String): Uri? =
+    mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it) }
+
+  private fun cacheUri(ctx: Context, file: File): Uri =
+    FileProvider.getUriForFile(ctx, ctx.packageName + CACHE_PROVIDER_SUFFIX, file)
+
+  private fun send(ctx: Context, uris: List<Uri>, grantFlags: Int): LightroomOpenResult {
+    if (uris.isEmpty()) {
+      return LightroomOpenResult.FILE_MISSING
+    }
+    val clip = ClipData.newRawUri(null, uris.first())
+    uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+    val intent = Intent(Intent.ACTION_SEND_MULTIPLE)
+      .setType("image/*")
+      .setComponent(ComponentName(LIGHTROOM_PACKAGE, LIGHTROOM_IMPORT_ACTIVITY))
+      .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or grantFlags)
+    intent.clipData = clip
+
+    return try {
+      ctx.startActivity(intent)
+      LightroomOpenResult.OPENED
+    } catch (_: ActivityNotFoundException) {
+      LightroomOpenResult.NOT_INSTALLED
+    }
   }
 
   private fun requireContext(): Context = context ?: throw IllegalStateException("Not attached to an engine")

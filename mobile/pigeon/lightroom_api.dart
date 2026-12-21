@@ -18,4 +18,10 @@ abstract class LightroomApi {
 
   /// Opens a file in the app's cache in Lightroom's editor.
   LightroomOpenResult openCachedFile(String path, String mimeType);
+
+  /// Those of the MediaStore ids [mediaIds] that name no image on the device.
+  List<String> missingDeviceImages(List<String> mediaIds);
+
+  /// Hands device images and files in the app's cache to Lightroom's import, all in one go.
+  LightroomOpenResult sendToLightroom(List<String> mediaIds, List<String> cachedPaths);
 }
