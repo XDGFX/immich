@@ -107,6 +107,7 @@
     <ActionButton action={Actions.Favorite} />
     <ActionButton action={Actions.Unfavorite} />
     <ActionButton action={Actions.Edit} />
+    <ActionButton action={Actions.EditInCameraRaw} />
     <ActionButton action={Actions.Trash} />
     <ActionButton action={Actions.PermanentlyDelete} />
 
@@ -114,7 +115,6 @@
       <ButtonContextMenu direction="left" align="top-right" color="secondary" title={$t('more')} icon={mdiDotsVertical}>
         <ActionMenuItem action={Actions.PlaySlideshow} />
 
-        <ActionMenuItem action={Actions.EditInCameraRaw} />
         <ActionMenuItem action={Actions.Download} />
         <ActionMenuItem action={Actions.DownloadOriginal} />
         <ActionMenuItem action={Actions.Restore} />

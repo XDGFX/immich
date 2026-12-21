@@ -2,6 +2,7 @@ import { ProjectionType } from '#lib/constants.ts';
 import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
 import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
 import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+import { cameraRawManager } from '#lib/managers/camera-raw-manager.svelte.ts';
 import { eventManager } from '#lib/managers/event-manager.svelte.ts';
 import { featureFlagsManager } from '#lib/managers/feature-flags-manager.svelte.ts';
 import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
@@ -267,12 +268,7 @@ export const getAssetBulkActions = ($t: MessageFormatter, album?: AlbumResponseD
   };
 };
 
-export const openInCameraRaw = (assetIds: string[]) => {
-  const url = new URL('immich-edit://open');
-  url.searchParams.set('server', location.origin);
-  url.searchParams.set('ids', assetIds.join(','));
-  location.assign(url.href);
-};
+export const openInCameraRaw = (assetIds: string[]) => cameraRawManager.start(location.origin, assetIds);
 
 export const getAssetActions = (
   $t: MessageFormatter,

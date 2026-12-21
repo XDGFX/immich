@@ -36,6 +36,7 @@
   import { afterNavigate, beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import '../app.css';
+  import CameraRawPanel from './CameraRawPanel.svelte';
   import DownloadPanel from './DownloadPanel.svelte';
   import ErrorLayout from './ErrorLayout.svelte';
   import NavigationLoadingBar from './NavigationLoadingBar.svelte';
@@ -231,6 +232,7 @@
     {/if}
 
     <DownloadPanel />
+    <CameraRawPanel />
     <UploadPanel />
     <ScreencastOverlay />
 
