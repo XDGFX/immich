@@ -7,7 +7,7 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
 
-/// Picks the people to merge into [into], returning them, or null when cancelled
+/// Picks the people to merge into [into], returning their ids, or null when cancelled
 class PersonMergePicker extends ConsumerStatefulWidget {
   final Person into;
 
@@ -18,10 +18,9 @@ class PersonMergePicker extends ConsumerStatefulWidget {
 }
 
 class _PersonMergePickerState extends ConsumerState<PersonMergePicker> {
-  final _picked = <Person>[];
+  final _picked = <String>{};
 
-  void _toggle(Person person) =>
-      setState(() => _picked.contains(person) ? _picked.remove(person) : _picked.add(person));
+  void _toggle(Person person) => setState(() => _picked.remove(person.id) || _picked.add(person.id));
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +32,7 @@ class _PersonMergePickerState extends ConsumerState<PersonMergePicker> {
         title: Text(context.t.choose_matching_people_to_merge),
         actions: [
           TextButton(
-            onPressed: _picked.isEmpty ? null : () => Navigator.of(context).pop(List<Person>.of(_picked)),
+            onPressed: _picked.isEmpty ? null : () => Navigator.of(context).pop(List<String>.of(_picked)),
             child: Text(context.t.merge),
           ),
         ],
@@ -51,7 +50,7 @@ class _PersonMergePickerState extends ConsumerState<PersonMergePicker> {
                 return _PersonChoice(
                   key: ValueKey(person.id),
                   person: person,
-                  picked: _picked.contains(person),
+                  picked: _picked.contains(person.id),
                   onTap: () => _toggle(person),
                 );
               },
@@ -111,19 +110,3 @@ class _PersonChoice extends StatelessWidget {
     );
   }
 }
-
-/// Asks whether to go ahead with an irreversible merge
-Future<bool> confirmPeopleMerge(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      useRootNavigator: false,
-      builder: (context) => AlertDialog(
-        title: Text(context.t.merge_people),
-        content: Text(context.t.merge_people_prompt),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.t.no)),
-          TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.t.yes)),
-        ],
-      ),
-    ) ??
-    false;

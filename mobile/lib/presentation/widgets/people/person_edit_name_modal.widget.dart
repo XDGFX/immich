@@ -5,13 +5,9 @@ import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
-import 'package:immich_mobile/presentation/widgets/people/person_merge_picker.widget.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
-
-/// The person's new name, and the person they were merged into when another already had it
-typedef PersonNameChange = ({String name, Person? mergedInto});
 
 class PersonNameEditForm extends ConsumerStatefulWidget {
   final Person person;
@@ -39,10 +35,19 @@ class _PersonNameEditFormState extends ConsumerState<PersonNameEditForm> {
         except: widget.person,
       );
       if (namesake != null && await confirmPeopleMerge(context)) {
-        await ref.read(Store.people).merge(namesake.id, [personId]);
+        if (!mounted) {
+          return;
+        }
+        final merged = await ref.read(Store.people).merge(namesake.id, [personId]);
+        if (merged == 0) {
+          throw StateError('The server merged nobody into ${namesake.id}');
+        }
         if (mounted) {
           context.pop<PersonNameChange>((name: namesake.name, mergedInto: namesake));
         }
+        return;
+      }
+      if (!mounted) {
         return;
       }
 
@@ -68,6 +73,7 @@ class _PersonNameEditFormState extends ConsumerState<PersonNameEditForm> {
 
   @override
   Widget build(BuildContext context) {
+    // Keeps everyone loaded, so saving can tell whether the new name is already someone else's
     ref.watch(Store.people.all());
     return AlertDialog(
       title: Text(context.t.edit_name, style: const TextStyle(fontWeight: FontWeight.bold)),

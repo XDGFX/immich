@@ -5,7 +5,8 @@ import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_edit_birthday_modal.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_edit_name_modal.widget.dart';
 
-export 'package:immich_mobile/presentation/widgets/people/person_edit_name_modal.widget.dart' show PersonNameChange;
+/// The person's new name, and the person they were merged into when another already had it
+typedef PersonNameChange = ({String name, Person? mergedInto});
 
 String? formatAge(DateTime birthDate, DateTime referenceDate) {
   final int ageInYears = _calculateAge(birthDate, referenceDate);
@@ -49,6 +50,22 @@ Person? personNamed(String name, {required List<Person> among, required Person e
   }
   return among.firstWhereOrNull((person) => person.id != except.id && person.name.trim().toLowerCase() == wanted);
 }
+
+/// Asks whether to go ahead with an irreversible merge
+Future<bool> confirmPeopleMerge(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (context) => AlertDialog(
+        title: Text(context.t.merge_people),
+        content: Text(context.t.merge_people_prompt),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.t.no)),
+          TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.t.yes)),
+        ],
+      ),
+    ) ??
+    false;
 
 Future<PersonNameChange?> showNameEditModal(BuildContext context, Person person) {
   return showDialog<PersonNameChange?>(

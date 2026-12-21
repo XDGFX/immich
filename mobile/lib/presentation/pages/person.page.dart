@@ -56,13 +56,13 @@ class _PersonPageState extends ConsumerState<PersonPage> {
   Future<void> handleMerge(BuildContext context) async {
     final picked = await Navigator.of(
       context,
-    ).push<List<Person>>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => PersonMergePicker(into: _person)));
-    if (picked == null || picked.isEmpty || !context.mounted || !await confirmPeopleMerge(context)) {
+    ).push<List<String>>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => PersonMergePicker(into: _person)));
+    if (picked == null || picked.isEmpty || !context.mounted || !await confirmPeopleMerge(context) || !mounted) {
       return;
     }
 
     try {
-      final count = await ref.read(Store.people).merge(_person.id, [for (final person in picked) person.id]);
+      final count = await ref.read(Store.people).merge(_person.id, picked);
       if (context.mounted) {
         ImmichToast.show(
           context: context,
