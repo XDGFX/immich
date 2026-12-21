@@ -15,6 +15,7 @@ import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_gauge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/scrubber_chrome.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
@@ -23,21 +24,6 @@ import 'package:immich_mobile/providers/infrastructure/personal_settings.provide
 import 'package:intl/intl.dart' hide TextDirection;
 
 part 'scrubber.widget.freezed.dart';
-
-// The look of the handle and the date bubble, tuned on the phone
-const Color _kScrubberSurfaceColor = Color(0xB3000000);
-const Color _kScrubberForegroundColor = Colors.white;
-const BorderSide _kScrubberOutline = BorderSide(color: Color(0x33FFFFFF));
-
-/// The area that takes the drag, which the system's back gesture is kept out of while the handle shows
-const Size kScrubberThumbTouchSize = Size(48.0, kScrubberThumbHeight);
-
-// The handle drawn in that area at the screen's edge
-const Size _kThumbSize = Size(28.0, 60.0);
-const Radius _kThumbInnerRadius = Radius.circular(14.0);
-const Radius _kThumbEdgeRadius = Radius.circular(4.0);
-const IconData _kThumbIcon = Icons.unfold_more_rounded;
-const double _kThumbIconSize = 20.0;
 
 // The date bubble, the gap between it and the handle's touch area, and the room under the gauge it holds
 const double _kLabelHeight = 26.0;
@@ -201,19 +187,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       return;
     }
 
-    final isScrubberOnLeft = Directionality.of(context) == TextDirection.rtl;
-    final left = isScrubberOnLeft ? 0.0 : box.size.width - kScrubberThumbTouchSize.width;
-    final touchArea = box.localToGlobal(Offset(left, widget.topPadding + _thumbTopOffset)) & kScrubberThumbTouchSize;
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    _backGestureExclusion.exclude(
-      this,
-      Rect.fromLTRB(
-        touchArea.left * pixelRatio,
-        touchArea.top * pixelRatio,
-        touchArea.right * pixelRatio,
-        touchArea.bottom * pixelRatio,
-      ),
-    );
+    _backGestureExclusion.exclude(this, scrubberTouchAreaInPixels(context, box, widget.topPadding + _thumbTopOffset));
   }
 
   void _resetThumbTimer() {
@@ -418,7 +392,7 @@ class ScrubberState extends ConsumerState<Scrubber> with TickerProviderStateMixi
       label = labelText != null
           ? Text(
               labelText,
-              style: ctx.textTheme.bodyLarge?.copyWith(color: _kScrubberForegroundColor, fontWeight: FontWeight.bold),
+              style: ctx.textTheme.bodyLarge?.copyWith(color: kScrubberForegroundColor, fontWeight: FontWeight.bold),
             )
           : null;
     }
@@ -540,7 +514,7 @@ class _ScrollLabel extends StatelessWidget {
           child: Material(
             color: backgroundColor,
             shape: context.grained(
-              const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kLabelRadius), side: _kScrubberOutline),
+              const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kLabelRadius), side: kScrubberOutline),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10.0),
@@ -582,9 +556,9 @@ class _Scrubber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const backgroundColor = _kScrubberSurfaceColor;
+    const backgroundColor = kScrubberSurfaceColor;
 
-    return _SlideFadeTransition(
+    return ScrubberSlideFade(
       animation: thumbAnimation,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -597,65 +571,8 @@ class _Scrubber extends StatelessWidget {
               animation: labelAnimation,
               scrubFineness: scrubFineness,
             ),
-          const _CircularThumb(backgroundColor),
+          const ScrubberThumb(),
         ],
-      ),
-    );
-  }
-}
-
-class _CircularThumb extends StatelessWidget {
-  final Color backgroundColor;
-
-  const _CircularThumb(this.backgroundColor);
-
-  @override
-  Widget build(BuildContext context) {
-    return MetaData(
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox.fromSize(
-        size: kScrubberThumbTouchSize,
-        child: Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Container(
-            width: _kThumbSize.width,
-            height: _kThumbSize.height,
-            decoration: ShapeDecoration(
-              color: backgroundColor,
-              shape: context.grained(
-                const RoundedRectangleBorder(
-                  borderRadius: BorderRadiusDirectional.only(
-                    topStart: _kThumbInnerRadius,
-                    bottomStart: _kThumbInnerRadius,
-                    topEnd: _kThumbEdgeRadius,
-                    bottomEnd: _kThumbEdgeRadius,
-                  ),
-                  side: _kScrubberOutline,
-                ),
-              ),
-            ),
-            child: const Icon(_kThumbIcon, size: _kThumbIconSize, color: _kScrubberForegroundColor),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SlideFadeTransition extends StatelessWidget {
-  final Animation<double> _animation;
-  final Widget _child;
-
-  const _SlideFadeTransition({required this._animation, required this._child});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, child) => _animation.value == 0.0 ? const SizedBox() : child!,
-      child: SlideTransition(
-        position: Tween(begin: const Offset(0.3, 0.0), end: Offset.zero).animate(_animation),
-        child: FadeTransition(opacity: _animation, child: _child),
       ),
     );
   }

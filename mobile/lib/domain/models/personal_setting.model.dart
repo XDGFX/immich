@@ -14,6 +14,7 @@ enum PersonalSetting {
   timesWhereTaken,
   stackRawWithJpg,
   fineScrubbing,
+  recencyScrubber,
   jumpToMonth,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
