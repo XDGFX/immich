@@ -79,25 +79,40 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     final settings = PersonalSettingsRepository.current;
     final stackExports = settings[PersonalSetting.stackLightroomExports];
 
-    final tileSavedAt = stackExports ? (await lightroomSavedTimes([tile]))[tile] : null;
-    final shot = tileSavedAt != null ? await _shotTakenWith(userIds, tile.createdAt) : shotKey(tile.name);
-    if (shot == null) {
+    final isExport = stackExports && (await lightroomSavedTimes([tile]))[tile] != null;
+    final shot = isExport ? await _shotTakenWith(userIds, tile.createdAt) : shotKey(tile.name);
+    if (shot == null && !isExport) {
       return const [];
     }
 
+    final shotTiles = [
+      if (shot != null)
+        for (final asset in await _mergedAssets(userIds, shot: shot, limit: Limit(-1, 0)))
+          if (!(asset is RemoteAsset && asset.stackId != null)) asset,
+    ];
     final tiles = [
-      for (final asset in await _mergedAssets(userIds, shot: shot, limit: Limit(-1, 0)))
-        if (!(asset is RemoteAsset && asset.stackId != null)) asset,
+      ...shotTiles,
+      if (isExport)
+        for (final asset in await _takenInSecondOf(userIds, tile.createdAt))
+          if (!shotTiles.any(asset.refersToSameAsset)) asset,
     ];
     final savedTimes = stackExports ? await lightroomSavedTimes(tiles) : const <BaseAsset, DateTime>{};
     final exports = tiles.where(savedTimes.containsKey).sortedBy((asset) => savedTimes[asset]!).reversed.toList();
-    final cameraFiles = tiles.where((asset) => !savedTimes.containsKey(asset) && shotKey(asset.name) == shot);
+    final cameraFiles = tiles
+        .where(
+          (asset) =>
+              !savedTimes.containsKey(asset) &&
+              ((shot != null && shotKey(asset.name) == shot) ||
+                  (isExport && _sameSecond(asset.createdAt, tile.createdAt))),
+        )
+        .toList();
     final top = cameraFiles.firstWhereOrNull((asset) => asset.name.startsWith('$shot.RAW-01.'));
     final raws = cameraFiles.where((asset) => isRawName(asset.name)).toList();
 
     final List<BaseAsset> stack;
     if (exports.isNotEmpty) {
-      stack = [...exports, ?top, ...raws];
+      final others = cameraFiles.where((asset) => !identical(asset, top) && !isRawName(asset.name));
+      stack = [...exports, ?top, ...others, ...raws];
     } else if (settings[PersonalSetting.stackRawWithJpg] && top != null && raws.isNotEmpty) {
       stack = [top, ...raws];
     } else {
@@ -128,6 +143,51 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         },
     };
     return {for (final asset in assets) asset: ?(savedAt[asset.localId] ?? savedAt[asset.checksum])};
+  }
+
+  static bool _sameSecond(DateTime a, DateTime b) =>
+      a.millisecondsSinceEpoch ~/ 1000 == b.millisecondsSinceEpoch ~/ 1000;
+
+  /// The server files of [userIds] taken in the second of [takenAt], every member of a server stack included, and the
+  /// Lightroom exports on the phone taken then that have not been uploaded.
+  Future<List<BaseAsset>> _takenInSecondOf(List<String> userIds, DateTime takenAt) async {
+    final second = DateTime.fromMillisecondsSinceEpoch(takenAt.millisecondsSinceEpoch ~/ 1000 * 1000, isUtc: true);
+    final next = second.add(const Duration(seconds: 1));
+    final remote = _db.remoteAssetEntity;
+    final onServer =
+        await (remote.select()..where(
+              (row) =>
+                  row.ownerId.isIn(userIds) &
+                  row.deletedAt.isNull() &
+                  row.visibility.equalsValue(AssetVisibility.timeline) &
+                  row.createdAt.isBiggerOrEqualValue(second) &
+                  row.createdAt.isSmallerThanValue(next),
+            ))
+            .get();
+
+    final local = _db.localAssetEntity;
+    final onPhone =
+        await (local.select()..where(
+              (row) =>
+                  row.createdAt.isBiggerOrEqualValue(second) &
+                  row.createdAt.isSmallerThanValue(next) &
+                  row.software.isNotValue(''),
+            ))
+            .get();
+    final checksums = {for (final row in onPhone) ?row.checksum};
+    final uploaded = checksums.isEmpty
+        ? const <String>{}
+        : (await (remote.selectOnly()
+                    ..addColumns([remote.checksum])
+                    ..where(remote.checksum.isIn(checksums) & remote.ownerId.isIn(userIds)))
+                  .map((row) => row.read(remote.checksum)!)
+                  .get())
+              .toSet();
+    return [
+      for (final row in onServer) row.toDto(),
+      for (final row in onPhone)
+        if (isLightroomExport(name: row.name, software: row.software) && !uploaded.contains(row.checksum)) row.toDto(),
+    ];
   }
 
   /// The shot a Lightroom export taken at [takenAt] was made from: the one whose RAW has that second, as Lightroom
