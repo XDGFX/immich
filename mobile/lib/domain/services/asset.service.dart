@@ -299,7 +299,11 @@ class AssetService {
 
     final exports = members.values.where(isExport).toList();
     if (stackExports && exports.isNotEmpty) {
-      final withExports = cameraFiles.isEmpty ? null : exportStack([...exports, ...cameraFiles], savedTimes);
+      final exportTimes = {for (final export in exports) export.takenAt};
+      final shotFiles = members.values
+          .where((member) => cameraKeyOf(member) != null || (!isExport(member) && exportTimes.contains(member.takenAt)))
+          .toList();
+      final withExports = shotFiles.isEmpty ? null : exportStack([...exports, ...shotFiles], savedTimes);
       if (withExports != null) {
         await _apiRepository.stack(withExports.ids);
         if (withExports.unheart.isNotEmpty) {

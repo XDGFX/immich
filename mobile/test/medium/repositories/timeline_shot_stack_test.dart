@@ -250,6 +250,46 @@ void main() {
       expect(stack.map(_id), [exported, jpg.id, raw.id]);
     });
 
+    group('of a camera shot without Pixel names', () {
+      const gh5Jpg = 'P1000123.JPG';
+      const gh5Raw = 'P1000123.RW2';
+      const gh5Export = 'P1000123.jpg';
+
+      test('is its shot\'s one tile', () async {
+        final jpg = await ctx.newRemoteAsset(name: gh5Jpg, ownerId: userId, createdAt: shotAt);
+        final raw = await ctx.newRemoteAsset(name: gh5Raw, ownerId: userId, createdAt: shotAt);
+        final exported = await export(gh5Export, savedAt: DateTime.utc(2026, 12, 21));
+
+        expect(await tiles(), {exported});
+        final stack = await sut.phoneShotStack([userId], await tileNamed(gh5Export));
+        expect(stack.map(_id), [exported, jpg.id, raw.id]);
+      });
+
+      test('covers the shot\'s server stack', () async {
+        await ctx.db
+            .into(ctx.db.stackEntity)
+            .insert(StackEntityCompanion.insert(id: 'gh5', ownerId: userId, primaryAssetId: 'gh5-jpg'));
+        await ctx.newRemoteAsset(id: 'gh5-jpg', name: gh5Jpg, ownerId: userId, createdAt: shotAt, stackId: 'gh5');
+        await ctx.newRemoteAsset(id: 'gh5-raw', name: gh5Raw, ownerId: userId, createdAt: shotAt, stackId: 'gh5');
+        final exported = await export(gh5Export, savedAt: DateTime.utc(2026, 12, 21));
+
+        expect(await tiles(), {exported});
+        final stack = await sut.phoneShotStack([userId], await tileNamed(gh5Export));
+        expect(stack.map(_id), [exported, 'gh5-jpg', 'gh5-raw']);
+      });
+
+      test('leaves a shot from another second alone', () async {
+        final jpg = await ctx.newRemoteAsset(name: gh5Jpg, ownerId: userId, createdAt: shotAt);
+        final exported = await export(
+          gh5Export,
+          savedAt: DateTime.utc(2026, 12, 21),
+          takenAt: shotAt.add(const Duration(seconds: 5)),
+        );
+
+        expect(await tiles(), {jpg.id, exported});
+      });
+    });
+
     test('leaves a shot from another second alone', () async {
       final jpg = await cameraFile(_jpg, jpgAt);
       await cameraFile(_raw, rawAt);

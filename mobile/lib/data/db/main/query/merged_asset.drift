@@ -140,7 +140,24 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 	-- RAW, as the server's stack does. Behind it go the shot's camera files and any export it is newer than.
 	:stack_exports
 	AND (
+		-- A file of any name taken in the export's own second; Pixel names also reach the shot's other second.
 		(
+			EXISTS (
+				SELECT 1 FROM local_asset_entity e
+				WHERE e.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', tile.created_at, '-1 second')
+					AND strftime('%Y-%m-%dT%H:%M:%fZ', tile.created_at, '+1 second')
+				AND strftime('%s', e.created_at) = strftime('%s', tile.created_at)
+				AND e.software GLOB 'Adobe Lightroom*'
+				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+					NOT IN :raw_extensions
+				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
+			)
+			AND NOT EXISTS (
+				SELECT 1 FROM local_asset_entity own
+				WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND own.software <> ''
+			)
+		)
+		OR (
 			instr(tile.name, '.RAW-') > 1
 			AND NOT EXISTS (
 				SELECT 1 FROM local_asset_entity own
@@ -307,7 +324,24 @@ WHERE NOT (( -- as in mergedAsset
 ) OR ( -- as in mergedAsset
 	:stack_exports
 	AND (
+		-- A file of any name taken in the export's own second; Pixel names also reach the shot's other second.
 		(
+			EXISTS (
+				SELECT 1 FROM local_asset_entity e
+				WHERE e.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', tile.created_at, '-1 second')
+					AND strftime('%Y-%m-%dT%H:%M:%fZ', tile.created_at, '+1 second')
+				AND strftime('%s', e.created_at) = strftime('%s', tile.created_at)
+				AND e.software GLOB 'Adobe Lightroom*'
+				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
+					NOT IN :raw_extensions
+				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
+			)
+			AND NOT EXISTS (
+				SELECT 1 FROM local_asset_entity own
+				WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND own.software <> ''
+			)
+		)
+		OR (
 			instr(tile.name, '.RAW-') > 1
 			AND NOT EXISTS (
 				SELECT 1 FROM local_asset_entity own
