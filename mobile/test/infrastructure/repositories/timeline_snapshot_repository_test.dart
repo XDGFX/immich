@@ -48,6 +48,7 @@ final _remote = RemoteAsset(
   stackId: 'stack-1',
   isEdited: true,
   deletedAt: DateTime.utc(2026, 12, 21),
+  software: 'Adobe Lightroom 9.4.3 (Android)',
 );
 
 List<Object?> _fields(BaseAsset asset) => [
@@ -85,6 +86,7 @@ List<Object?> _fields(BaseAsset asset) => [
       asset.livePhotoVideoId,
       asset.stackId,
       asset.deletedAt,
+      asset.software,
     ],
   },
 ];

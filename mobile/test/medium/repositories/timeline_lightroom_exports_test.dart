@@ -110,4 +110,16 @@ void main() {
 
     await expectTiles({onServer.id});
   });
+
+  test('a backed-up export\'s tile carries what wrote its phone copy', () async {
+    final onServer = await ctx.newRemoteAsset(ownerId: userId, checksum: 'export-checksum', name: 'P1000123.jpg');
+    final exportId = await addFile(album: lightroomExportAlbumName, checksum: 'export-checksum');
+    const lightroom = 'Adobe Lightroom 9.4.3 (Android)';
+    await LocalAssetRepository(ctx.db).updateMadeBy({exportId: (software: lightroom, takenAt: null)});
+
+    final tile = (await sut.main([userId], .day).assetSource(0, 10)).single as RemoteAsset;
+
+    expect(tile.id, onServer.id);
+    expect(tile.software, lightroom);
+  });
 }
