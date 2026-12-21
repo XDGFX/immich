@@ -87,13 +87,16 @@ void main() {
     final fingerY = year.top + year.extent / 2 + kScrubberThumbHeight / 2;
     final gesture = await tester.startGesture(const Offset(390, kScrubberThumbHeight / 2));
     await gesture.moveTo(Offset(390, fingerY));
+    await tester.pump(kRecencyScrubScrollInterval);
     expect(scrolledTo.last, segments[year.period.firstBucket], reason: 'the year');
 
     await gesture.moveTo(Offset(screen.width - (tuning.laneWidth + tuning.laneHysteresis + 4), fingerY));
+    await tester.pump(kRecencyScrubScrollInterval);
     final month = (scrolledTo.last.bucket as TimeBucket).date;
     expect(month.year, year.period.date.year, reason: 'a month of that year');
 
     await gesture.moveTo(Offset(screen.width - (2 * tuning.laneWidth + tuning.laneHysteresis + 4), fingerY));
+    await tester.pump(kRecencyScrubScrollInterval);
     final day = (scrolledTo.last.bucket as TimeBucket).date;
     expect((day.year, day.month), (month.year, month.month), reason: 'a day of that month');
 

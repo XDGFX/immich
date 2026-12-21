@@ -17,6 +17,9 @@ import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.pr
 import 'package:intl/intl.dart' hide TextDirection;
 
 const ScrubTuning _kTuning = ScrubTuning();
+
+/// The shortest time between two jumps of the timeline during a drag
+const Duration kRecencyScrubScrollInterval = Duration(milliseconds: 100);
 const double _kTickerGap = 64.0;
 const double _kTickerLift = 20.0;
 const double _kDrumSpacing = 12.0;
@@ -68,6 +71,8 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   late final BackGestureExclusionRepository _backGestureExclusion;
   late ScrollController _scrollController;
   Timer? _fadeOutTimer;
+  Timer? _scrollThrottle;
+  Segment? _pendingScroll;
 
   ScrubAxis? _axis;
   ScrubSession? _session;
@@ -120,6 +125,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     _thumbController.dispose();
     _panelController.dispose();
     _fadeOutTimer?.cancel();
+    _scrollThrottle?.cancel();
     super.dispose();
   }
 
@@ -225,7 +231,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       ref.read(hapticFeedbackProvider.notifier).selectionClick();
     }
     if (step.selectionChanged) {
-      widget.scrollSegmentToTop(widget.layoutSegments[session.selection.firstBucket]);
+      _scrollTo(widget.layoutSegments[session.selection.firstBucket]);
     }
 
     setState(() {
@@ -236,10 +242,33 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
         _thumbTop = y;
       }
     });
-    _syncBackGestureExclusion();
+    if (session.lane == 0) {
+      _syncBackGestureExclusion();
+    }
+  }
+
+  /// Moves the timeline at most once per [kRecencyScrubScrollInterval], since each jump lays out and loads a screen
+  /// of thumbnails; the last date picked within an interval is the one shown when it ends
+  void _scrollTo(Segment segment) {
+    if (_scrollThrottle?.isActive ?? false) {
+      _pendingScroll = segment;
+      return;
+    }
+    widget.scrollSegmentToTop(segment);
+    _scrollThrottle = Timer(kRecencyScrubScrollInterval, _flushScroll);
+  }
+
+  void _flushScroll() {
+    _scrollThrottle?.cancel();
+    final pending = _pendingScroll;
+    _pendingScroll = null;
+    if (pending != null) {
+      _scrollTo(pending);
+    }
   }
 
   void _onDragEnd(DragEndDetails _) {
+    _flushScroll();
     unawaited(_panelController.reverse());
     setState(() {
       _session = null;
@@ -474,17 +503,19 @@ class _Drum extends StatelessWidget {
     );
     final strength = 0.75 + 0.25 * emphasis;
     final rowExtent = fontSize * 1.3;
-    final centre = position.round().clamp(0, labels.length - 1);
     final first = math.max(0, position.floor() - _kNeighbours);
     final last = math.min(labels.length - 1, position.ceil() + _kNeighbours);
+    final widest = labels.reduce((a, b) => b.length > a.length ? b : a);
 
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: AlignmentDirectional.centerEnd,
-      children: [
-        Text(labels[centre], style: style.copyWith(color: Colors.transparent), maxLines: 1),
-        for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent, style, strength),
-      ],
+    return SizedBox(
+      height: rowExtent * (2 * _kNeighbours + 1),
+      child: Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [
+          Text(widest, style: style.copyWith(color: Colors.transparent), maxLines: 1),
+          for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent, style, strength),
+        ],
+      ),
     );
   }
 
