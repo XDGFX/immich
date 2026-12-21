@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_option_sheet.widget.dart';
@@ -75,6 +76,8 @@ class _PersonPageState extends ConsumerState<PersonPage> {
 
   @override
   Widget build(BuildContext context) {
+    final person = ref.watch(Store.people.byId(_person.id)).valueOrNull ?? _person;
+
     return ProviderScope(
       overrides: [
         timelineServiceProvider.overrideWith((ref) {
@@ -87,11 +90,11 @@ class _PersonPageState extends ConsumerState<PersonPage> {
           ref.onDispose(timelineService.dispose);
           return timelineService;
         }),
-        currentPersonProvider.overrideWithValue(_person),
+        currentPersonProvider.overrideWithValue(person),
       ],
       child: Timeline(
         appBar: PersonSliverAppBar(
-          person: _person,
+          person: person,
           onNameTap: () => handleEditName(context),
           onBirthdayTap: () => handleEditBirthday(context),
           onShowOptions: () => showOptionSheet(context),
