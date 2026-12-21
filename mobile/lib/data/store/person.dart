@@ -57,6 +57,13 @@ class PersonMutations extends StoreMutations {
     return read(_peopleDb).updateName(personId, name);
   }
 
+  /// Merge [otherIds] into [keptId], whose name and birthday win; returns how many people were merged
+  Future<int> merge(String keptId, List<String> otherIds) async {
+    final merged = await read(personApiRepositoryProvider).merge([keptId, ...otherIds]);
+    await read(_peopleDb).merge(keptId, merged);
+    return merged.length;
+  }
+
   /// Update a person's birthday
   Future<int> updateBirthday(String personId, DateTime birthday) async {
     await read(personApiRepositoryProvider).update(personId, birthday: birthday);

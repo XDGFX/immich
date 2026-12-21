@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:immich_mobile/data/db/main/dao/person.drift.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/data/db/main/table/people/asset_face.drift.dart';
 import 'package:immich_mobile/data/db/main/table/people/person.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
@@ -74,6 +75,14 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
 
     return query.write(PersonEntityCompanion(name: Value(name), updatedAt: Value(DateTime.now())));
   }
+
+  /// Gives [mergedIds]' faces to [keptId] and removes those people
+  Future<void> merge(String keptId, List<String> mergedIds) => _db.transaction(() async {
+    await (_db.update(
+      _db.assetFaceEntity,
+    )..where((row) => row.personId.isIn(mergedIds))).write(AssetFaceEntityCompanion(personId: Value(keptId)));
+    await (_db.delete(_db.personEntity)..where((row) => row.id.isIn(mergedIds))).go();
+  });
 
   Future<int> updateBirthday(String personId, DateTime birthday) {
     final query = _db.update(_db.personEntity)..where((row) => row.id.equals(personId));

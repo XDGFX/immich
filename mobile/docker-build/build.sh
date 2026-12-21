@@ -27,8 +27,13 @@ P=immich-app-build
 # The image is named after what it is built from, so an edit to either file means a new image.
 IMAGE=$P:$(cat "$HERE/Dockerfile" "$HERE/in-container.sh" | shasum -a 256 | cut -c1-12)
 # Build output belongs to one checkout, so that two worktrees can build at the same time.
-CHECKOUT=$(basename "$SRC")
-CHECKOUT=${CHECKOUT//[^A-Za-z0-9_.-]/-}-$(printf %s "$SRC" | shasum -a 256 | cut -c1-8)
+# checkout_name <absolute path>
+checkout_name() {
+  local name
+  name=$(basename "$1")
+  echo "${name//[^A-Za-z0-9_.-]/-}-$(printf %s "$1" | shasum -a 256 | cut -c1-8)"
+}
+CHECKOUT=$(checkout_name "$SRC")
 OUT_VOLUME=$P-out-$CHECKOUT
 # APKs and check results stay beside this script, where out/ is git-ignored, whichever checkout is built.
 OUT=$HERE/out
@@ -44,20 +49,41 @@ ensure_image() { docker image inspect "$IMAGE" >/dev/null 2>&1 || build_image; }
 
 running() { docker ps -q --filter "label=$1" | grep -q .; }
 
+volume_sizes=
+free_volume() {
+  docker volume inspect "$1" >/dev/null 2>&1 || return 0
+  [[ -n $volume_sizes ]] || volume_sizes=$(docker system df -v --format '{{range .Volumes}}{{println .Name .Size}}{{end}}')
+  docker volume rm "$1" >/dev/null
+  echo "freed $(awk -v v="$1" '$1 == v { print $2 }' <<<"$volume_sizes")  volume $1"
+}
+
+# Frees the build output of checkouts that no longer exist, which is otherwise kept for ever: each
+# worktree's volume is 1 to 5 GB. A volume names its checkout in a label; one made before the label
+# existed is kept only while a worktree of this repository has its name.
+free_orphans() {
+  local v src live=" "
+  while read -r src; do
+    [[ -d $src ]] && live+="$P-out-$(checkout_name "$(cd "$src" && pwd -P)") "
+  done < <(git -C "$SRC" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  for v in $(docker volume ls -q | grep "^$P-out-"); do
+    ! running "$P.checkout=${v#"$P"-out-}" || continue
+    src=$(docker volume inspect -f "{{index .Labels \"$P.src\"}}" "$v")
+    if [[ -n $src ]]; then
+      [[ -d $src ]] || free_volume "$v"
+    elif [[ $live != *" $v "* ]]; then
+      free_volume "$v"
+    fi
+  done
+}
+
 clean() {
-  local all=${1:-} sizes v
+  local all=${1:-} v
   [[ -z $all || $all == --all ]] || die "clean takes --all or nothing"
   if [[ -n $all ]]; then
     ! running "$P.checkout" || die "a build is running; stop it first"
   else
     ! running "$P.checkout=$CHECKOUT" || die "a build of this checkout is running; stop it first"
   fi
-  sizes=$(docker system df -v --format '{{range .Volumes}}{{println .Name .Size}}{{end}}')
-  free_volume() {
-    docker volume inspect "$1" >/dev/null 2>&1 || return 0
-    docker volume rm "$1" >/dev/null
-    echo "freed $(awk -v v="$1" '$1 == v { print $2 }' <<<"$sizes")  volume $1"
-  }
   if [[ -n $all ]]; then
     for v in $(docker volume ls -q | grep "^$P-"); do free_volume "$v"; done
     docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' "$P" | while read -r v size; do
@@ -72,6 +98,7 @@ clean() {
     return
   fi
   free_volume "$OUT_VOLUME"
+  free_orphans
   docker volume inspect "$P-gradle" >/dev/null 2>&1 || return 0
   if running "$P.checkout"; then
     echo "kept the Gradle build cache: another checkout is building"
@@ -217,7 +244,10 @@ case $cmd in
   *) [[ ! -s $KEYS/debug.keystore ]] || debug_key ;;
 esac
 
+free_orphans
 mkdir -p "$OUT"
+docker volume inspect "$OUT_VOLUME" >/dev/null 2>&1 ||
+  docker volume create --label "$P.src=$SRC" "$OUT_VOLUME" >/dev/null
 docker run --rm --entrypoint mkdir -w /o -v "$OUT_VOLUME:/o" "$IMAGE" -p "${out_dirs[@]//\//_}"
 status=0
 docker run "${flags[@]}" "${mounts[@]}" -e SKIP_CODEGEN -e TARGET_PLATFORM -e "HOST_OUT=$OUT" "$IMAGE" "$@" || status=$?

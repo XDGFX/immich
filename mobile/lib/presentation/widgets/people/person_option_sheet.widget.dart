@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 
 class PersonOptionSheet extends StatelessWidget {
-  const PersonOptionSheet({super.key, this.onEditName, this.onEditBirthday, this.birthdayExists = false});
+  const PersonOptionSheet({super.key, this.onEditName, this.onEditBirthday, this.onMerge, this.birthdayExists = false});
 
   final VoidCallback? onEditName;
   final VoidCallback? onEditBirthday;
+  final VoidCallback? onMerge;
   final bool birthdayExists;
 
   @override
@@ -27,6 +28,11 @@ class PersonOptionSheet extends StatelessWidget {
               leading: const Icon(Icons.cake),
               title: Text(birthdayExists ? context.t.edit_birthday : context.t.add_birthday, style: textStyle),
               onTap: onEditBirthday,
+            ),
+            ListTile(
+              leading: const Icon(Icons.merge),
+              title: Text(context.t.merge_people, style: textStyle),
+              onTap: onMerge,
             ),
           ],
         ),

@@ -22,6 +22,15 @@ class PersonApiRepository extends ApiRepository {
     return _toPerson(response);
   }
 
+  /// Merges [ids] into the first of them, returning the ids that were merged into it
+  Future<List<String>> merge(List<String> ids) async {
+    final response = await checkNull(_api.mergePeople(MergePersonDto(ids: ids)));
+    return [
+      for (final result in response)
+        if (result.success && result.id != ids.first) result.id,
+    ];
+  }
+
   static Person _toPerson(PersonResponseDto dto) =>
       .new(birthDate: dto.birthDate, id: dto.id, name: dto.name ?? '', updatedAt: dto.updatedAt.orElse(null));
 }
