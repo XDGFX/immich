@@ -158,12 +158,12 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
             children: typeIcons,
           ),
         ),
-      if (storageIndicator)
-        switch (asset.storage) {
-          AssetState.local => const Positioned(right: 10, bottom: 6, child: _TileOverlayIcon(Icons.cloud_off_outlined)),
-          AssetState.remote => const Positioned(right: 10, bottom: 6, child: _TileOverlayIcon(Icons.cloud_outlined)),
-          AssetState.merged => const SizedBox.shrink(),
-        },
+      if (storageIndicator && asset.storage != AssetState.merged)
+        Positioned(
+          right: 10,
+          bottom: 6,
+          child: _TileOverlayIcon(asset.storage == AssetState.local ? Icons.cloud_off_outlined : Icons.cloud_outlined),
+        ),
       if (asset.isFavorite) const Positioned(left: 10, bottom: 6, child: _TileOverlayIcon(Icons.favorite_rounded)),
     ];
   }
