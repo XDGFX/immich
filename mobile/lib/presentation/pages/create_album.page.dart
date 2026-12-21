@@ -7,6 +7,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/album/album_action_filled_button.dart';
@@ -102,7 +103,7 @@ class _CreateAlbumPageState extends ConsumerState<CreateAlbumPage> {
         style: FilledButton.styleFrom(
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(vertical: 24.0, horizontal: 16.0),
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10.0))),
+          shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10.0)))),
           backgroundColor: context.colorScheme.surfaceContainerHigh,
         ),
         onPressed: onSelectPhotos,

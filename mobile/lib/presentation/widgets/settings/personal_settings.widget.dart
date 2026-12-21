@@ -38,7 +38,7 @@ extension PersonalSettingText on PersonalSetting {
     .jumpToMonth => 'Jump to date button',
     .lockedFolderTakesPhoneCopies => 'Lock phone-only photos',
     .returnToLockedFolder => 'Return to locked folder',
-    .surfaceGrain => 'Grain on bars',
+    .surfaceGrain => 'Grain on surfaces',
   };
 
   String get description => switch (this) {
@@ -55,7 +55,7 @@ extension PersonalSettingText on PersonalSetting {
     .jumpToMonth => 'Calendar in the top bar',
     .lockedFolderTakesPhoneCopies => 'Uploads first, then deletes the phone copy',
     .returnToLockedFolder => 'Asks to unlock again after you leave the app',
-    .surfaceGrain => 'Faint texture on the floating bars',
+    .surfaceGrain => 'Faint texture on bars, cards, chips and menus',
   };
 }
 

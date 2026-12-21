@@ -13,6 +13,7 @@ import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart'
 import 'package:immich_mobile/presentation/widgets/map/places_card_map.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/partner_user_avatar.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/places_centre.provider.dart';
@@ -117,9 +118,11 @@ class _ActionButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           backgroundColor: context.colorScheme.surfaceContainerLow,
           alignment: Alignment.centerLeft,
-          shape: RoundedRectangleBorder(
-            borderRadius: const BorderRadius.all(Radius.circular(25)),
-            side: BorderSide(color: context.colorScheme.onSurface.withAlpha(10), width: 1),
+          shape: context.grained(
+            RoundedRectangleBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(25)),
+              side: BorderSide(color: context.colorScheme.onSurface.withAlpha(10), width: 1),
+            ),
           ),
         ),
         icon: Icon(icon, color: context.primaryColor),
@@ -172,8 +175,10 @@ class _PeopleCollectionCard extends ConsumerWidget {
               Container(
                 height: size,
                 width: size,
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.all(Radius.circular(20)),
+                decoration: ShapeDecoration(
+                  shape: context.grained(
+                    const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+                  ),
                   gradient: LinearGradient(
                     colors: [context.colorScheme.primary.withAlpha(30), context.colorScheme.primary.withAlpha(25)],
                     begin: Alignment.topCenter,
@@ -238,8 +243,10 @@ class _PlacesCollectionCard extends ConsumerWidget {
                 height: size,
                 width: size,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.all(Radius.circular(20)),
+                  decoration: ShapeDecoration(
+                    shape: context.grained(
+                      const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+                    ),
                     color: context.colorScheme.secondaryContainer.withAlpha(100),
                   ),
                   child: const IgnorePointer(child: PlacesCardMap()),
@@ -285,8 +292,10 @@ class _LocalAlbumsCollectionCard extends ConsumerWidget {
                 height: size,
                 width: size,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.all(Radius.circular(20)),
+                  decoration: ShapeDecoration(
+                    shape: context.grained(
+                      const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+                    ),
                     gradient: LinearGradient(
                       colors: [context.colorScheme.primary.withAlpha(30), context.colorScheme.primary.withAlpha(25)],
                       begin: Alignment.topCenter,
@@ -354,8 +363,10 @@ class _MemoriesCollectionCard extends ConsumerWidget {
               Container(
                 height: size,
                 width: size,
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.all(Radius.circular(20)),
+                decoration: ShapeDecoration(
+                  shape: context.grained(
+                    const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
+                  ),
                   gradient: LinearGradient(
                     colors: [context.colorScheme.primary.withAlpha(30), context.colorScheme.primary.withAlpha(25)],
                     begin: Alignment.topCenter,
@@ -462,9 +473,13 @@ class _QuickAccessButtonList extends ConsumerWidget {
       padding: const EdgeInsets.only(left: 16, top: 12, right: 16, bottom: 32),
       sliver: SliverToBoxAdapter(
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: context.colorScheme.onSurface.withAlpha(10), width: 1),
-            borderRadius: const BorderRadius.all(Radius.circular(_tileRadius)),
+          decoration: ShapeDecoration(
+            shape: context.grained(
+              RoundedRectangleBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(_tileRadius)),
+                side: BorderSide(color: context.colorScheme.onSurface.withAlpha(10), width: 1),
+              ),
+            ),
             gradient: LinearGradient(
               colors: [
                 context.colorScheme.primary.withAlpha(10),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class EntityCountTile extends StatelessWidget {
   final int count;
@@ -24,10 +25,14 @@ class EntityCountTile extends StatelessWidget {
     return Container(
       height: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: context.colorScheme.surfaceContainerLow,
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
-        border: Border.all(width: 0.5, color: context.colorScheme.outline.withAlpha(25)),
+        shape: context.grained(
+          RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(16)),
+            side: BorderSide(width: 0.5, color: context.colorScheme.outline.withAlpha(25)),
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,

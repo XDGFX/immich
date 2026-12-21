@@ -6,6 +6,7 @@ import 'package:immich_mobile/constants/colors.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/theme.provider.dart';
 import 'package:immich_mobile/theme/color_scheme.dart';
@@ -108,7 +109,9 @@ class PrimaryColorSetting extends HookConsumerWidget {
                 dense: true,
                 activeThumbColor: context.primaryColor,
                 tileColor: context.colorScheme.surfaceContainerHigh,
-                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+                shape: context.grained(
+                  const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(15))),
+                ),
                 title: Text(
                   context.t.theme_setting_system_primary_color_title,
                   style: context.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500, height: 1.5),

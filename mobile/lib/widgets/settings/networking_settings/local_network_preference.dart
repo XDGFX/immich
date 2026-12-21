@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/network.provider.dart';
 import 'package:immich_ui/immich_ui.dart';
@@ -137,10 +138,14 @@ class LocalNetworkPreference extends HookConsumerWidget {
         children: [
           Container(
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.all(Radius.circular(16)),
+            decoration: ShapeDecoration(
+              shape: context.grained(
+                RoundedRectangleBorder(
+                  borderRadius: const BorderRadius.all(Radius.circular(16)),
+                  side: BorderSide(color: context.colorScheme.surfaceContainerHighest, width: 1),
+                ),
+              ),
               color: context.colorScheme.surfaceContainerLow,
-              border: Border.all(color: context.colorScheme.surfaceContainerHighest, width: 1),
             ),
             child: Stack(
               children: [

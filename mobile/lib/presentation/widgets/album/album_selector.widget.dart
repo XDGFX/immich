@@ -13,6 +13,7 @@ import 'package:immich_mobile/models/albums/album_search.model.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_tile.dart';
 import 'package:immich_mobile/presentation/widgets/album/new_album_name_modal.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/album/album_sort_by_options.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
@@ -286,7 +287,7 @@ class _SortButtonState extends ConsumerState<_SortButton> {
       style: MenuStyle(
         elevation: const WidgetStatePropertyAll(1),
         shape: WidgetStateProperty.all(
-          const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+          context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24)))),
         ),
         padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
       ),
@@ -316,7 +317,11 @@ class _SortButtonState extends ConsumerState<_SortButton> {
                   albumSortOption == sortMode ? context.colorScheme.primary : Colors.transparent,
                 ),
                 shape: WidgetStateProperty.all(
-                  const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  albumSortOption == sortMode
+                      ? context.grained(
+                          const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                        )
+                      : const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
               child: Text(
@@ -390,9 +395,13 @@ class _SearchBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       sliver: SliverToBoxAdapter(
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: context.colorScheme.onSurface.withAlpha(0), width: 0),
-            borderRadius: const BorderRadius.all(Radius.circular(24)),
+          decoration: ShapeDecoration(
+            shape: context.grained(
+              RoundedRectangleBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(24)),
+                side: BorderSide(color: context.colorScheme.onSurface.withAlpha(0), width: 0),
+              ),
+            ),
             gradient: LinearGradient(
               colors: [
                 context.colorScheme.primary.withValues(alpha: 0.075),
@@ -483,18 +492,21 @@ class _QuickFilterButton extends StatelessWidget {
   final VoidCallback onTap;
   final String label;
 
+  OutlinedBorder _shape(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(20)),
+      side: BorderSide(color: context.colorScheme.onSurface.withAlpha(25), width: 1),
+    );
+    return isSelected ? context.grained(shape) : shape;
+  }
+
   @override
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: onTap,
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.all(isSelected ? context.colorScheme.primary : Colors.transparent),
-        shape: WidgetStateProperty.all(
-          RoundedRectangleBorder(
-            borderRadius: const BorderRadius.all(Radius.circular(20)),
-            side: BorderSide(color: context.colorScheme.onSurface.withAlpha(25), width: 1),
-          ),
-        ),
+        shape: WidgetStateProperty.all(_shape(context)),
       ),
       child: Text(
         label,
@@ -638,9 +650,11 @@ class _GridAlbumCard extends ConsumerWidget {
       child: Card(
         elevation: 0,
         color: context.colorScheme.surfaceBright,
-        shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.all(Radius.circular(16)),
-          side: BorderSide(color: context.colorScheme.onSurface.withAlpha(25), width: 1),
+        shape: context.grained(
+          RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(16)),
+            side: BorderSide(color: context.colorScheme.onSurface.withAlpha(25), width: 1),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

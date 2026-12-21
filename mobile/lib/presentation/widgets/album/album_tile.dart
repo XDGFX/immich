@@ -6,6 +6,7 @@ import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/large_leading_tile.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 
 class AlbumTile extends ConsumerWidget {
@@ -54,10 +55,14 @@ class AlbumTile extends ConsumerWidget {
                       width: 80,
                       height: 80,
                       child: DecoratedBox(
-                        decoration: BoxDecoration(
+                        decoration: ShapeDecoration(
                           color: context.colorScheme.surfaceContainer,
-                          borderRadius: const BorderRadius.all(Radius.circular(16)),
-                          border: Border.all(color: context.colorScheme.outline.withAlpha(50), width: 1),
+                          shape: context.grained(
+                            RoundedRectangleBorder(
+                              borderRadius: const BorderRadius.all(Radius.circular(16)),
+                              side: BorderSide(color: context.colorScheme.outline.withAlpha(50), width: 1),
+                            ),
+                          ),
                         ),
                         child: const Icon(Icons.photo_album_rounded, size: 24, color: Colors.grey),
                       ),

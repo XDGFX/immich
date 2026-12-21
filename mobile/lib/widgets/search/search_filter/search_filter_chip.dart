@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class SearchFilterChip extends StatelessWidget {
   final String label;
@@ -17,7 +18,7 @@ class SearchFilterChip extends StatelessWidget {
         child: Card(
           elevation: 0,
           color: context.colorScheme.secondaryContainer,
-          shape: StadiumBorder(side: BorderSide(color: context.colorScheme.secondaryContainer)),
+          shape: context.grained(StadiumBorder(side: BorderSide(color: context.colorScheme.secondaryContainer))),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2.0, horizontal: 14.0),
             child: Row(children: [Icon(icon, size: 18), const SizedBox(width: 4.0), currentFilter!]),
@@ -29,7 +30,7 @@ class SearchFilterChip extends StatelessWidget {
       onTap: onTap,
       child: Card(
         elevation: 0,
-        shape: StadiumBorder(side: BorderSide(color: context.colorScheme.outline.withAlpha(15))),
+        shape: context.grained(StadiumBorder(side: BorderSide(color: context.colorScheme.outline.withAlpha(15)))),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2.0, horizontal: 14.0),
           child: Row(

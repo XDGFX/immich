@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/back_gesture_exclusion.repository.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_gauge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrub_speed.dart';
@@ -500,7 +501,7 @@ class _SegmentWidget extends StatelessWidget {
         margin: const EdgeInsets.only(right: 36.0),
         child: Material(
           color: context.colorScheme.surface,
-          borderRadius: const BorderRadius.all(Radius.circular(16.0)),
+          shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16.0)))),
           child: Container(
             constraints: const BoxConstraints(maxHeight: 28),
             padding: const EdgeInsets.symmetric(horizontal: 10.0),
@@ -538,7 +539,9 @@ class _ScrollLabel extends StatelessWidget {
           margin: const EdgeInsets.only(right: _kLabelGap),
           child: Material(
             color: backgroundColor,
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kLabelRadius), side: _kScrubberOutline),
+            shape: context.grained(
+              const RoundedRectangleBorder(borderRadius: BorderRadius.all(_kLabelRadius), side: _kScrubberOutline),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10.0),
               child: Column(
@@ -619,14 +622,16 @@ class _CircularThumb extends StatelessWidget {
             height: _kThumbSize.height,
             decoration: ShapeDecoration(
               color: backgroundColor,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadiusDirectional.only(
-                  topStart: _kThumbInnerRadius,
-                  bottomStart: _kThumbInnerRadius,
-                  topEnd: _kThumbEdgeRadius,
-                  bottomEnd: _kThumbEdgeRadius,
+              shape: context.grained(
+                const RoundedRectangleBorder(
+                  borderRadius: BorderRadiusDirectional.only(
+                    topStart: _kThumbInnerRadius,
+                    bottomStart: _kThumbInnerRadius,
+                    topEnd: _kThumbEdgeRadius,
+                    bottomEnd: _kThumbEdgeRadius,
+                  ),
+                  side: _kScrubberOutline,
                 ),
-                side: _kScrubberOutline,
               ),
             ),
             child: const Icon(_kThumbIcon, size: _kThumbIconSize, color: _kScrubberForegroundColor),

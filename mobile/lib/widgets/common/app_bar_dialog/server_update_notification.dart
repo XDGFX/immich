@@ -7,6 +7,7 @@ import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_info.model.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
@@ -42,14 +43,18 @@ class ServerUpdateNotification extends HookConsumerWidget {
     return SizedBox(
       width: double.infinity,
       child: Container(
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: serverInfoState.versionStatus == VersionStatus.error ? errorColor : infoColor,
-          borderRadius: const BorderRadius.all(Radius.circular(8)),
-          border: Border.all(
-            color: serverInfoState.versionStatus == VersionStatus.error
-                ? errorColor
-                : context.primaryColor.withAlpha(50),
-            width: 0.75,
+          shape: context.grained(
+            RoundedRectangleBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(8)),
+              side: BorderSide(
+                color: serverInfoState.versionStatus == VersionStatus.error
+                    ? errorColor
+                    : context.primaryColor.withAlpha(50),
+                width: 0.75,
+              ),
+            ),
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/action_buttons/base_action_button.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 
 class RemoteAlbumOption extends StatelessWidget {
   const RemoteAlbumOption({
@@ -135,8 +136,8 @@ class RemoteAlbumOption extends StatelessWidget {
         backgroundColor: WidgetStatePropertyAll(theme.scaffoldBackgroundColor),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.grey),
         elevation: const WidgetStatePropertyAll(4),
-        shape: const WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+        shape: WidgetStatePropertyAll(
+          context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
         ),
         padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
       ),

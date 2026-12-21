@@ -8,6 +8,7 @@ import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/models/activities/activity.model.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_viewer.page.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
@@ -111,7 +112,10 @@ class CommentBubble extends ConsumerWidget {
         constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.5),
         child: Container(
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: bgColor, borderRadius: const BorderRadius.all(Radius.circular(12))),
+          decoration: ShapeDecoration(
+            color: bgColor,
+            shape: context.grained(const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+          ),
           child: Text(
             activity.comment ?? '',
             style: context.textTheme.bodyLarge?.copyWith(color: context.colorScheme.onSurface),

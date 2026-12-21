@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/auth/auxilary_endpoint.model.dart';
+import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/network.provider.dart';
 import 'package:immich_mobile/utils/url_helper.dart';
@@ -112,9 +113,11 @@ class NetworkingSettings extends HookConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Card(
             elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: const BorderRadius.all(Radius.circular(16)),
-              side: BorderSide(color: context.colorScheme.surfaceContainerHighest, width: 1),
+            shape: context.grained(
+              RoundedRectangleBorder(
+                borderRadius: const BorderRadius.all(Radius.circular(16)),
+                side: BorderSide(color: context.colorScheme.surfaceContainerHighest, width: 1),
+              ),
             ),
             child: ListTile(
               leading: currentEndpoint != null
