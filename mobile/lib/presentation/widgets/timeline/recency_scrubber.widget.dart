@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
@@ -23,10 +22,9 @@ const double _kTickerLift = 20.0;
 const double _kDrumSpacing = 12.0;
 const int _kNeighbours = 2;
 const Duration _kRollDuration = Duration(milliseconds: 180);
-const List<Shadow> _kTextShadows = [
-  Shadow(color: Color(0x99000000), blurRadius: 12),
-  Shadow(color: Color(0x66000000), blurRadius: 3),
-];
+const Duration _kLaneChangeDuration = Duration(milliseconds: 260);
+const double _kPickedFontSize = 30.0;
+const double _kAroundFontSize = 18.0;
 
 List<ScrubBucket> _bucketsOf(List<Segment> segments) => [
   for (final segment in segments) (date: (segment.bucket as TimeBucket).date, assetCount: segment.bucket.assetCount),
@@ -297,6 +295,12 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   }
 }
 
+/// Each period's children as ticker labels, made once per period rather than on every move of the finger
+final Expando<List<String>> _childLabels = Expando('scrub child labels');
+
+List<String> _labelsOf(ScrubPeriod parent, String Function(ScrubPeriod) label) =>
+    _childLabels[parent] ??= [for (final child in parent.children) label(child)];
+
 /// A soft shade from the scrubber's edge and the year, month and day beside the finger, drawn straight over the photos
 class _TickerLayer extends StatelessWidget {
   final List<ScrubPeriod> years;
@@ -317,119 +321,177 @@ class _TickerLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = resolvedDateTimeLocale();
     final date = selection.date;
-    final year = years.firstWhereOrNull((period) => period.date.year == date.year);
-    final month = selection.level == ScrubLevel.year
-        ? null
-        : year?.children.firstWhereOrNull((period) => period.date.month == date.month);
-    final picked = context.textTheme.headlineMedium?.copyWith(
-      color: kScrubberForegroundColor,
-      fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      shadows: _kTextShadows,
-    );
-    final around = context.textTheme.titleMedium?.copyWith(
-      color: kScrubberForegroundColor.withValues(alpha: 0.8),
-      fontWeight: FontWeight.w600,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      shadows: _kTextShadows,
-    );
-    TextStyle styleFor(ScrubLevel level) => (level == selection.level ? picked : around) ?? const TextStyle();
+    final level = selection.level;
+    final yearIndex = years.indexWhere((period) => period.date.year == date.year);
+    final year = yearIndex < 0 ? null : years[yearIndex];
+    final monthIndex = level == ScrubLevel.year || year == null
+        ? -1
+        : year.children.indexWhere((period) => period.date.month == date.month);
+    final month = monthIndex < 0 ? null : year!.children[monthIndex];
+    final dayIndex = level == ScrubLevel.day && month != null
+        ? month.children.indexWhere((period) => period.date == date)
+        : -1;
+    final locale = resolvedDateTimeLocale();
 
     return Stack(
       children: [
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: AlignmentDirectional.centerEnd,
-                end: AlignmentDirectional.centerStart,
-                colors: [Colors.black.withValues(alpha: 0.55), Colors.black.withValues(alpha: 0.3), Colors.transparent],
-                stops: const [0.0, 0.45, 0.85],
-              ),
-            ),
-          ),
-        ),
+        const Positioned.fill(child: RepaintBoundary(child: _EdgeShade())),
         PositionedDirectional(
           top: (fingerY - _kTickerLift).clamp(minY, math.max(minY, maxY)),
           end: fingerDistanceFromEdge + _kTickerGap,
           child: FractionalTranslation(
             translation: const Offset(0, -0.5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _Carousel(
-                  labels: [for (final period in years) '${period.date.year}'],
-                  index: years.indexOf(year ?? years.first),
-                  style: styleFor(ScrubLevel.year),
-                ),
-                if (year != null && month != null) ...[
-                  const SizedBox(width: _kDrumSpacing),
-                  _Carousel(
-                    key: ObjectKey(year),
-                    labels: [for (final period in year.children) DateFormat.MMMM(locale).format(period.date)],
-                    index: year.children.indexOf(month),
-                    style: styleFor(ScrubLevel.month),
+            child: RepaintBoundary(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _Drum(labels: _yearLabels(years), index: math.max(0, yearIndex), isPicked: level == ScrubLevel.year),
+                  _DrumSlot(
+                    child: month == null
+                        ? null
+                        : _Drum(
+                            key: ObjectKey(year),
+                            labels: _labelsOf(year!, (period) => DateFormat.MMMM(locale).format(period.date)),
+                            index: monthIndex,
+                            isPicked: level == ScrubLevel.month,
+                          ),
+                  ),
+                  _DrumSlot(
+                    child: dayIndex < 0
+                        ? null
+                        : _Drum(
+                            key: ObjectKey(month),
+                            labels: _labelsOf(month!, (period) => DateFormat('E d', locale).format(period.date)),
+                            index: dayIndex,
+                            isPicked: true,
+                          ),
                   ),
                 ],
-                if (month != null && selection.level == ScrubLevel.day) ...[
-                  const SizedBox(width: _kDrumSpacing),
-                  _Carousel(
-                    key: ObjectKey(month),
-                    labels: [for (final period in month.children) DateFormat('E d', locale).format(period.date)],
-                    index: month.children.indexWhere((period) => period.date == date),
-                    style: styleFor(ScrubLevel.day),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
       ],
     );
   }
+
+  static final Expando<List<String>> _yearLabelsOf = Expando('scrub year labels');
+
+  static List<String> _yearLabels(List<ScrubPeriod> years) =>
+      _yearLabelsOf[years] ??= [for (final period in years) '${period.date.year}'];
+}
+
+class _EdgeShade extends StatelessWidget {
+  const _EdgeShade();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: AlignmentDirectional.centerEnd,
+        end: AlignmentDirectional.centerStart,
+        colors: [Colors.black.withValues(alpha: 0.6), Colors.black.withValues(alpha: 0.35), Colors.transparent],
+        stops: const [0.0, 0.5, 0.9],
+      ),
+    ),
+  );
+}
+
+/// Where a finer drum opens as the finger moves inwards: it grows in from the finger's side and fades up, and
+/// folds away again as the finger moves back out
+class _DrumSlot extends StatelessWidget {
+  final Widget? child;
+
+  const _DrumSlot({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final child = this.child;
+    return AnimatedSwitcher(
+      duration: _kLaneChangeDuration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => SizeTransition(
+        axis: Axis.horizontal,
+        sizeFactor: animation,
+        child: FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0.4, 0), end: Offset.zero).animate(animation),
+            child: child,
+          ),
+        ),
+      ),
+      child: child == null
+          ? const SizedBox.shrink(key: ValueKey(false))
+          : KeyedSubtree(
+              key: const ValueKey(true),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: _kDrumSpacing),
+                child: child,
+              ),
+            ),
+    );
+  }
 }
 
 /// [labels], newest at the top, rolled to [index] with its neighbours above and below, fainter and smaller with
-/// distance
-class _Carousel extends StatelessWidget {
+/// distance; it grows to full size while it holds the level being picked
+class _Drum extends StatelessWidget {
   final List<String> labels;
   final int index;
-  final TextStyle style;
+  final bool isPicked;
 
-  const _Carousel({super.key, required this.labels, required this.index, required this.style});
+  const _Drum({super.key, required this.labels, required this.index, required this.isPicked});
 
   @override
   Widget build(BuildContext context) {
     if (labels.isEmpty) {
       return const SizedBox.shrink();
     }
-    final rowExtent = (style.fontSize ?? 16) * 1.3;
+    final base = context.textTheme.headlineMedium ?? const TextStyle();
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: index.clamp(0, labels.length - 1).toDouble()),
-      duration: _kRollDuration,
+      tween: Tween<double>(end: isPicked ? 1.0 : 0.0),
+      duration: _kLaneChangeDuration,
       curve: Curves.easeOutCubic,
-      builder: (context, position, _) {
-        final centre = position.round().clamp(0, labels.length - 1);
-        final first = math.max(0, position.floor() - _kNeighbours);
-        final last = math.min(labels.length - 1, position.ceil() + _kNeighbours);
-        return Stack(
-          clipBehavior: Clip.none,
-          alignment: AlignmentDirectional.centerEnd,
-          children: [
-            Opacity(opacity: 0, child: Text(labels[centre], style: style)),
-            for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent),
-          ],
-        );
-      },
+      builder: (context, emphasis, _) => TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: index.clamp(0, labels.length - 1).toDouble()),
+        duration: _kRollDuration,
+        curve: Curves.easeOutCubic,
+        builder: (context, position, _) => _frame(base, emphasis, position),
+      ),
     );
   }
 
-  Widget _row(String label, double offset, double rowExtent) {
+  Widget _frame(TextStyle base, double emphasis, double position) {
+    final fontSize = _kAroundFontSize + (_kPickedFontSize - _kAroundFontSize) * emphasis;
+    final style = base.copyWith(
+      fontSize: fontSize,
+      height: 1.0,
+      fontWeight: emphasis > 0.5 ? FontWeight.w700 : FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final strength = 0.75 + 0.25 * emphasis;
+    final rowExtent = fontSize * 1.3;
+    final centre = position.round().clamp(0, labels.length - 1);
+    final first = math.max(0, position.floor() - _kNeighbours);
+    final last = math.min(labels.length - 1, position.ceil() + _kNeighbours);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: AlignmentDirectional.centerEnd,
+      children: [
+        Text(labels[centre], style: style.copyWith(color: Colors.transparent), maxLines: 1),
+        for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent, style, strength),
+      ],
+    );
+  }
+
+  Widget _row(String label, double offset, double rowExtent, TextStyle style, double strength) {
     final distance = offset.abs();
-    final opacity = (1 - distance * 0.4).clamp(0.0, 1.0);
-    if (opacity == 0) {
+    final alpha = (1 - distance * 0.4).clamp(0.0, 1.0) * strength;
+    if (alpha == 0) {
       return const SizedBox.shrink();
     }
     return Transform.translate(
@@ -437,9 +499,13 @@ class _Carousel extends StatelessWidget {
       child: Transform.scale(
         scale: 1 - math.min(distance, _kNeighbours + 0.5) * 0.16,
         alignment: AlignmentDirectional.centerEnd,
-        child: Opacity(
-          opacity: opacity,
-          child: Text(label, style: style, maxLines: 1),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: style.copyWith(
+            color: kScrubberForegroundColor.withValues(alpha: alpha),
+            shadows: [Shadow(color: Colors.black.withValues(alpha: 0.5 * alpha), blurRadius: 4)],
+          ),
         ),
       ),
     );
