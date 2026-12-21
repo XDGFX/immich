@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Timeline scrubber prototype</title>
+<meta name="claude:search" content="A throwaway phone prototype of a photo timeline date scrubber over a fake library. Drag the handle on the right edge to scrub; recent months get most of the height and older years shrink. Move the thumb left to drill into months and days, with a rolling year, month and day ticker. A tuning sheet has sliders for lane width, window heights, hysteresis and axis weighting.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1012);--ink:light-dark(#16171a,#eceef2);--dim:light-dark(#6b7078,#9aa0aa);--pane:light-dark(rgba(246,247,250,.96),rgba(30,32,37,.96));--line:light-dark(#cfd3da,#3a3e45);--acc:#4250af;--acc2:light-dark(#4250af,#adcbfa);--on:light-dark(#fff,#0f1012)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#tl{position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain}
+#sp{position:relative}
+.mh{position:absolute;left:12px;right:12px;height:52px;display:flex;align-items:flex-end;padding-bottom:6px;font-weight:600;font-size:19px}
+.ds{position:absolute;left:0;right:0}
+.ds b{display:block;height:34px;line-height:34px;padding:0 12px;font-weight:500;font-size:13px;color:var(--dim)}
+.g{display:grid;grid-template-columns:repeat(4,var(--t));gap:2px}
+.g i{display:block;height:var(--t)}
+#ov{position:fixed;inset:0;pointer-events:none;z-index:5}
+#axis{position:absolute;opacity:0;transition:opacity .2s;background:var(--pane);border-radius:12px 0 0 12px;box-shadow:0 2px 12px rgba(0,0,0,.25)}
+.guides #axis{opacity:.55}.on #axis{opacity:1}
+.tk{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.tk.m{background:color-mix(in srgb,var(--acc2) 10%,transparent)}
+.tk.edge{border-top:2px solid var(--acc2)}
+.tk span{position:absolute;right:6px;top:0;font-size:10px;line-height:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.tk.y span{font-weight:600;color:var(--ink)}
+.win{position:absolute;opacity:0;transition:opacity .15s;background:var(--pane);border-radius:12px;box-shadow:0 2px 14px rgba(0,0,0,.3);overflow:hidden}
+.wi{position:absolute;left:0;right:0;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.wi span{font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
+.wi.empty span{opacity:.3}
+.wi.on{background:var(--acc2)}.wi.on span{color:var(--on);font-weight:700}
+#thumb{position:absolute;width:30px;height:46px;border-radius:23px 0 0 23px;background:var(--acc2);box-shadow:0 1px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:var(--on);font-size:12px;line-height:1}
+#grab{position:absolute;right:0;width:48px;pointer-events:auto;touch-action:none}
+#tk{position:absolute;display:flex;gap:4px;align-items:center;background:var(--pane);border-radius:18px;padding:2px 12px;box-shadow:0 4px 18px rgba(0,0,0,.3);opacity:0;transition:opacity .15s}
+.on #tk{opacity:1}
+.drum{height:108px;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);transition:opacity .15s}
+.col{transition:transform .16s ease-out}
+.col div{height:36px;line-height:36px;text-align:center;font-variant-numeric:tabular-nums;font-size:17px;transition:font-size .15s}
+#dy{width:60px}#dm{width:50px}#dd{width:38px}
+.drum.act div{font-size:25px;font-weight:700;color:var(--acc2)}
+.drum.set{opacity:.6}.drum.unset{opacity:0}
+#dots{position:absolute;display:flex;gap:6px;opacity:0;transition:opacity .15s}
+.on #dots{opacity:1}
+#dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}#dots i.a{background:var(--acc2)}
+#dots i.x{opacity:.25}
+.fab{position:fixed;z-index:6;top:calc(env(safe-area-inset-top) + 12px);height:44px;border:0;border-radius:22px;background:var(--pane);color:var(--ink);font:600 14px system-ui,sans-serif;box-shadow:0 1px 8px rgba(0,0,0,.2)}
+#tune{left:12px;padding:0 16px}
+#av{right:12px;width:44px;padding:4px;background:conic-gradient(var(--acc2) 0 72%,var(--line) 0)}
+#av span{display:flex;width:36px;height:36px;border-radius:50%;background:var(--bg);align-items:center;justify-content:center}
+#nav{position:fixed;z-index:6;left:0;right:0;bottom:0;height:calc(60px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--pane);display:flex;justify-content:space-around;align-items:center;font-size:13px;color:var(--dim)}
+#nav b{color:var(--acc2)}
+#sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;max-height:78vh;overflow-y:auto;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -6px 30px rgba(0,0,0,.35);padding:16px 16px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s;-webkit-user-select:text;user-select:text}
+#sheet.open{transform:none}
+#sheet h2{margin:0 0 4px;font-size:20px}
+#sheet p{margin:0 0 12px;color:var(--dim);font-size:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line)}
+.row label{font-size:14px}.row output{font-size:14px;font-variant-numeric:tabular-nums;color:var(--acc2)}
+.row input[type=range]{grid-column:1/-1;width:100%;height:32px;accent-color:var(--acc2)}
+.tg{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line);font-size:14px}
+.tg input{width:22px;height:22px;accent-color:var(--acc2)}
+.tg select{font-size:16px;margin-left:auto;padding:6px;border-radius:8px}
+.btns{display:flex;gap:8px;margin-top:12px}
+.btns button{flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--pane);color:var(--ink);font:600 15px system-ui,sans-serif}
+#hint{position:fixed;z-index:7;left:16px;right:72px;top:calc(env(safe-area-inset-top) + 68px);background:var(--pane);border-radius:14px;padding:10px 14px;font-size:14px;box-shadow:0 2px 12px rgba(0,0,0,.25);transition:opacity .4s}
+#probe{position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top);visibility:hidden}
+#probe2{position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden}
+@media (prefers-reduced-motion:reduce){.col,.drum,#tk,#axis,.win,#sheet{transition:none}}
+</style></head><body>
+<div id="probe"></div><div id="probe2"></div>
+<div id="tl"><div id="sp"></div></div>
+<div id="ov">
+  <div id="axis"></div>
+  <div class="win" id="w1"></div>
+  <div class="win" id="w2"></div>
+  <div id="thumb">⇕</div>
+  <div id="tk"><div class="drum" id="ry"><div class="col" id="dy"></div></div><div class="drum" id="rm"><div class="col" id="dm"></div></div><div class="drum" id="rd"><div class="col" id="dd"></div></div></div>
+  <div id="dots"><i></i><i></i><i></i></div>
+  <div id="grab"></div>
+</div>
+<button class="fab" id="tune">Tune</button>
+<button class="fab" id="av" aria-label="Profile, backup 72%"><span><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6z"/></svg></span></button>
+<div id="nav"><b>Photos</b><span>Search</span><span>Library</span></div>
+<div id="hint">Prototype with a fake library. Drag the handle on the right edge. Slide left for months, then days. Tap Tune to adjust.</div>
+<div id="sheet">
+  <h2>Tune the scrubber</h2>
+  <p>Throwaway prototype, fake library. Sizes are CSS px, which are dp on Android. Settings stay in this browser.</p>
+  <div id="sliders"></div>
+  <label class="tg"><input type="checkbox" id="skip">Only months and days that have photos</label>
+  <label class="tg"><input type="checkbox" id="haptic">Haptics (Android)</label>
+  <label class="tg"><input type="checkbox" id="guides">Show the axis when not dragging</label>
+  <label class="tg">Fake library<select id="lib"><option value="17">Since 2009</option><option value="2">Last 3 years</option></select></label>
+  <div class="btns"><button id="reset">Reset</button><button id="close">Done</button></div>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const P0={band:12,bandFrac:.42,decay:.8,minYear:14,mix:.3,laneW:56,hyst:16,winM:200,winD:240,inset:0,skip:true,haptic:true,guides:true,lib:17};
+const P=Object.assign({},P0);
+try{Object.assign(P,JSON.parse(localStorage.getItem('scrub-p')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('scrub-p',JSON.stringify(P))}catch(e){}};
+const now=new Date(),NY=now.getFullYear(),NM=now.getMonth(),ND=now.getDate();
+const dim=(y,m)=>new Date(y,m+1,0).getDate();
+const tl=$('tl'),sp=$('sp'),ov=$('ov'),axis=$('axis'),w1el=$('w1'),w2el=$('w2'),thumb=$('thumb'),grab=$('grab'),tk=$('tk'),dots=$('dots');
+const TP=64,RH=36;
+let days,months,years,monthMap,dayMap,segs=[],secs=[],T=0,B=0,tile=90,drag=null,lastKey='';
+
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function gen(){
+  const R=rng(11);days=[];
+  for(let y=NY;y>=NY-P.lib;y--){
+    const age=NY-y;
+    let p=Math.max(.05,.5-age*.025)*(.4+R()*.9);if(age>1&&R()<.15)p*=.2;
+    const trips=Array.from({length:1+Math.floor(R()*4)},()=>[Math.floor(R()*350),2+Math.floor(R()*12)]);
+    const last=y===NY?Math.round((new Date(NY,NM,ND)-new Date(y,0,1))/864e5):Math.round((new Date(y,11,31)-new Date(y,0,1))/864e5);
+    for(let k=last;k>=0;k--){
+      const dt=new Date(y,0,1+k);
+      const trip=trips.some(([s,l])=>k>=s&&k<s+l);
+      const n=trip?8+Math.floor(R()*60):R()<p?1+Math.floor(-Math.log(1-R())*5):0;
+      if(n)days.push({y,m:dt.getMonth(),d:dt.getDate(),wd:dt.getDay(),n});
+    }
+  }
+  months=[];years=[];monthMap=new Map();const ym=new Map();
+  for(const d of days){
+    const k=d.y*12+d.m;let m=monthMap.get(k);
+    if(!m){m={y:d.y,m:d.m,n:0,days:[]};monthMap.set(k,m);months.push(m);
+      let Y=ym.get(d.y);if(!Y){Y={y:d.y,n:0,months:[]};ym.set(d.y,Y);years.push(Y)}Y.months.push(m)}
+    m.n+=d.n;m.days.push(d);ym.get(d.y).n+=d.n;d.mo=m;
+  }
+  dayMap=new Map(days.map(d=>[d.y*10000+d.m*100+d.d,d]));
+  $('dy').innerHTML=years.map(Y=>`<div>${Y.y}</div>`).join('');
+  $('dm').innerHTML=MN.slice().reverse().map(m=>`<div>${m}</div>`).join('');
+  $('dd').innerHTML=Array.from({length:31},(_,i)=>`<div>${31-i}</div>`).join('');
+}
+
+function buildTimeline(){
+  tile=(innerWidth-6)/4;secs=[];let o=0;
+  for(const m of months){
+    m.off=o;secs.push({o,h:52,m});o+=52;
+    for(const d of m.days){const h=34+Math.ceil(d.n/4)*(tile+2);d.off=o;secs.push({o,h,d});o+=h}
+  }
+  sp.style.height=(o+TP+innerHeight)+'px';render(true);
+}
+function secAt(a){let lo=0,hi=secs.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(secs[mid].o+secs[mid].h<=a)lo=mid+1;else hi=mid}return lo}
+function render(force){
+  const a=tl.scrollTop-TP,i=secAt(a);let e=i;
+  while(e<secs.length&&secs[e].o<a+innerHeight+300)e++;
+  const key=i+':'+e;if(!force&&key===lastKey)return;lastKey=key;
+  let h='';
+  for(let j=i;j<e;j++){
+    const s=secs[j];
+    if(s.m){h+=`<div class="mh" style="top:${s.o+TP}px">${MN[s.m.m]} ${s.m.y}</div>`;continue}
+    const d=s.d;let t='';
+    for(let q=0;q<d.n;q++)t+=`<i style="background:hsl(${(d.m*31+d.y*17+(q%5)*9)%360} 26% ${36+((q*37+d.d*11)%26)}%)"></i>`;
+    h+=`<div class="ds" style="top:${s.o+TP}px"><b>${DOW[d.wd]} ${d.d} ${MN[d.m]} ${d.y}</b><div class="g" style="--t:${tile}px">${t}</div></div>`;
+  }
+  sp.innerHTML=h;
+}
+
+function buildAxis(){
+  T=$('probe').offsetHeight+68;B=innerHeight-$('probe2').offsetHeight-60-14;
+  const L=B-T;segs=[];let y=T;
+  const band=months.slice(0,P.band);
+  if(band.length){const mh=L*P.bandFrac/band.length;for(const m of band){segs.push({k:'m',top:y,h:mh,m,months:[m]});y+=mh}}
+  const bs=new Set(band);
+  const rest=years.map(Y=>({Y,ms:Y.months.filter(m=>!bs.has(m))})).filter(o=>o.ms.length);
+  if(rest.length){
+    const ns=rest.map(o=>o.ms.reduce((s,m)=>s+m.n,0)),maxN=Math.max(...ns);
+    const rem=B-y,minPx=Math.min(P.minYear,rem/rest.length),extra=rem-minPx*rest.length;
+    const ws=rest.map((o,i)=>Math.pow(P.decay,NY-o.Y.y)*(1-P.mix+P.mix*Math.sqrt(ns[i]/maxN)));
+    const sw=ws.reduce((a,b)=>a+b,0);
+    rest.forEach((o,i)=>{const h=minPx+extra*ws[i]/sw;segs.push({k:'y',top:y,h,Y:o.Y,months:o.ms});y+=h});
+  }else if(segs.length){const k=L/(y-T);let t=T;for(const s of segs){s.h*=k;s.top=t;t+=s.h}}
+  segs.oldestBand=band.length?band[band.length-1].y*12+band[band.length-1].m:Infinity;
+  let h='';
+  segs.forEach((s,i)=>{
+    const lab=s.k==='m'?(s.h>=12?(s.m.m===0||i===0?`${MN[s.m.m]} ’${String(s.m.y).slice(2)}`:MN[s.m.m]):''):(s.h>=11?s.Y.y:'');
+    h+=`<div class="tk ${s.k}${s.k==='y'&&i&&segs[i-1].k==='m'?' edge':''}" style="top:${s.top-T}px;height:${s.h}px"><span>${lab}</span></div>`;
+  });
+  axis.innerHTML=h;
+  axis.style.cssText=`top:${T}px;height:${B-T}px;right:${P.inset}px;width:${P.laneW}px`;
+  grab.style.cssText=`top:${T-24}px;height:${B-T+48}px;width:${Math.max(48,P.inset+40)}px`;
+  thumb.style.right=P.inset+'px';
+  ov.classList.toggle('guides',P.guides);
+  placeThumb(restY());
+}
+function segAt(y){for(const s of segs)if(y<s.top+s.h)return s;return segs[segs.length-1]}
+function restY(){
+  if(!secs.length||!segs.length)return T;
+  const s=secs[secAt(tl.scrollTop)],d=s.d||s.m.days[0],mo=d.mo;
+  const seg=segs.find(q=>q.months.includes(mo));if(!seg)return T;
+  const fd=s.m?0:(dim(d.y,d.m)-d.d)/dim(d.y,d.m);
+  const f=seg.k==='m'?fd:(seg.months.indexOf(mo)+fd)/seg.months.length;
+  return seg.top+f*seg.h;
+}
+function placeThumb(y){thumb.style.top=(y-23)+'px'}
+
+function dayItems(y,m){
+  const mo=monthMap.get(y*12+m);
+  if(P.skip)return mo?mo.days.map(d=>({y,m,d:d.d,ref:d})):[];
+  const n=y===NY&&m===NM?ND:dim(y,m),a=[];
+  for(let d=n;d>=1;d--)a.push({y,m,d,ref:dayMap.get(y*10000+m*100+d)||null});
+  return a;
+}
+function monthItems(s){
+  if(P.skip)return s.months.map(m=>({y:m.y,m:m.m,ref:m}));
+  const y=s.Y.y,a=[];
+  for(let m=11;m>=0;m--){if(y*12+m>=segs.oldestBand||(y===NY&&m>NM))continue;a.push({y,m,ref:monthMap.get(y*12+m)||null})}
+  return a;
+}
+function mk(items,H,y,f,kind,L){
+  H=Math.min(H,B-T);const top=Math.max(T,Math.min(B-H,y-f*H)),w={items,H,top,kind};
+  const el=L===1?w1el:w2el,sl=H/Math.max(1,items.length),ev=Math.ceil(12/sl);
+  el.style.cssText=`top:${top}px;height:${H}px;right:${P.inset+L*P.laneW+4}px;width:${P.laneW-8}px;opacity:1`;
+  el.innerHTML=items.map((it,i)=>`<div class="wi${it.ref?'':' empty'}" style="top:${i*sl}px;height:${sl}px"><span>${i%ev===0||sl>=12?(kind==='d'?it.d:MN[it.m]):''}</span></div>`).join('');
+  el._on=null;return w;
+}
+const winIdx=(w,y)=>Math.max(0,Math.min(w.items.length-1,Math.floor((y-w.top)/w.H*w.items.length)));
+function mark(el,i){el._on?.classList.remove('on');el._on=el.children[i];el._on?.classList.add('on')}
+function nearest(items,i){if(items[i]?.ref)return items[i].ref;for(let k=1;k<items.length;k++){if(items[i+k]?.ref)return items[i+k].ref;if(items[i-k]?.ref)return items[i-k].ref}return null}
+function buzz(ms){if(P.haptic&&navigator.vibrate)try{navigator.vibrate(ms)}catch(e){}}
+
+function enter(L,y){
+  const D=drag;
+  if(L===1){
+    const s=D.seg,f=(y-s.top)/s.h,kind=s.k==='m'?'d':'m';
+    D.w1=mk(kind==='d'?dayItems(s.m.y,s.m.m):monthItems(s),kind==='d'?P.winD:P.winM,y,f,kind,1);
+  }else{
+    const w=D.w1,i=winIdx(w,y),sl=w.H/w.items.length,it=w.items[i];
+    D.w2=mk(dayItems(it.y,it.m),P.winD,y,(y-w.top-i*sl)/sl,'d',2);
+  }
+}
+function setTicker(sel){
+  const yi=Math.max(0,years.findIndex(Y=>Y.y===sel.y));
+  $('dy').style.transform=`translateY(${(1-yi)*RH}px)`;
+  if(sel.m!=null)$('dm').style.transform=`translateY(${(1-(11-sel.m))*RH}px)`;
+  if(sel.d!=null)$('dd').style.transform=`translateY(${(1-(31-sel.d))*RH}px)`;
+  const g=sel.g;
+  $('ry').className='drum '+(g==='y'?'act':'set');
+  $('rm').className='drum '+(g==='m'?'act':g==='d'?'set':'unset');
+  $('rd').className='drum '+(g==='d'?'act':'unset');
+}
+function update(x,y0){
+  const D=drag,y=Math.max(T,Math.min(B-.01,y0)),dist=innerWidth-x-P.inset;
+  if(D.lane===0)D.seg=segAt(y);
+  const maxL=D.seg.k==='m'?1:2;let L=D.lane;
+  if(L<maxL&&dist>(L+1)*P.laneW+P.hyst&&(L===0||D.w1.items.length)){L++;enter(L,y)}
+  else if(L>0&&dist<L*P.laneW-P.hyst){L--;
+    if(L<2){D.w2=null;w2el.style.opacity=0}
+    if(L<1){D.w1=null;w1el.style.opacity=0;D.seg=segAt(y)}}
+  if(L!==D.lane){D.lane=L;buzz(20)}
+  let sel,tgt=null;
+  if(L===0){
+    const s=D.seg;D.ty=y;
+    if(s.k==='m'){sel={y:s.m.y,m:s.m.m,g:'m'};tgt=s.m.off}else{sel={y:s.Y.y,g:'y'};tgt=s.months[0].off}
+  }else{
+    const w=L===1?D.w1:D.w2,i=winIdx(w,y),it=w.items[i],r=nearest(w.items,i);
+    mark(L===1?w1el:w2el,i);
+    sel={y:it.y,m:it.m,d:it.d,g:w.kind};
+    if(r)tgt=w.kind==='d'?(r===r.mo.days[0]?r.mo.off:r.off):r.off;
+  }
+  const key=[sel.g,sel.y,sel.m,sel.d,L].join();
+  if(key!==D.key){if(D.key)buzz(5);D.key=key;setTicker(sel);if(tgt!=null)tl.scrollTop=tgt}
+  [...dots.children].forEach((e,i)=>e.className=i===L?'a':i>maxL?'x':'');
+  const tw=tk.offsetWidth,right=Math.min(innerWidth-tw-8,innerWidth-x+44);
+  tk.style.right=right+'px';tk.style.top=Math.max(T-40,Math.min(B-74,y-55))+'px';
+  dots.style.right=(right+tw/2-13)+'px';dots.style.top=Math.max(T-40,Math.min(B-74,y-55))+116+'px';
+  placeThumb(D.ty);
+}
+grab.addEventListener('pointerdown',e=>{
+  e.preventDefault();grab.setPointerCapture(e.pointerId);
+  drag={lane:0,ty:e.clientY};ov.classList.add('on');$('hint').style.opacity=0;update(e.clientX,e.clientY);
+});
+grab.addEventListener('pointermove',e=>{if(drag)update(e.clientX,e.clientY)});
+const end=()=>{if(!drag)return;drag=null;ov.classList.remove('on');w1el.style.opacity=0;w2el.style.opacity=0;placeThumb(restY())};
+grab.addEventListener('pointerup',end);grab.addEventListener('pointercancel',end);
+let raf=0;tl.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render();if(!drag)placeThumb(restY())})},{passive:true});
+
+const SL=[
+  ['band','Recent months band',0,36,1,v=>v+' months'],
+  ['bandFrac','Band share of height',.1,.8,.01,v=>Math.round(v*100)+'%'],
+  ['decay','Year size kept per year of age',.5,1,.01,v=>'×'+(+v).toFixed(2)],
+  ['minYear','Smallest year',4,40,1,v=>v+'px'],
+  ['mix','Photo count weight',0,1,.05,v=>Math.round(v*100)+'%'],
+  ['laneW','Lane width',32,100,2,v=>v+'px'],
+  ['hyst','Lane hysteresis',0,40,1,v=>v+'px'],
+  ['winM','Months window height',100,420,10,v=>v+'px'],
+  ['winD','Days window height',100,520,10,v=>v+'px'],
+  ['inset','Gap from screen edge',0,40,2,v=>v+'px']];
+function drawSheet(){
+  $('sliders').innerHTML=SL.map(([k,l,a,b,s,f])=>`<div class="row"><label for="s-${k}">${l}</label><output id="o-${k}">${f(P[k])}</output><input type="range" id="s-${k}" min="${a}" max="${b}" step="${s}" value="${P[k]}"></div>`).join('');
+  for(const k of ['skip','haptic','guides'])$(k).checked=P[k];
+  $('lib').value=String(P.lib);
+}
+$('sliders').addEventListener('input',e=>{
+  const k=e.target.id.slice(2),row=SL.find(r=>r[0]===k);if(!row)return;
+  P[k]=+e.target.value;$('o-'+k).textContent=row[5](P[k]);save();buildAxis();
+});
+for(const k of ['skip','haptic','guides'])$(k).addEventListener('change',e=>{P[k]=e.target.checked;save();buildAxis()});
+$('lib').addEventListener('change',e=>{P.lib=+e.target.value;save();gen();buildTimeline();tl.scrollTop=0;buildAxis()});
+$('tune').addEventListener('click',()=>{$('sheet').classList.add('open');$('hint').style.opacity=0});
+$('close').addEventListener('click',()=>$('sheet').classList.remove('open'));
+$('reset').addEventListener('click',()=>{Object.assign(P,P0);save();drawSheet();gen();buildTimeline();buildAxis()});
+addEventListener('resize',()=>{buildTimeline();buildAxis()});
+setTimeout(()=>$('hint').style.opacity=0,7000);
+
+gen();buildTimeline();drawSheet();buildAxis();
+}
+</script>
+</body></html>
