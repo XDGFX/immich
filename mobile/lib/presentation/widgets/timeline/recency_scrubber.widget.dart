@@ -319,6 +319,12 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   }
 }
 
+final Map<String, DateFormat> _formats = {};
+
+DateFormat _monthName(String locale) => _formats['MMMM/$locale'] ??= DateFormat.MMMM(locale);
+
+DateFormat _dayName(String locale) => _formats['E d/$locale'] ??= DateFormat('E d', locale);
+
 /// Each period's children as ticker labels, made once per period rather than on every move of the finger
 final Expando<List<String>> _childLabels = Expando('scrub child labels');
 
@@ -376,7 +382,7 @@ class _TickerLayer extends StatelessWidget {
                         ? null
                         : _Drum(
                             key: ObjectKey(year),
-                            labels: _labelsOf(year!, (period) => DateFormat.MMMM(locale).format(period.date)),
+                            labels: _labelsOf(year!, (period) => _monthName(locale).format(period.date)),
                             index: monthIndex,
                             isPicked: level == ScrubLevel.month,
                           ),
@@ -386,7 +392,7 @@ class _TickerLayer extends StatelessWidget {
                         ? null
                         : _Drum(
                             key: ObjectKey(month),
-                            labels: _labelsOf(month!, (period) => DateFormat('E d', locale).format(period.date)),
+                            labels: _labelsOf(month!, (period) => _dayName(locale).format(period.date)),
                             index: dayIndex,
                             isPicked: true,
                           ),
@@ -488,28 +494,38 @@ class _Drum extends StatelessWidget {
     );
   }
 
+  /// Laid out once at the picked size and scaled while painting, so easing between picked and not lays out no text
   Widget _frame(TextStyle base, double emphasis, double position) {
-    final fontSize = _kAroundFontSize + (_kPickedFontSize - _kAroundFontSize) * emphasis;
     final style = base.copyWith(
-      fontSize: fontSize,
+      fontSize: _kPickedFontSize,
       height: 1.0,
-      fontWeight: emphasis > 0.5 ? FontWeight.w700 : FontWeight.w600,
+      fontWeight: FontWeight.w700,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final scale = _kAroundFontSize / _kPickedFontSize + (1 - _kAroundFontSize / _kPickedFontSize) * emphasis;
     final strength = 0.75 + 0.25 * emphasis;
-    final rowExtent = fontSize * 1.3;
+    const rowExtent = _kPickedFontSize * 1.3;
     final first = math.max(0, position.floor() - _kNeighbours);
     final last = math.min(labels.length - 1, position.ceil() + _kNeighbours);
     final widest = labels.reduce((a, b) => b.length > a.length ? b : a);
 
-    return SizedBox(
-      height: rowExtent * (2 * _kNeighbours + 1),
-      child: Stack(
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      widthFactor: scale,
+      heightFactor: scale,
+      child: Transform.scale(
+        scale: scale,
         alignment: AlignmentDirectional.centerEnd,
-        children: [
-          Text(widest, style: style.copyWith(color: Colors.transparent), maxLines: 1),
-          for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent, style, strength),
-        ],
+        child: SizedBox(
+          height: rowExtent * (2 * _kNeighbours + 1),
+          child: Stack(
+            alignment: AlignmentDirectional.centerEnd,
+            children: [
+              Text(widest, style: style.copyWith(color: Colors.transparent), maxLines: 1),
+              for (var i = first; i <= last; i++) _row(labels[i], i - position, rowExtent, style, strength),
+            ],
+          ),
+        ),
       ),
     );
   }
