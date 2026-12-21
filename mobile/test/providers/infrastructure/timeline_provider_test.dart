@@ -6,6 +6,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/services/timeline_snapshot.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
@@ -33,12 +34,21 @@ void main() {
     final main = _service();
     final factory = _MockTimelineFactory();
     when(() => factory.pending(any())).thenReturn(pending);
-    when(() => factory.main(any())).thenReturn(main);
+    when(
+      () => factory.main(
+        any(),
+        snapshots: any(named: 'snapshots'),
+        snapshotKey: any(named: 'snapshotKey'),
+      ),
+    ).thenReturn(main);
 
     final container = ProviderContainer(
       overrides: [
         timelineUsersProvider.overrideWith((ref) => users.stream),
         timelineFactoryProvider.overrideWithValue(factory),
+        timelineSnapshotServiceProvider.overrideWithValue(
+          TimelineSnapshotService(read: () async => null, write: (_) async {}),
+        ),
         personalSettingsProvider.overrideWithValue(const PersonalSettings()),
       ],
     );
@@ -46,13 +56,25 @@ void main() {
     container.listen(timelineServiceProvider, (_, _) {});
 
     expect(container.read(timelineServiceProvider), same(pending));
-    verifyNever(() => factory.main(any()));
+    verifyNever(
+      () => factory.main(
+        any(),
+        snapshots: any(named: 'snapshots'),
+        snapshotKey: any(named: 'snapshotKey'),
+      ),
+    );
 
     users.add(['partner', 'me']);
     await container.read(timelineUsersProvider.future);
 
     expect(container.read(timelineServiceProvider), same(main));
-    verify(() => factory.main(['partner', 'me'])).called(1);
+    verify(
+      () => factory.main(
+        ['partner', 'me'],
+        snapshots: any(named: 'snapshots'),
+        snapshotKey: any(named: 'snapshotKey'),
+      ),
+    ).called(1);
   });
 
   test('a pending timeline never reports buckets, so it shows as loading', () async {

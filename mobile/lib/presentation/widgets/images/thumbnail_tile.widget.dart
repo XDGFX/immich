@@ -15,6 +15,7 @@ import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart'
 import 'package:immich_mobile/providers/backup/asset_upload_progress.provider.dart';
 import 'package:immich_mobile/providers/export_arrival.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 
 class ThumbnailTile extends ConsumerStatefulWidget {
@@ -45,6 +46,7 @@ class ThumbnailTile extends ConsumerStatefulWidget {
 
 class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProviderStateMixin {
   bool _hideIndicators = false;
+  bool? _settlesIn;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +124,11 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
         ],
       ),
     );
-    return isArriving ? ArrivalSettle(id: localId, child: tile) : tile;
+    if (isArriving) {
+      return ArrivalSettle(id: localId, child: tile);
+    }
+    final settlesIn = _settlesIn ??= asset != null && ref.read(timelineSnapshotServiceProvider).isArrival(asset);
+    return settlesIn ? SettleIn(child: tile) : tile;
   }
 
   Color get _selectionColor {
