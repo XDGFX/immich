@@ -1,4 +1,6 @@
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/data/db/main/table/remote/stack.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
@@ -18,6 +20,7 @@ const _export = '$_shot.RAW-02.ORIGINAL.jpg';
 
 void main() {
   late MediumRepositoryContext ctx;
+  late _SelectRecorder selects;
   late TimelineRepository sut;
   late String userId;
   late String cameraId;
@@ -28,7 +31,8 @@ void main() {
   });
 
   setUp(() async {
-    ctx = MediumRepositoryContext();
+    selects = _SelectRecorder();
+    ctx = MediumRepositoryContext(interceptor: selects);
     sut = TimelineRepository(ctx.db);
     userId = (await ctx.newUser()).id;
     cameraId = (await ctx.newLocalAlbum(name: 'Camera', backupSelection: .selected)).id;
@@ -281,6 +285,29 @@ void main() {
       expect(timer.elapsed, lessThan(const Duration(seconds: 1)));
     });
 
+    test('finds each tile\'s shot files through an index, in a library of mostly unhashed phone files', () async {
+      final settings = await PersonalSettingsRepository.ensureInitialized(ctx.db);
+      await settings.write(PersonalSetting.stackRawWithJpg, true);
+      await settings.write(PersonalSetting.stackLightroomExports, true);
+      await onPhone(_jpg, checksum: 'jpg');
+      final notBackedUp = (await ctx.newLocalAlbum(name: 'Downloads', backupSelection: .none)).id;
+      for (var i = 0; i < 100; i++) {
+        await onPhone('IMG_$i.jpg', albumId: notBackedUp);
+      }
+      await ctx.db.customStatement('ANALYZE');
+      selects.recorded.clear();
+
+      final query = sut.main([userId], .day);
+      await query.bucketSource().first;
+      await query.assetSource(0, 100);
+      final timelineSelects = selects.recorded.where((select) => select.sql.contains('local_asset_entity')).toList();
+
+      expect(timelineSelects, hasLength(2));
+      for (final select in timelineSelects) {
+        expect(await _correlatedScans(ctx.db, select), isEmpty, reason: select.sql);
+      }
+    });
+
     test('keeps its own tile beside the shot when stacking exports is off', () async {
       await (await PersonalSettingsRepository.ensureInitialized(
         ctx.db,
@@ -296,3 +323,37 @@ void main() {
 }
 
 String _id(BaseAsset asset) => asset is RemoteAsset ? asset.id : asset.localId!;
+
+typedef _Select = ({String sql, List<Object?> args});
+
+class _SelectRecorder extends QueryInterceptor {
+  final recorded = <_Select>[];
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(QueryExecutor executor, String statement, List<Object?> args) {
+    recorded.add((sql: statement, args: args));
+    return super.runSelect(executor, statement, args);
+  }
+}
+
+/// The full-table scans SQLite plans inside a per-row subquery: each one reads the whole table once for every row.
+Future<List<String>> _correlatedScans(Drift db, _Select select) async {
+  final plan = await db.executor.runSelect('EXPLAIN QUERY PLAN ${select.sql}', select.args);
+  final steps = {
+    for (final row in plan) row['id']! as int: (parent: row['parent']! as int, detail: row['detail']! as String),
+  };
+  bool insideCorrelatedSubquery(int id) {
+    for (var parent = steps[id]?.parent; parent != null && parent != 0; parent = steps[parent]?.parent) {
+      if (steps[parent]?.detail.startsWith('CORRELATED') ?? false) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return [
+    for (final MapEntry(key: id, value: step) in steps.entries)
+      if (step.detail.startsWith('SCAN ') && step.detail != 'SCAN CONSTANT ROW' && insideCorrelatedSubquery(id))
+        step.detail,
+  ];
+}

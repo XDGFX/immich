@@ -142,7 +142,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 			instr(tile.name, '.RAW-') > 1
 			AND NOT EXISTS (
 				SELECT 1 FROM local_asset_entity own
-				WHERE (own.id = tile.local_id OR own.checksum = tile.checksum) AND own.software <> ''
+				WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND own.software <> ''
 			)
 			AND EXISTS (
 				SELECT 1 FROM local_asset_entity e
@@ -172,7 +172,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 		)
 		OR EXISTS (
 			SELECT 1 FROM local_asset_entity own, local_asset_entity e
-			WHERE (own.id = tile.local_id OR own.checksum = tile.checksum)
+			WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum)
 			AND own.software GLOB 'Adobe Lightroom*'
 			AND e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
 			AND e.id <> own.id
@@ -191,7 +191,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 		:stack_exports
 		AND EXISTS (
 			SELECT 1 FROM local_asset_entity own
-			WHERE (own.id = tile.local_id OR own.checksum = tile.checksum) AND own.software GLOB 'Adobe Lightroom*'
+			WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND own.software GLOB 'Adobe Lightroom*'
 		)
 		AND strftime('%s', tile.created_at) IN (
 			SELECT strftime('%s', c.created_at) FROM local_asset_entity c WHERE c.name GLOB :shot || '.RAW-*'
@@ -309,7 +309,7 @@ WHERE NOT (( -- as in mergedAsset
 			instr(tile.name, '.RAW-') > 1
 			AND NOT EXISTS (
 				SELECT 1 FROM local_asset_entity own
-				WHERE (own.id = tile.local_id OR own.checksum = tile.checksum) AND own.software <> ''
+				WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND own.software <> ''
 			)
 			AND EXISTS (
 				SELECT 1 FROM local_asset_entity e
@@ -339,7 +339,7 @@ WHERE NOT (( -- as in mergedAsset
 		)
 		OR EXISTS (
 			SELECT 1 FROM local_asset_entity own, local_asset_entity e
-			WHERE (own.id = tile.local_id OR own.checksum = tile.checksum)
+			WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum)
 			AND own.software GLOB 'Adobe Lightroom*'
 			AND e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
 			AND e.id <> own.id
