@@ -123,6 +123,32 @@ void main() {
     expect((await byId(person.id))?.name, 'Old');
   });
 
+  test('merge keeps the first person and removes those the server merged into them', () async {
+    final user = await ctx.newUser();
+    final kept = await ctx.newPerson(ownerId: user.id, name: 'Alex');
+    final merged = await ctx.newPerson(ownerId: user.id, name: 'Alex');
+    final refused = await ctx.newPerson(ownerId: user.id);
+    when(() => api.merge([kept.id, merged.id, refused.id])).thenAnswer((_) async => [merged.id]);
+
+    final count = await container.read(Store.people).merge(kept.id, [merged.id, refused.id]);
+
+    expect(count, 1);
+    expect(await byId(kept.id), isNotNull);
+    expect(await byId(merged.id), isNull);
+    expect(await byId(refused.id), isNotNull);
+  });
+
+  test('merge leaves the DB untouched when the server rejects', () async {
+    final user = await ctx.newUser();
+    final kept = await ctx.newPerson(ownerId: user.id);
+    final other = await ctx.newPerson(ownerId: user.id);
+    when(() => api.merge(any())).thenThrow(Exception('rejected'));
+
+    await expectLater(container.read(Store.people).merge(kept.id, [other.id]), throwsException);
+
+    expect(await byId(other.id), isNotNull);
+  });
+
   test('updateBirthday pushes to the server, then saves locally', () async {
     final user = await ctx.newUser();
     final person = await ctx.newPerson(ownerId: user.id);
@@ -136,5 +162,19 @@ void main() {
 
     verify(() => api.update(person.id, birthday: birthday)).called(1);
     expect((await byId(person.id))?.birthDate, birthday);
+  });
+
+  test('updateFeaturePhoto asks the server to use a face from the given asset', () async {
+    final user = await ctx.newUser();
+    final person = await ctx.newPerson(ownerId: user.id);
+    final asset = await ctx.newRemoteAsset(ownerId: user.id);
+
+    when(
+      () => api.update(person.id, featureFaceAssetId: asset.id),
+    ).thenAnswer((_) async => Person(id: person.id, name: person.name));
+
+    await container.read(Store.people).updateFeaturePhoto(person.id, asset.id);
+
+    verify(() => api.update(person.id, featureFaceAssetId: asset.id)).called(1);
   });
 }

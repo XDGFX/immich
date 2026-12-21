@@ -4,10 +4,8 @@ import 'package:immich_mobile/domain/utils/photo_name.dart';
 const stackLabelRaw = 'RAW';
 const stackLabelEdit = 'EDIT';
 
-// Lightroom names a repeat export of one RAW "… (1).jpg", "… (2).jpg" and so on.
-final _repeatExport = RegExp(r' \((\d+)\)\.[^.]+$');
-
-int _exportNumber(String name) => int.tryParse(_repeatExport.firstMatch(name)?.group(1) ?? '') ?? 0;
+/// A file of a stack: [exportedAt] is when Lightroom saved it, null for a file Lightroom did not export.
+typedef StackFile = ({String name, DateTime? exportedAt});
 
 String _format(String name) {
   final dot = name.lastIndexOf('.');
@@ -15,33 +13,29 @@ String _format(String name) {
   return extension == 'JPEG' ? 'JPG' : extension;
 }
 
-/// What each file of a stack is, in the order of [names]: [stackLabelRaw], [stackLabelEdit] for a Lightroom export
-/// of the stack's RAW, with its place from the second export on, and otherwise the file's format.
-List<String> stackLabels(List<String> names) {
-  final kinds = names.map(classifyPhotoName).toList(growable: false);
-  final hasRaw = kinds.any((kind) => kind.isRaw);
+/// What each of [files] is, in their order: [stackLabelRaw], [stackLabelEdit] for a Lightroom export, numbered from
+/// the second export Lightroom saved, and otherwise the file's format.
+List<String> stackLabels(List<StackFile> files) {
   final exports = [
-    for (final (index, kind) in kinds.indexed)
-      if (hasRaw && kind.isLightroomExport) index,
+    for (final (index, file) in files.indexed)
+      if (file.exportedAt != null) index,
   ];
   exports.sort((a, b) {
-    final byNumber = _exportNumber(names[a]).compareTo(_exportNumber(names[b]));
-    return byNumber != 0 ? byNumber : a.compareTo(b);
+    final bySavedTime = files[a].exportedAt!.compareTo(files[b].exportedAt!);
+    return bySavedTime != 0 ? bySavedTime : a.compareTo(b);
   });
 
   return [
-    for (final (index, name) in names.indexed)
-      if (kinds[index].isRaw)
-        stackLabelRaw
-      else
-        switch (exports.indexOf(index)) {
-          -1 => _format(name),
-          0 => stackLabelEdit,
-          final place => '$stackLabelEdit ${place + 1}',
-        },
+    for (final (index, file) in files.indexed)
+      switch (exports.indexOf(index)) {
+        -1 when classifyPhotoName(file.name).isRaw => stackLabelRaw,
+        -1 => _format(file.name),
+        0 => stackLabelEdit,
+        final place => '$stackLabelEdit ${place + 1}',
+      },
   ];
 }
 
-/// The labels the viewer's stack strip shows for [names]: none while [PersonalSetting.stackStripLabels] is off.
-List<String> stackStripLabels(List<String> names, PersonalSettings settings) =>
-    settings[.stackStripLabels] ? stackLabels(names) : List.filled(names.length, '');
+/// The labels the viewer's stack strip shows for [files]: none while [PersonalSetting.stackStripLabels] is off.
+List<String> stackStripLabels(List<StackFile> files, PersonalSettings settings) =>
+    settings[.stackStripLabels] ? stackLabels(files) : List.filled(files.length, '');

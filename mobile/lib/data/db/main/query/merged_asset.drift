@@ -31,7 +31,8 @@ SELECT
 	rae.is_edited,
 	0 as playback_style,
 	rae.uploaded_at,
-	rae.group_date
+	rae.group_date,
+	(SELECT lae.software FROM local_asset_entity lae WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1) as software
 FROM
 	remote_asset_entity rae
 LEFT JOIN
@@ -72,7 +73,8 @@ SELECT
 	0 as is_edited,
 	lae.playback_style,
 	NULL as uploaded_at,
-	lae.group_date as group_date
+	lae.group_date as group_date,
+	lae.software
 FROM
 	local_asset_entity lae
 WHERE NOT EXISTS (

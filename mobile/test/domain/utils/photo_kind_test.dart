@@ -4,23 +4,23 @@ import 'package:immich_mobile/domain/utils/photo_kind.dart';
 const _shot = 'PXL_20250101_120000000';
 const _cover = '$_shot.RAW-01.COVER.jpg';
 const _raw = '$_shot.RAW-02.ORIGINAL.dng';
-const _export = '$_shot.RAW-02.ORIGINAL.jpg';
+const _exportName = '$_shot.RAW-02.ORIGINAL.jpg';
 
 PhotoKind _kind(
   String name, {
   bool isVideo = false,
   bool isMotionPhoto = false,
-  bool isFavorite = false,
   bool isEdited = false,
-  List<String> stackNames = const [],
+  bool isLightroomExport = false,
+  int stackSize = 0,
   int stackIndex = -1,
 }) => photoKind(
   name,
   isVideo: isVideo,
   isMotionPhoto: isMotionPhoto,
-  isFavorite: isFavorite,
   isEdited: isEdited,
-  stackNames: stackNames,
+  isLightroomExport: isLightroomExport,
+  stackSize: stackSize,
   stackIndex: stackIndex,
 );
 
@@ -64,11 +64,12 @@ void main() {
       expect(_kind('$_shot.jpg').traits, isEmpty);
     });
 
-    test("a Lightroom export is edited when it is a favourite or stacked on its RAW, and not otherwise", () {
-      expect(_kind(_export, isFavorite: true).traits, [PhotoTrait.edited]);
-      expect(_kind(_export, stackNames: [_cover, _raw, _export], stackIndex: 2).traits, [PhotoTrait.edited]);
-      expect(_kind(_export).traits, isEmpty);
-      expect(_kind(_export, stackNames: [_cover, _export], stackIndex: 1).traits, isEmpty);
+    test('a Lightroom export is edited, whatever its name', () {
+      expect(_kind('P1000123.jpg', isLightroomExport: true).traits, [PhotoTrait.edited]);
+    });
+
+    test("a file named as Lightroom names its exports is not edited when Lightroom did not write it", () {
+      expect(_kind(_exportName, stackSize: 3, stackIndex: 2).traits, isEmpty);
     });
 
     test("a photo edited in Immich's editor is edited", () {
@@ -87,28 +88,25 @@ void main() {
     });
 
     test('traits come in the order of PhotoTrait', () {
-      final kind = _kind('$_shot.NIGHT.RAW-02.ORIGINAL.jpg', isFavorite: true, isMotionPhoto: true);
+      final kind = _kind('$_shot.NIGHT.RAW-02.ORIGINAL.jpg', isLightroomExport: true, isMotionPhoto: true);
       expect(kind.traits, [PhotoTrait.edited, PhotoTrait.motion, PhotoTrait.night]);
     });
   });
 
   group('stack place', () {
     test('is the place counted from one, and the stack size', () {
-      expect(_kind(_raw, stackNames: [_cover, _raw, _export], stackIndex: 1).stackPlace, (place: 2, count: 3));
+      expect(_kind(_raw, stackSize: 3, stackIndex: 1).stackPlace, (place: 2, count: 3));
     });
 
     test('is absent outside a stack, alone in one, or off its end', () {
       expect(_kind(_raw).stackPlace, isNull);
-      expect(_kind(_raw, stackNames: [_raw], stackIndex: 0).stackPlace, isNull);
-      expect(_kind(_raw, stackNames: [_cover, _raw], stackIndex: -1).stackPlace, isNull);
-      expect(_kind(_raw, stackNames: [_cover, _raw], stackIndex: 2).stackPlace, isNull);
+      expect(_kind(_raw, stackSize: 1, stackIndex: 0).stackPlace, isNull);
+      expect(_kind(_raw, stackSize: 2, stackIndex: -1).stackPlace, isNull);
+      expect(_kind(_raw, stackSize: 2, stackIndex: 2).stackPlace, isNull);
     });
 
     test('is kept for a video in a stack', () {
-      expect(_kind('clip.mp4', isVideo: true, stackNames: [_cover, 'clip.mp4'], stackIndex: 1).stackPlace, (
-        place: 2,
-        count: 2,
-      ));
+      expect(_kind('clip.mp4', isVideo: true, stackSize: 2, stackIndex: 1).stackPlace, (place: 2, count: 2));
     });
   });
 }

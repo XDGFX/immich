@@ -12,6 +12,12 @@ app or the server. The nightly `immich-stack` job in the hailey repo is due to m
 Behaviour that suits Cal but not every user, such as hearting or stacking Lightroom exports, sits
 behind a personal setting in the app (`PersonalSetting`).
 
+An edit, such as a Lightroom export, is recognised by what wrote the file (`software`, from EXIF
+Software or XMP CreatorTool; see `made_by.dart`), never by its file name. Exports of shots from any
+camera must work, not only the Pixel's `….RAW-02.ORIGINAL.jpg`. A server asset's `software` comes
+from its phone copy, matched by checksum. Cal has corrected this several times: never add or reuse
+a name pattern for edit status.
+
 ## Nothing private in git
 
 The repo is public. No commit, on any branch, holds:
@@ -28,6 +34,10 @@ Fixtures from the library live outside git, and the repo holds a manifest of pat
 
 - Mobile: `mobile/docker-build/build.sh check` (analyse, format, unit tests). Build and run the app
   through `build.sh` too; see `mobile/docker-build/README.md`. One Docker build at a time on the Mac.
+- To try a change on Cal's phone, build `build.sh apk release` and `build.sh adb install -r` it over
+  `app.alextran.immich.personal`, the app he uses, and say which branch it now runs. Never install the
+  debug build (`app.alextran.immich.debug`) or use `build.sh run` on his phone: he doesn't use it, so
+  checking a change there shows him nothing.
 - Server: `pnpm --dir server run check:code` and `pnpm --dir server test --run`, when it changes.
 - Web: `pnpm --dir web run check:code` and `pnpm --dir web test --run`, when it changes.
 

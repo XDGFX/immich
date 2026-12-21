@@ -79,7 +79,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     final settings = PersonalSettingsRepository.current;
     final stackExports = settings[PersonalSetting.stackLightroomExports];
 
-    final isExport = stackExports && (await _lightroomSavedTimes([tile]))[tile] != null;
+    final isExport = stackExports && (await lightroomSavedTimes([tile]))[tile] != null;
     final shot = isExport ? await _shotTakenWith(userIds, tile.createdAt) : shotKey(tile.name);
     if (shot == null && !isExport) {
       return const [];
@@ -96,7 +96,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         for (final asset in await _takenInSecondOf(userIds, tile.createdAt))
           if (!shotTiles.any(asset.refersToSameAsset)) asset,
     ];
-    final savedTimes = stackExports ? await _lightroomSavedTimes(tiles) : const <BaseAsset, DateTime>{};
+    final savedTimes = stackExports ? await lightroomSavedTimes(tiles) : const <BaseAsset, DateTime>{};
     final exports = tiles.where(savedTimes.containsKey).sortedBy((asset) => savedTimes[asset]!).reversed.toList();
     final cameraFiles = tiles
         .where(
@@ -123,7 +123,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
   }
 
   /// When Lightroom saved each of [assets] that its phone copy says Lightroom wrote, other than its RAW copies.
-  Future<Map<BaseAsset, DateTime>> _lightroomSavedTimes(List<BaseAsset> assets) async {
+  Future<Map<BaseAsset, DateTime>> lightroomSavedTimes(List<BaseAsset> assets) async {
     final localIds = assets.map((asset) => asset.localId).nonNulls.toSet();
     final checksums = assets.map((asset) => asset.checksum).nonNulls.toSet();
     if (localIds.isEmpty && checksums.isEmpty) {
@@ -248,6 +248,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
                   livePhotoVideoId: row.livePhotoVideoId,
                   stackId: row.stackId,
                   isEdited: row.isEdited,
+                  software: row.software,
                 )
               : LocalAsset(
                   id: row.localId!,
@@ -268,6 +269,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
                   longitude: row.longitude,
                   adjustmentTime: row.adjustmentTime,
                   isEdited: row.isEdited,
+                  software: row.software,
                 ),
         )
         .get();
