@@ -9,6 +9,7 @@ import 'package:immich_mobile/presentation/actions/edit_asset.action.dart';
 import 'package:immich_mobile/presentation/actions/edit_in_lightroom.action.dart';
 import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/presentation/actions/make_top_photo.action.dart';
+import 'package:immich_mobile/presentation/actions/open_darkroom.action.dart';
 import 'package:immich_mobile/presentation/actions/set_feature_photo.action.dart';
 import 'package:immich_mobile/providers/infrastructure/current_person.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
@@ -23,6 +24,7 @@ ActionBuilder viewerEditSlotAction(PersonalSettings settings) =>
 /// The personal build's overflow entries, listed apart from the stock ones in action_button.utils.dart.
 List<ActionBuilder> viewerMenuExtraActions(PersonalSettings settings, {Person? currentPerson}) => [
   if (settings[.editInLightroom]) const EditAssetAction(source: .viewer),
+  if (settings[.darkroom]) const OpenDarkroomAction(source: .viewer),
   const MakeTopPhotoAction(source: .viewer),
   if (currentPerson != null) SetFeaturePhotoAction(source: .viewer, personId: currentPerson.id),
   const DeleteWholeShotAction(source: .viewer),

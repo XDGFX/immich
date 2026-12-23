@@ -15,6 +15,9 @@ import 'package:immich_mobile/data/db/main/table/app/settings.dart';
 import 'package:immich_mobile/data/db/main/table/app/store.dart';
 import 'package:immich_mobile/data/db/main/table/asset/edit.dart';
 import 'package:immich_mobile/data/db/main/table/asset/ocr.dart';
+import 'package:immich_mobile/data/db/main/table/darkroom/member.dart';
+import 'package:immich_mobile/data/db/main/table/darkroom/sent.dart';
+import 'package:immich_mobile/data/db/main/table/darkroom/shoot.dart';
 import 'package:immich_mobile/data/db/main/table/local/album.dart';
 import 'package:immich_mobile/data/db/main/table/local/album_asset.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.dart';
@@ -85,6 +88,9 @@ import 'package:sqlite_async/sqlite_async.dart';
     AssetEditEntity,
     SettingsEntity,
     AssetOcrEntity,
+    DarkroomShootEntity,
+    DarkroomMemberEntity,
+    DarkroomSentEntity,
   ],
   include: {'package:immich_mobile/data/db/main/query/merged_asset.drift'},
   daos: [
@@ -160,7 +166,7 @@ class Drift extends $Drift {
   }
 
   @override
-  int get schemaVersion => 39;
+  int get schemaVersion => 40;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -392,6 +398,12 @@ class Drift extends $Drift {
               from38To39: (m, v39) async {
                 // read again, now with the time the file says it was taken
                 await customStatement("UPDATE local_asset_entity SET software = NULL WHERE software <> ''");
+              },
+              from39To40: (m, v40) async {
+                await m.create(v40.darkroomShootEntity);
+                await m.create(v40.darkroomMemberEntity);
+                await m.create(v40.darkroomSentEntity);
+                await m.create(v40.idxDarkroomMemberKey);
               },
             ),
           );

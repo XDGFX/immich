@@ -108,13 +108,44 @@ void main() {
       await verifier.migrateAndValidate(db, 39);
 
       final rows = await db
-          .customSelect('SELECT id, software FROM local_asset_entity ORDER BY id')
+          .customSelect(
+            'SELECT id, software FROM local_asset_entity ORDER BY id',
+          )
           .get();
-      expect({for (final row in rows) row.read<String>('id'): row.readNullable<String>('software')}, {
-        'camera': '',
-        'export': null,
-        'unread': null,
-      });
+      expect(
+        {
+          for (final row in rows)
+            row.read<String>('id'): row.readNullable<String>('software'),
+        },
+        {'camera': '', 'export': null, 'unread': null},
+      );
+      await db.close();
+    },
+  );
+
+  test(
+    'v40 adds the darkroom tables, whose members and sent records go with their shoot',
+    () async {
+      final schema = await verifier.schemaAt(39);
+
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 40);
+      await db.customStatement('PRAGMA foreign_keys = ON');
+      for (final statement in [
+        "INSERT INTO darkroom_shoot_entity (id) VALUES ('shoot')",
+        "INSERT INTO darkroom_member_entity (shoot_id, asset_key) VALUES ('shoot', 'r:a')",
+        "INSERT INTO darkroom_sent_entity (shoot_id, asset_key, sent_at) VALUES ('shoot', 'r:a', '2026-12-21T00:00:00.000Z')",
+        'DELETE FROM darkroom_shoot_entity',
+      ]) {
+        await db.customStatement(statement);
+      }
+
+      final left = await db
+          .customSelect(
+            'SELECT (SELECT COUNT(*) FROM darkroom_member_entity) + (SELECT COUNT(*) FROM darkroom_sent_entity) AS n',
+          )
+          .getSingle();
+      expect(left.read<int>('n'), 0);
       await db.close();
     },
   );

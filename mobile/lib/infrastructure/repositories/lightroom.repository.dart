@@ -19,4 +19,9 @@ class LightroomRepository {
       _api.openDeviceImage(mediaId, mimeType);
 
   Future<LightroomOpenResult> openCachedFile(String path, String mimeType) => _api.openCachedFile(path, mimeType);
+
+  Future<List<String>> missingDeviceImages(List<String> mediaIds) => _api.missingDeviceImages(mediaIds);
+
+  Future<LightroomOpenResult> send(List<String> mediaIds, List<String> cachedPaths) =>
+      _api.sendToLightroom(mediaIds, cachedPaths);
 }

@@ -9,7 +9,9 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/lightroom.service.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
+import 'package:immich_mobile/presentation/actions/open_darkroom.action.dart';
 import 'package:immich_mobile/providers/infrastructure/lightroom.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
@@ -24,7 +26,16 @@ class EditInLightroomAction extends AssetActionBuilder {
       return null;
     }
 
-    return .new(icon: Icons.tune, label: 'Edit in LR', onAction: () => _open(context, ref));
+    final darkroom = ref.watch(personalSettingsProvider)[.darkroom]
+        ? OpenDarkroomAction(source: source).create(context, ref)
+        : null;
+
+    return .new(
+      icon: Icons.tune,
+      label: 'Edit in LR',
+      onAction: () => _open(context, ref),
+      onSecondaryAction: darkroom?.onAction,
+    );
   }
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {

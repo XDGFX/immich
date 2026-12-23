@@ -52,6 +52,19 @@ class LightroomService {
     return _outcome(await _repository.openCachedFile(file.path, mimeType));
   }
 
+  /// The MediaStore id of the phone's copy of each of [originals], null for one that has to be downloaded.
+  Future<List<String?>> deviceCopies(List<BaseAsset> originals) async {
+    final ids = [for (final original in originals) original.localId ?? await _deviceId(original)];
+    final missing = (await _repository.missingDeviceImages(ids.nonNulls.toList())).toSet();
+    return [for (final id in ids) missing.contains(id) ? null : id];
+  }
+
+  Future<bool> hasNetwork() async => (await _connectivityApi.getCapabilities()).isNotEmpty;
+
+  /// Hands device images and downloaded files to Lightroom's import, all in one go.
+  Future<LightroomOutcome> send({required List<String> mediaIds, required List<String> cachedPaths}) async =>
+      _outcome(await _repository.send(mediaIds, cachedPaths));
+
   Future<BaseAsset?> _findTarget(BaseAsset shown) async {
     final remoteId = shown.remoteId;
     final remote = switch (shown) {

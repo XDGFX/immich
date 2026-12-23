@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 /// Every one is on until switched off.
 enum PersonalSetting {
   editInLightroom,
+  darkroom,
   starLightroomExports,
   stackLightroomExports,
   cueArrivingExports,
