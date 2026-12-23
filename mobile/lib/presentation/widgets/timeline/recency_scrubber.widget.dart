@@ -23,6 +23,7 @@ const Duration kRecencyScrubSettleDelay = Duration(milliseconds: 160);
 const double _kTickerGap = 64.0;
 const double _kTickerLift = 20.0;
 const double _kDrumSpacing = 12.0;
+const int _kLanes = 3;
 const int _kNeighbours = 2;
 const Duration _kRollDuration = Duration(milliseconds: 180);
 const Duration _kLaneChangeDuration = Duration(milliseconds: 260);
@@ -78,8 +79,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   double _thumbTop = 0.0;
   double _fingerY = 0.0;
   double _fingerDistanceFromEdge = 0.0;
-  ScrubPeriod? _shownSelection;
-  List<ScrubPeriod> _years = const [];
+  List<ScrubDrum> _shownDrums = const [];
 
   double get _trackExtent => widget.timelineHeight - widget.topPadding - widget.bottomPadding;
 
@@ -134,10 +134,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       _axis = null;
       return;
     }
-    final years = _years = scrubPeriodsOf(
-      _bucketsOf(segments),
-      bucketsAreDays: segments.first.header != HeaderType.month,
-    );
+    final years = scrubPeriodsOf(_bucketsOf(segments), bucketsAreDays: segments.first.header != HeaderType.month);
     _axis = ScrubAxis(years, extent: _trackExtent, currentYear: DateTime.now().year, tuning: _kTuning);
   }
 
@@ -237,7 +234,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     setState(() {
       _fingerY = y;
       _fingerDistanceFromEdge = distanceFromEdge;
-      _shownSelection = session.selection;
+      _shownDrums = session.drums;
       if (session.lane == 0) {
         _thumbTop = y;
       }
@@ -275,7 +272,6 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   @override
   Widget build(BuildContext context) {
     final axis = _axis;
-    final selection = _shownSelection;
     final canScroll = _scrollController.hasClients && _scrollController.position.maxScrollExtent > 0;
 
     return NotificationListener<ScrollNotification>(
@@ -283,14 +279,13 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       child: Stack(
         children: [
           RepaintBoundary(child: widget.child),
-          if (axis != null && selection != null)
+          if (axis != null && _shownDrums.isNotEmpty)
             Positioned.fill(
               child: IgnorePointer(
                 child: FadeTransition(
                   opacity: _panelAnimation,
                   child: _TickerLayer(
-                    years: _years,
-                    selection: selection,
+                    drums: _shownDrums,
                     fingerY: _axisOrigin + _fingerY,
                     fingerDistanceFromEdge: _fingerDistanceFromEdge,
                     minY: widget.topPadding,
@@ -321,28 +316,35 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
 
 final Map<String, DateFormat> _formats = {};
 
-DateFormat _monthName(String locale) => _formats['MMMM/$locale'] ??= DateFormat.MMMM(locale);
+/// A month of an earlier year names its year, as the track runs past January and then on to whole years
+@visibleForTesting
+String scrubLabelOf(ScrubPeriod period, {required bool isOnTrack, required int currentYear, required String locale}) {
+  final pattern = switch (period.level) {
+    ScrubLevel.year => 'y',
+    ScrubLevel.month => isOnTrack && period.date.year != currentYear ? 'yMMM' : 'MMM',
+    ScrubLevel.day => 'E d',
+  };
+  return (_formats['$pattern/$locale'] ??= DateFormat(pattern, locale)).format(period.date);
+}
 
-DateFormat _dayName(String locale) => _formats['E d/$locale'] ??= DateFormat('E d', locale);
+/// Each drum's labels, made once per list of periods rather than on every move of the finger
+final Expando<List<String>> _drumLabels = Expando('scrub drum labels');
 
-/// Each period's children as ticker labels, made once per period rather than on every move of the finger
-final Expando<List<String>> _childLabels = Expando('scrub child labels');
+List<String> _labelsOf(List<ScrubPeriod> periods, {required bool isOnTrack}) => _drumLabels[periods] ??= [
+  for (final period in periods)
+    scrubLabelOf(period, isOnTrack: isOnTrack, currentYear: DateTime.now().year, locale: resolvedDateTimeLocale()),
+];
 
-List<String> _labelsOf(ScrubPeriod parent, String Function(ScrubPeriod) label) =>
-    _childLabels[parent] ??= [for (final child in parent.children) label(child)];
-
-/// A soft shade from the scrubber's edge and the year, month and day beside the finger, drawn straight over the photos
+/// A soft shade from the scrubber's edge and a drum for each open lane beside the finger, drawn straight over the photos
 class _TickerLayer extends StatelessWidget {
-  final List<ScrubPeriod> years;
-  final ScrubPeriod selection;
+  final List<ScrubDrum> drums;
   final double fingerY;
   final double fingerDistanceFromEdge;
   final double minY;
   final double maxY;
 
   const _TickerLayer({
-    required this.years,
-    required this.selection,
+    required this.drums,
     required this.fingerY,
     required this.fingerDistanceFromEdge,
     required this.minY,
@@ -350,66 +352,37 @@ class _TickerLayer extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final date = selection.date;
-    final level = selection.level;
-    final yearIndex = years.indexWhere((period) => period.date.year == date.year);
-    final year = yearIndex < 0 ? null : years[yearIndex];
-    final monthIndex = level == ScrubLevel.year || year == null
-        ? -1
-        : year.children.indexWhere((period) => period.date.month == date.month);
-    final month = monthIndex < 0 ? null : year!.children[monthIndex];
-    final dayIndex = level == ScrubLevel.day && month != null
-        ? month.children.indexWhere((period) => period.date == date)
-        : -1;
-    final locale = resolvedDateTimeLocale();
-
-    return Stack(
-      children: [
-        const Positioned.fill(child: RepaintBoundary(child: _EdgeShade())),
-        PositionedDirectional(
-          top: (fingerY - _kTickerLift).clamp(minY, math.max(minY, maxY)),
-          end: fingerDistanceFromEdge + _kTickerGap,
-          child: FractionalTranslation(
-            translation: const Offset(0, -0.5),
-            child: RepaintBoundary(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _Drum(labels: _yearLabels(years), index: math.max(0, yearIndex), isPicked: level == ScrubLevel.year),
-                  _DrumSlot(
-                    child: month == null
-                        ? null
-                        : _Drum(
-                            key: ObjectKey(year),
-                            labels: _labelsOf(year!, (period) => _monthName(locale).format(period.date)),
-                            index: monthIndex,
-                            isPicked: level == ScrubLevel.month,
-                          ),
-                  ),
-                  _DrumSlot(
-                    child: dayIndex < 0
-                        ? null
-                        : _Drum(
-                            key: ObjectKey(month),
-                            labels: _labelsOf(month!, (period) => _dayName(locale).format(period.date)),
-                            index: dayIndex,
-                            isPicked: true,
-                          ),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      const Positioned.fill(child: RepaintBoundary(child: _EdgeShade())),
+      PositionedDirectional(
+        top: (fingerY - _kTickerLift).clamp(minY, math.max(minY, maxY)),
+        end: fingerDistanceFromEdge + _kTickerGap,
+        child: FractionalTranslation(
+          translation: const Offset(0, -0.5),
+          child: RepaintBoundary(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _drum(0),
+                for (var lane = 1; lane < _kLanes; lane++) _DrumSlot(child: lane < drums.length ? _drum(lane) : null),
+              ],
             ),
           ),
         ),
-      ],
+      ),
+    ],
+  );
+
+  Widget _drum(int lane) {
+    final (:periods, :index) = drums[lane];
+    return _Drum(
+      key: ObjectKey(periods),
+      labels: _labelsOf(periods, isOnTrack: lane == 0),
+      index: index,
+      isPicked: lane == drums.length - 1,
     );
   }
-
-  static final Expando<List<String>> _yearLabelsOf = Expando('scrub year labels');
-
-  static List<String> _yearLabels(List<ScrubPeriod> years) =>
-      _yearLabelsOf[years] ??= [for (final period in years) '${period.date.year}'];
 }
 
 class _EdgeShade extends StatelessWidget {

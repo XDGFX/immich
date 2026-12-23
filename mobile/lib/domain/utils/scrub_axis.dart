@@ -129,8 +129,9 @@ class ScrubSlot {
 class ScrubAxis {
   final List<ScrubSlot> slots;
   final double extent;
+  late final List<ScrubPeriod> periods = [for (final slot in slots) slot.period];
 
-  const ScrubAxis._(this.slots, this.extent);
+  ScrubAxis._(this.slots, this.extent);
 
   factory ScrubAxis(
     List<ScrubPeriod> years, {
@@ -223,6 +224,9 @@ class ScrubWindow {
   double fractionAt(double y) => ((y - top) / slotExtent - indexAt(y)).clamp(0.0, 1.0);
 }
 
+/// The periods one lane offers, and which of them the drag is on.
+typedef ScrubDrum = ({List<ScrubPeriod> periods, int index});
+
 typedef ScrubStep = ({bool laneChanged, bool selectionChanged});
 
 /// One drag of the scrubber: which lane the finger is in, the windows it has opened, and what it has landed on.
@@ -237,6 +241,20 @@ class ScrubSession {
     : slot = axis.slotAt(y.clamp(0.0, axis.extent));
 
   int get lane => windows.length;
+
+  /// One drum per lane, outermost first: the track, then each window opened from it.
+  List<ScrubDrum> get drums => [
+    (periods: axis.periods, index: axis.slots.indexOf(slot)),
+    for (final (i, window) in windows.indexed)
+      (
+        periods: window.periods,
+        index: window.periods.indexWhere(
+          (period) => i + 1 < windows.length
+              ? identical(period.children, windows[i + 1].periods)
+              : identical(period, selection),
+        ),
+      ),
+  ];
 
   int get deepestLane {
     final children = slot.period.children;
