@@ -171,6 +171,7 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
           }),
           _resumeBackup(),
           _safeRun(backgroundManager.syncCloudIds, "syncCloudIds"),
+          _safeRun(backgroundManager.stackMissedShots, "stackMissedShots"),
         ]);
       } else {
         await _safeRun(backgroundManager.hashAssets, "hashAssets");

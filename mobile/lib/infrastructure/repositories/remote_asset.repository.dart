@@ -101,6 +101,23 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
     return near.where((found) => found.createdAt.isAtSameMomentAs(takenAt)).toList();
   }
 
+  /// My photos in the timeline that were uploaded after [since] and are in no stack.
+  Future<List<RemoteAsset>> getUnstackedUploads(DateTime since) {
+    final asset = _db.remoteAssetEntity;
+    final query =
+        asset.select().join([
+          innerJoin(_db.authUserEntity, _db.authUserEntity.id.equalsExp(asset.ownerId), useColumns: false),
+        ])..where(
+          asset.uploadedAt.isBiggerThanValue(since) &
+              asset.stackId.isNull() &
+              asset.type.equalsValue(AssetType.image) &
+              asset.deletedAt.isNull() &
+              asset.visibility.equalsValue(AssetVisibility.timeline),
+        );
+
+    return query.map((row) => row.readTable(asset).toDto()).get();
+  }
+
   Future<List<RemoteAsset>> getStackChildren(RemoteAsset asset) {
     final stackId = asset.stackId;
     if (stackId == null) {

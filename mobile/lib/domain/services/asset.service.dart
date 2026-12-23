@@ -19,9 +19,15 @@ import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.re
 import 'package:immich_mobile/repositories/asset_api.repository.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
+import 'package:logging/logging.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+/// How long after its upload a photo is still stacked with its shot when the attempt at upload missed it.
+const stackRetryWindow = Duration(days: 7);
+
 class AssetService {
+  static final _log = Logger('AssetService');
+
   final RemoteAssetRepository _remoteRepository;
   final RemoteExifRepository _exifRepository;
   final LocalAssetRepository _localRepository;
@@ -320,6 +326,45 @@ class AssetService {
     final ids = shotStackAssetIds(uploaded, cameraPartners);
     if (ids != null) {
       await _apiRepository.stack(ids);
+    }
+  }
+
+  /// Stacks the recent uploads that [stackShotUpload] missed, as when the app was closed or lost the server.
+  ///
+  /// A shot whose files are in more than one stack is left alone: they were stacked by hand.
+  Future<void> stackMissedShots({PersonalSettings? settings}) async {
+    final current = settings ?? PersonalSettingsRepository.current;
+    if (!current[PersonalSetting.stackRawWithJpg] && !current[PersonalSetting.stackLightroomExports]) {
+      return;
+    }
+
+    final uploads = await _remoteRepository.getUnstackedUploads(DateTime.now().subtract(stackRetryWindow));
+    final exports = await _localRepository.getLightroomSavedTimes(uploads.map((upload) => upload.checksum).nonNulls);
+    final tried = <String>{};
+    for (final upload in uploads) {
+      if (tried.contains(upload.id)) {
+        continue;
+      }
+      final key = shotKey(upload.name);
+      final List<RemoteAsset> shot;
+      if (exports.containsKey(upload.checksum)) {
+        shot = await _remoteRepository.getOwnedTakenAt(upload.createdAt);
+      } else if (key != null) {
+        shot = await _remoteRepository.getOwnedByNamePrefix(shotNamePrefix(key));
+      } else {
+        continue;
+      }
+      final stacks = shot.map((file) => file.stackId).nonNulls.toSet();
+      if (shot.every((file) => file.id == upload.id) || stacks.length > 1) {
+        continue;
+      }
+      tried.addAll(shot.map((file) => file.id));
+      try {
+        await stackShotUpload(upload.id, upload.name, settings: current);
+      } catch (error, stack) {
+        // one shot the server refuses must not keep the rest from stacking
+        _log.warning('Failed to stack the shot of ${upload.id}', error, stack);
+      }
     }
   }
 

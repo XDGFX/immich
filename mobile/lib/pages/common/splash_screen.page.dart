@@ -359,6 +359,7 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
                       }),
                       _resumeBackup(backupNotifier, lifeCycle),
                       backgroundManager.syncCloudIds(),
+                      backgroundManager.stackMissedShots(),
                     ]);
                   } else {
                     await backgroundManager.hashAssets();

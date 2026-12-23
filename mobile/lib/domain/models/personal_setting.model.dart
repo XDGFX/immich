@@ -8,6 +8,7 @@ enum PersonalSetting {
   darkroom,
   starLightroomExports,
   stackLightroomExports,
+  exportsAtShotTime,
   cueArrivingExports,
   playMotionPhotosOnOpen,
   stackStripLabels,

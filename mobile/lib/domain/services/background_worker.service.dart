@@ -20,6 +20,7 @@ import 'package:immich_mobile/platform/background_worker_api.g.dart';
 import 'package:immich_mobile/platform/background_worker_lock_api.g.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/cancel.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/export_time.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -364,6 +365,13 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
     }
 
     await hashFuture;
+    if (_isCleanedUp) {
+      return isSuccess;
+    }
+    await _ref?.read(exportTimeServiceProvider).placeOnPhone();
+    if (isSuccess) {
+      await _ref?.read(exportTimeServiceProvider).correctOnServer();
+    }
     return isSuccess;
   }
 }
