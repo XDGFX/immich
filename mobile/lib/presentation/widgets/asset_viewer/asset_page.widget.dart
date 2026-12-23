@@ -554,7 +554,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
             left: 0,
             right: 0,
             bottom: context.padding.bottom,
-            child: AssetStackRow(stack: stackChildren),
+            child: AssetStackRow(asset: asset, stack: stackChildren),
           ),
       ],
     );

@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/stack_labels.dart';
+import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.provider.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
@@ -15,9 +16,10 @@ const double _kStackLabelInset = 3;
 const double _kStackLabelFontSize = 9;
 
 class AssetStackRow extends ConsumerWidget {
+  final BaseAsset asset;
   final List<BaseAsset> stack;
 
-  const AssetStackRow({super.key, required this.stack});
+  const AssetStackRow({super.key, required this.asset, required this.stack});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,7 +40,10 @@ class AssetStackRow extends ConsumerWidget {
     final showingControls = ref.watch(assetViewerProvider.select((s) => s.showingControls));
     final double opacity =
         ref.watch(assetViewerProvider.select((s) => s.backgroundOpacity)) * (showingControls ? 1 : 0);
-    final labels = stackStripLabels([for (final asset in stack) asset.name], ref.watch(personalSettingsProvider));
+    final exportTimes = ref.watch(lightroomExportTimesProvider(asset)).valueOrNull ?? const <BaseAsset, DateTime>{};
+    final labels = stackStripLabels([
+      for (final member in stack) (name: member.name, exportedAt: exportTimes[member]),
+    ], ref.watch(personalSettingsProvider));
 
     return IgnorePointer(
       ignoring: opacity < 1.0,
@@ -54,8 +59,8 @@ class AssetStackRow extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 5.0,
                 children: List.generate(stack.length, (i) {
-                  final asset = stack[i];
-                  return _StackItem(key: ValueKey(asset.heroTag), asset: asset, index: i, label: labels[i]);
+                  final member = stack[i];
+                  return _StackItem(key: ValueKey(member.heroTag), asset: member, index: i, label: labels[i]);
                 }),
               ),
             ),

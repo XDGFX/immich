@@ -232,8 +232,7 @@ class AssetService {
     final current = settings ?? PersonalSettingsRepository.current;
     final stackCameraFiles = current[PersonalSetting.stackRawWithJpg];
     final stackExports = current[PersonalSetting.stackLightroomExports];
-    final uploadedKey = shotKey(name);
-    final hasCameraName = uploadedKey != null && isShotFile(name, uploadedKey);
+    final hasCameraName = shotKey(name) != null;
     final uploadedByLightroom =
         stackExports &&
         (await _localRepository.getByName(name)).any((asset) => editAppOf(asset.software) == EditApp.lightroom);
@@ -250,16 +249,11 @@ class AssetService {
           if (member != null && !member.isTrashed) member,
       ];
       members.addAll({for (final member in kept) member.id: member});
-      if (stackExports) {
-        savedTimes.addAll(await _localRepository.getLightroomSavedTimes(kept.map((member) => member.checksum)));
-      }
+      savedTimes.addAll(await _localRepository.getLightroomSavedTimes(kept.map((member) => member.checksum)));
     }
 
     bool isExport(ShotMember member) => savedTimes.containsKey(member.checksum);
-    String? cameraKeyOf(ShotMember member) {
-      final key = shotKey(member.name);
-      return key != null && !isExport(member) && isShotFile(member.name, key) ? key : null;
-    }
+    String? cameraKeyOf(ShotMember member) => isExport(member) ? null : shotKey(member.name);
 
     await include([remoteId]);
     final uploaded = members[remoteId];
@@ -268,7 +262,7 @@ class AssetService {
     }
 
     // Lightroom dates an export with its RAW's capture time, to the millisecond.
-    if (isExport(uploaded)) {
+    if (stackExports && isExport(uploaded)) {
       await include(
         await _ownedIds(
           _remoteRepository.getOwnedTakenAt(uploaded.takenAt),
@@ -304,8 +298,12 @@ class AssetService {
     }
 
     final exports = members.values.where(isExport).toList();
-    if (exports.isNotEmpty) {
-      final withExports = cameraFiles.isEmpty ? null : exportStack([...exports, ...cameraFiles], savedTimes);
+    if (stackExports && exports.isNotEmpty) {
+      final exportTimes = {for (final export in exports) export.takenAt};
+      final shotFiles = members.values
+          .where((member) => cameraKeyOf(member) != null || (!isExport(member) && exportTimes.contains(member.takenAt)))
+          .toList();
+      final withExports = shotFiles.isEmpty ? null : exportStack([...exports, ...shotFiles], savedTimes);
       if (withExports != null) {
         await _apiRepository.stack(withExports.ids);
         if (withExports.unheart.isNotEmpty) {

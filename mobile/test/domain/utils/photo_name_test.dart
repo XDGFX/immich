@@ -3,8 +3,7 @@ import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 const _shot = 'PXL_20250101_120000000';
 
-PhotoName _name({bool raw = false, bool export = false, CameraMode? mode}) =>
-    (isRaw: raw, isLightroomExport: export, cameraMode: mode);
+PhotoName _name({bool raw = false, CameraMode? mode}) => (isRaw: raw, cameraMode: mode);
 
 void main() {
   final expected = <String, PhotoName>{
@@ -24,27 +23,10 @@ void main() {
     'scan.dng.jpg': _name(),
     'layers.psd': _name(),
 
-    // Lightroom exports of the RAW
-    '$_shot.RAW-02.ORIGINAL.jpg': _name(export: true),
-    '$_shot.RAW-02.ORIGINAL.JPG': _name(export: true),
-    '$_shot.RAW-02.ORIGINAL.jpeg': _name(export: true),
-    '$_shot.RAW-02.ORIGINAL (1).jpg': _name(export: true),
-    '$_shot.RAW-02.ORIGINAL (12).JPG': _name(export: true),
-    '$_shot.NIGHT.RAW-02.ORIGINAL (2).jpg': _name(export: true, mode: CameraMode.night),
-
-    // not exports
-    '$_shot.RAW-02.ORIGINAL(1).jpg': _name(),
-    '$_shot.RAW-02.ORIGINAL ().jpg': _name(),
-    '$_shot.RAW-02.ORIGINAL (a).jpg': _name(),
-    '$_shot.RAW-02.ORIGINAL (1) (1).jpg': _name(),
-    '$_shot.RAW-02.ORIGINAL-edit.jpg': _name(),
-    '$_shot.RAW-02.ORIGINAL.png': _name(),
-    '$_shot.RAW-02.ORIGINAL.jpg.xmp': _name(),
-    '$_shot.RAW-01.ORIGINAL.jpg': _name(),
-    '$_shot.ORIGINAL.jpg': _name(),
-    'IMG_20250101_120000000.RAW-02.ORIGINAL.jpg': _name(),
-    'Copy of $_shot.RAW-02.ORIGINAL.jpg': _name(),
-    'PXL_2025_12.RAW-02.ORIGINAL.jpg': _name(),
+    // JPEGs named after the camera's RAW, as Lightroom names its exports
+    '$_shot.RAW-02.ORIGINAL.jpg': _name(),
+    '$_shot.RAW-02.ORIGINAL (1).jpg': _name(),
+    '$_shot.NIGHT.RAW-02.ORIGINAL (2).jpg': _name(mode: CameraMode.night),
 
     // camera modes
     '$_shot.PANO.jpg': _name(mode: CameraMode.panorama),

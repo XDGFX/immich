@@ -94,6 +94,7 @@ class TimelineSnapshotRepository {
         'livePhotoVideoId': asset.livePhotoVideoId,
         'stackId': asset.stackId,
         'deletedAt': asset.deletedAt?.toIso8601String(),
+        'software': asset.software,
       },
     },
   };
@@ -154,6 +155,7 @@ class TimelineSnapshotRepository {
       stackId: json['stackId'] as String?,
       isEdited: isEdited,
       deletedAt: _dateOrNull(json['deletedAt']),
+      software: json['software'] as String?,
     );
   }
 
