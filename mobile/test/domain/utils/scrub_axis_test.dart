@@ -122,6 +122,28 @@ void main() {
       expect(session.selection.level, ScrubLevel.day);
     });
 
+    test('has one drum for the track, months and years together, and one more for each lane inwards', () {
+      final session = ScrubSession(axis, y: 1);
+      List<ScrubLevel> pickedLevels() => [for (final drum in session.drums) drum.periods[drum.index].level];
+
+      session.move(y: 1, distanceFromEdge: 0);
+      expect(pickedLevels(), [ScrubLevel.month]);
+      expect(session.drums.single.periods.map((period) => period.level).toSet(), {ScrubLevel.month, ScrubLevel.year});
+
+      session.move(y: 1, distanceFromEdge: laneEntry(1));
+      expect(pickedLevels(), [ScrubLevel.month, ScrubLevel.day]);
+
+      session.move(y: 1, distanceFromEdge: 0);
+      session.move(y: yearY, distanceFromEdge: 0);
+      session.move(y: yearY, distanceFromEdge: laneEntry(1));
+      session.move(y: yearY, distanceFromEdge: laneEntry(2));
+      expect(pickedLevels(), [ScrubLevel.year, ScrubLevel.month, ScrubLevel.day]);
+      final [year, month, day] = [for (final drum in session.drums) drum.periods[drum.index]];
+      expect(year.children, contains(same(month)));
+      expect(month.children, contains(same(day)));
+      expect(day, same(session.selection));
+    });
+
     test('a recent month goes no deeper than its days', () {
       final session = ScrubSession(axis, y: 1);
 

@@ -11,6 +11,7 @@ import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.provider.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 class _NoHaptics extends HapticNotifier {
   _NoHaptics(super.ref);
@@ -45,6 +46,21 @@ void main() {
     extent: screen.height,
     currentYear: thisYear,
   );
+
+  setUpAll(initializeDateFormatting);
+
+  test('a month on the track names its year only when it is an earlier one', () {
+    bool namesYear(int year, {required bool isOnTrack}) => scrubLabelOf(
+      ScrubPeriod(level: ScrubLevel.month, date: DateTime(year, 11), firstBucket: 0, bucketCount: 1, assetCount: 1),
+      isOnTrack: isOnTrack,
+      currentYear: thisYear,
+      locale: 'en',
+    ).contains('$year');
+
+    expect(namesYear(thisYear, isOnTrack: true), isFalse);
+    expect(namesYear(thisYear - 1, isOnTrack: true), isTrue);
+    expect(namesYear(thisYear - 1, isOnTrack: false), isFalse);
+  });
 
   testWidgets('dragging down the edge lands on years, and inwards on that year\'s months and then a day', (
     tester,
