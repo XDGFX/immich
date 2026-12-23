@@ -11,11 +11,13 @@ import 'package:immich_mobile/data/data_controller.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/services/background_worker.service.dart';
+import 'package:immich_mobile/domain/services/export_time.service.dart';
 import 'package:immich_mobile/domain/services/hash.service.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/services/sync_linked_album.service.dart';
 import 'package:immich_mobile/domain/services/sync_stream.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
+import 'package:immich_mobile/providers/infrastructure/export_time.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
@@ -32,6 +34,8 @@ class MockLocalSyncService extends Mock implements LocalSyncService {}
 class MockSyncStreamService extends Mock implements SyncStreamService {}
 
 class MockHashService extends Mock implements HashService {}
+
+class MockExportTimeService extends Mock implements ExportTimeService {}
 
 class MockSyncLinkedAlbumService extends Mock implements SyncLinkedAlbumService {}
 
@@ -64,6 +68,7 @@ void main() {
   setUp(() {
     final mockLocalSyncService = MockLocalSyncService();
     final mockHashService = MockHashService();
+    final mockExportTimeService = MockExportTimeService();
     final mockUserService = MockUserService();
     mockRemoteSyncService = MockSyncStreamService();
     mockBackgroundUploadService = MockBackgroundUploadService();
@@ -72,6 +77,8 @@ void main() {
 
     when(() => mockLocalSyncService.sync()).thenAnswer((_) async {});
     when(() => mockHashService.hashAssets()).thenAnswer((_) async {});
+    when(() => mockExportTimeService.placeOnPhone()).thenAnswer((_) async {});
+    when(() => mockExportTimeService.correctOnServer()).thenAnswer((_) async {});
     when(() => mockUserService.tryGetMyUser()).thenReturn(UserStub.admin);
     when(() => mockUserService.watchMyUser()).thenAnswer((_) => const Stream.empty());
     when(() => mockBackgroundUploadService.getActiveTasks(kBackupGroup)).thenAnswer((_) async => []);
@@ -89,6 +96,7 @@ void main() {
         localSyncServiceProvider.overrideWithValue(mockLocalSyncService),
         syncStreamServiceProvider.overrideWithValue(mockRemoteSyncService),
         hashServiceProvider.overrideWithValue(mockHashService),
+        exportTimeServiceProvider.overrideWithValue(mockExportTimeService),
         currentUserProvider.overrideWith((ref) => CurrentUserProvider(mockUserService)),
         foregroundUploadServiceProvider.overrideWithValue(mockForegroundUploadService),
         backgroundUploadServiceProvider.overrideWithValue(mockBackgroundUploadService),
