@@ -15,7 +15,11 @@ enum PersonalSettingPlace { lightroomPage, theme, lockedFolder, viewerVideos, vi
 
 extension PersonalSettingText on PersonalSetting {
   PersonalSettingPlace get place => switch (this) {
-    .editInLightroom || .starLightroomExports || .stackLightroomExports || .cueArrivingExports => .lightroomPage,
+    .editInLightroom ||
+    .darkroom ||
+    .starLightroomExports ||
+    .stackLightroomExports ||
+    .cueArrivingExports => .lightroomPage,
     .surfaceGrain => .theme,
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
     .playMotionPhotosOnOpen => .viewerVideos,
@@ -26,6 +30,7 @@ extension PersonalSettingText on PersonalSetting {
 
   String get title => switch (this) {
     .editInLightroom => 'Edit in Lightroom',
+    .darkroom => 'Darkroom',
     .starLightroomExports => 'Favourite new exports',
     .stackLightroomExports => 'Stack exports on their shot',
     .cueArrivingExports => 'Highlight new exports',
@@ -44,6 +49,7 @@ extension PersonalSettingText on PersonalSetting {
 
   String get description => switch (this) {
     .editInLightroom => 'Edit opens the RAW in Lightroom',
+    .darkroom => 'Hold Edit in LR to send a whole shoot to Lightroom',
     .starLightroomExports => 'Each export is favourited once, when it first appears',
     .stackLightroomExports => "Once backed up, the newest export tops its shot's stack",
     .cueArrivingExports => 'Exports made while you were away get a chip',
