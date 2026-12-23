@@ -178,6 +178,43 @@ void main() {
     });
   });
 
+  test('getUnstackedUploads returns my recent timeline photos that are in no stack', () async {
+    final me = await ctx.newUser();
+    await ctx.newAuthUser(id: me.id);
+    final partner = await ctx.newUser();
+    final since = DateTime.utc(2026, 12, 20);
+    Future<void> upload(
+      String id, {
+      String? ownerId,
+      Duration after = const Duration(hours: 1),
+      String? stackId,
+      AssetVisibility? visibility,
+      DateTime? deletedAt,
+      AssetType? type,
+    }) async {
+      await ctx.newRemoteAsset(
+        id: id,
+        ownerId: ownerId ?? me.id,
+        stackId: stackId,
+        visibility: visibility,
+        deletedAt: deletedAt,
+        type: type,
+      );
+      final row = ctx.db.update(ctx.db.remoteAssetEntity)..where((row) => row.id.equals(id));
+      await row.write(RemoteAssetEntityCompanion(uploadedAt: Value(since.add(after))));
+    }
+
+    await upload('recent');
+    await upload('old', after: const Duration(hours: -1));
+    await upload('stacked', stackId: 'stack');
+    await upload('archived', visibility: .archive);
+    await upload('trashed', deletedAt: since);
+    await upload('video', type: .video);
+    await upload('theirs', ownerId: partner.id);
+
+    expect((await sut.getUnstackedUploads(since)).map((asset) => asset.id), ['recent']);
+  });
+
   group('getOwnedByNamePrefix', () {
     test(
       "returns my assets whose name starts with the prefix, leaving out trashed, hidden, locked and others' assets",

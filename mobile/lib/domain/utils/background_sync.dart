@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/migrate_cloud_ids.dart' as m;
 import 'package:immich_mobile/domain/utils/sync_linked_album.dart';
+import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/export_time.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/utils/isolate.dart';
@@ -162,6 +163,12 @@ class BackgroundSyncManager {
           }
         });
   }
+
+  /// Tries again to stack recent uploads with their shots. Run it once the server's rows have synced.
+  Future<void> stackMissedShots() => runInIsolateGentle(
+    computation: (ref) => ref.read(assetServiceProvider).stackMissedShots(),
+    debugLabel: 'stack-missed-shots',
+  ).future.catchError((_) {}, test: (error) => error is CanceledError);
 
   Future<bool> syncRemote({bool enqueue = false}) {
     if (_syncTask != null) {
