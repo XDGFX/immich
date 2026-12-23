@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
 import 'package:immich_mobile/domain/utils/migrate_cloud_ids.dart' as m;
 import 'package:immich_mobile/domain/utils/sync_linked_album.dart';
+import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/export_time.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/utils/isolate.dart';
 import 'package:worker_manager/worker_manager.dart';
@@ -102,7 +105,10 @@ class BackgroundSyncManager {
   /// answered or timed out.
   Future<void> syncLightroomExports() {
     return runInIsolateGentle(
-      computation: (ref) => ref.read(localSyncServiceProvider).syncAlbumsNamed(lightroomExportAlbumName),
+      computation: (ref) async {
+        await ref.read(localSyncServiceProvider).syncAlbumsNamed(lightroomExportAlbumName);
+        await ref.read(exportTimeServiceProvider).placeOnPhone();
+      },
       debugLabel: 'local-sync-lightroom-exports',
     ).future.catchError((_) {}, test: (error) => error is CanceledError);
   }
@@ -118,14 +124,8 @@ class BackgroundSyncManager {
     // We use a ternary operator to avoid [_deviceAlbumSyncTask] from being
     // captured by the closure passed to [runInIsolateGentle].
     final task = _deviceAlbumSyncTask = full
-        ? runInIsolateGentle(
-            computation: (ref) => ref.read(localSyncServiceProvider).sync(full: true),
-            debugLabel: 'local-sync-full-true',
-          )
-        : runInIsolateGentle(
-            computation: (ref) => ref.read(localSyncServiceProvider).sync(full: false),
-            debugLabel: 'local-sync-full-false',
-          );
+        ? runInIsolateGentle(computation: (ref) => _syncLocal(ref, full: true), debugLabel: 'local-sync-full-true')
+        : runInIsolateGentle(computation: (ref) => _syncLocal(ref, full: false), debugLabel: 'local-sync-full-false');
 
     return task
         .whenComplete(() {
@@ -148,10 +148,7 @@ class BackgroundSyncManager {
 
     onHashingStart?.call();
 
-    final task = _hashTask = runInIsolateGentle(
-      computation: (ref) => ref.read(hashServiceProvider).hashAssets(),
-      debugLabel: 'hash-assets',
-    );
+    final task = _hashTask = runInIsolateGentle(computation: _hashAssets, debugLabel: 'hash-assets');
 
     return task
         .whenComplete(() {
@@ -166,6 +163,12 @@ class BackgroundSyncManager {
           }
         });
   }
+
+  /// Tries again to stack recent uploads with their shots. Run it once the server's rows have synced.
+  Future<void> stackMissedShots() => runInIsolateGentle(
+    computation: (ref) => ref.read(assetServiceProvider).stackMissedShots(),
+    debugLabel: 'stack-missed-shots',
+  ).future.catchError((_) {}, test: (error) => error is CanceledError);
 
   Future<bool> syncRemote({bool enqueue = false}) {
     if (_syncTask != null) {
@@ -285,13 +288,31 @@ class BackgroundSyncManager {
   }
 }
 
+Future<void> _syncLocal(ProviderContainer ref, {required bool full}) async {
+  await ref.read(localSyncServiceProvider).sync(full: full);
+  await ref.read(exportTimeServiceProvider).placeOnPhone();
+}
+
+// Every sync ends in hashing, by when the server's side of a shot has arrived and the checksums join the exports to it.
+Future<void> _hashAssets(ProviderContainer ref) async {
+  await ref.read(hashServiceProvider).hashAssets();
+  await ref.read(exportTimeServiceProvider).placeOnPhone();
+  await ref.read(exportTimeServiceProvider).correctOnServer();
+}
+
 Cancelable<void> _handleWsAssetUploadReadyV1Batch(List<dynamic> batchData) => runInIsolateGentle(
-  computation: (ref) => ref.read(syncStreamServiceProvider).handleWsAssetUploadReadyV1Batch(batchData),
+  computation: (ref) async {
+    await ref.read(syncStreamServiceProvider).handleWsAssetUploadReadyV1Batch(batchData);
+    await ref.read(exportTimeServiceProvider).correctOnServer();
+  },
   debugLabel: 'websocket-batch',
 );
 
 Cancelable<void> _handleWsAssetUploadReadyV2Batch(List<dynamic> batchData) => runInIsolateGentle(
-  computation: (ref) => ref.read(syncStreamServiceProvider).handleWsAssetUploadReadyV2Batch(batchData),
+  computation: (ref) async {
+    await ref.read(syncStreamServiceProvider).handleWsAssetUploadReadyV2Batch(batchData);
+    await ref.read(exportTimeServiceProvider).correctOnServer();
+  },
   debugLabel: 'websocket-batch',
 );
 
