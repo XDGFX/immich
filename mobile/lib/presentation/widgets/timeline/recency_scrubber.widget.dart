@@ -530,6 +530,8 @@ class _Drum extends StatelessWidget {
     );
   }
 
+  /// Has no blurred text shadow: re-blurring every label on each frame of a roll drops the scrubber to about 20fps.
+  /// [_EdgeShade] keeps the text readable instead
   Widget _row(String label, double offset, double rowExtent, TextStyle style, double strength) {
     final distance = offset.abs();
     final alpha = (1 - distance * 0.4).clamp(0.0, 1.0) * strength;
@@ -544,10 +546,7 @@ class _Drum extends StatelessWidget {
         child: Text(
           label,
           maxLines: 1,
-          style: style.copyWith(
-            color: kScrubberForegroundColor.withValues(alpha: alpha),
-            shadows: [Shadow(color: Colors.black.withValues(alpha: 0.5 * alpha), blurRadius: 4)],
-          ),
+          style: style.copyWith(color: kScrubberForegroundColor.withValues(alpha: alpha)),
         ),
       ),
     );
