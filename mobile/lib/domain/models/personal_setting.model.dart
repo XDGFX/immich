@@ -16,7 +16,6 @@ enum PersonalSetting {
   stackRawWithJpg,
   fineScrubbing,
   recencyScrubber,
-  jumpToMonth,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
   surfaceGrain;

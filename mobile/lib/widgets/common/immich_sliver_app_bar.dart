@@ -1,61 +1,36 @@
-import 'dart:async';
-import 'dart:math' as math;
-
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_info.model.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_ring.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
-import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
-import 'package:immich_mobile/providers/sync_status.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
-import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/asset_viewer/cast_dialog.dart';
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_dialog.dart';
 import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 
-// The card the bar's contents sit on. The gaps above and below it are equal, so that the contents, and whatever a
-// page centres over the bar, are centred on the card.
-const double _kCardHeight = 48;
-const double _kCardMarginVertical = 4;
-const double _kToolbarHeight = _kCardHeight + 2 * _kCardMarginVertical;
+const double _kToolbarHeight = 52;
 // How much of the page's colour a pinned bar lays over the status bar, fading to nothing at the bar's foot.
 const double _kPinnedScrimOpacity = 0.9;
-// From the card's edge to the logo.
-const double _kLogoInset = 12;
-const double _kLogoHeight = 28;
-// With the button's 8 px padding this has to fit in _kCardHeight, or the avatar is squashed.
-const double _kProfileAvatarSize = 30;
+const double _kDiscSize = 44;
+const double _kRingSize = 40;
+const double _kAvatarSize = 32;
+const double _kDiscGap = 8;
 
+/// The avatar, and the cast control while casting, floating over the top right of a page.
 class ImmichSliverAppBar extends ConsumerWidget {
-  final List<Widget>? actions;
-  final bool showUploadButton;
   final bool floating;
   final bool pinned;
   final bool snap;
-  final Widget? title;
-  final double? expandedHeight;
 
-  const ImmichSliverAppBar({
-    super.key,
-    this.actions,
-    this.showUploadButton = true,
-    this.floating = true,
-    this.pinned = false,
-    this.snap = true,
-    this.title,
-    this.expandedHeight,
-  });
+  const ImmichSliverAppBar({super.key, this.floating = true, this.pinned = false, this.snap = true});
 
   /// The toolbar height to allow for [appBar]: this bar's own, or the stock height of any other.
   static double toolbarHeightOf(Widget? appBar) => appBar is ImmichSliverAppBar ? _kToolbarHeight : kToolbarHeight;
@@ -81,23 +56,12 @@ class ImmichSliverAppBar extends ConsumerWidget {
           floating: floating,
           pinned: pinned,
           snap: snap,
-          expandedHeight: expandedHeight,
-          flexibleSpace: _BarCard(statusBarInset: MediaQuery.paddingOf(context).top, hasScrim: pinned),
+          flexibleSpace: pinned ? _PinnedScrim(statusBarInset: MediaQuery.paddingOf(context).top) : null,
           automaticallyImplyLeading: false,
-          centerTitle: false,
-          titleSpacing: kFloatingSurfaceMargin + _kLogoInset,
-          title: title ?? const _ImmichLogo(),
+          actionsPadding: const EdgeInsets.only(right: kFloatingSurfaceMargin),
           actions: [
-            const _SyncStatusIndicator(),
-            if (isCasting && !isReadonlyModeEnabled)
-              IconButton(
-                onPressed: () => showDialog(context: context, builder: (context) => const CastDialog()),
-                icon: Icon(isCasting ? Icons.cast_connected_rounded : Icons.cast_rounded),
-              ),
-            ...?actions,
-            if (showUploadButton && !isReadonlyModeEnabled) const _BackupIndicator(),
-            const _ProfileIndicator(),
-            const SizedBox(width: kFloatingSurfaceMargin),
+            if (isCasting && !isReadonlyModeEnabled) ...[const _CastDisc(), const SizedBox(width: _kDiscGap)],
+            const _ProfileDisc(),
           ],
         ),
       ),
@@ -105,75 +69,80 @@ class ImmichSliverAppBar extends ConsumerWidget {
   }
 }
 
-/// The floating card behind the bar's contents, under the status bar
-class _BarCard extends StatelessWidget {
+/// Keeps the status bar readable over what scrolls under a pinned bar
+class _PinnedScrim extends StatelessWidget {
   final double statusBarInset;
-  final bool hasScrim;
 
-  const _BarCard({required this.statusBarInset, required this.hasScrim});
+  const _PinnedScrim({required this.statusBarInset});
 
   @override
   Widget build(BuildContext context) {
     final page = context.colorScheme.surface;
 
-    return Stack(
-      children: [
-        if (hasScrim)
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0, statusBarInset / (statusBarInset + _kToolbarHeight), 1],
-                  colors: [
-                    page.withValues(alpha: _kPinnedScrimOpacity),
-                    page.withValues(alpha: _kPinnedScrimOpacity),
-                    page.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        Positioned(
-          left: kFloatingSurfaceMargin,
-          top: statusBarInset + _kCardMarginVertical,
-          right: kFloatingSurfaceMargin,
-          height: _kCardHeight,
-          child: const FloatingSurface(child: SizedBox.expand()),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0, statusBarInset / (statusBarInset + _kToolbarHeight), 1],
+          colors: [
+            page.withValues(alpha: _kPinnedScrimOpacity),
+            page.withValues(alpha: _kPinnedScrimOpacity),
+            page.withValues(alpha: 0),
+          ],
         ),
-      ],
+      ),
+      child: const SizedBox.expand(),
     );
   }
 }
 
-class _ImmichLogo extends StatelessWidget {
-  const _ImmichLogo();
+class _Disc extends StatelessWidget {
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Widget child;
+
+  const _Disc({required this.onTap, this.onLongPress, required this.child});
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: IconTheme.of(context).opacity ?? 1,
-    duration: kThemeChangeDuration,
-    child: SvgPicture.asset('assets/immich-logo.svg', height: _kLogoHeight),
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: _kDiscSize,
+    child: FloatingSurface(
+      circular: true,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Center(child: child),
+      ),
+    ),
   );
 }
 
-class _ProfileIndicator extends ConsumerWidget {
-  const _ProfileIndicator();
+class _CastDisc extends StatelessWidget {
+  const _CastDisc();
+
+  @override
+  Widget build(BuildContext context) => _Disc(
+    onTap: () => showDialog(context: context, builder: (context) => const CastDialog()),
+    child: const Icon(Icons.cast_connected_rounded),
+  );
+}
+
+class _ProfileDisc extends ConsumerWidget {
+  const _ProfileDisc();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
+    final isReadonlyModeEnabled = ref.watch(readonlyModeProvider);
     final bool versionWarningPresent = ref.watch(versionWarningPresentProvider(user));
-    final serverInfoState = ref.watch(serverInfoProvider);
-
-    const widgetSize = 32.0;
+    final versionStatus = ref.watch(serverInfoProvider.select((state) => state.versionStatus));
 
     // TODO: remove this when update Flutter version newer than 3.35.7
     final isIpad = defaultTargetPlatform == TargetPlatform.iOS && !context.isMobile;
 
     void toggleReadonlyMode() {
-      final isReadonlyModeEnabled = ref.read(readonlyModeProvider);
       ref.read(readonlyModeProvider.notifier).toggleReadonlyMode();
 
       context.scaffoldMessenger.showSnackBar(
@@ -187,238 +156,56 @@ class _ProfileIndicator extends ConsumerWidget {
       );
     }
 
-    return IconButton(
-      onPressed: () => showDialog(
-        context: context,
-        useRootNavigator: false,
-        barrierDismissible: !isIpad,
-        builder: (ctx) => const ImmichAppBarDialog(),
-      ),
-      onLongPress: () => toggleReadonlyMode(),
-      icon: Badge(
-        label: _BadgeLabel(
-          Icon(
-            Icons.info,
-            color: serverInfoState.versionStatus == VersionStatus.error
-                ? context.colorScheme.error
-                : context.primaryColor,
-            size: widgetSize / 2 - 3,
-            semanticLabel: context.t.new_version_available,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        alignment: Alignment.bottomRight,
-        isLabelVisible: versionWarningPresent,
-        offset: const Offset(-2, -12),
-        child: user == null
-            ? const Icon(Icons.face_outlined, size: widgetSize)
-            : Semantics(
-                label: context.t.logged_in_as(user: user.name),
-                child: AbsorbPointer(
-                  child: Builder(
-                    builder: (context) => UserCircleAvatar(
-                      size: _kProfileAvatarSize,
-                      user: user,
-                      opacity: IconTheme.of(context).opacity ?? 1,
-                      hasBorder: true,
-                    ),
-                  ),
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-const double _kBadgeWidgetSize = 30.0;
-
-class _BackupIndicator extends ConsumerWidget {
-  const _BackupIndicator();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final backupEnabled = ref.watch(appConfigProvider.select((c) => c.backup.enabled));
-    final hasError = ref.watch(backupProvider.select((state) => state.error != BackupError.none));
-    final isUploading = ref.watch(backupProvider.select((state) => state.uploadItems.isNotEmpty));
-    final indicatorIcon = _getBackupBadgeIcon(
-      context,
-      backupEnabled: backupEnabled,
-      hasError: hasError,
-      isUploading: isUploading,
-    );
-
-    return IconButton(
-      onPressed: () => context.pushRoute(const BackupRoute()),
-      icon: Badge(
-        label: indicatorIcon,
-        backgroundColor: Colors.transparent,
-        alignment: Alignment.bottomRight,
-        isLabelVisible: indicatorIcon != null,
-        offset: const Offset(-2, -12),
-        child: Icon(Icons.backup_rounded, size: _kBadgeWidgetSize, color: context.primaryColor),
-      ),
-    );
-  }
-
-  Widget? _getBackupBadgeIcon(
-    BuildContext context, {
-    required bool backupEnabled,
-    required bool hasError,
-    required bool isUploading,
-  }) {
-    final isDarkTheme = context.isDarkTheme;
-    final iconColor = isDarkTheme ? Colors.white : Colors.black;
-
-    if (!backupEnabled) {
-      return _BadgeLabel(
-        Icon(
-          Icons.cloud_off_rounded,
-          size: 9,
-          color: iconColor,
-          semanticLabel: context.t.backup_controller_page_backup,
-        ),
-      );
-    }
-
-    if (hasError) {
-      return _BadgeLabel(
-        Icon(
-          Icons.warning_rounded,
-          size: 12,
-          color: context.colorScheme.error,
-          semanticLabel: context.t.backup_controller_page_backup,
-        ),
-        backgroundColor: context.colorScheme.errorContainer,
-      );
-    }
-
-    if (isUploading) {
-      return _BadgeLabel(
-        Container(
-          padding: const EdgeInsets.all(3.5),
-          child: Theme(
-            data: context.themeData.copyWith(
-              progressIndicatorTheme: context.themeData.progressIndicatorTheme.copyWith(year2023: true),
+    final avatar = user == null
+        ? const Icon(Icons.face_outlined, size: _kAvatarSize)
+        : Semantics(
+            label: context.t.logged_in_as(user: user.name),
+            child: AbsorbPointer(
+              child: UserCircleAvatar(size: _kAvatarSize, user: user, hasBorder: true),
             ),
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              strokeCap: StrokeCap.round,
-              valueColor: AlwaysStoppedAnimation<Color>(iconColor),
-              semanticsLabel: context.t.backup_controller_page_backup,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return _BadgeLabel(
-      Icon(Icons.check_outlined, size: 9, color: iconColor, semanticLabel: context.t.backup_controller_page_backup),
-    );
-  }
-}
-
-class _BadgeLabel extends StatelessWidget {
-  final Widget indicator;
-  final Color? backgroundColor;
-
-  const _BadgeLabel(this.indicator, {this.backgroundColor});
-
-  @override
-  Widget build(BuildContext context) {
-    final opacity = IconTheme.of(context).opacity ?? 1;
-
-    return Container(
-      width: _kBadgeWidgetSize / 2,
-      height: _kBadgeWidgetSize / 2,
-      decoration: BoxDecoration(
-        color: (backgroundColor ?? context.colorScheme.surfaceContainer).withValues(alpha: opacity),
-        border: Border.all(color: context.colorScheme.outline.withValues(alpha: .3 * opacity)),
-        borderRadius: BorderRadius.circular(_kBadgeWidgetSize / 2),
-      ),
-      child: indicator,
-    );
-  }
-}
-
-class _SyncStatusIndicator extends ConsumerStatefulWidget {
-  const _SyncStatusIndicator();
-
-  @override
-  ConsumerState<_SyncStatusIndicator> createState() => _SyncStatusIndicatorState();
-}
-
-class _SyncStatusIndicatorState extends ConsumerState<_SyncStatusIndicator> with TickerProviderStateMixin {
-  late AnimationController _rotationController;
-  late AnimationController _dismissalController;
-  late Animation<double> _rotationAnimation;
-  late Animation<double> _dismissalAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _rotationController = AnimationController(duration: const Duration(seconds: 2), vsync: this);
-    _dismissalController = AnimationController(duration: const Duration(milliseconds: 300), vsync: this);
-    _rotationAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(_rotationController);
-    _dismissalAnimation = Tween<double>(
-      begin: 1.0,
-      end: 0.0,
-    ).animate(CurvedAnimation(parent: _dismissalController, curve: Curves.easeOutQuart));
-  }
-
-  @override
-  void dispose() {
-    _rotationController.dispose();
-    _dismissalController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final syncStatus = ref.watch(syncStatusProvider);
-    final isSyncing = syncStatus.isRemoteSyncing || syncStatus.isLocalSyncing;
-
-    // Control animations based on sync status
-    if (isSyncing) {
-      if (!_rotationController.isAnimating) {
-        unawaited(_rotationController.repeat());
-      }
-      _dismissalController.reset();
-    } else {
-      _rotationController.stop();
-      if (_dismissalController.status == AnimationStatus.dismissed) {
-        unawaited(_dismissalController.forward());
-      }
-    }
-
-    // Don't show anything if not syncing and dismissal animation is complete
-    if (!isSyncing && _dismissalController.status == AnimationStatus.completed) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: IconTheme.of(context).opacity ?? 1),
-        duration: kThemeChangeDuration,
-        builder: (context, opacity, child) {
-          return AnimatedBuilder(
-            animation: Listenable.merge([_rotationAnimation, _dismissalAnimation]),
-            builder: (context, child) {
-              final dismissalValue = isSyncing ? 1.0 : _dismissalAnimation.value;
-              return IconTheme(
-                data: IconTheme.of(context).copyWith(opacity: opacity * dismissalValue),
-                child: Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..scaleByDouble(dismissalValue, dismissalValue, dismissalValue, 1.0)
-                    ..rotateZ(-_rotationAnimation.value * 2 * math.pi),
-                  child: const Icon(Icons.sync),
-                ),
-              );
-            },
           );
-        },
+
+    return Badge(
+      label: _VersionWarning(isError: versionStatus == VersionStatus.error),
+      backgroundColor: Colors.transparent,
+      alignment: Alignment.bottomRight,
+      isLabelVisible: versionWarningPresent,
+      offset: const Offset(-4, -12),
+      child: _Disc(
+        onTap: () => showDialog(
+          context: context,
+          useRootNavigator: false,
+          barrierDismissible: !isIpad,
+          builder: (ctx) => const ImmichAppBarDialog(),
+        ),
+        onLongPress: toggleReadonlyMode,
+        child: isReadonlyModeEnabled ? avatar : BackupRing(size: _kRingSize, child: avatar),
       ),
     );
   }
+}
+
+class _VersionWarning extends StatelessWidget {
+  static const double _size = 15;
+
+  final bool isError;
+
+  const _VersionWarning({required this.isError});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: _size,
+    height: _size,
+    decoration: BoxDecoration(
+      color: context.colorScheme.surfaceContainer,
+      border: Border.all(color: context.colorScheme.outline.withValues(alpha: .3)),
+      shape: BoxShape.circle,
+    ),
+    child: Icon(
+      Icons.info,
+      color: isError ? context.colorScheme.error : context.primaryColor,
+      size: _size - 2,
+      semanticLabel: context.t.new_version_available,
+    ),
+  );
 }
