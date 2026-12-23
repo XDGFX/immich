@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_phase_text.dart';
 import 'package:immich_mobile/presentation/widgets/backup/backup_ring.widget.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
@@ -46,9 +47,13 @@ class _Casting extends CastNotifier {
 }
 
 void main() {
+  const quarterThrough = BackupRun(total: 4, finished: {'a'});
+
   late PresentationContext context;
+  late int taps;
 
   setUp(() async {
+    taps = 0;
     PackageInfo.setMockInitialValues(
       appName: 'Immich',
       packageName: 'app',
@@ -65,12 +70,24 @@ void main() {
   Future<void> pumpBar(
     WidgetTester tester, {
     BackupPhase phase = BackupPhase.done,
-    double progress = 0,
+    BackupRun? run,
     bool readonly = false,
     bool casting = false,
+    bool pinned = false,
   }) => tester.pumpTestWidget(
     context,
-    const CustomScrollView(slivers: [ImmichSliverAppBar()]),
+    CustomScrollView(
+      slivers: [
+        ImmichSliverAppBar(pinned: pinned),
+        SliverToBoxAdapter(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => taps++,
+            child: const SizedBox(height: 5000),
+          ),
+        ),
+      ],
+    ),
     overrides: [
       localeProvider.overrideWithValue(const Locale('en')),
       authProvider.overrideWith((ref) => _Auth(context, ref)),
@@ -81,11 +98,7 @@ void main() {
           MockBackgroundUploadService(),
           UploadSpeedManager(),
         );
-        notifier.state = notifier.state.copyWith(
-          remainderCount: 7,
-          runTotal: 100,
-          runFinished: {for (var i = 0; i < progress * 100; i++) '$i'},
-        );
+        notifier.state = notifier.state.copyWith(remainderCount: 7, run: run);
         return notifier;
       }),
       readonlyModeProvider.overrideWith(() => _ReadonlyMode(readonly)),
@@ -102,14 +115,15 @@ void main() {
   final castControl = find.byIcon(Icons.cast_connected_rounded);
 
   group('the ring round the avatar', () {
-    for (final (phase, filled) in [
-      (BackupPhase.done, 1.0),
-      (BackupPhase.failed, 1.0),
-      (BackupPhase.uploading, 0.25),
-      (BackupPhase.waiting, 0.0),
+    for (final (phase, run, filled) in [
+      (BackupPhase.done, null, 1.0),
+      (BackupPhase.uploading, quarterThrough, 0.25),
+      (BackupPhase.failed, quarterThrough, 0.25),
+      (BackupPhase.failed, null, 1.0),
+      (BackupPhase.waiting, null, 0.0),
     ]) {
-      testWidgets('is $filled full when backup is ${phase.name}', (tester) async {
-        await pumpBar(tester, phase: phase, progress: 0.25);
+      testWidgets('is $filled full when backup is ${phase.name} with ${run ?? 'no run'}', (tester) async {
+        await pumpBar(tester, phase: phase, run: run);
 
         expect(ring(tester)!.value, filled);
       });
@@ -133,6 +147,22 @@ void main() {
     });
   });
 
+  for (final pinned in [false, true]) {
+    testWidgets('what is under the bar takes touches beside the avatar, pinned: $pinned', (tester) async {
+      await pumpBar(tester, pinned: pinned);
+      final scrollable = find.byType(CustomScrollView);
+      await tester.drag(scrollable, const Offset(0, -1000));
+      await tester.pumpAndSettle();
+      await tester.timedDrag(scrollable, const Offset(0, 300), Durations.medium2);
+      await tester.pumpAndSettle();
+
+      final avatar = tester.getCenter(find.byType(BackupRing));
+      await tester.tapAt(Offset(100, avatar.dy));
+
+      expect(taps, 1);
+    });
+  }
+
   testWidgets('the cast control shows only while casting', (tester) async {
     await pumpBar(tester);
     expect(castControl, findsNothing);
@@ -147,7 +177,12 @@ void main() {
     await tester.tap(find.byType(BackupRing));
     await tester.pumpAndSettle();
 
-    expect(find.descendant(of: find.byType(ImmichAppBarDialog), matching: find.text('Waiting · 7')), findsOneWidget);
+    final sheet = find.byType(ImmichAppBarDialog);
+    final label = BackupPhase.waiting.label(tester.element(sheet));
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining(RegExp('^${RegExp.escape(label)}.*7'))),
+      findsOneWidget,
+    );
   });
 
   testWidgets('read-only mode hides backup, on the avatar and in the profile sheet', (tester) async {

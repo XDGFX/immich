@@ -29,6 +29,18 @@ abstract class UploadStatus with _$UploadStatus {
   }) = _UploadStatus;
 }
 
+/// A backup run under way.
+@freezed
+abstract class BackupRun with _$BackupRun {
+  const factory BackupRun({
+    /// How many photos the run set out to upload.
+    required int total,
+
+    /// The photos it has uploaded or failed to.
+    @Default({}) Set<String> finished,
+  }) = _BackupRun;
+}
+
 enum BackupError { none, syncFailed }
 
 @freezed
@@ -45,24 +57,21 @@ abstract class BackupState with _$BackupState {
     required Map<String, UploadStatus> uploadItems,
     @Default({}) Map<String, double> iCloudDownloadProgress,
 
-    /// How many photos the backup run under way set out to upload, or 0 without one.
-    @Default(0) int runTotal,
-
-    /// The photos that run has uploaded or failed to.
-    @Default({}) Set<String> runFinished,
+    BackupRun? run,
   }) = _BackupState;
 
   int get errorCount => uploadItems.values.where((item) => item.isFailed == true).length;
 
-  /// How much of the backup run under way is through, from 0 to 1, or null without one.
+  /// How much of [run] is through, from 0 to 1, or null without one.
   double? get runProgress {
-    if (runTotal <= 0) {
+    final run = this.run;
+    if (run == null) {
       return null;
     }
     final partial = uploadItems.values
-        .where((item) => !runFinished.contains(item.taskId))
+        .where((item) => !run.finished.contains(item.taskId))
         .fold(0.0, (sum, item) => sum + item.progress);
-    return ((runFinished.length + partial) / runTotal).clamp(0.0, 1.0);
+    return ((run.finished.length + partial) / run.total).clamp(0.0, 1.0);
   }
 }
 
@@ -160,15 +169,19 @@ class BackupNotifier extends StateNotifier<BackupState> {
     // Re-baseline the counters against the same DB read that feeds this run's candidate list,
     // otherwise a resume counts duplicate successes against the old baseline (#26215).
     await getBackupStatus(userId);
-    if (mounted && identical(_cancelToken, cancelToken)) {
-      state = state.copyWith(runTotal: state.remainderCount - state.processingCount, runFinished: {});
-    }
+
+    bool isCurrent() => mounted && identical(_cancelToken, cancelToken);
 
     try {
       await _foregroundUploadService.uploadCandidates(
         userId,
         cancelToken,
         callbacks: UploadCallbacks(
+          onStart: (count) {
+            if (count > 0 && isCurrent()) {
+              state = state.copyWith(run: BackupRun(total: count));
+            }
+          },
           onProgress: _handleForegroundBackupProgress,
           onSuccess: _handleForegroundBackupSuccess,
           onError: _handleForegroundBackupError,
@@ -176,8 +189,8 @@ class BackupNotifier extends StateNotifier<BackupState> {
         ),
       );
     } finally {
-      if (mounted && identical(_cancelToken, cancelToken)) {
-        state = state.copyWith(runTotal: 0, runFinished: {});
+      if (isCurrent()) {
+        state = state.copyWith(run: null);
       }
     }
   }
@@ -189,7 +202,7 @@ class BackupNotifier extends StateNotifier<BackupState> {
     _cancelToken?.complete();
     _cancelToken = null;
     _uploadSpeedManager.clear();
-    state = state.copyWith(uploadItems: {}, iCloudDownloadProgress: {}, runTotal: 0, runFinished: {});
+    state = state.copyWith(uploadItems: {}, iCloudDownloadProgress: {}, run: null);
   }
 
   void _handleICloudProgress(String localAssetId, double progress) {
@@ -240,6 +253,11 @@ class BackupNotifier extends StateNotifier<BackupState> {
     }
   }
 
+  BackupRun? _runWithFinished(String localAssetId) {
+    final run = state.run;
+    return run?.copyWith(finished: {...run.finished, localAssetId});
+  }
+
   void _handleForegroundBackupSuccess(String localAssetId, String remoteAssetId) {
     if (!mounted) {
       _logger.warning("Skip _handleForegroundBackupSuccess: notifier disposed");
@@ -248,7 +266,7 @@ class BackupNotifier extends StateNotifier<BackupState> {
     state = state.copyWith(
       backupCount: state.backupCount + 1,
       remainderCount: state.remainderCount - 1,
-      runFinished: {...state.runFinished, localAssetId},
+      run: _runWithFinished(localAssetId),
     );
     _uploadSpeedManager.removeTask(localAssetId);
 
@@ -283,7 +301,7 @@ class BackupNotifier extends StateNotifier<BackupState> {
       );
     }
 
-    state = state.copyWith(runFinished: {...state.runFinished, localAssetId});
+    state = state.copyWith(run: _runWithFinished(localAssetId));
     _uploadSpeedManager.removeTask(localAssetId);
   }
 

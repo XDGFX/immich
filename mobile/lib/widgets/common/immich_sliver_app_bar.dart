@@ -26,11 +26,10 @@ const double _kDiscGap = 8;
 
 /// The avatar, and the cast control while casting, floating over the top right of a page.
 class ImmichSliverAppBar extends ConsumerWidget {
-  final bool floating;
+  /// Whether it stays put, rather than leaving as the page scrolls down and returning as it scrolls up.
   final bool pinned;
-  final bool snap;
 
-  const ImmichSliverAppBar({super.key, this.floating = true, this.pinned = false, this.snap = true});
+  const ImmichSliverAppBar({super.key, this.pinned = false});
 
   /// The toolbar height to allow for [appBar]: this bar's own, or the stock height of any other.
   static double toolbarHeightOf(Widget? appBar) => appBar is ImmichSliverAppBar ? _kToolbarHeight : kToolbarHeight;
@@ -53,9 +52,10 @@ class ImmichSliverAppBar extends ConsumerWidget {
           elevation: 0,
           scrolledUnderElevation: 0,
           toolbarHeight: _kToolbarHeight,
-          floating: floating,
+          floating: !pinned,
           pinned: pinned,
-          snap: snap,
+          // Lets touches beside the avatar through to what is under the bar.
+          forceMaterialTransparency: true,
           flexibleSpace: pinned ? _PinnedScrim(statusBarInset: MediaQuery.paddingOf(context).top) : null,
           automaticallyImplyLeading: false,
           actionsPadding: const EdgeInsets.only(right: kFloatingSurfaceMargin),
@@ -79,20 +79,22 @@ class _PinnedScrim extends StatelessWidget {
   Widget build(BuildContext context) {
     final page = context.colorScheme.surface;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: [0, statusBarInset / (statusBarInset + _kToolbarHeight), 1],
-          colors: [
-            page.withValues(alpha: _kPinnedScrimOpacity),
-            page.withValues(alpha: _kPinnedScrimOpacity),
-            page.withValues(alpha: 0),
-          ],
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0, statusBarInset / (statusBarInset + _kToolbarHeight), 1],
+            colors: [
+              page.withValues(alpha: _kPinnedScrimOpacity),
+              page.withValues(alpha: _kPinnedScrimOpacity),
+              page.withValues(alpha: 0),
+            ],
+          ),
         ),
+        child: const SizedBox.expand(),
       ),
-      child: const SizedBox.expand(),
     );
   }
 }

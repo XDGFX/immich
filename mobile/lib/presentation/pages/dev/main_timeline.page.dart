@@ -43,7 +43,7 @@ class _MainTimelinePageState extends ConsumerState<MainTimelinePage> {
     return Timeline(
       topSliverWidget: const SliverToBoxAdapter(child: MemoryLane()),
       showStorageIndicator: true,
-      appBar: const ImmichSliverAppBar(floating: true, pinned: false, snap: false),
+      appBar: const ImmichSliverAppBar(),
       onShown: ColdStart.instance.timelineShown,
     );
   }
