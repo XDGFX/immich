@@ -34,15 +34,12 @@ class DarkroomStripRow extends DarkroomRow {
   const DarkroomStripRow(this.group);
 }
 
+const darkroomColumns = 3;
+
 /// The rows above the opened photo's group, nearest first, and the rows from that group on.
 typedef DarkroomRows = ({List<DarkroomRow> above, List<DarkroomRow> below});
 
-DarkroomRows darkroomRows(
-  List<DarkroomGroup> groups, {
-  required Set<String> members,
-  required int columns,
-  required String? anchorShotId,
-}) {
+DarkroomRows darkroomRows(List<DarkroomGroup> groups, {required Set<String> members, required String? anchorShotId}) {
   final anchorIndex = groups.indexWhere((group) => group.shots.any((shot) => shot.id == anchorShotId));
   final split = anchorIndex < 0 ? 0 : anchorIndex;
 
@@ -54,7 +51,7 @@ DarkroomRows darkroomRows(
         DarkroomStripRow(group)
       else ...[
         DarkroomHeaderRow(group),
-        for (final shots in group.shots.slices(columns)) DarkroomTilesRow(group, shots),
+        for (final shots in group.shots.slices(darkroomColumns)) DarkroomTilesRow(group, shots),
       ],
     ];
   }

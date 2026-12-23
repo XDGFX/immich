@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -18,7 +20,7 @@ class OpenDarkroomAction extends AssetActionBuilder {
     return .new(
       icon: Icons.photo_library_outlined,
       label: 'Darkroom',
-      onAction: () => context.pushRoute(DarkroomRoute(asset: asset)),
+      onAction: () => unawaited(context.pushRoute(DarkroomRoute(asset: asset))),
     );
   }
 }

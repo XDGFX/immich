@@ -10,24 +10,24 @@ void main() {
     darkroomShots([
       serverFile('earlier'),
       serverFile('opened', at: apart),
-      serverFile('beside', at: apart + const Duration(minutes: 1)),
-      serverFile('third', at: apart + const Duration(minutes: 2)),
+      for (var minute = 1; minute <= darkroomColumns; minute++)
+        serverFile('beside-$minute', at: apart + Duration(minutes: minute)),
     ]),
   );
   final opened = groups.last.shots.first;
 
   test('starts below at the opened photo\'s group, with what came before it above, nearest first', () {
-    final rows = darkroomRows(groups, members: opened.keys, columns: 2, anchorShotId: opened.id);
+    final rows = darkroomRows(groups, members: opened.keys, anchorShotId: opened.id);
 
     expect(rows.above.map((row) => row.runtimeType), [DarkroomGapRow, DarkroomStripRow]);
     expect(rows.below.map((row) => row.runtimeType), [DarkroomHeaderRow, DarkroomTilesRow, DarkroomTilesRow]);
-    expect([for (final row in rows.below.whereType<DarkroomTilesRow>()) row.shots.length], [2, 1]);
+    expect([for (final row in rows.below.whereType<DarkroomTilesRow>()) row.shots.length], [darkroomColumns, 1]);
   });
 
   test('a group that is in shows its tiles, and one that is out only its strip', () {
     final members = {for (final shot in groups.first.shots) ...shot.keys};
 
-    final rows = darkroomRows(groups, members: members, columns: 3, anchorShotId: opened.id);
+    final rows = darkroomRows(groups, members: members, anchorShotId: opened.id);
 
     expect(rows.above.map((row) => row.runtimeType), [DarkroomGapRow, DarkroomTilesRow, DarkroomHeaderRow]);
     expect(rows.below.single, isA<DarkroomStripRow>());

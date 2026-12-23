@@ -20,7 +20,6 @@ class DarkroomState {
   final Set<String> members;
   final Set<String> sent;
   final String? customName;
-  final int columns;
   final bool isLoadingOlder;
   final bool isLoadingNewer;
 
@@ -32,7 +31,6 @@ class DarkroomState {
     this.members = const {},
     this.sent = const {},
     this.customName,
-    this.columns = 2,
     this.isLoadingOlder = false,
     this.isLoadingNewer = false,
   });
@@ -56,7 +54,6 @@ class DarkroomState {
     Set<String>? members,
     Set<String>? sent,
     String? Function()? customName,
-    int? columns,
     bool? isLoadingOlder,
     bool? isLoadingNewer,
   }) => DarkroomState(
@@ -67,7 +64,6 @@ class DarkroomState {
     members: members ?? this.members,
     sent: sent ?? this.sent,
     customName: customName == null ? this.customName : customName(),
-    columns: columns ?? this.columns,
     isLoadingOlder: isLoadingOlder ?? this.isLoadingOlder,
     isLoadingNewer: isLoadingNewer ?? this.isLoadingNewer,
   );
@@ -166,8 +162,6 @@ class DarkroomController extends StateNotifier<DarkroomState> {
     }
     _change(_latest.copyWith(customName: () => custom));
   }
-
-  void setColumns(int columns) => _set(_latest.copyWith(columns: columns));
 
   /// Records [shots] as sent to Lightroom now.
   Future<void> markSent(List<DarkroomShot> shots) async {

@@ -162,18 +162,6 @@ class _TopBar extends HookWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              onPressed: () => controller.setColumns(state.columns == 2 ? 3 : 2),
-              child: Text('${state.columns == 2 ? 3 : 2} across'),
-            ),
-          ),
         ],
       ),
     );
@@ -191,16 +179,11 @@ class _GroupList extends HookWidget {
     final centerKey = useMemoized(GlobalKey.new);
     final scrollController = useScrollController();
     final hasJumped = useRef(false);
-    final rows = darkroomRows(
-      state.window.groups,
-      members: state.members,
-      columns: state.columns,
-      anchorShotId: state.anchorShotId,
-    );
+    final rows = darkroomRows(state.window.groups, members: state.members, anchorShotId: state.anchorShotId);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final tileSize = (constraints.maxWidth - 2 * _sidePadding - (state.columns - 1) * _tileGap) / state.columns;
+        final tileSize = (constraints.maxWidth - 2 * _sidePadding - (darkroomColumns - 1) * _tileGap) / darkroomColumns;
 
         if (!hasJumped.value) {
           hasJumped.value = true;
@@ -236,7 +219,7 @@ class _GroupList extends HookWidget {
               padding: const EdgeInsets.only(bottom: _tileGap),
               child: Row(
                 children: [
-                  for (var index = 0; index < state.columns; index++) ...[
+                  for (var index = 0; index < darkroomColumns; index++) ...[
                     if (index > 0) const SizedBox(width: _tileGap),
                     SizedBox.square(dimension: tileSize, child: index < shots.length ? _tile(shots[index]) : null),
                   ],
