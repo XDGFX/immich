@@ -6,7 +6,7 @@ import { PersonUserRole } from 'src/dtos/person.dto.js';
 import { AlbumUserRole, AssetVisibility } from 'src/enum.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { DB } from 'src/schema/index.js';
-import { asUuid } from 'src/utils/database.js';
+import { asUuid, isLocked } from 'src/utils/database.js';
 
 class ActivityAccess {
   constructor(private db: Kysely<DB>) {}
@@ -222,7 +222,7 @@ class AssetAccess {
           eb('asset.visibility', '=', sql.lit(AssetVisibility.Hidden)),
         ]),
       )
-
+      .where((eb) => eb.not(isLocked(eb)))
       .where('asset.id', 'in', [...assetIds])
       .execute()
       .then((assets) => new Set(assets.map((asset) => asset.id)));
@@ -268,6 +268,7 @@ class AssetAccess {
       )
       .select(['asset.id', 'asset.livePhotoVideoId'])
       .where('asset.deletedAt', 'is', null)
+      .where((eb) => eb.not(isLocked(eb)))
       .where((eb) =>
         eb.or([
           eb('asset.id', '=', eb.fn.any('target.ids')),

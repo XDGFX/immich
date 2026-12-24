@@ -20,6 +20,8 @@ export const newAssetRepositoryMock = (): Mocked<RepositoryInterface<AssetReposi
     getUploadAssetIdByChecksum: vitest.fn(),
     getLivePhotoCount: vitest.fn(),
     updateAll: vitest.fn(),
+    getIdsWithStackMembers: vitest.fn().mockImplementation((ids: string[]) => Promise.resolve(ids)),
+    resyncRelated: vitest.fn(),
     getByLibraryIdAndOriginalPath: vitest.fn(),
     deleteAll: vitest.fn(),
     update: vitest.fn(),

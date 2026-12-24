@@ -1,7 +1,9 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
-import { DummyValue, GenerateSql } from 'src/decorators.js';
+import { Chunked, DummyValue, GenerateSql } from 'src/decorators.js';
+import { AssetVisibility } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
+import { anyUuid } from 'src/utils/database.js';
 
 export class SharedLinkAssetRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
@@ -15,6 +17,26 @@ export class SharedLinkAssetRepository {
       .execute();
 
     return deleted.map((row) => row.assetId);
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  @Chunked()
+  async removeAssetsFromAll(assetIds: string[]): Promise<void> {
+    if (assetIds.length === 0) {
+      return;
+    }
+
+    await this.db.deleteFrom('shared_link_asset').where('shared_link_asset.assetId', '=', anyUuid(assetIds)).execute();
+  }
+
+  @GenerateSql()
+  async removeLocked(): Promise<void> {
+    await this.db
+      .deleteFrom('shared_link_asset')
+      .using('asset')
+      .whereRef('asset.id', '=', 'shared_link_asset.assetId')
+      .where('asset.visibility', '=', sql.lit(AssetVisibility.Locked))
+      .execute();
   }
 
   @GenerateSql({ params: [{ sourceAssetId: DummyValue.UUID, targetAssetId: DummyValue.UUID }] })

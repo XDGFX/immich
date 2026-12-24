@@ -107,6 +107,19 @@ export const isAssetChecksumConstraint = (error: unknown) =>
 export const isVideoStreamSessionPkConstraint = (error: unknown) =>
   (error as PostgresError)?.constraint_name === VIDEO_STREAM_SESSION_PK_CONSTRAINT;
 
+/** Whether the asset is in the locked folder. The motion video of a locked photo counts: its own visibility is hidden. */
+export const isLocked = (eb: ExpressionBuilder<DB, 'asset'>) =>
+  eb.or([
+    eb('asset.visibility', '=', sql.lit(AssetVisibility.Locked)),
+    eb.exists(
+      eb
+        .selectFrom('asset as still')
+        .select(sql.lit(1).as('found'))
+        .whereRef('still.livePhotoVideoId', '=', 'asset.id')
+        .where('still.visibility', '=', sql.lit(AssetVisibility.Locked)),
+    ),
+  ]);
+
 export function withDefaultVisibility<O>(qb: SelectQueryBuilder<DB, 'asset', O>) {
   return qb.where('asset.visibility', 'in', [sql.lit(AssetVisibility.Archive), sql.lit(AssetVisibility.Timeline)]);
 }
