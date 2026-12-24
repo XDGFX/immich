@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' show AssetType;
 import 'package:immich_mobile/domain/models/person.model.dart';
+import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
+import 'package:immich_mobile/domain/utils/wall_dates.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -63,7 +65,7 @@ void main() {
         tags: {const Tag(id: 'tag', value: 'boats')},
         location: const SearchLocationFilter(country: 'France', state: 'Brittany', city: 'Brest'),
         camera: const SearchCameraFilter(make: 'Acme', model: 'One'),
-        date: SearchDateFilter(takenAfter: DateTime.utc(2024), takenBefore: DateTime.utc(2025)),
+        date: SearchDateFilter(takenAfter: DateTime(2024), takenBefore: DateTime(2024, 12, 31, 23, 59, 59)),
         rating: const SearchRatingFilter(rating: Option.some(null)),
         display: const SearchDisplayFilters(isNotInAlbum: true, isArchive: true, isFavorite: true),
         mediaType: AssetType.video,
@@ -87,7 +89,7 @@ void main() {
         'city': {'eq': 'Brest'},
         'make': {'eq': 'Acme'},
         'model': {'eq': 'One'},
-        'takenAt': {'gte': '2024-01-01T00:00:00.000Z', 'lte': '2025-01-01T00:00:00.000Z'},
+        'takenAt': {'gte': '2023-12-31T00:00:00.000Z', 'lte': '2025-01-02T00:00:00.000Z'},
         'rating': {'eq': null},
         'isFavorite': {'eq': true},
         'hasAlbums': {'eq': false},
@@ -95,6 +97,38 @@ void main() {
         'trashedAt': {'eq': null},
         'visibility': {'eq': 'archive'},
       },
+    });
+  });
+
+  test('typed places, dates and people go as one list of ways to fit', () async {
+    await sut.search(
+      _beach,
+      null,
+      narrowing: SearchNarrowing(
+        dates: [WallSpan.months(2023, 6), WallSpan.months(2024, 6)],
+        place: (cities: {'Paris'}, countries: const {}),
+        personIds: {'ada', 'rose'},
+      ),
+    );
+
+    const june2023 = {'gte': '2023-05-31T00:00:00.000Z', 'lte': '2023-07-02T00:00:00.000Z'};
+    const june2024 = {'gte': '2024-05-31T00:00:00.000Z', 'lte': '2024-07-02T00:00:00.000Z'};
+    const paris = {
+      'in': ['Paris'],
+    };
+    const nowhere = {'eq': null};
+    expect((sent()! as Map)['filter'], {
+      'trashedAt': {'eq': null},
+      'visibility': {'eq': 'timeline'},
+      'personIds': {
+        'any': ['ada', 'rose'],
+      },
+      'or': [
+        {'takenAt': june2023, 'city': paris},
+        {'takenAt': june2023, 'country': nowhere},
+        {'takenAt': june2024, 'city': paris},
+        {'takenAt': june2024, 'country': nowhere},
+      ],
     });
   });
 

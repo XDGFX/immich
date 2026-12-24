@@ -8,6 +8,7 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
+import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
@@ -19,6 +20,7 @@ import 'package:immich_mobile/presentation/pages/search/paginated_search.provide
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/quick_date_picker.dart';
+import 'package:immich_mobile/presentation/widgets/search/search_term_chips.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/focus_edge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
@@ -84,6 +86,9 @@ class SearchPage extends HookConsumerWidget {
     final ratingCurrentFilterWidget = useState<Widget?>(null);
     final displayOptionCurrentFilterWidget = useState<Widget?>(null);
 
+    final terms = filter.value.isEmpty
+        ? const <SearchTerm>[]
+        : ref.watch(paginatedSearchProvider.select((state) => state.terms));
     final userPreferences = ref.watch(Store.userMetadata.preferences()).valueOrNull;
 
     void search(SearchFilter f) {
@@ -502,7 +507,13 @@ class SearchPage extends HookConsumerWidget {
     }
 
     void handleTextSubmitted(String value) => search(switch (textSearchType) {
-      TextSearchType.context => filter.value.copyWith(filename: '', context: value, description: '', ocr: ''),
+      TextSearchType.context => filter.value.copyWith(
+        filename: '',
+        context: value,
+        dismissedTerms: const {},
+        description: '',
+        ocr: '',
+      ),
       TextSearchType.filename => filter.value.copyWith(filename: value, context: '', description: '', ocr: ''),
       TextSearchType.description => filter.value.copyWith(filename: '', context: '', description: value, ocr: ''),
       TextSearchType.ocr => filter.value.copyWith(filename: '', context: '', description: '', ocr: value),
@@ -721,6 +732,14 @@ class SearchPage extends HookConsumerWidget {
               ),
             ),
           ),
+          if (terms.isNotEmpty)
+            SliverToBoxAdapter(
+              child: SearchTermChips(
+                terms: terms,
+                onRemoved: (term) =>
+                    search(filter.value.copyWith(dismissedTerms: {...filter.value.dismissedTerms, term.words})),
+              ),
+            ),
           if (filter.value.isEmpty)
             const _SearchSuggestions()
           else
