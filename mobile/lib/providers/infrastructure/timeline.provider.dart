@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/services/timeline_snapshot.service.dart';
+import 'package:immich_mobile/domain/utils/asset_groups.dart';
 import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline_snapshot.repository.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
@@ -41,6 +42,11 @@ final timelineServiceProvider = Provider<TimelineService>(
   // might be used in a ProviderScope
   dependencies: const [],
 );
+
+/// Set over a grid whose tiles each stand for a group of photos: the groups, and the timeline of every photo in them.
+typedef GroupedTimeline = ({TimelineService everyPhoto, AssetGroups Function() groups});
+
+final groupedTimelineProvider = Provider<GroupedTimeline?>((_) => null, dependencies: const []);
 
 final timelineSnapshotRepositoryProvider = Provider<TimelineSnapshotRepository>(
   (_) => const TimelineSnapshotRepository(),

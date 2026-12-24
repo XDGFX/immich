@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
+import 'package:immich_mobile/domain/utils/asset_groups.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_asset.repository.dart';
+import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/search.provider.dart';
@@ -26,11 +28,11 @@ class SearchFilterProvider extends Notifier<SearchFilter?> {
 }
 
 class SearchState {
-  final List<BaseAsset> assets;
+  final AssetGroups groups;
   final int? nextPage;
   final bool isLoading;
 
-  const SearchState({this.assets = const [], this.nextPage = 1, this.isLoading = false});
+  const SearchState({this.groups = AssetGroups.empty, this.nextPage = 1, this.isLoading = false});
 }
 
 final paginatedSearchProvider = StateNotifierProvider<PaginatedSearchNotifier, SearchState>(
@@ -38,47 +40,80 @@ final paginatedSearchProvider = StateNotifierProvider<PaginatedSearchNotifier, S
 );
 
 class PaginatedSearchNotifier extends StateNotifier<SearchState> {
+  /// How many tiles each load adds, if there are that many: enough to fill the screen, so that scrolling loads more.
+  static const _tilesPerLoad = SearchApiRepository.smartPageSize;
+
   final SearchService _searchService;
   final RemoteAssetRepository _remoteAssetRepository;
-  final _assetCountController = StreamController<int>.broadcast();
 
   StreamSubscription<Set<String>>? _deletedIdsSubscription;
   List<BaseAsset> _results = const [];
+
+  /// [_results] in groups, with any deleted since.
+  AssetGroups _groups = AssetGroups.empty;
   int? _nextPage = 1;
+  bool _isLoading = false;
+
+  /// Changes with each new search, so that a page still on its way for the last one is dropped.
+  Object _searchToken = Object();
 
   PaginatedSearchNotifier(this._searchService, this._remoteAssetRepository) : super(const SearchState());
 
-  Stream<int> get assetCount => _assetCountController.stream.distinct();
+  /// The latest groups, each time the tiles or what they stand for change.
+  Stream<AssetGroups> get groups =>
+      stream.map((state) => state.groups).distinct((previous, next) => previous.showsSameTilesAs(next));
 
   Future<void> search(SearchFilter filter) async {
-    if (state.nextPage == null || state.isLoading) {
+    if (_nextPage == null || _isLoading) {
       return;
     }
 
-    state = SearchState(assets: state.assets, nextPage: state.nextPage, isLoading: true);
+    final token = _searchToken;
+    final visibility = filter.display.isArchive ? AssetVisibility.archive : AssetVisibility.timeline;
+    final isSmart = filter.isSmart;
+    _isLoading = true;
+    state = SearchState(groups: state.groups, nextPage: _nextPage, isLoading: true);
 
-    final result = await _searchService.search(filter, state.nextPage!);
+    final enoughTiles = state.groups.covers.length + _tilesPerLoad;
+    do {
+      final result = await _searchService.search(filter, _nextPage!);
+      final assets = result == null || !isSmart ? result?.assets : await _withStacks(result.assets);
+      if (!mounted || token != _searchToken) {
+        return;
+      }
 
-    if (!mounted) {
-      return;
+      if (result == null || assets == null) {
+        break;
+      }
+
+      _results = [..._results, ...assets];
+      _groups = isSmart ? AssetGroups.byStack(_results) : AssetGroups.ungrouped(_results);
+      _nextPage = result.nextPage;
+      _isLoading = isSmart && _nextPage != null && _groups.covers.length < enoughTiles;
+      _watchDeletedIds(visibility);
+    } while (_isLoading);
+
+    if (_isLoading) {
+      _isLoading = false;
+      state = SearchState(groups: state.groups, nextPage: _nextPage);
     }
-
-    if (result == null) {
-      state = SearchState(assets: state.assets, nextPage: state.nextPage);
-      return;
-    }
-
-    _results = [..._results, ...result.assets];
-    _nextPage = result.nextPage;
-    _watchDeletedIds(filter.display.isArchive ? AssetVisibility.archive : AssetVisibility.timeline);
   }
 
   void clear() {
     unawaited(_deletedIdsSubscription?.cancel());
     _deletedIdsSubscription = null;
+    _searchToken = Object();
     _results = const [];
+    _groups = AssetGroups.empty;
     _nextPage = 1;
+    _isLoading = false;
     _emit(const {});
+  }
+
+  /// The server's search results don't say which stack a photo is in, so that comes from the phone's database.
+  Future<List<BaseAsset>> _withStacks(List<BaseAsset> assets) async {
+    final stackIds = await _remoteAssetRepository.getStackIds(assets.map((asset) => asset.id));
+    return [for (final asset in assets) asset is RemoteAsset ? asset.copyWith(stackId: stackIds[asset.id]) : asset];
   }
 
   void _watchDeletedIds(AssetVisibility visibility) {
@@ -89,18 +124,12 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
   }
 
   void _emit(Set<String> deletedIds) {
-    final visible = deletedIds.isEmpty
-        ? _results
-        : _results.where((asset) => asset is! RemoteAsset || !deletedIds.contains(asset.id)).toList(growable: false);
-
-    state = SearchState(assets: visible, nextPage: _nextPage);
-    _assetCountController.add(visible.length);
+    state = SearchState(groups: _groups.without(deletedIds), nextPage: _nextPage, isLoading: _isLoading);
   }
 
   @override
   void dispose() {
     unawaited(_deletedIdsSubscription?.cancel());
-    unawaited(_assetCountController.close());
     super.dispose();
   }
 }

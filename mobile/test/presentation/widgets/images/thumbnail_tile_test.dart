@@ -44,13 +44,13 @@ void main() {
     software: software,
   );
 
-  Future<void> pumpTile(WidgetTester tester, BaseAsset asset) => tester.pumpWidget(
+  Future<void> pumpTile(WidgetTester tester, BaseAsset asset, {int groupSize = 1}) => tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
         home: Center(
           child: SizedBox.square(
             dimension: 100,
-            child: ThumbnailTile(asset, showStorageIndicator: true),
+            child: ThumbnailTile(asset, showStorageIndicator: true, groupSize: groupSize),
           ),
         ),
       ),
@@ -69,6 +69,12 @@ void main() {
     await pumpTile(tester, photo('photo.jpg', stackId: 'stack'));
 
     expect(find.byIcon(Icons.burst_mode_rounded), findsNothing);
+  });
+
+  testWidgets('a tile that stands for several photos says how many', (tester) async {
+    await pumpTile(tester, photo('photo.jpg'), groupSize: 7);
+
+    expect(find.text('7'), findsOneWidget);
   });
 
   testWidgets('a photo not yet backed up shows it is only on the phone', (tester) async {

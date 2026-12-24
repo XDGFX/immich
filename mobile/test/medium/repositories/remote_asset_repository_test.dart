@@ -20,6 +20,17 @@ void main() {
     await ctx.dispose();
   });
 
+  group('getStackIds', () {
+    test('gives the stack of each asked photo that is in one', () async {
+      final user = await ctx.newUser();
+      await ctx.newRemoteAsset(id: 'stacked', ownerId: user.id, stackId: 'stack');
+      await ctx.newRemoteAsset(id: 'loose', ownerId: user.id);
+      await ctx.newRemoteAsset(id: 'not-asked', ownerId: user.id, stackId: 'other-stack');
+
+      expect(await sut.getStackIds(['stacked', 'loose', 'unknown']), {'stacked': 'stack'});
+    });
+  });
+
   group('getStackChildren', () {
     test('returns stack children from oldest to newest', () async {
       final user = await ctx.newUser();

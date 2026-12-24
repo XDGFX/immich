@@ -28,6 +28,7 @@ class ThumbnailTile extends ConsumerStatefulWidget {
     this.showStorageIndicator = false,
     this.lockSelection = false,
     this.heroOffset,
+    this.groupSize = 1,
     super.key,
   });
 
@@ -39,6 +40,9 @@ class ThumbnailTile extends ConsumerStatefulWidget {
   final bool showStorageIndicator;
   final bool lockSelection;
   final int? heroOffset;
+
+  /// How many photos this tile stands for.
+  final int groupSize;
 
   @override
   ConsumerState<ThumbnailTile> createState() => _ThumbnailTileState();
@@ -166,6 +170,7 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
 
   List<Widget> _overlays(BaseAsset asset, bool storageIndicator) {
     final typeIcons = [
+      if (widget.groupSize > 1) _LabelledOverlayIcon(label: '${widget.groupSize}', icon: Icons.burst_mode_rounded),
       if (asset.isVideo) _VideoIndicator(asset.duration),
       if (asset.isMotionPhoto) const _TileOverlayIcon(Icons.motion_photos_on_rounded),
       if (asset.isAnimatedImage) const _TileOverlayIcon(Icons.gif_rounded),
@@ -358,6 +363,17 @@ class _VideoIndicator extends StatelessWidget {
   const _VideoIndicator(this.duration);
 
   @override
+  Widget build(BuildContext context) =>
+      _LabelledOverlayIcon(label: duration.format(), icon: Icons.play_circle_outline_rounded);
+}
+
+class _LabelledOverlayIcon extends StatelessWidget {
+  final String label;
+  final IconData icon;
+
+  const _LabelledOverlayIcon({required this.label, required this.icon});
+
+  @override
   Widget build(BuildContext context) {
     return Row(
       spacing: 3,
@@ -367,7 +383,7 @@ class _VideoIndicator extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          duration.format(),
+          label,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 12,
@@ -375,7 +391,7 @@ class _VideoIndicator extends StatelessWidget {
             shadows: [Shadow(blurRadius: 5.0, color: Color.fromRGBO(0, 0, 0, 0.6))],
           ),
         ),
-        const _TileOverlayIcon(Icons.play_circle_outline_rounded),
+        _TileOverlayIcon(icon),
       ],
     );
   }

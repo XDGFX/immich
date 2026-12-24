@@ -5,6 +5,8 @@ import 'package:immich_mobile/utils/option.dart';
 import 'package:openapi/api.dart' hide SearchFilter;
 
 class SearchApiRepository extends ApiRepository {
+  static const smartPageSize = 100;
+
   final SearchApi _api;
 
   const SearchApiRepository(this._api);
@@ -21,8 +23,7 @@ class SearchApiRepository extends ApiRepository {
         ? const Optional<List<String>>.absent()
         : Optional.present(filter.tags!.map((tag) => tag.id).toList());
 
-    if ((filter.context != null && filter.context!.isNotEmpty) ||
-        (filter.assetId != null && filter.assetId!.isNotEmpty)) {
+    if (filter.isSmart) {
       return _api.searchSmart(
         SmartSearchDto(
           query: filter.context == null ? const Optional.absent() : Optional.present(filter.context),
@@ -49,7 +50,7 @@ class SearchApiRepository extends ApiRepository {
           tagIds: tagIds,
           type: type == null ? const Optional.absent() : Optional.present(type),
           page: Optional.present(page),
-          size: const Optional.present(100),
+          size: const Optional.present(smartPageSize),
         ),
       );
     }

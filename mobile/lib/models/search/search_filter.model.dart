@@ -63,6 +63,9 @@ abstract class SearchFilter with _$SearchFilter {
     required AssetType mediaType,
   }) = _SearchFilter;
 
+  /// Whether results come ranked by what the photos show, rather than matched on their details.
+  bool get isSmart => (context?.isNotEmpty ?? false) || (assetId?.isNotEmpty ?? false);
+
   bool get isEmpty {
     return (context == null || (context != null && context!.isEmpty)) &&
         (filename == null || (filename!.isEmpty)) &&
