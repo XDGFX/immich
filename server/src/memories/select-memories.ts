@@ -1,6 +1,7 @@
 import { partition, range, sortBy } from 'lodash-es';
 import { createHash } from 'node:crypto';
 import { addDays, daysBetween } from 'src/memories/days.js';
+import { AWAY_KM, distanceKm, type Point } from 'src/memories/familiar-places.js';
 import { historyEntry, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
 import {
   MemoryLane,
@@ -38,9 +39,17 @@ type SelectOptions = {
 };
 
 const isRepeat = (candidate: MemoryCandidate, kind: MemoryKind, history: MemoryHistory, day: string) => {
+  const isRecent = ({ shownOn }: MemoryHistoryEntry) => daysBetween(shownOn, day) < kind.repeatAfterDays;
   const last = history[candidate.key];
-  return !!last && daysBetween(last.shownOn, day) < kind.repeatAfterDays;
+  return (
+    (!!last && isRecent(last)) ||
+    Object.values(history).some(
+      (entry) => entry.kind === kind.name && isSamePlace(entry.place, candidate.place) && isRecent(entry),
+    )
+  );
 };
+
+const isSamePlace = (a?: Point, b?: Point) => !!a && !!b && distanceKm(a, b) <= AWAY_KM;
 
 const isCovered = (photos: MemoryPhoto[], entries: Pick<MemoryHistoryEntry, 'shownOn' | 'covers'>[], day: string) =>
   entries.some(({ shownOn, covers }) => {
@@ -106,7 +115,12 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     if (kind.yieldsToCover && isCovered(candidate.photos, [...spokenFor, ...better], day)) {
       return false;
     }
-    return [...active, ...selected.map(({ picked }) => picked)].every((other) => !overlaps(picked.assetIds, other));
+    if (selected.some((other) => other.kind === kind && isSamePlace(other.candidate.place, candidate.place))) {
+      return false;
+    }
+    // made on its first day, a recap would otherwise lose to any small card made earlier with some of its photos
+    const others = kind.lane === MemoryLane.Recap ? [] : active;
+    return [...others, ...selected.map(({ picked }) => picked)].every((other) => !overlaps(picked.assetIds, other));
   };
 
   const ready: SelectedMemory[] = [];

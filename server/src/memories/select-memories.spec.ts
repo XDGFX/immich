@@ -2,7 +2,7 @@ import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
 import { MemoryLane, type MemoryCandidate, type MemoryKind } from 'src/memories/memory-kind.js';
 import { selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import { memoryContext } from 'test/factories/memory-context.factory.js';
-import { memoryPhotos } from 'test/factories/memory-photo.factory.js';
+import { memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const candidate = (key: string, overrides: Partial<MemoryCandidate> = {}): MemoryCandidate => ({
   key,
@@ -69,6 +69,31 @@ describe('selectMemories', () => {
     expect(await select(kinds, { day: '2025-06-30', history })).toHaveLength(1);
   });
 
+  describe('cards about a return to a place', () => {
+    const { bergen, voss, porto } = places;
+    const history = { shown: { kind: 'back', shownOn: '2025-03-02', place: bergen } };
+
+    it('should count a card near one shown before as a repeat, whatever its key', async () => {
+      const kinds = [kind('back', [candidate('near', { place: voss }), candidate('far', { place: porto })])];
+
+      expect(keys(await select(kinds, { history }))).toEqual(['far']);
+      expect(await select(kinds, { history, day: '2025-12-01' })).toHaveLength(2);
+    });
+
+    it('should show only the better of two that are near each other', async () => {
+      const better = { significance: 1, relevance: 1, surprise: 1 };
+      const kinds = [
+        kind('back', [candidate('bergen', { place: bergen }), candidate('voss', { place: voss, rank: better })]),
+      ];
+
+      expect(keys(await select(kinds))).toEqual(['voss']);
+    });
+
+    it('should not be held back by another kind', async () => {
+      expect(await select([kind('other', [candidate('near', { place: voss })])], { history })).toHaveLength(1);
+    });
+  });
+
   it('should put lanes in order, whatever order the kinds are registered in', async () => {
     const kinds = [MemoryLane.RandomPick, MemoryLane.Recap, MemoryLane.OnThisDay, MemoryLane.EventOrTrip].map((lane) =>
       kind(MemoryLane[lane], [candidate(MemoryLane[lane])], { lane }),
@@ -100,6 +125,14 @@ describe('selectMemories', () => {
     const active = [{ assetIds: photos.map(({ id }) => id) }];
 
     expect(await select([kind('any', [candidate('card', { photos })])], { active })).toHaveLength(0);
+  });
+
+  it('should not lose a recap to a small card already on show', async () => {
+    const photos = memoryPhotos('2019-03-04', 4);
+    const active = [{ assetIds: photos.slice(0, 2).map(({ id }) => id) }];
+    const recap = kind('recap', [candidate('recap', { photos })], { lane: MemoryLane.Recap });
+
+    expect(keys(await select([recap], { active }))).toEqual(['recap']);
   });
 
   it('should keep cards that share only a photo or two', async () => {
