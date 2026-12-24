@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' show AssetType, AssetVisibility;
 import 'package:immich_mobile/domain/services/search.service.dart';
-import 'package:immich_mobile/domain/utils/asset_groups.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
@@ -36,7 +35,7 @@ const _beach = SearchFilter(
   mediaType: AssetType.other,
 );
 
-typedef _Photo = ({String id, double distance, int burst});
+typedef _Photo = ({String id, double distance});
 
 void main() {
   late _MockSearchApi searchApi;
@@ -77,7 +76,7 @@ void main() {
       (jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(cursor)))) as Map)['distance'] as double;
 
   api.AssetResponseDto dto(_Photo photo) {
-    final time = DateTime.utc(2026).add(burstGap * (photo.burst * 3));
+    final time = DateTime.utc(2026);
     return api.AssetResponseDto(
       checksum: photo.id,
       createdAt: time,
@@ -128,9 +127,9 @@ void main() {
     });
   }
 
-  /// One photo of its own for each distance.
+  /// A photo for each distance, named by its place in the list.
   List<_Photo> photosAt(List<double> distances) => [
-    for (final (i, distance) in distances.indexed) (id: 'p$i', distance: distance, burst: i),
+    for (final (i, distance) in distances.indexed) (id: 'p$i', distance: distance),
   ];
 
   Future<void> search([SearchFilter filter = _beach]) async {
@@ -174,12 +173,9 @@ void main() {
     expect({for (final asset in sut.state.groups.all) asset.id}, hasLength(250));
   });
 
-  test('a burst with a best match in it is a best match', () async {
-    servePhotos([
-      (id: 'a1', distance: _near, burst: 1),
-      (id: 'a2', distance: _far, burst: 1),
-      (id: 'b1', distance: _far + 0.01, burst: 2),
-    ]);
+  test('a stack with a best match in it is a best match', () async {
+    servePhotos(photosAt([_near, _far, _far + 0.01]));
+    when(() => repository.getStackIds(any())).thenAnswer((_) async => const {'p0': 'stack', 'p1': 'stack'});
 
     await search();
 

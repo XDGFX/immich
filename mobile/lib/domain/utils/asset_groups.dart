@@ -1,9 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 
-/// Photos taken at most this long before or after a group's best-ranked photo are the same burst.
-const burstGap = Duration(minutes: 1);
-
 /// Ranked photos gathered into groups, each shown as one tile: its best-ranked photo.
 class AssetGroups {
   static const empty = AssetGroups._([], [], {});
@@ -38,42 +35,21 @@ class AssetGroups {
     for (final asset in ranked) [asset],
   ]);
 
-  /// Groups [ranked], best first, by stack and by capture time.
-  ///
-  /// Time is measured from a group's best-ranked photo, not from its latest member, so a long run of photos doesn't
-  /// chain into one group, and photos ranked after [ranked] never change how these are grouped.
-  factory AssetGroups.byShot(List<BaseAsset> ranked) {
+  /// Groups [ranked], best first, by stack. A photo in no stack is a group of its own.
+  factory AssetGroups.byStack(List<BaseAsset> ranked) {
     final groups = <List<BaseAsset>>[];
     final byStack = <String, List<BaseAsset>>{};
-    final byTime = <int, List<BaseAsset>>{};
-    int timeOf(BaseAsset asset) => asset.createdAt.millisecondsSinceEpoch;
-    final gapMs = burstGap.inMilliseconds;
-
-    // A group's best-ranked photo is never within the gap of another's, so a slot holds one group at most.
-    int slotOf(int time) => (time / gapMs).floor();
-
-    List<BaseAsset>? nearest(int time) {
-      final slot = slotOf(time);
-      return [slot - 1, slot, slot + 1]
-          .map((slot) => byTime[slot])
-          .nonNulls
-          .where((group) => (timeOf(group.first) - time).abs() <= gapMs)
-          .sortedBy<num>((group) => (timeOf(group.first) - time).abs())
-          .firstOrNull;
-    }
-
     for (final asset in ranked) {
       final stackId = asset is RemoteAsset ? asset.stackId : null;
-      final time = timeOf(asset);
-      var group = byStack[stackId] ?? nearest(time);
-      if (group == null) {
-        group = byTime[slotOf(time)] = [asset];
-        groups.add(group);
-      } else {
+      final group = stackId == null ? null : byStack[stackId];
+      if (group != null) {
         group.add(asset);
+        continue;
       }
+      final own = [asset];
+      groups.add(own);
       if (stackId != null) {
-        byStack[stackId] = group;
+        byStack[stackId] = own;
       }
     }
     return AssetGroups._of(groups);

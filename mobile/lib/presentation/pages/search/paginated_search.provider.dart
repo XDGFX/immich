@@ -124,7 +124,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
         _strongCount = _results.length + position;
       }
       _results = [..._results, ...assets];
-      _groups = isSmart ? AssetGroups.byShot(_results) : AssetGroups.ungrouped(_results);
+      _groups = isSmart ? AssetGroups.byStack(_results) : AssetGroups.ungrouped(_results);
       _nextPage = result.nextPage;
       _hasMore = _nextPage != null;
       _isLoading = isSmart && _hasMore && _groups.covers.length < enoughTiles;

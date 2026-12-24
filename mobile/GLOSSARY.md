@@ -9,8 +9,8 @@ One square of the timeline: a photo or video on the server, or one only on the p
 _Avoid_: Cell, item, thumbnail (what a tile shows once loaded)
 
 **Group**:
-Smart search results shown as one tile: a stack, or a burst, which is photos taken within a minute of its cover.
-_Avoid_: Cluster, stack (one kind of group, and the only one the server knows)
+The smart search results from one stack, shown as one tile. A result in no stack is a group of its own.
+_Avoid_: Cluster, burst (only grouped once it is stacked)
 
 **Cover**:
 The best-ranked photo of a group, which its tile shows.
