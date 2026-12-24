@@ -24909,6 +24909,7 @@
           "LibrarySyncFiles",
           "LibraryScanQueueAll",
           "HlsSessionCleanup",
+          "MemoryBackHere",
           "MemoryCleanup",
           "MemoryGenerate",
           "NotificationsCleanup",
