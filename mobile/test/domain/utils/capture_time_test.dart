@@ -16,6 +16,13 @@ Duration _london(DateTime instant) =>
     : Duration.zero;
 
 void main() {
+  test('isoWithOffset writes the clock at the offset, on either side of UTC', () {
+    final instant = DateTime.utc(2025, 1, 1, 23, 30);
+
+    expect(isoWithOffset(instant, _india), '2025-01-02T05:00:00.000+05:30');
+    expect(isoWithOffset(instant, _newfoundland), '2025-01-01T20:00:00.000-03:30');
+  });
+
   group('shownTime', () {
     final evening = DateTime.utc(2025, 1, 1, 23, 30);
 
@@ -35,7 +42,10 @@ void main() {
     test('compares with the phone at the moment taken, so summer at home is unlabelled in winter', () {
       final summerAfternoon = DateTime.utc(2025, 7, 1, 15);
 
-      expect(shownTime(summerAfternoon, const Duration(hours: 1), whereTaken: true, phoneOffsetAt: _london).zone, isNull);
+      expect(
+        shownTime(summerAfternoon, const Duration(hours: 1), whereTaken: true, phoneOffsetAt: _london).zone,
+        isNull,
+      );
       expect(shownTime(evening, const Duration(hours: 1), whereTaken: true, phoneOffsetAt: _london).zone, isNotNull);
     });
 

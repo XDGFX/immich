@@ -372,6 +372,90 @@ void main() {
       verify(() => apiRepository.stack(['jpg', 'raw', 'lookalike'])).called(1);
     });
 
+    group('stackMissedShots', () {
+      void unstacked(List<RemoteAsset> uploads) {
+        when(() => remoteRepository.getUnstackedUploads(any())).thenAnswer((_) async => uploads);
+      }
+
+      setUpAll(() => registerFallbackValue(DateTime(2026)));
+
+      test('stacks a pair the upload missed, once for both files', () async {
+        final pair = [
+          RemoteAssetFactory.create(id: 'jpg', name: jpgName),
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+        ];
+        unstacked(pair);
+        onPhone(pair);
+        onServer([member('jpg', jpgName), member('raw', rawName)]);
+
+        await sut.stackMissedShots();
+
+        verify(() => apiRepository.stack(['jpg', 'raw'])).called(1);
+      });
+
+      test('puts an export the upload missed on top of its shot', () async {
+        const exportName = 'edit.jpg';
+        final export = RemoteAssetFactory.create(id: 'export', name: exportName).copyWith(createdAt: rawTakenAt);
+        unstacked([export]);
+        writtenByLightroom(exportName);
+        takenAtOnPhone(rawTakenAt, [export, RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        onPhone([RemoteAssetFactory.create(id: 'raw', name: rawName)]);
+        onServer([member('export', exportName, takenAt: rawTakenAt), member('raw', rawName, takenAt: rawTakenAt)]);
+        when(
+          () => mocks.localAsset.repo.getLightroomSavedTimes(any()),
+        ).thenAnswer((_) async => {'sum-export': DateTime(2026, 12, 21), export.checksum!: DateTime(2026, 12, 21)});
+
+        await sut.stackMissedShots();
+
+        verify(() => apiRepository.stack(['export', 'raw'])).called(1);
+      });
+
+      test('goes on to the next shot when the server refuses one', () async {
+        const otherShot = 'PXL_20261221_101010123';
+        final refused = [
+          RemoteAssetFactory.create(id: 'jpg', name: jpgName),
+          RemoteAssetFactory.create(id: 'raw', name: rawName),
+        ];
+        final next = [
+          RemoteAssetFactory.create(id: 'jpg2', name: '$otherShot.RAW-01.jpg'),
+          RemoteAssetFactory.create(id: 'raw2', name: '$otherShot.RAW-02.ORIGINAL.dng'),
+        ];
+        unstacked([...refused, ...next]);
+        onPhone(refused);
+        when(() => remoteRepository.getOwnedByNamePrefix('$otherShot.RAW-')).thenAnswer((_) async => next);
+        onServer([
+          member('jpg', jpgName),
+          member('raw', rawName),
+          member('jpg2', '$otherShot.RAW-01.jpg'),
+          member('raw2', '$otherShot.RAW-02.ORIGINAL.dng'),
+        ]);
+        when(() => apiRepository.stack(['jpg', 'raw'])).thenThrow(Exception('refused'));
+
+        await sut.stackMissedShots();
+
+        verify(() => apiRepository.stack(['jpg2', 'raw2'])).called(1);
+      });
+
+      test('leaves a shot whose files are in two stacks, and a photo with no partner', () async {
+        final loose = RemoteAssetFactory.create(id: 'jpg', name: jpgName);
+        final alone = RemoteAssetFactory.create(id: 'alone', name: 'PXL_20261221_101010123.RAW-01.jpg');
+        unstacked([loose, alone]);
+        onPhone([
+          loose,
+          RemoteAssetFactory.create(id: 'a', name: rawName).copyWith(stackId: 'one'),
+          RemoteAssetFactory.create(id: 'b', name: rawName).copyWith(stackId: 'two'),
+        ]);
+        when(
+          () => remoteRepository.getOwnedByNamePrefix('PXL_20261221_101010123.RAW-'),
+        ).thenAnswer((_) async => [alone]);
+
+        await sut.stackMissedShots();
+
+        verifyNever(() => apiRepository.getShotMember(any()));
+        verifyNever(() => apiRepository.stack(any()));
+      });
+    });
+
     group('with Lightroom exports', () {
       const exportName = '$shot.RAW-02.ORIGINAL.jpg';
       const otherNameExport = 'PXL_20261220_101010223.RAW-01.jpg';

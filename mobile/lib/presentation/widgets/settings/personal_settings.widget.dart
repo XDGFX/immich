@@ -19,6 +19,7 @@ extension PersonalSettingText on PersonalSetting {
     .darkroom ||
     .starLightroomExports ||
     .stackLightroomExports ||
+    .exportsAtShotTime ||
     .cueArrivingExports => .lightroomPage,
     .surfaceGrain => .theme,
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
@@ -33,6 +34,7 @@ extension PersonalSettingText on PersonalSetting {
     .darkroom => 'Darkroom',
     .starLightroomExports => 'Favourite new exports',
     .stackLightroomExports => 'Stack exports on their shot',
+    .exportsAtShotTime => 'Date exports by their shot',
     .cueArrivingExports => 'Highlight new exports',
     .playMotionPhotosOnOpen => 'Auto play motion photos',
     .viewerPhotoKind => 'File type in top bar',
@@ -52,6 +54,7 @@ extension PersonalSettingText on PersonalSetting {
     .darkroom => 'Hold Edit in LR to send a whole shoot to Lightroom',
     .starLightroomExports => 'Each export is favourited once, when it first appears',
     .stackLightroomExports => "Once backed up, the newest export tops its shot's stack",
+    .exportsAtShotTime => "Day and time zone follow the shot, not where you exported it",
     .cueArrivingExports => 'Exports made while you were away get a chip',
     .playMotionPhotosOnOpen => 'Plays once, muted',
     .viewerPhotoKind => 'RAW, JPG, edited, night…',

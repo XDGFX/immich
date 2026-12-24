@@ -44,3 +44,12 @@ String gmtLabel(Duration offset) {
   final rest = minutes % 60;
   return 'GMT$sign${minutes ~/ 60}${rest == 0 ? '' : ':${rest.toString().padLeft(2, '0')}'}';
 }
+
+/// [instant] as the clock read [offset] from UTC, in ISO 8601: `2026-12-15T07:12:38.998+08:00`.
+String isoWithOffset(DateTime instant, Duration offset) {
+  final clock = instant.toUtc().add(offset).toIso8601String();
+  final minutes = offset.inMinutes.abs();
+  String pad(int value) => value.toString().padLeft(2, '0');
+  final sign = offset.isNegative ? '-' : '+';
+  return '${clock.substring(0, clock.length - 1)}$sign${pad(minutes ~/ 60)}:${pad(minutes % 60)}';
+}
