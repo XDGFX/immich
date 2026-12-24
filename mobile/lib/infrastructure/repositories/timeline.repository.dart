@@ -258,6 +258,16 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     return names.where(isRawName).map(shotKey).nonNulls.firstOrNull;
   }
 
+  /// The thumbnails to keep on the phone for the timeline of [userIds], as ThumbnailStoreApi.want takes them, and again
+  /// [settle] after each change to the library.
+  Stream<String> watchThumbnailsToStore(List<String> userIds, {required Duration settle}) => refreshOnChange(
+    changes: _db.tableUpdates(TableUpdateQuery.onAllTables([_db.remoteAssetEntity, _db.localAssetEntity])),
+    fetch: () async {
+      await Future<void>.delayed(settle);
+      return await _db.mergedAssetDrift.thumbnailsToStore(userIds: userIds).getSingle() ?? '';
+    },
+  ).distinct();
+
   static List<TileRef> _tilesOfShot(List<MergedTilesResult> days) => [
     for (final bucket in _tileBuckets(days, byMonth: false)) ...bucket.tiles,
   ];

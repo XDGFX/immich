@@ -261,3 +261,14 @@ FROM
 	local_asset_entity lae
 WHERE
 	lae.id IN :local_ids;
+
+-- The timeline's server photos not on this phone, stacked ones included: what ThumbnailStoreApi.want takes. An edited
+-- photo counts as not on the phone, whose copy is unedited.
+thumbnailsToStore:
+SELECT group_concat(rae.id || ':' || rae.thumb_hash || ':' || unixepoch(rae.created_at), char(10) ORDER BY rae.id)
+FROM remote_asset_entity rae
+WHERE rae.deleted_at IS NULL
+AND rae.visibility = 0 -- timeline visibility
+AND rae.owner_id IN :user_ids
+AND rae.thumb_hash IS NOT NULL
+AND (rae.is_edited OR NOT EXISTS (SELECT 1 FROM local_asset_entity lae WHERE lae.checksum = rae.checksum));
