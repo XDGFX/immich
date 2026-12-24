@@ -6,9 +6,11 @@
 Measured 2026-12-24 on a local sample of 2,070 photos and the live server (stock v4.0.0, read-only
 calls). Figures marked **estimate** were scaled or inferred, not measured on the server.
 
-> **Update, 2026-12-25:** the live server now runs SigLIP2 on `v2` (#129). Checked on the full library,
-> 0.917 lets in too much: use **0.907**. See [Checked on the full library](#checked-on-the-full-library).
-> The rest of this note is as measured before the switch.
+> **Update, 2026-12-25:** the live server now runs SigLIP2 on `v2` (#129), and the cut-off moved from 0.917
+> to **0.907** after a check on the full library. Two sections are new:
+> [What the switch cost on the server](#what-the-switch-cost-on-the-server) and
+> [Checked on the full library](#checked-on-the-full-library). Elsewhere, "current model" and "the live
+> server" mean the server before the switch.
 
 ## The short answer
 
@@ -16,12 +18,12 @@ calls). Figures marked **estimate** were scaled or inferred, not measured on the
    `MACHINE_LEARNING_MODEL_REVISION=v2`. It ranks clearly better than the current model and fits the
    2 GB limit. The docs list it at 3,038 MiB; it peaked at 1,224 MiB for search and indexing
    together, not counting cache the kernel can drop.
-2. **A cut-off works as a divider, not as a filter.** With SigLIP2, a fixed distance of about 0.917
-   puts 84 to 90% of good matches above the line, and on average 71% of what is above it is right
-   (estimate for the full library). No method is good enough to hide results.
+2. **A cut-off works as a divider, not as a filter.** With SigLIP2, use a fixed distance of about 0.907.
+   On the full library, 54% of what is above it is right and another 28% borderline. No method is good
+   enough to hide results.
 3. **Show "Best matches", then "Less relevant".** When nothing is above the line, say "No strong
-   matches" and still show the rest. Expect that message only sometimes: most searches for something
-   absent still put some photos above the line. This needs only the app, even on stock v4.0.0.
+   matches" and still show the rest. That will be rare: searches for something absent nearly always put
+   some photos above the line. This needs only the app, even on stock v4.0.0.
 4. **OCR fits beside SigLIP2** in the 2 GB container, using `PP-OCRv6_small` with job concurrency 1.
    The server as a whole is tight on memory, so don't run it during a full re-index.
 5. **Bursts are the other big problem.** In a typical search, about half of the top 100 photos were
@@ -172,7 +174,7 @@ Re-indexed on the server itself on 2026-12-24, starting at 22:02.
 |---|---|---|
 | Re-index | 4 to 11 h for 53,000 | 2 h 55 min for 59,904 (5.7 a second) |
 | Whole text search | 190 to 230 ms | 90 to 150 ms, five searches |
-| Peak container memory, with file cache | 1,970 MiB for search and indexing | 1,493 MiB, no kills |
+| Peak container memory, with file cache | 1,970 MiB for search and indexing, on `main` | 1,493 MiB, no kills |
 
 - Every photo and video that has a preview is indexed. Twelve have no preview, so the model has nothing to read.
 - On 40 photos, `v2` and `main` found the same faces (cosine 0.999997 or higher).
@@ -190,7 +192,8 @@ Re-indexed on the server itself on 2026-12-24, starting at 22:02.
 5. Remove the remote URL, run one more search so the local container prepares its own copy, then
    resume the other jobs.
 
-To go back, restore the old model name and revision, and re-index again. No migration is involved.
+To go back, restore the old model name and revision, then the saved embeddings, or re-index again. The
+steps are in the hailey repo's Immich notes. No migration is involved.
 
 ## 2. Can a cut-off work
 
@@ -253,7 +256,7 @@ The random photos alone lose more, because the photos picked by search include e
 
 The scaling holds for the current model: over 23 queries, the live server's own counts inside the
 threshold correlated with the estimates at 0.99 and came to 13% more in total. **For the other three
-models the full-library figures stay unproven** until one is indexed.
+models these figures are only estimates.** SigLIP2's were checked after the switch, below.
 
 ### Checked on the full library
 
@@ -278,7 +281,8 @@ random from each band below, shuffled, and judged by an agent that couldn't see 
 - **Use 0.907.** More of what it showed was right for 22 of the 26 queries, and less for 1. Of the right photos
   within 0.927, about 18% fall below a line at 0.907, against 7% at 0.917. They would still be listed under "Less relevant".
 - **The scaling held for the number of photos shown when nothing matches, but not for the share that is right.** The
-  estimate left borderline photos out, and the queries differ, so the two shares aren't like for like.
+  estimate left borderline photos out, and the queries differ, so the two shares aren't like for like. It was
+  also scaled to 46,843 images, which included about 5,950 in the trash that search never returns.
 - **"No strong matches" will hardly ever appear.** All six absent things had photos closer than 0.907,
   the best at 0.860 to 0.889. Things that are in the library had their best match at 0.833 to 0.890.
 - Right photos further away than 0.927 weren't sampled, so the true share missed is higher. With 10 photos a band,
@@ -290,7 +294,7 @@ random from each band below, shuffled, and judged by an agent that couldn't see 
   under **Less relevant**.
 - When nothing is close enough, say **No strong matches** and show the rest below. On the full library
   this will be rare.
-- Don't hide the rest. The worst queries lose much more than the average: text and signs 64%, flowers
+- Don't hide the rest. The worst queries lose much more than the average, even at 0.917: text and signs 64%, flowers
   50%. Those photos would be just below the line instead of gone.
 
 **The app can do this alone.** The server accepts a cursor made by the app. Asking for one result
