@@ -118,6 +118,10 @@ export class AssetService extends BaseService {
       throw new BadRequestException('Asset not found');
     }
 
+    if (rest.visibility !== undefined) {
+      await this.onVisibilityChange(auth, [id], rest.visibility);
+    }
+
     if (Object.values(dto).some((value) => value !== undefined)) {
       const { isFavorite, visibility, livePhotoVideoId } = rest;
       const changesVisibility = visibility !== undefined || livePhotoVideoId !== undefined;
@@ -188,9 +192,7 @@ export class AssetService extends BaseService {
       await this.assetRepository.updateAll(ids, assetDto);
     }
 
-    if (visibility === AssetVisibility.Locked) {
-      await this.albumRepository.removeAssetsFromAll(ids);
-    }
+    const changedIds = visibility === undefined ? ids : await this.onVisibilityChange(auth, ids, visibility);
 
     if (shouldWriteSidecar || Object.keys(assetDto).length > 0) {
       this.resourceRepository.send({
@@ -207,11 +209,32 @@ export class AssetService extends BaseService {
     if (shouldWriteSidecar) {
       await this.jobRepository.queueAll(ids.map((id) => ({ name: JobName.SidecarWrite, data: { id } })));
     } else {
-      const assets = await this.assetRepository.getByIds(ids);
+      const assets = await this.assetRepository.getByIds(changedIds);
       for (const asset of assets) {
         this.websocketRepository.clientSend('on_asset_update', auth.user.id, mapAsset(asset, { auth }));
       }
     }
+  }
+
+  /** Locking takes the whole stack, and removes the assets from everything that shows them elsewhere. */
+  private async onVisibilityChange(auth: AuthDto, ids: string[], visibility: AssetVisibility): Promise<string[]> {
+    if (visibility !== AssetVisibility.Locked) {
+      await this.assetRepository.resyncRelated(ids);
+      return ids;
+    }
+
+    const lockedIds = await this.assetRepository.getIdsWithStackMembers(ids);
+    const selected = new Set(ids);
+    await this.assetRepository.updateAll(
+      lockedIds.filter((id) => !selected.has(id)),
+      { visibility },
+    );
+    await this.assetRepository.resyncRelated(lockedIds);
+    await this.albumRepository.removeAssetsFromAll(lockedIds);
+    await this.sharedLinkAssetRepository.removeAssetsFromAll(lockedIds);
+    await this.eventRepository.emit('AssetLockAll', { assetIds: lockedIds, userId: auth.user.id });
+
+    return lockedIds;
   }
 
   async copy(

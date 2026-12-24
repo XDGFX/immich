@@ -118,6 +118,17 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
     return query.map((row) => row.readTable(asset).toDto()).get();
   }
 
+  /// The stack of each of [ids] that is in one.
+  Future<Map<String, String>> getStackIds(Iterable<String> ids) async {
+    final asset = _db.remoteAssetEntity;
+    final query = asset.selectOnly()
+      ..addColumns([asset.id, asset.stackId])
+      ..where(asset.id.isIn(ids) & asset.stackId.isNotNull());
+
+    final rows = await query.map((row) => (row.read(asset.id)!, row.read(asset.stackId)!)).get();
+    return {for (final (id, stackId) in rows) id: stackId};
+  }
+
   Future<List<RemoteAsset>> getStackChildren(RemoteAsset asset) {
     final stackId = asset.stackId;
     if (stackId == null) {

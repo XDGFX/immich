@@ -851,6 +851,7 @@ where
   "person"."ownerId" = $1
   and "person"."personGroupId" = $2
   and "asset_face"."deletedAt" is null
+  and "asset"."visibility" != 'locked'
 
 -- PersonRepository.reassignFace
 update "asset_face"
@@ -1323,6 +1324,19 @@ where
   "asset_face"."personGroupId" = $1
   and "asset_face"."deletedAt" is null
   and "asset_face"."isVisible" is true
+  and "asset_face"."assetVisibility" != 'locked'
+
+-- PersonRepository.getWithLockedCover
+select
+  "person"."ownerId",
+  "person"."personGroupId",
+  "person"."thumbnailPath"
+from
+  "person"
+  inner join "asset_face" on "asset_face"."id" = "person"."faceAssetId"
+where
+  "asset_face"."assetVisibility" = 'locked'
+  and "asset_face"."assetId" = any ($1::uuid[])
 
 -- PersonRepository.getLatestFaceDate
 select
@@ -1353,6 +1367,7 @@ where
   "asset_face"."assetId" = $2
   and "asset_face"."personGroupId" = $3
   and "asset_face"."deletedAt" is null
+  and "asset_face"."assetVisibility" != 'locked'
 
 -- PersonRepository.getForMergePerson
 select

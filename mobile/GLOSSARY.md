@@ -8,6 +8,14 @@ Terms for how the app's timeline finds and draws photos.
 One square of the timeline: a photo or video on the server, or one only on the phone. A stack is one tile.
 _Avoid_: Cell, item, thumbnail (what a tile shows once loaded)
 
+**Group**:
+The smart search results from one stack, shown as one tile. A result in no stack is a group of its own.
+_Avoid_: Cluster, burst (only grouped once it is stacked)
+
+**Cover**:
+The best-ranked photo of a group, which its tile shows.
+_Avoid_: Primary, top photo (a stack's own choice)
+
 **Timeline order**:
 Every tile of the main timeline, newest first, held in memory as ids and thumbhashes. Other timelines have none.
 _Avoid_: Index, asset list

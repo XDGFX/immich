@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Insertable } from 'kysely';
 import { isUndefined, omitBy } from 'lodash-es';
-import { Chunked, OnJob } from 'src/decorators.js';
+import { Chunked, OnEvent, OnJob } from 'src/decorators.js';
 import { BulkIdErrorReason, BulkIdResponseDto } from 'src/dtos/asset-ids.response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import {
@@ -33,6 +33,7 @@ import {
   AssetVisibility,
   CacheControl,
   DatabaseLock,
+  ImmichWorker,
   JobName,
   JobStatus,
   Permission,
@@ -44,6 +45,7 @@ import {
   VectorIndex,
 } from 'src/enum.js';
 import { withoutPerson } from 'src/memories/hide-person.js';
+import type { ArgOf } from 'src/repositories/event.repository.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { DB } from 'src/schema/index.js';
@@ -65,6 +67,36 @@ const shareKey = ({ personId, sharedWithId }: { personId: string; sharedWithId: 
 
 @Injectable()
 export class PersonService extends BaseService {
+  @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
+  async onBootstrap() {
+    await this.replaceLockedCovers();
+  }
+
+  @OnEvent({ name: 'AssetLockAll' })
+  async onAssetsLock({ assetIds }: ArgOf<'AssetLockAll'>) {
+    await this.replaceLockedCovers(assetIds);
+  }
+
+  private async replaceLockedCovers(assetIds?: string[]) {
+    const people = await this.personRepository.getWithLockedCover(assetIds);
+    if (people.length === 0) {
+      return;
+    }
+
+    for (const { ownerId, personGroupId, thumbnailPath } of people) {
+      await this.personRepository.update({ ownerId, personGroupId, faceAssetId: null, thumbnailPath: '' });
+      if (thumbnailPath) {
+        await this.storageRepository.unlink(thumbnailPath);
+      }
+    }
+
+    await this.createNewFeaturePhoto(people);
+    this.resourceRepository.send({
+      userIds: [...new Set(people.map(({ ownerId }) => ownerId))],
+      changed: [Resource.people()],
+    });
+  }
+
   async getAll(auth: AuthDto, dto: PersonSearchDto): Promise<PeopleResponseDto> {
     const { withHidden = false, closestAssetId, closestPersonId, page, size, ...filters } = dto;
     const pagination = {
@@ -746,12 +778,15 @@ export class PersonService extends BaseService {
         if (person) {
           this.logger.debug(`Face ${id} matched person ${person.personGroupId}`);
         } else {
-          await this.personRepository.create({ ownerId, faceAssetId: face.id, personGroupId });
+          const isLocked = face.asset.visibility === AssetVisibility.Locked;
+          await this.personRepository.create({ ownerId, faceAssetId: isLocked ? null : face.id, personGroupId });
           this.logger.log(`Created person for face ${id} in group ${personGroupId}`);
-          await this.jobRepository.queue({
-            name: JobName.PersonGenerateThumbnail,
-            data: { ownerId, personGroupId },
-          });
+          if (!isLocked) {
+            await this.jobRepository.queue({
+              name: JobName.PersonGenerateThumbnail,
+              data: { ownerId, personGroupId },
+            });
+          }
         }
 
         this.logger.debug(`Assigning face ${id} to person group ${personGroupId}`);

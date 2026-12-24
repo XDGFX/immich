@@ -54,7 +54,6 @@ describe(SyncRequestType.PartnerAssetExifsV1, () => {
           profileDescription: null,
           projectionType: null,
           rating: null,
-          software: null,
           state: null,
           timeZone: null,
         },

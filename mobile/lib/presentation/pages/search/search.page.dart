@@ -11,6 +11,7 @@ import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/asset_groups.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
@@ -781,9 +782,21 @@ class _SearchResultGrid extends ConsumerWidget {
     );
   }
 
+  static TimelineService _timelineOf(Ref ref, List<BaseAsset> Function(AssetGroups groups) assetsOf) {
+    final service = ref
+        .watch(timelineFactoryProvider)
+        .fromAssetStream(
+          () => assetsOf(ref.read(paginatedSearchProvider).groups),
+          ref.read(paginatedSearchProvider.notifier).groups.map((groups) => assetsOf(groups).length),
+          TimelineOrigin.search,
+        );
+    ref.onDispose(service.dispose);
+    return service;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasAssets = ref.watch(paginatedSearchProvider.select((s) => s.assets.isNotEmpty));
+    final hasAssets = ref.watch(paginatedSearchProvider.select((s) => s.groups.covers.isNotEmpty));
     final isLoading = ref.watch(paginatedSearchProvider.select((s) => s.isLoading));
     final hasMore = ref.watch(paginatedSearchProvider.select((s) => s.nextPage != null));
 
@@ -797,16 +810,13 @@ class _SearchResultGrid extends ConsumerWidget {
         child: ProviderScope(
           overrides: [
             timelineServiceProvider.overrideWith((ref) {
-              final notifier = ref.read(paginatedSearchProvider.notifier);
-              final service = ref
-                  .watch(timelineFactoryProvider)
-                  .fromAssetStream(
-                    () => ref.read(paginatedSearchProvider).assets,
-                    notifier.assetCount,
-                    TimelineOrigin.search,
-                  );
-              ref.onDispose(service.dispose);
-              return service;
+              return _timelineOf(ref, (groups) => groups.covers);
+            }),
+            groupedTimelineProvider.overrideWith((ref) {
+              return (
+                everyPhoto: _timelineOf(ref, (groups) => groups.all),
+                groups: () => ref.read(paginatedSearchProvider).groups,
+              );
             }),
           ],
           child: Timeline(

@@ -98,7 +98,6 @@ SyncAssetExifV1 _createExif({
   required int width,
   required int height,
   required String orientation,
-  String? software,
 }) {
   return SyncAssetExifV1(
     assetId: assetId,
@@ -124,7 +123,6 @@ SyncAssetExifV1 _createExif({
     profileDescription: null,
     projectionType: null,
     rating: null,
-    software: software,
     state: null,
     timeZone: null,
   );
@@ -231,19 +229,23 @@ void main() {
     });
   });
 
-  test('updateAssetsExifV1 stores what wrote the file on its asset', () async {
+  test('asset metadata keeps what wrote the file on its asset', () async {
     await sut.updateUsersV1([_createUser()]);
     await sut.updateAssetsV1([_createAsset(id: 'edit', checksum: 'edit', fileName: 'edit.jpg')]);
 
-    Future<String?> softwareAfter(String? software) async {
-      await sut.updateAssetsExifV1([
-        _createExif(assetId: 'edit', width: 1, height: 1, orientation: '1', software: software),
-      ]);
-      return (await db.remoteAssetEntity.select().getSingle()).software;
-    }
+    Future<String?> software() async => (await db.remoteAssetEntity.select().getSingle()).software;
 
-    expect(await softwareAfter('Adobe Lightroom 9.4.3 (Android)'), 'Adobe Lightroom 9.4.3 (Android)');
-    expect(await softwareAfter(null), null);
+    await sut.updateAssetsMetadataV1([
+      SyncAssetMetadataV1(assetId: 'edit', key: 'software', value: {'name': 'Adobe Lightroom 9.4.3 (Android)'}),
+    ]);
+    expect(await software(), 'Adobe Lightroom 9.4.3 (Android)');
+
+    await sut.updateAssetsExifV1([_createExif(assetId: 'edit', width: 1, height: 1, orientation: '1')]);
+    await sut.updateAssetsV1([_createAsset(id: 'edit', checksum: 'edit', fileName: 'edit.jpg')]);
+    expect(await software(), 'Adobe Lightroom 9.4.3 (Android)');
+
+    await sut.deleteAssetsMetadataV1([SyncAssetMetadataDeleteV1(assetId: 'edit', key: 'software')]);
+    expect(await software(), null);
   });
 
   group('SyncStreamRepository - reset()', () {

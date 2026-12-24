@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 
 const Color kScrubberSurfaceColor = Color(0xB3000000);
@@ -9,33 +8,50 @@ const BorderSide kScrubberOutline = BorderSide(color: Color(0x33FFFFFF));
 /// The area that takes the drag, which the system's back gesture is kept out of while the handle shows
 const Size kScrubberThumbTouchSize = Size(48.0, kScrubberThumbHeight);
 
-const Size _kThumbSize = Size(30.0, 56.0);
+const Size _kThumbSize = Size(5.0, 52.0);
+const Size _kHeldThumbSize = Size(9.0, 64.0);
 const double _kThumbEdgeGap = 6.0;
-const IconData _kThumbIcon = Icons.unfold_more_rounded;
-const double _kThumbIconSize = 18.0;
+const Duration _kThumbGrowDuration = Duration(milliseconds: 150);
 
-/// The handle at the screen's edge, centred in its touch area
-class ScrubberThumb extends StatelessWidget {
+/// The handle at the screen's edge, centred in its touch area: a slim bar that thickens under the finger
+class ScrubberThumb extends StatefulWidget {
   const ScrubberThumb({super.key});
 
   @override
+  State<ScrubberThumb> createState() => _ScrubberThumbState();
+}
+
+class _ScrubberThumbState extends State<ScrubberThumb> {
+  bool _isHeld = false;
+
+  void _setHeld(bool isHeld) => setState(() => _isHeld = isHeld);
+
+  @override
   Widget build(BuildContext context) {
-    return MetaData(
+    final size = _isHeld ? _kHeldThumbSize : _kThumbSize;
+    return Listener(
       behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) => _setHeld(true),
+      onPointerUp: (_) => _setHeld(false),
+      onPointerCancel: (_) => _setHeld(false),
       child: SizedBox.fromSize(
         size: kScrubberThumbTouchSize,
         child: Align(
           alignment: AlignmentDirectional.centerEnd,
-          child: Container(
-            width: _kThumbSize.width,
-            height: _kThumbSize.height,
+          child: AnimatedContainer(
+            duration: _kThumbGrowDuration,
+            curve: Curves.easeOutCubic,
+            width: size.width,
+            height: size.height,
             margin: const EdgeInsetsDirectional.only(end: _kThumbEdgeGap),
-            decoration: ShapeDecoration(
-              color: kScrubberSurfaceColor,
-              shadows: const [BoxShadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 1))],
-              shape: context.grained(const StadiumBorder(side: kScrubberOutline)),
+            decoration: const ShapeDecoration(
+              color: kScrubberForegroundColor,
+              shadows: [
+                BoxShadow(color: Color(0x47000000), spreadRadius: 1),
+                BoxShadow(color: Color(0x66000000), blurRadius: 5, offset: Offset(0, 1)),
+              ],
+              shape: StadiumBorder(),
             ),
-            child: const Icon(_kThumbIcon, size: _kThumbIconSize, color: kScrubberForegroundColor),
           ),
         ),
       ),

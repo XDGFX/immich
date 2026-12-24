@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type Kysely } from 'kysely';
+import { sql, type ExpressionBuilder, type Kysely, type Selectable } from 'kysely';
 import { InjectKysely } from 'nestjs-kysely';
 import { TransactionHandle, columns } from 'src/database.js';
 import { DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemoryType } from 'src/enum.js';
 import { DB } from 'src/schema/index.js';
 import type { SyncAck } from 'src/types.js';
+import { dummy, isLocked } from 'src/utils/database.js';
 
 export type SyncBackfillOptions = {
   trx: TransactionHandle;
@@ -679,11 +680,75 @@ class PartnerSync extends BaseSync {
   }
 }
 
+const withPrivacy = (eb: ExpressionBuilder<DB, 'asset'>) =>
+  eb.selectFrom(dummy).select(isLocked(eb).as('isLocked')).as('privacy');
+
+const unlessLocked = <T extends 'asset' | 'asset_exif', K extends keyof Selectable<DB[T]> & string>(
+  table: T,
+  column: K,
+) =>
+  sql<
+    Selectable<DB[T]>[K] | null
+  >`case when "privacy"."isLocked" then null else ${sql.ref(`${table}.${column}`)} end`.as(column);
+
+/** A locked asset is still sent, to overwrite the copy a partner synced before the lock, but says nothing about itself. */
+const partnerAssetColumns = [
+  'asset.id',
+  'asset.ownerId',
+  'asset.type',
+  'asset.deletedAt',
+  'asset.visibility',
+  'asset.stackId',
+  'asset.libraryId',
+  'asset.isEdited',
+  sql<string>`case when "privacy"."isLocked" then '' else "asset"."originalFileName" end`.as('originalFileName'),
+  // the app needs a checksum that is unique to the asset
+  sql<Buffer>`case when "privacy"."isLocked" then uuid_send("asset"."id") else "asset"."checksum" end`.as('checksum'),
+  unlessLocked('asset', 'thumbhash'),
+  unlessLocked('asset', 'fileCreatedAt'),
+  unlessLocked('asset', 'fileModifiedAt'),
+  unlessLocked('asset', 'localDateTime'),
+  unlessLocked('asset', 'createdAt'),
+  unlessLocked('asset', 'duration'),
+  unlessLocked('asset', 'livePhotoVideoId'),
+  unlessLocked('asset', 'width'),
+  unlessLocked('asset', 'height'),
+] as const;
+
+const partnerAssetExifColumns = [
+  'asset_exif.assetId',
+  unlessLocked('asset_exif', 'description'),
+  unlessLocked('asset_exif', 'exifImageWidth'),
+  unlessLocked('asset_exif', 'exifImageHeight'),
+  unlessLocked('asset_exif', 'fileSizeInByte'),
+  unlessLocked('asset_exif', 'orientation'),
+  unlessLocked('asset_exif', 'dateTimeOriginal'),
+  unlessLocked('asset_exif', 'modifyDate'),
+  unlessLocked('asset_exif', 'timeZone'),
+  unlessLocked('asset_exif', 'latitude'),
+  unlessLocked('asset_exif', 'longitude'),
+  unlessLocked('asset_exif', 'projectionType'),
+  unlessLocked('asset_exif', 'city'),
+  unlessLocked('asset_exif', 'state'),
+  unlessLocked('asset_exif', 'country'),
+  unlessLocked('asset_exif', 'make'),
+  unlessLocked('asset_exif', 'model'),
+  unlessLocked('asset_exif', 'lensModel'),
+  unlessLocked('asset_exif', 'fNumber'),
+  unlessLocked('asset_exif', 'focalLength'),
+  unlessLocked('asset_exif', 'iso'),
+  unlessLocked('asset_exif', 'exposureTime'),
+  unlessLocked('asset_exif', 'profileDescription'),
+  unlessLocked('asset_exif', 'rating'),
+  unlessLocked('asset_exif', 'fps'),
+] as const;
+
 class PartnerAssetsSync extends BaseSync {
   @GenerateSql({ params: [dummyBackfillOptions, DummyValue.UUID], stream: true })
   getBackfill(options: SyncBackfillOptions, partnerId: string) {
     return this.backfillQuery('asset', options)
-      .select(columns.syncPartnerAsset)
+      .innerJoinLateral(withPrivacy, (join) => join.onTrue())
+      .select(partnerAssetColumns)
       .select(sql.lit(false).as('isFavorite'))
       .select('asset.updateId')
       .where('ownerId', '=', partnerId)
@@ -703,7 +768,8 @@ class PartnerAssetsSync extends BaseSync {
   @GenerateSql({ params: [dummyQueryOptions], stream: true })
   getUpserts(options: SyncQueryOptions) {
     return this.upsertQuery('asset', options)
-      .select(columns.syncPartnerAsset)
+      .innerJoinLateral(withPrivacy, (join) => join.onTrue())
+      .select(partnerAssetColumns)
       .select(sql.lit(false).as('isFavorite'))
       .select('asset.updateId')
       .where('ownerId', 'in', (eb) =>
@@ -717,9 +783,10 @@ class PartnerAssetExifsSync extends BaseSync {
   @GenerateSql({ params: [dummyBackfillOptions, DummyValue.UUID], stream: true })
   getBackfill(options: SyncBackfillOptions, partnerId: string) {
     return this.backfillQuery('asset_exif', options)
-      .select(columns.syncAssetExif)
-      .select('asset_exif.updateId')
       .innerJoin('asset', 'asset.id', 'asset_exif.assetId')
+      .innerJoinLateral(withPrivacy, (join) => join.onTrue())
+      .select(partnerAssetExifColumns)
+      .select('asset_exif.updateId')
       .where('asset.ownerId', '=', partnerId)
       .stream();
   }
@@ -727,15 +794,12 @@ class PartnerAssetExifsSync extends BaseSync {
   @GenerateSql({ params: [dummyQueryOptions], stream: true })
   getUpserts(options: SyncQueryOptions) {
     return this.upsertQuery('asset_exif', options)
-      .select(columns.syncAssetExif)
+      .innerJoin('asset', 'asset.id', 'asset_exif.assetId')
+      .innerJoinLateral(withPrivacy, (join) => join.onTrue())
+      .select(partnerAssetExifColumns)
       .select('asset_exif.updateId')
-      .where('assetId', 'in', (eb) =>
-        eb
-          .selectFrom('asset')
-          .select('id')
-          .where('ownerId', 'in', (eb) =>
-            eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
-          ),
+      .where('asset.ownerId', 'in', (eb) =>
+        eb.selectFrom('partner').select(['sharedById']).where('sharedWithId', '=', options.userId),
       )
       .stream();
   }
