@@ -4,23 +4,64 @@ import {
   type ExpressionBuilder,
   type Insertable,
   type Kysely,
+  type NotNull,
   type OrderByDirection,
   type Updateable,
 } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { DateTime } from 'luxon';
 import { InjectKysely } from 'nestjs-kysely';
-import { Chunked, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
+import { Chunked, ChunkedArray, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemorySearchDto } from 'src/dtos/memory.dto.js';
-import { AssetFileType, AssetOrderWithRandom, AssetVisibility } from 'src/enum.js';
+import {
+  AlbumUserRole,
+  AssetFileType,
+  AssetOrderWithRandom,
+  AssetType,
+  AssetVisibility,
+  MemoryType,
+} from 'src/enum.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
 import type { IBulkAsset } from 'src/types.js';
+import { anyUuid } from 'src/utils/database.js';
 import { asLocalTime } from 'src/utils/date.js';
 
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
   eb.fn('make_date', [sql`${year}::int`, sql`${month}::int`, sql`${day}::int`]);
+
+const showsHiddenPerson = (eb: ExpressionBuilder<DB, 'asset'>) =>
+  eb.exists(
+    eb
+      .selectFrom('asset_face')
+      .innerJoin('person', (join) =>
+        join
+          .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
+          .onRef('person.ownerId', '=', 'asset.ownerId'),
+      )
+      .whereRef('asset_face.assetId', '=', 'asset.id')
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.isVisible', 'is', true)
+      .where('person.isHidden', '=', true),
+  );
+
+const timelinePhotos = (eb: ExpressionBuilder<DB, 'memory'>) =>
+  eb
+    .selectFrom('memory_asset')
+    .innerJoin('asset', 'asset.id', 'memory_asset.assetId')
+    .whereRef('memory_asset.memoriesId', '=', 'memory.id')
+    .where('asset.visibility', '=', AssetVisibility.Timeline)
+    .where('asset.deletedAt', 'is', null);
+
+export type ThemeSearch = {
+  embedding: string;
+  confusers: string[];
+  /** cosine similarity by which the theme must beat every confuser */
+  margin: number;
+  /** how many of the closest photos to consider */
+  limit: number;
+};
 
 @Injectable()
 export class MemoryRepository implements IBulkAsset {
@@ -121,6 +162,211 @@ export class MemoryRepository implements IBulkAsset {
       .$if(dto.id !== undefined, (qb) => qb.where('id', '=', dto.id!))
       .$if(dto.size !== undefined, (qb) => qb.limit(dto.size!))
       .$if(dto.page !== undefined && dto.size !== undefined, (qb) => qb.offset((dto.page! - 1) * dto.size!))
+      .execute();
+  }
+
+  /** Every timeline asset that could go on a card, with what is needed to judge it. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getLibraryAssets(ownerId: string) {
+    return this.db
+      .selectFrom('asset')
+      .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
+      .leftJoin('stack', 'stack.id', 'asset.stackId')
+      .select([
+        'asset.id',
+        'asset.type',
+        'asset.localDateTime',
+        'asset.createdAt',
+        'asset.originalFileName',
+        'asset.isFavorite',
+        'asset.duplicateId',
+        'asset.stackId',
+        'asset.thumbhash',
+        'stack.primaryAssetId',
+        'asset_exif.make',
+        'asset_exif.model',
+        'asset_exif.rating',
+        'asset_exif.exposureTime',
+        'asset_exif.latitude',
+        'asset_exif.longitude',
+        'asset_exif.city',
+        'asset_exif.state',
+        'asset_exif.country',
+      ])
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where('asset.deletedAt', 'is', null)
+      .where((eb) =>
+        eb.exists((qb) =>
+          qb
+            .selectFrom('asset_file')
+            .whereRef('asset_file.assetId', '=', 'asset.id')
+            .where('asset_file.type', '=', AssetFileType.Preview),
+        ),
+      )
+      .orderBy('asset.localDateTime')
+      .orderBy('asset.id')
+      .execute();
+  }
+
+  /** Named or hidden people in the owner's photos, and how much of the picture each face fills. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getLibraryPeople(ownerId: string) {
+    return this.db
+      .selectFrom('asset_face')
+      .innerJoin('asset', 'asset.id', 'asset_face.assetId')
+      .innerJoin('person', (join) =>
+        join
+          .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
+          .onRef('person.ownerId', '=', 'asset.ownerId'),
+      )
+      .select(['asset_face.assetId', 'person.personGroupId', 'person.name', 'person.isHidden'])
+      .select(
+        sql<number>`coalesce(
+          ("boundingBoxX2" - "boundingBoxX1")::float8 * ("boundingBoxY2" - "boundingBoxY1")
+            / nullif("imageWidth"::float8 * "imageHeight", 0),
+          0
+        )`.as('faceArea'),
+      )
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where('asset.deletedAt', 'is', null)
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.isVisible', 'is', true)
+      .where((eb) => eb.or([eb('person.name', '!=', ''), eb('person.isHidden', '=', true)]))
+      .execute();
+  }
+
+  /** The user's own albums, with the timeline assets in each that are theirs. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getLibraryAlbums(ownerId: string) {
+    return this.db
+      .selectFrom('album')
+      .innerJoin('album_user', 'album_user.albumId', 'album.id')
+      .innerJoin('album_asset', 'album_asset.albumId', 'album.id')
+      .innerJoin('asset', 'asset.id', 'album_asset.assetId')
+      .select(['album.id', 'album.albumName'])
+      .select((eb) => eb.fn.agg<string[]>('array_agg', ['asset.id']).as('assetIds'))
+      .where('album_user.userId', '=', ownerId)
+      .where('album_user.role', '=', sql.lit(AlbumUserRole.Owner))
+      .where('album.deletedAt', 'is', null)
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where('asset.deletedAt', 'is', null)
+      .groupBy('album.id')
+      .orderBy('album.id')
+      .execute();
+  }
+
+  /** Takes the photos that show a hidden person out of the owner's unsaved cards. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  removeHiddenAssets(ownerId: string) {
+    return this.db
+      .deleteFrom('memory_asset')
+      .using(['memory', 'asset'])
+      .whereRef('memory.id', '=', 'memory_asset.memoriesId')
+      .whereRef('asset.id', '=', 'memory_asset.assetId')
+      .where('memory.ownerId', '=', ownerId)
+      .where('memory.type', '=', sql.lit(MemoryType.Collection))
+      .where('memory.isSaved', '=', false)
+      .where((eb) => showsHiddenPerson(eb))
+      .returning('memory.id')
+      .execute();
+  }
+
+  /** The owner's unsaved cards with a title that names a person. */
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID] })
+  getNaming(ownerId: string, personGroupId: string) {
+    return this.db
+      .selectFrom('memory')
+      .select(['id', 'data'])
+      .where('ownerId', '=', ownerId)
+      .where('type', '=', sql.lit(MemoryType.Collection))
+      .where('isSaved', '=', false)
+      .where(sql<string>`data ->> 'personId'`, '=', personGroupId)
+      .execute();
+  }
+
+  /** Deletes those of the memories that have no photo left to show. */
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  deleteEmpty(ids: string[]) {
+    return this.db
+      .deleteFrom('memory')
+      .where('memory.id', '=', anyUuid(ids))
+      .where('memory.isSaved', '=', false)
+      .where((eb) => eb.not(eb.exists(timelinePhotos(eb))))
+      .returning('memory.id')
+      .execute();
+  }
+
+  /** Each memory on show on or after a day, given as midnight UTC, with its assets. */
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.DATE] })
+  getActive(ownerId: string, day: Date) {
+    return this.db
+      .selectFrom('memory')
+      .innerJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
+      .select(['memory.id', 'memory.data', 'memory.isSaved', 'memory.showAt', 'memory.hideAt'])
+      .select((eb) => eb.fn.agg<string[]>('array_agg', ['memory_asset.assetId']).as('assetIds'))
+      .where('memory.ownerId', '=', ownerId)
+      .where('memory.deletedAt', 'is', null)
+      .where('memory.showAt', 'is not', null)
+      .where('memory.hideAt', '>=', day)
+      .groupBy('memory.id')
+      .$narrowType<{ showAt: NotNull; hideAt: NotNull }>()
+      .execute();
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  deleteUnsaved(ids: string[]) {
+    return this.db
+      .deleteFrom('memory')
+      .where('id', '=', anyUuid(ids))
+      .where('isSaved', '=', false)
+      .returning('id')
+      .execute();
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  @ChunkedArray()
+  getEmbeddings(assetIds: string[]) {
+    return this.db
+      .selectFrom('smart_search')
+      .select(['assetId', 'embedding'])
+      .where('assetId', '=', anyUuid(assetIds))
+      .execute();
+  }
+
+  /**
+  Of the owner's photos closest to a theme, those that are closer to it than to every confuser, by the margin.
+  The distances are worked out in full, as the vector index can miss photos of an owner with a small share of them.
+  */
+  @GenerateSql({
+    params: [
+      DummyValue.UUID,
+      { embedding: DummyValue.VECTOR, confusers: [DummyValue.VECTOR, DummyValue.VECTOR], margin: 0.01, limit: 200 },
+    ],
+  })
+  getThemeMatches(ownerId: string, { embedding, confusers, margin, limit }: ThemeSearch) {
+    const toConfusers = confusers.map((confuser) => sql`smart_search.embedding <=> ${confuser}`);
+    return this.db
+      .with(
+        (cte) => cte('distances').materialized(),
+        (qb) =>
+          qb
+            .selectFrom('asset')
+            .innerJoin('smart_search', 'smart_search.assetId', 'asset.id')
+            .select(['asset.id', sql<number>`smart_search.embedding <=> ${embedding}`.as('distance')])
+            .where('asset.ownerId', '=', ownerId)
+            .where('asset.type', '=', AssetType.Image)
+            .where('asset.visibility', '=', AssetVisibility.Timeline)
+            .where('asset.deletedAt', 'is', null),
+      )
+      .with('nearest', (qb) => qb.selectFrom('distances').selectAll().orderBy('distance').limit(limit))
+      .selectFrom('nearest')
+      .innerJoin('smart_search', 'smart_search.assetId', 'nearest.id')
+      .select('smart_search.assetId')
+      .where(sql<boolean>`least(${sql.join(toConfusers)}) - nearest.distance >= ${margin}`)
+      .orderBy('nearest.distance')
       .execute();
   }
 

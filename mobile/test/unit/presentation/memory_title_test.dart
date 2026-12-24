@@ -14,7 +14,7 @@ void main() {
   setUp(() async => context = await PresentationContext.create());
   tearDown(() async => await context.dispose());
 
-  Memory newMemory({required MemoryTypeEnum type, required int year, String? personName}) => Memory(
+  Memory newMemory({required MemoryTypeEnum type, int? year, String? personName}) => Memory(
     id: 'memory-1',
     createdAt: DateTime(2026),
     updatedAt: DateTime(2026),
@@ -75,6 +75,16 @@ void main() {
       expect(find.text("Alice's birthday"), findsOneWidget);
     });
 
+    testWidgets('returns the title the server wrote for a collection', (tester) async {
+      final memory = newMemory(
+        type: MemoryTypeEnum.collection,
+      ).copyWith(data: const MemoryData(kind: 'trip', title: 'Six days in Porto', subtitle: 'June 2019'));
+
+      await tester.pumpTestWidget(context, titleOf(memory));
+
+      expect(find.text('Six days in Porto'), findsOneWidget);
+    });
+
     testWidgets('ignores the asset for an on this day memory', (tester) async {
       final memory = newMemory(type: MemoryTypeEnum.onThisDay, year: DateTime.now().year - 3);
 
@@ -82,5 +92,18 @@ void main() {
 
       expect(find.text('3 years ago'), findsOneWidget);
     });
+  });
+
+  testWidgets('MemoryTitle shows the subtitle of a collection under its title', (tester) async {
+    final memory = newMemory(
+      type: MemoryTypeEnum.collection,
+    ).copyWith(data: const MemoryData(kind: 'trip', title: 'Six days in Porto', subtitle: 'June 2019'));
+
+    await tester.pumpTestWidget(context, MemoryTitle(memory: memory, style: const TextStyle(fontSize: 15)));
+
+    expect(
+      tester.getTopLeft(find.text('June 2019')).dy,
+      greaterThan(tester.getTopLeft(find.text('Six days in Porto')).dy),
+    );
   });
 }

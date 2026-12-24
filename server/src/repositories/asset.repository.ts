@@ -299,6 +299,7 @@ export class AssetRepository {
                 bitsPerSample: ref('bitsPerSample'),
                 rating: ref('rating'),
                 fps: ref('fps'),
+                software: ref('software'),
                 tags: ref('tags'),
                 lockedProperties:
                   lockedPropertiesBehavior === 'append'
@@ -466,57 +467,6 @@ export class AssetRepository {
       .returning('id')
       .execute();
     return ids.map(({ id }) => id);
-  }
-
-  @GenerateSql({ params: [DummyValue.UUID, { year: 2000, day: 1, month: 1 }] })
-  getByDayOfYear(ownerIds: string[], { year, day, month }: YearMonthDay) {
-    return this.db
-      .with('res', (qb) =>
-        qb
-          .with('today', (qb) =>
-            qb
-              .selectFrom((eb) =>
-                eb
-                  .fn('generate_series', [
-                    sql`(select date_part('year', min(("localDateTime" at time zone 'UTC')::date))::int from asset)`,
-                    sql`${year - 1}`,
-                  ])
-                  .as('year'),
-              )
-              .select((eb) => eb.fn('make_date', [sql`year::int`, sql`${month}::int`, sql`${day}::int`]).as('date')),
-          )
-          .selectFrom('today')
-          .innerJoinLateral(
-            (qb) =>
-              qb
-                .selectFrom('asset')
-                .select(['asset.id', 'asset.localDateTime'])
-                .innerJoin('asset_job_status', 'asset.id', 'asset_job_status.assetId')
-                .where(sql`(asset."localDateTime" at time zone 'UTC')::date`, '=', sql`today.date`)
-                .where('asset.ownerId', '=', anyUuid(ownerIds))
-                .where('asset.visibility', '=', AssetVisibility.Timeline)
-                .where((eb) =>
-                  eb.exists((qb) =>
-                    qb
-                      .selectFrom('asset_file')
-                      .whereRef('assetId', '=', 'asset.id')
-                      .where('asset_file.type', '=', AssetFileType.Preview),
-                  ),
-                )
-                .where('asset.deletedAt', 'is', null)
-                .orderBy(sql`(asset."localDateTime" at time zone 'UTC')::date`, 'desc')
-                .limit(20)
-                .as('a'),
-            (join) => join.onTrue(),
-          )
-          .selectAll('a'),
-      )
-      .selectFrom('res')
-      .select(sql<number>`date_part('year', ("localDateTime" at time zone 'UTC')::date)::int`.as('year'))
-      .select((eb) => eb.fn.jsonAgg(eb.table('res')).as('assets'))
-      .groupBy(sql`("localDateTime" at time zone 'UTC')::date`)
-      .orderBy(sql`("localDateTime" at time zone 'UTC')::date`, 'desc')
-      .execute();
   }
 
   @GenerateSql({ params: [[DummyValue.UUID]] })

@@ -25,7 +25,7 @@ enum SlideshowDirection { forward, backward, shuffle }
 
 enum PartnerDirection { sharedBy, sharedWith }
 
-enum DevicePermission { photos, videos, storage, mediaLocation }
+enum DevicePermission { photos, videos, storage, mediaLocation, contacts }
 
 enum DevicePermissionStatus {
   denied,

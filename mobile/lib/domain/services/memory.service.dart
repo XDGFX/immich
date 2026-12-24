@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/models/memory.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/memory.repository.dart';
 
@@ -7,8 +8,9 @@ class MemoryService {
 
   const MemoryService(this._repository);
 
-  Future<List<Memory>> getMemoryLane(String ownerId) {
-    return _repository.getAll(ownerId, birthdaysFirst: true);
+  Future<List<Memory>> getMemoryLane(String ownerId) async {
+    final memories = await _repository.getAll(ownerId);
+    return memories.sortedByCompare((memory) => memory.laneRank, (a, b) => a.compareTo(b));
   }
 
   Future<List<Memory>> getAll(String ownerId, {bool onlyFavorites = false}) {

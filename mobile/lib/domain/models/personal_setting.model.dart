@@ -17,11 +17,12 @@ enum PersonalSetting {
   stackRawWithJpg,
   fineScrubbing,
   recencyScrubber,
-  jumpToMonth,
   storeThumbnails,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
-  surfaceGrain;
+  surfaceGrain,
+  birthdaysFromContacts,
+  memoryNotifications;
 
   /// The row's key in the settings table. Upstream's keys are bare enum names, which cannot hold a dot.
   String get storageKey => 'personal.$name';

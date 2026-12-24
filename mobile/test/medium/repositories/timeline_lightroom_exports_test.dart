@@ -122,4 +122,19 @@ void main() {
     expect(tile.id, onServer.id);
     expect(tile.software, lightroom);
   });
+
+  test('a tile says what wrote its file, from the server or, until the server has read it, the phone', () async {
+    const lightroom = 'Adobe Lightroom 9.4.3 (Android)';
+    final onServer = await ctx.newRemoteAsset(ownerId: userId, software: lightroom);
+    final unread = await ctx.newRemoteAsset(ownerId: userId);
+    await ctx.newLocalAsset(checksum: unread.checksum, software: lightroom);
+    final unknown = await ctx.newRemoteAsset(ownerId: userId);
+
+    final assets = await sut.main([userId], .day).assetSource(0, 100);
+
+    expect(
+      {for (final asset in assets.cast<RemoteAsset>()) asset.id: asset.software},
+      {onServer.id: lightroom, unread.id: lightroom, unknown.id: null},
+    );
+  });
 }

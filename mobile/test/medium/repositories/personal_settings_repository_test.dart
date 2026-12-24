@@ -68,11 +68,11 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final seen = <bool>[];
-    container.listen(personalSettingProvider(PersonalSetting.jumpToMonth), (_, isOn) => seen.add(isOn));
+    container.listen(personalSettingProvider(PersonalSetting.surfaceGrain), (_, isOn) => seen.add(isOn));
 
-    await sut.write(.jumpToMonth, false);
+    await sut.write(.surfaceGrain, false);
     await pumpEventQueue();
-    await sut.write(.jumpToMonth, true);
+    await sut.write(.surfaceGrain, true);
     await pumpEventQueue();
 
     expect(seen, [false, true]);

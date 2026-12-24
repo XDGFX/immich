@@ -255,4 +255,26 @@ describe(MetadataService.name, () => {
         .executeTakeFirstOrThrow(),
     ).resolves.toEqual({ lensModel: '1.8' });
   });
+
+  it.each([
+    { from: 'EXIF Software', tags: { Software: 'Adobe Lightroom 9.4.3 (Android)' } },
+    { from: 'XMP CreatorTool', tags: { 'XMP:CreatorTool': 'Adobe Lightroom 9.4.3 (Android)' } },
+  ])('should store the app that wrote the file from $from', async ({ tags }) => {
+    const { sut, ctx } = setup();
+    ctx.getMock(EventRepository).emit.mockResolvedValue();
+    const { filePath } = await createTestFile(tags);
+    const { user } = await ctx.newUser();
+    const { asset } = await ctx.newAsset({ originalPath: filePath, ownerId: user.id });
+    await ctx.newExif({ assetId: asset.id, description: '' });
+
+    await sut.handleMetadataExtraction({ id: asset.id });
+
+    await expect(
+      ctx.database
+        .selectFrom('asset_exif')
+        .where('assetId', '=', asset.id)
+        .select('software')
+        .executeTakeFirstOrThrow(),
+    ).resolves.toEqual({ software: 'Adobe Lightroom 9.4.3 (Android)' });
+  });
 });

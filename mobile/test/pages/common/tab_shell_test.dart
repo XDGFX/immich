@@ -3,13 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/common/tab_shell.page.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_badge.widget.dart';
 import 'package:immich_mobile/providers/tab.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 
 import '../../widget_tester_extensions.dart';
 
 void main() {
-  testWidgets('each tab index constant names the page, the tab and the label shown at that index', (tester) async {
+  testWidgets('each tab index constant names the page, the tab and the label shown at that index, and only Library '
+      'shows backup', (tester) async {
     late List<NavigationDestination> destinations;
     await tester.pumpConsumerWidget(
       Builder(
@@ -34,6 +36,7 @@ void main() {
       expect(kTabRoutes[index].routeName, routeName);
       expect(TabEnum.values[index], tab);
       expect(destinations[index].label, label);
+      expect(destinations[index].icon is BackupBadge, index == kLibraryTabIndex);
     }
   });
 }

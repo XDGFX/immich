@@ -1,0 +1,143 @@
+import { AssetType } from 'src/enum.js';
+import { buildAlbums, buildPhotos } from 'src/memories/library.js';
+import { places } from 'test/factories/memory-photo.factory.js';
+
+type Rows = Parameters<typeof buildPhotos>;
+
+let second = 0;
+const row = (id: string, overrides: Partial<Rows[0][number]> = {}): Rows[0][number] => ({
+  id,
+  type: AssetType.Image,
+  localDateTime: new Date(Date.UTC(2019, 2, 4, 23, 30, second++ % 60)),
+  createdAt: new Date('2019-03-05T00:00:00.000Z'),
+  isFavorite: false,
+  originalFileName: `${id}.jpg`,
+  duplicateId: null,
+  stackId: null,
+  primaryAssetId: null,
+  thumbhash: null,
+  exposureTime: null,
+  make: 'Canon',
+  model: null,
+  rating: null,
+  latitude: null,
+  longitude: null,
+  city: null,
+  state: null,
+  country: null,
+  ...overrides,
+});
+const face = (assetId: string, overrides: Partial<Rows[1][number]> = {}): Rows[1][number] => ({
+  assetId,
+  personGroupId: 'alice',
+  name: 'Alice',
+  isHidden: false,
+  faceArea: 0.1,
+  ...overrides,
+});
+
+describe('buildPhotos', () => {
+  it('should use the day where the photo was taken', () => {
+    expect(buildPhotos([row('a')], [])).toEqual([expect.objectContaining({ id: 'a', day: '2019-03-04' })]);
+  });
+
+  it('should stand one photo for a stack, with what is known about any of it', () => {
+    const stack = { stackId: 'stack', primaryAssetId: 'edit' };
+    const photos = buildPhotos(
+      [row('raw', { ...stack, ...places.bergen, isFavorite: true }), row('edit', stack)],
+      [face('raw')],
+    );
+
+    expect(photos).toEqual([
+      expect.objectContaining({
+        id: 'edit',
+        isFavorite: true,
+        city: 'Bergen',
+        people: [expect.objectContaining({ name: 'Alice' })],
+      }),
+    ]);
+  });
+
+  it('should count one shot saved as several unstacked files once, preferring one that is not raw', () => {
+    const localDateTime = new Date('2019-03-04T12:00:00.000Z');
+    const photos = buildPhotos(
+      [
+        row('raw', { localDateTime, ...places.bergen, originalFileName: 'shot.dng' }),
+        row('jpeg', { localDateTime }),
+        row('video', { localDateTime, type: AssetType.Video }),
+      ],
+      [],
+    );
+
+    expect(photos).toEqual([
+      expect.objectContaining({ id: 'jpeg', city: 'Bergen' }),
+      expect.objectContaining({ id: 'video' }),
+    ]);
+  });
+
+  it('should keep shots from two cameras at the same time', () => {
+    const localDateTime = new Date('2019-03-04T12:00:00.000Z');
+
+    expect(buildPhotos([row('a', { localDateTime }), row('b', { localDateTime, make: 'Nikon' })], [])).toHaveLength(2);
+  });
+
+  it('should leave out photos of hidden people', () => {
+    expect(buildPhotos([row('a'), row('b')], [face('a', { isHidden: true })]).map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('should leave out pictures that did not come from a camera, unless they matter', () => {
+    const saved = { make: null };
+    const photos = buildPhotos(
+      [row('screenshot', saved), row('favourite', { ...saved, isFavorite: true }), row('person', saved)],
+      [face('person')],
+    );
+
+    expect(photos.map(({ id }) => id)).toEqual(['favourite', 'person']);
+  });
+
+  it('should list a person once, by their largest face', () => {
+    const [photo] = buildPhotos([row('a')], [face('a', { faceArea: 0.1 }), face('a', { faceArea: 0.4 })]);
+
+    expect(photo.people).toEqual([{ id: 'alice', name: 'Alice', faceArea: 0.4 }]);
+  });
+
+  it.each([
+    ['1/60', 1 / 60],
+    ['0.5', 0.5],
+    ['2', 2],
+    ['0', null],
+    ['unknown', null],
+    [null, null],
+  ])('should read an exposure time of %s', (exposureTime, seconds) => {
+    expect(buildPhotos([row('a', { exposureTime })], [])[0].exposureSeconds).toBe(seconds);
+  });
+
+  it('should tidy the spaces in names of people and places', () => {
+    const [photo] = buildPhotos(
+      [row('a', { ...places.bergen, city: ' Bergen ', state: 'West  land', country: ' ' })],
+      [face('a', { name: ' Alice  Berg ' }), face('a', { personGroupId: 'nobody', name: ' ' })],
+    );
+
+    expect(photo).toMatchObject({ city: 'Bergen', state: 'West land', country: null });
+    expect(photo.people.map(({ name }) => name)).toEqual(['Alice Berg']);
+  });
+});
+
+describe('buildAlbums', () => {
+  it('should tidy the spaces in a name', () => {
+    expect(buildAlbums([{ id: 'album', albumName: ' Lantern  Fair ', assetIds: [] }], [])[0].name).toBe('Lantern Fair');
+  });
+
+  it('should find a shot by any of its files, and count it once', () => {
+    const stack = { stackId: 'stack', primaryAssetId: 'edit' };
+    const photos = buildPhotos([row('raw', stack), row('edit', stack), row('other')], []);
+
+    const [album] = buildAlbums(
+      [{ id: 'album', albumName: 'Lantern Fair', assetIds: ['raw', 'edit', 'gone'] }],
+      photos,
+    );
+
+    expect(album.name).toBe('Lantern Fair');
+    expect(album.photos.map(({ id }) => id)).toEqual(['edit']);
+  });
+});

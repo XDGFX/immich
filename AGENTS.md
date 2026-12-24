@@ -2,7 +2,9 @@
 
 A public fork of Immich v4.0.0. `main` holds everything Cal runs: the Android app he uses as his
 main photos app (application id `app.alextran.immich.personal`), and the server it talks to. Both
-are Cal's to change: the fork exists so they can differ from upstream wherever that helps. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
+are Cal's to change: the fork exists so they can differ from upstream wherever that helps. Merging to
+`main` deploys nothing: `docs/reference/server-release.md` says how to build and release the server, and how to
+go back. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
 is not on `main` and not deployed. Nothing goes upstream: never open issues or PRs against
 immich-app/immich.
 
@@ -13,9 +15,10 @@ Behaviour that suits Cal but not every user, such as hearting or stacking Lightr
 behind a personal setting in the app (`PersonalSetting`).
 
 An edit, such as a Lightroom export, is recognised by what wrote the file (`software`, from EXIF
-Software or XMP CreatorTool; see `made_by.dart`), never by its file name. Exports of shots from any
-camera must work, not only the Pixel's `….RAW-02.ORIGINAL.jpg`. A server asset's `software` comes
-from its phone copy, matched by checksum. Cal has corrected this several times: never add or reuse
+Software or XMP CreatorTool; `made_by.dart` lists the edit apps), never by its file name. Exports of shots from any
+camera must work, not only the Pixel's `….RAW-02.ORIGINAL.jpg`. The server reads it from
+every file it holds (`asset_exif.software`) and syncs it to the app; the phone's copy, matched by
+checksum, fills in until then. Cal has corrected this several times: never add or reuse
 a name pattern for edit status.
 
 ## Nothing private in git

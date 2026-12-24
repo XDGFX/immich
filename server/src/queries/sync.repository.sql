@@ -187,6 +187,7 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
+  "asset_exif"."software",
   "album_asset"."updateId"
 from
   "album_asset" as "album_asset"
@@ -226,6 +227,7 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
+  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
@@ -266,7 +268,8 @@ select
   "asset_exif"."exposureTime",
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
-  "asset_exif"."fps"
+  "asset_exif"."fps",
+  "asset_exif"."software"
 from
   "album_asset" as "album_asset"
   inner join "asset_exif" on "asset_exif"."assetId" = "album_asset"."assetId"
@@ -461,6 +464,7 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
+  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
@@ -736,6 +740,7 @@ where
   "memory"."updateId" < $1
   and "memory"."updateId" > $2
   and "ownerId" = $3
+  and "type" != 'collection'
 order by
   "memory"."updateId" asc
 
@@ -799,6 +804,7 @@ where
       "memory"
     where
       "ownerId" = $3
+      and "type" != 'collection'
   )
 order by
   "memory_asset"."updateId" asc
@@ -970,6 +976,7 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
+  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
@@ -1009,6 +1016,7 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
+  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"

@@ -32,6 +32,7 @@ import {
   TranscodeTarget,
   UserMetadataKey,
 } from 'src/enum.js';
+import type { MemoryHistory } from 'src/memories/history.js';
 
 export type DeepPartial<T> = T extends Date
   ? T
@@ -195,6 +196,10 @@ export interface IDelayedJob extends IBaseJob {
 }
 
 export type JobSource = 'upload' | 'sidecar-write' | 'copy' | 'edit';
+export interface IOwnerJob {
+  ownerId: string;
+}
+
 export interface IPersonJob {
   ownerId: string;
   personGroupId: string;
@@ -367,6 +372,7 @@ export type JobItem =
   | { name: JobName.AssetDetectDuplicates; data: IEntityJob }
 
   // Memories
+  | { name: JobName.MemoryBackHere; data: IOwnerJob }
   | { name: JobName.MemoryCleanup; data?: IBaseJob }
   | { name: JobName.MemoryGenerate; data?: IBaseJob }
 
@@ -500,9 +506,23 @@ export type StorageAsset = {
 export type OnThisDayData = { year: number };
 export type BirthdayData = { personId: string; personName: string; year: number };
 
+export type CollectionData = {
+  kind: string;
+  title: string;
+  subtitle?: string;
+  /** lane position, lowest first */
+  rank: number;
+  coverAssetId: string;
+  /** the person the title names, if it names one */
+  personId?: string;
+  /** unused here; the home-screen widgets of older apps can't read a memory without it */
+  year: number;
+};
+
 export interface MemoryData {
   [MemoryType.OnThisDay]: OnThisDayData;
   [MemoryType.Birthday]: BirthdayData;
+  [MemoryType.Collection]: CollectionData;
 }
 
 export type VersionCheckMetadata = { checkedAt: string; releaseVersion: string };
@@ -513,6 +533,10 @@ export type MemoriesState = {
   /** memories have already been created through this date */
   lastOnThisDayDate: string;
 };
+/** cards shown before, by user ID; it outlives the memories, which are deleted after 30 days */
+export type MemoriesHistory = Record<string, MemoryHistory>;
+/** the first day (yyyy-mm-dd) on which to look at the random picks again, by user ID */
+export type MemoriesNextDraw = Record<string, string | undefined>;
 export type MediaLocation = { location: string };
 
 export interface SystemMetadata extends Record<SystemMetadataKey, Record<string, any>> {
@@ -527,6 +551,8 @@ export interface SystemMetadata extends Record<SystemMetadataKey, Record<string,
   [SystemMetadataKey.SystemFlags]: DeepPartial<SystemFlags>;
   [SystemMetadataKey.VersionCheckState]: VersionCheckMetadata;
   [SystemMetadataKey.MemoriesState]: MemoriesState;
+  [SystemMetadataKey.MemoriesHistory]: MemoriesHistory;
+  [SystemMetadataKey.MemoriesNextDraw]: MemoriesNextDraw;
   [SystemMetadataKey.IntegrityChecksumCheckpoint]: { date?: string };
 }
 
