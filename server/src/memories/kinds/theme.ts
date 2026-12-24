@@ -1,28 +1,24 @@
-import { uniqBy } from 'lodash-es';
+import { daysOf } from 'src/memories/days.js';
 import {
   MemoryLane,
   RANDOM_PICK_REPEAT_DAYS,
   type MemoryCandidate,
   type MemoryContext,
   type MemoryKind,
-  type MemoryLibrary,
 } from 'src/memories/memory-kind.js';
+import { perLibrary } from 'src/memories/per-library.js';
+import { stillsOf } from 'src/memories/stills.js';
 import { THEME_MODEL, themes } from 'src/memories/themes.js';
 import { cleanModelName } from 'src/utils/misc.js';
 
 const MIN_DAYS = 15;
-/** The margins were checked only on a theme's closest photos; further down they let anything through. */
+/** the margins were checked only on a theme's closest photos, and let anything through further down */
 const MAX_NEAREST = 200;
-/** keeps "closest" meaningful in a library much smaller than the one the margins were checked on */
+/** keeps "closest" meaningful in a small library */
 const NEAREST_SHARE = 0.01;
 
-const daysIn = ({ photos }: Pick<MemoryCandidate, 'photos'>) => uniqBy(photos, ({ day }) => day).length;
-
-const findCards = async (
-  { ownerId, library, picker, repositories }: MemoryContext,
-  modelName: string,
-): Promise<MemoryCandidate[]> => {
-  const photosById = new Map(library.photos.filter(({ isVideo }) => !isVideo).map((photo) => [photo.id, photo]));
+const findCards = perLibrary(async (library, { ownerId, picker, repositories }: MemoryContext, modelName: string) => {
+  const photosById = new Map(stillsOf(library.photos).map((photo) => [photo.id, photo]));
   const limit = Math.min(MAX_NEAREST, Math.floor(photosById.size * NEAREST_SHARE));
   if (limit < MIN_DAYS) {
     return [];
@@ -49,10 +45,7 @@ const findCards = async (
     });
   }
   return cards;
-};
-
-/** One search serves every day of a run, as they all share a library. */
-const cardsByLibrary = new WeakMap<MemoryLibrary, Promise<MemoryCandidate[]>>();
+});
 
 export const theme: MemoryKind = {
   name: 'theme',
@@ -63,13 +56,8 @@ export const theme: MemoryKind = {
     if (!context.clipModel || cleanModelName(context.clipModel) !== THEME_MODEL) {
       return [];
     }
-    let cards = cardsByLibrary.get(context.library);
-    if (!cards) {
-      cards = findCards(context, context.clipModel);
-      cardsByLibrary.set(context.library, cards);
-    }
-    return cards;
+    return findCards(context.library, context, context.clipModel);
   },
 
-  passes: (candidate) => daysIn(candidate) >= MIN_DAYS,
+  passes: ({ photos }) => daysOf(photos).length >= MIN_DAYS,
 };

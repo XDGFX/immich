@@ -59,7 +59,11 @@ export const isAlreadyAbout = (
   { renames, repeatAfterDays }: MemoryKind,
   day: string,
 ) => {
-  if (!entry.covers || !renames?.includes(entry.kind) || daysBetween(entry.shownOn, day) >= repeatAfterDays) {
+  if (
+    !entry.covers ||
+    !renames?.some((name) => name === entry.kind) ||
+    daysBetween(entry.shownOn, day) >= repeatAfterDays
+  ) {
     return false;
   }
   return countShared(entry.covers, covers) * 2 > countDays(entry.covers);

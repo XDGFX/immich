@@ -115,7 +115,6 @@ export class MemoryService extends BaseService {
           clipModel,
           repositories: {
             memory: this.memoryRepository,
-            search: this.searchRepository,
             machineLearning: this.machineLearningRepository,
           },
         };

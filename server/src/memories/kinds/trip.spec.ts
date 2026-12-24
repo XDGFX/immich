@@ -1,27 +1,16 @@
 import { trip } from 'src/memories/kinds/trip.js';
 import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
-import { memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
+import { daysFrom, memoryCards, memoryContext } from 'test/factories/memory-context.factory.js';
 import { livingAt, memoryAlbum, memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const home = livingAt(places.oslo, '2018-01-01', '2020-12-31');
 const homeExcept = (from: string, to: string) => home.filter(({ day }) => day < from || day > to);
 
-const daysOf = (from: string, count: number) =>
-  Array.from({ length: count }, (_, index) => memoryDay(from).plus({ days: index }).toISODate());
 const away = (from: string, days: number, perDay: number, place: Partial<MemoryPhoto>) =>
-  daysOf(from, days).flatMap((day) => memoryPhotos(day, perDay, place));
+  daysFrom(from, days).flatMap((day) => memoryPhotos(day, perDay, place));
 
-const cards = async (day: string, photos: MemoryPhoto[], albums: MemoryAlbum[] = []) => {
-  const context = memoryContext(day, photos, { albums });
-  const candidates = await trip.generate(context);
-  const passing = [];
-  for (const candidate of candidates) {
-    if (await trip.passes(candidate, context)) {
-      passing.push(candidate);
-    }
-  }
-  return passing;
-};
+const cards = (day: string, photos: MemoryPhoto[], albums: MemoryAlbum[] = []) =>
+  memoryCards(trip, memoryContext(day, photos, { albums }));
 
 describe('trips', () => {
   it('should show a trip for about three days from the anniversary of its first day', async () => {

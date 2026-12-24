@@ -59,14 +59,6 @@ describe('familiar places', () => {
       expect(awayFrom(photos, '2017-06-20', places.oslo, places.porto)).toEqual([false, false]);
       expect(awayFrom(photos, '2017-07-10', places.oslo, places.porto)).toEqual([false, false]);
     });
-
-    it('should remember both places afterwards', () => {
-      const familiarPlaces = findFamiliarPlaces(photos);
-
-      expect(familiarPlaces.isNearAny(places.oslo)).toBe(true);
-      expect(familiarPlaces.isNearAny(places.porto)).toBe(true);
-      expect(familiarPlaces.isNearAny(places.madrid)).toBe(false);
-    });
   });
 
   describe('a long holiday', () => {

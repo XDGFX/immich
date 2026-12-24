@@ -1,9 +1,20 @@
-import { uniq, uniqBy } from 'lodash-es';
-import { DateTime } from 'luxon';
-import { yearOf } from 'src/memories/anniversary.js';
-import { daysBetween } from 'src/memories/days.js';
-import { AWAY_KM, distanceKm, locationOf, type FamiliarPlaces, type Point } from 'src/memories/familiar-places.js';
-import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import { uniqBy } from 'lodash-es';
+import { dateOf, daysBetween, daysOf, yearBefore, yearOf } from 'src/memories/days.js';
+import {
+  AWAY_KM,
+  cellOf,
+  distanceKm,
+  locationOf,
+  type FamiliarPlaces,
+  type Point,
+} from 'src/memories/familiar-places.js';
+import {
+  MemoryLane,
+  YEARLY_REPEAT_DAYS,
+  type MemoryKind,
+  type MemoryLibrary,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
 import type { PhotoPicker } from 'src/memories/photo-picker.js';
 import { formatDay, formatMonths, mainPlace } from 'src/memories/titles.js';
 import { withUnlocated } from 'src/memories/unlocated.js';
@@ -23,8 +34,8 @@ const LAST_DAYS = 28;
 const MIN_MOMENTS = 4;
 /** three days, and the day before for zones behind UTC */
 const SHOW_DAYS = 4;
-/** recent photos this close together, in degrees, are looked up once */
-const LOOKUP_GRID = 0.05;
+/** recent photos in the same cell are looked up once */
+const CELLS_PER_DEGREE = 20;
 
 /** Whether a photo's capture day, where it was taken, says where the user is on `today`, a UTC day. */
 export const isRecentCapture = (day: string, today: string) => {
@@ -70,8 +81,7 @@ const findEarlierVisit = async (
   const nearby = within(photos, here, AWAY_KM).filter(({ day }) => daysBetween(day, today) >= -1);
   const arrival = nearby.find(({ day }) => daysBetween(day, today) <= ARRIVED_DAYS)!;
   const before = nearby.filter(({ day }) => day < arrival.day);
-  const yearBefore = DateTime.fromISO(arrival.day, { zone: 'utc' }).minus({ years: 1 }).toISODate()!;
-  if (before.length === 0 || before.at(-1)!.day > yearBefore) {
+  if (before.length === 0 || before.at(-1)!.day > yearBefore(arrival.day)) {
     return;
   }
 
@@ -92,7 +102,7 @@ const findEarlierVisit = async (
 export const backHere: MemoryKind = {
   name: 'back_here',
   lane: MemoryLane.BackHere,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
   todayOnly: true,
 
   async generate({ library, target, picker }) {
@@ -102,10 +112,7 @@ export const backHere: MemoryKind = {
       const point = isRecentCapture(photo.day, today) && familiarPlaces.isAway(photo) ? locationOf(photo) : undefined;
       return point ? [point] : [];
     });
-    const spots = uniqBy(
-      returns.toReversed(),
-      ({ latitude, longitude }) => `${Math.floor(latitude / LOOKUP_GRID)}:${Math.floor(longitude / LOOKUP_GRID)}`,
-    );
+    const spots = uniqBy(returns.toReversed(), (point) => cellOf(point, CELLS_PER_DEGREE).key);
 
     const cards = [];
     for (const here of spots) {
@@ -117,7 +124,7 @@ export const backHere: MemoryKind = {
       const [from, to] = [visit[0].day, visit.at(-1)!.day];
       const when = from === to ? formatDay(from) : formatMonths(from, to);
       const place = mainPlace(visit);
-      const days = uniq(visit.map(({ day }) => day)).length;
+      const days = daysOf(visit).length;
       cards.push({
         key: `back_here:${from}`,
         title: place ? `Back in ${place}` : 'Back here',
@@ -127,7 +134,7 @@ export const backHere: MemoryKind = {
         pick: days > 1 ? { groupBy: ({ day }: MemoryPhoto) => day } : undefined,
         showFrom: target.minus({ days: 1 }),
         showDays: SHOW_DAYS,
-        memoryAt: new Date(`${from}T00:00:00.000Z`),
+        memoryAt: dateOf(from),
         covers: [{ from, to }],
         rank: {
           significance: Math.min(1, 0.5 + days / 14),
@@ -138,7 +145,4 @@ export const backHere: MemoryKind = {
     }
     return uniqBy(cards, ({ key }) => key);
   },
-
-  // The bar decides which earlier visit to show, so `generate` applies it.
-  passes: () => true,
 };

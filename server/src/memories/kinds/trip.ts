@@ -1,10 +1,17 @@
-import { groupBy, uniq } from 'lodash-es';
+import { groupBy } from 'lodash-es';
 import { findAlbumEvents } from 'src/memories/album-events.js';
 import { anniversaryRank, isAnniversary } from 'src/memories/anniversary.js';
-import { daysBetween } from 'src/memories/days.js';
+import { dateOf, daysBetween, daysOf } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
-import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
-import { formatDuration, formatMonths, mainPlace } from 'src/memories/titles.js';
+import {
+  MemoryLane,
+  YEARLY_REPEAT_DAYS,
+  type MemoryKind,
+  type MemoryLibrary,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
+import { perLibrary } from 'src/memories/per-library.js';
+import { formatDuration, formatMonths, mainPlace, type PlaceLevel } from 'src/memories/titles.js';
 import { withUnlocated } from 'src/memories/unlocated.js';
 
 const MIN_DAYS = 2;
@@ -13,11 +20,8 @@ const MAX_DAYS = 14;
 const SHOW_DAYS = 3;
 /** a longer silence between photos away from home ends the trip */
 const MAX_GAP_DAYS = 4;
-const PLACE_LEVELS = ['country', 'state', 'city'] as const;
+const PLACE_LEVELS: PlaceLevel[] = ['country', 'state', 'city'];
 
-type PlaceLevel = (typeof PLACE_LEVELS)[number];
-
-const daysOf = (photos: MemoryPhoto[]) => uniq(photos.map(({ day }) => day));
 const lengthOf = (photos: MemoryPhoto[]) => daysBetween(photos[0].day, photos.at(-1)!.day) + 1;
 const isTrip = (photos: MemoryPhoto[]) => photos.length >= MIN_PHOTOS && daysOf(photos).length >= MIN_DAYS;
 
@@ -86,19 +90,11 @@ const splitLongStay = (photos: MemoryPhoto[], levels: readonly PlaceLevel[] = PL
   return splitAt(photos, level).flatMap((part) => splitLongStay(part, narrower));
 };
 
-const tripsPerLibrary = new WeakMap<MemoryLibrary, MemoryPhoto[][]>();
-
-/** Worked out once for a library, as every day of a run asks for them. */
-export const findTrips = (library: MemoryLibrary) => {
-  let trips = tripsPerLibrary.get(library);
-  if (!trips) {
-    trips = findStays(library)
-      .flatMap((stay) => splitLongStay(stay))
-      .filter((photos) => isTrip(photos));
-    tripsPerLibrary.set(library, trips);
-  }
-  return trips;
-};
+export const findTrips = perLibrary((library) =>
+  findStays(library)
+    .flatMap((stay) => splitLongStay(stay))
+    .filter((photos) => isTrip(photos)),
+);
 
 const isNamedEvent = (library: MemoryLibrary, photos: MemoryPhoto[]) => {
   const days = daysOf(photos);
@@ -110,7 +106,7 @@ const isNamedEvent = (library: MemoryLibrary, photos: MemoryPhoto[]) => {
 export const trip: MemoryKind = {
   name: 'trip',
   lane: MemoryLane.EventOrTrip,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
 
   generate({ library, target }) {
     return findTrips(library)
@@ -126,12 +122,10 @@ export const trip: MemoryKind = {
           photos,
           pick: { groupBy: ({ day }) => day },
           showDays: SHOW_DAYS,
-          memoryAt: new Date(`${from}T00:00:00.000Z`),
+          memoryAt: dateOf(from),
           covers: [{ from, to }],
           rank: anniversaryRank(from, target, Math.min(1, 0.5 + lengthOf(photos) / (2 * MAX_DAYS))),
         };
       });
   },
-
-  passes: ({ photos }) => isTrip(photos),
 };

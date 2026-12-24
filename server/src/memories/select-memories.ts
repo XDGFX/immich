@@ -154,7 +154,7 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
 
   const prepare = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
     try {
-      if (!(await kind.passes(candidate, context))) {
+      if (kind.passes && !(await kind.passes(candidate, context))) {
         return;
       }
       const picked = await context.picker.pick(candidate.photos, candidate.pick);

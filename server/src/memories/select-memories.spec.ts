@@ -1,5 +1,11 @@
 import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
-import { MemoryLane, type MemoryCandidate, type MemoryKind, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import {
+  MemoryLane,
+  type MemoryCandidate,
+  type MemoryKind,
+  type MemoryKindName,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
 import { selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import { memoryContext } from 'test/factories/memory-context.factory.js';
 import { memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
@@ -14,12 +20,12 @@ const candidate = (key: string, overrides: Partial<MemoryCandidate> = {}): Memor
   ...overrides,
 });
 
+/** `name` may be made up, as the selection knows none of the real ones */
 const kind = (name: string, candidates: MemoryCandidate[], overrides: Partial<MemoryKind> = {}): MemoryKind => ({
-  name,
+  name: name as MemoryKindName,
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: 180,
   generate: () => candidates,
-  passes: () => true,
   ...overrides,
 });
 
@@ -46,7 +52,7 @@ const onShow = (photos: MemoryPhoto[], overrides: Partial<ActiveMemory> = {}): A
 const keys = (cards: Awaited<ReturnType<typeof select>>) => cards.map(({ candidate }) => candidate.key);
 
 const naming = (from: string, to: string) =>
-  kind('event', [candidate('event', { covers: [{ from, to }] })], { renames: ['day'] });
+  kind('event', [candidate('event', { covers: [{ from, to }] })], { renames: ['day_in'] });
 
 const trip = (from: string, to: string) => kind('trip', [candidate(`trip:${from}`, { covers: [{ from, to }] })]);
 
@@ -101,7 +107,7 @@ describe('selectMemories', () => {
 
     it('should not be confused with another that shares a day, another kind or another year', async () => {
       expect(await select([trip('2019-03-06', '2019-03-09')], { day: '2025-03-06', history })).toHaveLength(1);
-      const other = { ...trip('2019-03-03', '2019-03-06'), name: 'other' };
+      const other: MemoryKind = { ...trip('2019-03-03', '2019-03-06'), name: 'back_here' };
       expect(await select([other], { day: '2025-03-03', history })).toHaveLength(1);
       expect(await select([trip('2019-03-03', '2019-03-06')], { day: '2026-03-03', history })).toHaveLength(1);
     });
@@ -362,7 +368,7 @@ describe('selectMemories', () => {
   });
 
   describe('when an album names days already shown', () => {
-    const shown = { kind: 'day', shownOn: '2025-03-04', covers: [{ from: '2019-03-04', to: '2019-03-04' }] };
+    const shown = { kind: 'day_in', shownOn: '2025-03-04', covers: [{ from: '2019-03-04', to: '2019-03-04' }] };
 
     it('should not make a second card, whichever started first', async () => {
       const history = { day: shown };

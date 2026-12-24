@@ -10,10 +10,7 @@ export type Theme = {
   margin: number;
 };
 
-/**
-Tuned by eye on photos embedded with `THEME_MODEL`. Another CLIP model scores photos differently, so it needs the
-prompts, confusers and margins chosen again. Until then a server on another model gets no themes.
-*/
+/** Tuned by eye on photos embedded with `THEME_MODEL`; another model needs prompts, confusers and margins of its own. */
 export const themes: Theme[] = [
   {
     title: 'Beach days',

@@ -159,7 +159,7 @@ The Android app announces at most one card a day, at 8:00 (`mobile/lib/domain/se
 Recaps are made on the day they first show (`daysAhead: 0`), so that they include the days just before. That day is
 counted by the server's own calendar (`TZ`), like the nightly job's start time. With the job at midnight, the card is
 there from the first minute in the server's zone and in zones behind it. Zones ahead get it late by the difference: 10
-hours in Brisbane with a UTC server, 18 with one in Los Angeles. In zones behind, the last covered day has only the photos taken so far.
+hours at UTC+10 with a UTC server, 18 with one at UTC-8. In zones behind, the last covered day has only the photos taken so far.
 A run in the three days after still makes a missed card, with the same days covered.
 
 Once made, a card doesn't change, and later uploads don't make another. A recap ignores photos shared with cards already

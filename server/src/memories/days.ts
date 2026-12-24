@@ -1,15 +1,29 @@
 import { groupBy, uniq } from 'lodash-es';
 import { DateTime } from 'luxon';
 import type { DayRange, MemoryLibrary, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { perLibrary } from 'src/memories/per-library.js';
 
 /** Photos taken before this hour belong to the evening before. */
 const NIGHT_ENDS_HOUR = 5;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-export const addDays = (day: string, days: number) =>
-  DateTime.fromISO(day, { zone: 'utc' }).plus({ days }).toISODate()!;
+const parse = (day: string) => DateTime.fromISO(day, { zone: 'utc' }) as DateTime<true>;
 
-export const daysBetween = (from: string, to: string) =>
-  Math.round(DateTime.fromISO(to, { zone: 'utc' }).diff(DateTime.fromISO(from, { zone: 'utc' }), 'days').days);
+export const yearOf = (day: string) => Number(day.slice(0, 4));
+
+/** Midnight UTC at the start of the day. */
+export const dateOf = (day: string) => parse(day).toJSDate();
+
+export const addDays = (day: string, days: number) => parse(day).plus({ days }).toISODate();
+
+export const yearBefore = (day: string) => parse(day).minus({ years: 1 }).toISODate();
+
+export const daysBetween = (from: string, to: string) => Math.round(parse(to).diff(parse(from), 'days').days);
+
+export const daysOf = (photos: MemoryPhoto[]) => uniq(photos.map(({ day }) => day));
+
+/** Counts weeks from the epoch, so they start on a Thursday. */
+export const weekOf = ({ takenAt }: Pick<MemoryPhoto, 'takenAt'>) => Math.floor(takenAt.getTime() / WEEK_MS);
 
 /** The day a photo belongs to when a night counts as part of the day it follows. */
 export const occasionDay = ({ takenAt }: Pick<MemoryPhoto, 'takenAt'>) =>
@@ -29,19 +43,14 @@ export const toRanges = (days: string[]) => {
   return ranges;
 };
 
-const daysPerLibrary = new WeakMap<MemoryLibrary, Record<string, MemoryPhoto[]>>();
+const photosPerDay = perLibrary(({ photos }) => groupBy(photos, ({ day }) => day));
 
 /**
 The days these photos speak for: those on which most of the library's photos fall between the first and the last of
 them. A few chosen photos of a day out can speak for all of it, but an evening's dinner doesn't.
 */
 export const claimedDays = (library: MemoryLibrary, photos: MemoryPhoto[]) => {
-  let perDay = daysPerLibrary.get(library);
-  if (!perDay) {
-    perDay = groupBy(library.photos, ({ day }) => day);
-    daysPerLibrary.set(library, perDay);
-  }
-
+  const perDay = photosPerDay(library);
   return Object.entries(groupBy(photos, ({ day }) => day))
     .filter(([day, claiming]) => {
       const times = claiming.map(({ takenAt }) => takenAt.getTime());

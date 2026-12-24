@@ -3,8 +3,7 @@ import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
 import { throughTheYears, youTwo } from 'src/memories/kinds/people.js';
 import { buildPhotos } from 'src/memories/library.js';
 import type { MemoryKind, MemoryPerson, MemoryPhoto } from 'src/memories/memory-kind.js';
-import { selectMemories } from 'src/memories/select-memories.js';
-import { memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
+import { memoryContext, memoryDay, selectedMemories } from 'test/factories/memory-context.factory.js';
 import { memoryPhoto, memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
 const person = (name: string, faceArea = 0.02): MemoryPerson => ({ id: name.toLowerCase(), name, faceArea });
@@ -23,15 +22,7 @@ const over = (years: number[], count: number, people: MemoryPerson[]) =>
 type Options = { accountHolderId?: string; history?: MemoryHistory; day?: string };
 
 const select = (kind: MemoryKind, photos: MemoryPhoto[], { history = {}, day = TODAY, ...overrides }: Options = {}) =>
-  selectMemories({
-    context: memoryContext(day, photos, overrides),
-    kinds: [kind],
-    history,
-    active: [],
-    onError: (_, error) => {
-      throw error;
-    },
-  });
+  selectedMemories(kind, memoryContext(day, photos, overrides), history);
 
 const keys = async (...args: Parameters<typeof select>) => {
   const cards = await select(...args);

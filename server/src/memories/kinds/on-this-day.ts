@@ -1,8 +1,15 @@
 import { groupBy } from 'lodash-es';
 import { findAlbumEvents } from 'src/memories/album-events.js';
-import { anniversaryRank, isAnniversary, yearOf } from 'src/memories/anniversary.js';
+import { anniversaryRank, isAnniversary } from 'src/memories/anniversary.js';
+import { dateOf, yearOf } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
-import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import {
+  MemoryLane,
+  YEARLY_REPEAT_DAYS,
+  type MemoryKind,
+  type MemoryLibrary,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
 import { formatDay, mainPerson, mainPlace } from 'src/memories/titles.js';
 
 const MIN_MOMENTS = 4;
@@ -44,7 +51,7 @@ const significanceOf = (photos: MemoryPhoto[], library: MemoryLibrary) => {
 export const onThisDay: MemoryKind = {
   name: 'on_this_day',
   lane: MemoryLane.OnThisDay,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
   yieldsToCover: true,
 
   generate({ library, target }) {
@@ -63,7 +70,7 @@ export const onThisDay: MemoryKind = {
         personId: named?.personId,
         photos,
         showDays: 1,
-        memoryAt: new Date(`${day}T00:00:00.000Z`),
+        memoryAt: dateOf(day),
         covers: [{ from: day, to: day }],
         rank: anniversaryRank(day, target, significanceOf(photos, library)),
       };

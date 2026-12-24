@@ -1,8 +1,7 @@
 import type { DateTime } from 'luxon';
+import { yearOf } from 'src/memories/days.js';
 import type { MemoryCandidate } from 'src/memories/memory-kind.js';
 import { isLeapDayObserved } from 'src/utils/date.js';
-
-export const yearOf = (day: string) => Number(day.slice(0, 4));
 
 /** Whether `target` is an anniversary of `day` in a later year. A leap day falls on 28 February in other years. */
 export const isAnniversary = (day: string, target: DateTime<true>) => {

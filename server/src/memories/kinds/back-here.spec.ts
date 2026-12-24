@@ -46,17 +46,13 @@ describe('back here', () => {
       ['tomorrow, in a zone ahead of UTC', '2025-06-11', 1],
       ['in the future, from a camera with a wrong clock', '2025-06-12', 0],
     ])('should go by the day a photo was taken: %s', async (_, day, count) => {
-      const photo = memoryPhoto(`${day}T12:00`, { ...places.porto, uploadedAt: memoryDay(today).toJSDate() });
+      const photo = memoryPhoto(`${day}T12:00`, places.porto);
 
       expect(await cards([...home, ...earlier, photo])).toHaveLength(count);
     });
 
-    it('should not be seen in old photos uploaded today', async () => {
-      const uploadedAt = memoryDay(today).toJSDate();
-      const backlog = [
-        ...memoryPhotos('2019-08-03', 4, { ...places.porto, uploadedAt }),
-        ...memoryPhotos('2022-08-03', 4, { ...places.porto, uploadedAt }),
-      ];
+    it('should not be seen in old photos alone, such as a late upload', async () => {
+      const backlog = [...memoryPhotos('2019-08-03', 4, places.porto), ...memoryPhotos('2022-08-03', 4, places.porto)];
 
       expect(await cards([...home, ...backlog])).toEqual([]);
     });

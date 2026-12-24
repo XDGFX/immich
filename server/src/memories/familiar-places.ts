@@ -1,4 +1,5 @@
 import { max, meanBy, min, range } from 'lodash-es';
+import { weekOf, yearOf } from 'src/memories/days.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
 
 export const AWAY_KM = 100;
@@ -11,7 +12,6 @@ const MIN_WEEKS = 6;
 const MIN_MONTHS = 4;
 /** a place stays familiar through a gap of up to this long */
 const MAX_GAP_MONTHS = 12;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const EARTH_RADIUS_KM = 6371;
 
 export type Point = { latitude: number; longitude: number };
@@ -19,8 +19,6 @@ export type Point = { latitude: number; longitude: number };
 export type FamiliarPlaces = {
   /** more than 100 km from everywhere familiar at the time; false without a location or a familiar place */
   isAway(photo: Pick<MemoryPhoto, 'day' | 'latitude' | 'longitude'>): boolean;
-  /** within 100 km of a place that was familiar at any time */
-  isNearAny(point: Point): boolean;
 };
 
 export const distanceKm = (a: Point, b: Point) => {
@@ -36,10 +34,18 @@ export const distanceKm = (a: Point, b: Point) => {
 export const locationOf = ({ latitude, longitude }: Pick<MemoryPhoto, 'latitude' | 'longitude'>): Point | undefined =>
   latitude === null || longitude === null ? undefined : { latitude, longitude };
 
+const cellKey = (x: number, y: number) => `${x}:${y}`;
+
+/** The square of a grid, with so many to a degree, that a point falls in. */
+export const cellOf = ({ latitude, longitude }: Point, cellsPerDegree: number) => {
+  const [x, y] = [longitude, latitude].map((degrees) => Math.floor(degrees * cellsPerDegree));
+  return { x, y, key: cellKey(x, y) };
+};
+
 type Visit = { week: number; month: number; point: Point };
 type Cell = { x: number; y: number; visits: Visit[] };
 
-const monthOf = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+const monthOf = (day: string) => yearOf(day) * 12 + Number(day.slice(5, 7)) - 1;
 
 /** One visit for each week, month and quarter-degree cell, so that a busy day counts no more than a quiet one. */
 const cellsOf = (photos: MemoryPhoto[]) => {
@@ -50,18 +56,17 @@ const cellsOf = (photos: MemoryPhoto[]) => {
     if (!point) {
       continue;
     }
-    const x = Math.floor(point.longitude * CELLS_PER_DEGREE);
-    const y = Math.floor(point.latitude * CELLS_PER_DEGREE);
-    const week = Math.floor(photo.takenAt.getTime() / WEEK_MS);
+    const { x, y, key } = cellOf(point, CELLS_PER_DEGREE);
+    const week = weekOf(photo);
     const month = monthOf(photo.day);
-    const visit = `${x}:${y}:${week}:${month}`;
+    const visit = `${key}:${week}:${month}`;
     if (seen.has(visit)) {
       continue;
     }
     seen.add(visit);
-    const cell = cells.get(`${x}:${y}`) ?? { x, y, visits: [] };
+    const cell = cells.get(key) ?? { x, y, visits: [] };
     cell.visits.push({ week, month, point });
-    cells.set(`${x}:${y}`, cell);
+    cells.set(key, cell);
   }
   return cells;
 };
@@ -91,11 +96,10 @@ const familiarMonths = (visits: Visit[]) => {
 /** Works out, for each month, every place the user was regularly at. */
 export const findFamiliarPlaces = (photos: MemoryPhoto[]): FamiliarPlaces => {
   const cells = cellsOf(photos);
-  const everywhere: Point[] = [];
   const placesPerMonth = new Map<number, Point[]>();
   for (const { x, y } of cells.values()) {
     const visits = [-1, 0, 1].flatMap((dx) =>
-      [-1, 0, 1].flatMap((dy) => cells.get(`${x + dx}:${y + dy}`)?.visits ?? []),
+      [-1, 0, 1].flatMap((dy) => cells.get(cellKey(x + dx, y + dy))?.visits ?? []),
     );
     if (!isRegular(visits)) {
       continue;
@@ -108,7 +112,6 @@ export const findFamiliarPlaces = (photos: MemoryPhoto[]): FamiliarPlaces => {
       latitude: meanBy(visits, ({ point }) => point.latitude),
       longitude: meanBy(visits, ({ point }) => point.longitude),
     };
-    everywhere.push(place);
     for (const month of months) {
       placesPerMonth.set(month, [...(placesPerMonth.get(month) ?? []), place]);
     }
@@ -132,6 +135,5 @@ export const findFamiliarPlaces = (photos: MemoryPhoto[]): FamiliarPlaces => {
       const places = point ? placesIn(monthOf(photo.day)) : [];
       return !!point && places.length > 0 && places.every((place) => distanceKm(place, point) > AWAY_KM);
     },
-    isNearAny: (point) => everywhere.some((place) => distanceKm(place, point) <= AWAY_KM),
   };
 };

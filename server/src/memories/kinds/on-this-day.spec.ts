@@ -1,22 +1,13 @@
 import { onThisDay } from 'src/memories/kinds/on-this-day.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
-import { memoryContext } from 'test/factories/memory-context.factory.js';
+import { memoryCards, memoryContext } from 'test/factories/memory-context.factory.js';
 import { livingAt, memoryAlbum, memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const alice = { id: 'alice', name: 'Alice', faceArea: 0.1 };
 const home = livingAt(places.oslo, '2018-01-01', '2020-12-31').filter(({ day }) => !day.endsWith('-03-05'));
 
-const cards = async (photos: MemoryPhoto[], overrides = {}, day = '2025-03-05') => {
-  const context = memoryContext(day, [...home, ...photos], overrides);
-  const candidates = await onThisDay.generate(context);
-  const passing = [];
-  for (const candidate of candidates) {
-    if (await onThisDay.passes(candidate, context)) {
-      passing.push(candidate);
-    }
-  }
-  return passing;
-};
+const cards = (photos: MemoryPhoto[], overrides = {}, day = '2025-03-05') =>
+  memoryCards(onThisDay, memoryContext(day, [...home, ...photos], overrides));
 
 describe('on this day', () => {
   it('should skip a dull day', async () => {
