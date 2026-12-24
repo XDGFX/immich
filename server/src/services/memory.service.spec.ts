@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { AssetType, MemoryType, SystemMetadataKey } from 'src/enum.js';
-import { THEME_MODEL } from 'src/memories/themes.js';
+import { MEMORY_MODEL } from 'src/memories/clip-model.js';
 import { Resource } from 'src/resource-paths.js';
 import { MemoryService } from 'src/services/memory.service.js';
 import { OnThisDayData } from 'src/types.js';
@@ -64,6 +64,7 @@ const setupThemes = (
     const start = 20 * (theme++ % 100);
     return Promise.resolve(assets.slice(start, start + 20).map(({ id }) => ({ assetId: id })));
   });
+  return assets;
 };
 
 const themeCards = (mocks: ServiceMocks) =>
@@ -108,7 +109,7 @@ describe(MemoryService.name, () => {
 
   describe('onMemoriesCreate (themes)', () => {
     it('should show one theme, and not search for any when run again', async () => {
-      setupThemes(mocks, { clip: { modelName: THEME_MODEL } });
+      setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
 
       await sut.onMemoriesCreate();
 
@@ -124,9 +125,9 @@ describe(MemoryService.name, () => {
     });
 
     it.each([
-      { enabled: false, clip: { modelName: THEME_MODEL } },
-      { clip: { enabled: false, modelName: THEME_MODEL } },
-      { clip: { modelName: 'ViT-B-16-SigLIP2__webli' } },
+      { enabled: false, clip: { modelName: MEMORY_MODEL } },
+      { clip: { enabled: false, modelName: MEMORY_MODEL } },
+      { clip: { modelName: 'ViT-B-32__openai' } },
     ])('should leave themes out with $clip, machine learning $enabled', async (machineLearning) => {
       setupThemes(mocks, machineLearning);
 
@@ -138,13 +139,33 @@ describe(MemoryService.name, () => {
     });
 
     it('should still make other cards when machine learning is down', async () => {
-      setupThemes(mocks, { clip: { modelName: THEME_MODEL } });
+      setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
       mocks.machineLearning.encodeText.mockRejectedValue(new Error('down'));
 
       await sut.onMemoriesCreate();
 
       expect(mocks.memory.create).toHaveBeenCalled();
       expect(themeCards(mocks)).toEqual([]);
+    });
+  });
+
+  describe('onMemoriesCreate (paperwork)', () => {
+    it.each([
+      { clip: { modelName: MEMORY_MODEL }, isShown: false },
+      { clip: { modelName: 'ViT-B-32__openai' }, isShown: true },
+      { clip: { enabled: false, modelName: MEMORY_MODEL }, isShown: true },
+    ])('should have a receipt on a card: $isShown, with $clip', async ({ clip, isShown }) => {
+      const [, receipt] = setupThemes(mocks, { clip });
+      mocks.memory.getEmbeddings.mockResolvedValue([{ assetId: receipt.id, embedding: '[1,0]' }]);
+      mocks.machineLearning.encodeText.mockImplementation((text) =>
+        Promise.resolve(text.includes('printed text') ? '[1,0]' : '[0,1]'),
+      );
+
+      await sut.onMemoriesCreate();
+
+      const shown = mocks.memory.create.mock.calls.flatMap(([, assetIds]) => [...assetIds]);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.includes(receipt.id)).toBe(isShown);
     });
   });
 
