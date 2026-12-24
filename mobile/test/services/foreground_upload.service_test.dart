@@ -283,6 +283,55 @@ void main() {
     });
   });
 
+  test('cancelling one run leaves another running', () async {
+    final cancelled = LocalAssetStub.image1;
+    final others = [for (var i = 0; i < 4; i++) LocalAssetStub.image2.copyWith(id: 'other-$i')];
+    final entity = MockAssetEntity();
+    when(() => entity.isLivePhoto).thenReturn(false);
+    for (final asset in [cancelled, ...others]) {
+      when(() => mockStorageRepository.getAssetEntityForAsset(asset)).thenAnswer((_) async => entity);
+    }
+    when(() => mockStorageRepository.clearCache()).thenAnswer((_) async {});
+    when(() => mockStorageRepository.isAssetAvailableLocally(any())).thenAnswer((_) async => true);
+    when(() => mockStorageRepository.getFileForAsset(any())).thenAnswer((_) async => File('/path/to/file.jpg'));
+    when(() => mockAssetMediaRepository.getOriginalFilename(any())).thenAnswer((_) async => 'file.jpg');
+
+    final cancelToken = Completer<void>();
+    final otherUploads = Completer<void>();
+    when(
+      () => mockUploadRepository.uploadFile(
+        file: any(named: 'file'),
+        originalFileName: any(named: 'originalFileName'),
+        fields: any(named: 'fields'),
+        cancelToken: any(named: 'cancelToken'),
+        onProgress: any(named: 'onProgress'),
+        logContext: any(named: 'logContext'),
+      ),
+    ).thenAnswer((invocation) async {
+      if (invocation.namedArguments[#cancelToken] == cancelToken) {
+        await cancelToken.future;
+        return UploadResult.cancelled();
+      }
+      await otherUploads.future;
+      return UploadResult.success(remoteAssetId: 'remote');
+    });
+
+    final uploaded = <String>[];
+    final otherRun = sut.uploadManual(
+      others,
+      cancelToken: Completer<void>(),
+      callbacks: UploadCallbacks(onSuccess: (localId, _) => uploaded.add(localId)),
+    );
+    final cancelledRun = sut.uploadManual([cancelled], cancelToken: cancelToken);
+    await pumpEventQueue();
+    cancelToken.complete();
+    await cancelledRun;
+    otherUploads.complete();
+    await otherRun;
+
+    expect(uploaded, unorderedEquals([for (final asset in others) asset.id]));
+  });
+
   group('uploadCandidates', () {
     test('skips and reports a file the server does not accept in both backup runs and manual upload', () async {
       final refused = LocalAssetStub.image1;

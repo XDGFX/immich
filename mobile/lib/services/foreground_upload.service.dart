@@ -390,9 +390,7 @@ class ForegroundUploadService {
 
       if (result.isSuccess && result.remoteAssetId != null) {
         await _handleUploadSuccess(asset, result.remoteAssetId!, callbacks);
-      } else if (result.isCancelled) {
-        shouldAbortUpload = true;
-      } else if (result.errorMessage != null) {
+      } else if (!result.isCancelled && result.errorMessage != null) {
         _logger.severe(
           () =>
               "Error(${result.statusCode}) uploading ${asset.localId} | $originalFileName | Created on ${asset.createdAt}",
