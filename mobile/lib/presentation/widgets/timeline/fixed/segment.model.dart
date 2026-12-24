@@ -256,7 +256,12 @@ class _AssetTileWidget extends ConsumerWidget {
     if (multiSelectState.forceEnable || multiSelectState.isEnabled) {
       ref.read(multiSelectProvider.notifier).toggleAssetSelection(asset);
     } else {
-      await ref.read(timelineServiceProvider).loadAssets(assetIndex, 1);
+      final grouped = ref.read(groupedTimelineProvider);
+      final groupStart = grouped?.groups().startOf(asset);
+      final (viewed, viewedIndex) = grouped != null && groupStart != null
+          ? (grouped.everyPhoto, groupStart)
+          : (ref.read(timelineServiceProvider), assetIndex);
+      await viewed.loadAssets(viewedIndex, 1);
       if (!ctx.mounted) {
         return;
       }
@@ -266,8 +271,8 @@ class _AssetTileWidget extends ConsumerWidget {
       unawaited(
         ctx.pushRoute(
           AssetViewerRoute(
-            initialIndex: assetIndex,
-            timelineService: ref.read(timelineServiceProvider),
+            initialIndex: viewedIndex,
+            timelineService: viewed,
             heroOffset: heroOffset,
             currentAlbum: ref.read(currentRemoteAlbumProvider),
             currentPerson: ref.read(currentPersonProvider),
@@ -310,6 +315,7 @@ class _AssetTileWidget extends ConsumerWidget {
     final lockSelection = _getLockSelectionStatus(ref);
     final showStorageIndicator = ref.watch(timelineArgsProvider.select((args) => args.showStorageIndicator));
     final isReadonlyModeEnabled = ref.watch(readonlyModeProvider);
+    final groupSize = ref.watch(groupedTimelineProvider)?.groups().sizeOf(asset) ?? 1;
 
     return RepaintBoundary(
       child: GestureDetector(
@@ -321,6 +327,7 @@ class _AssetTileWidget extends ConsumerWidget {
           lockSelection: lockSelection,
           showStorageIndicator: showStorageIndicator,
           heroOffset: heroOffset,
+          groupSize: groupSize,
         ),
       ),
     );

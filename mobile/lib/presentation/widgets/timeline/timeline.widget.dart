@@ -230,7 +230,8 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
         _scrollToDate(scrollToDateEvent.date);
       case ViewerClosedEvent(:final asset):
         final routeData = context.findAncestorWidgetOfExactType<RouteDataScope>()?.routeData;
-        final index = ref.read(timelineServiceProvider).getIndex(asset.heroTag);
+        final tile = ref.read(groupedTimelineProvider)?.groups().coverOf(asset) ?? asset;
+        final index = ref.read(timelineServiceProvider).getIndex(tile.heroTag);
         if (routeData != null && routeData.router.root.topRoute == routeData && index != null) {
           _scrollToAssetIfOffScreen(index);
         }
