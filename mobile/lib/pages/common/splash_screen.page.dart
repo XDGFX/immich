@@ -18,6 +18,7 @@ import 'package:immich_mobile/providers/app_life_cycle.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/contact_birthday.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_handler.provider.dart';
 import 'package:immich_mobile/providers/websocket.provider.dart';
@@ -316,6 +317,7 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
       final backupNotifier = ref.read(backupProvider.notifier);
       final lifeCycle = ref.read(appStateProvider.notifier);
       final viewIntentHandler = ref.read(viewIntentHandlerProvider);
+      final contactBirthdays = ref.read(contactBirthdayServiceProvider);
       final authNotifier = ref.read(authProvider.notifier);
 
       unawaited(
@@ -360,6 +362,7 @@ class SplashScreenPageState extends ConsumerState<SplashScreenPage> {
                       _resumeBackup(backupNotifier, lifeCycle),
                       backgroundManager.syncCloudIds(),
                       backgroundManager.stackMissedShots(),
+                      contactBirthdays.syncAll(),
                     ]);
                   } else {
                     await backgroundManager.hashAssets();

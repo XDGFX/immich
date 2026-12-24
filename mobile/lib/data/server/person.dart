@@ -11,6 +11,8 @@ class PersonApiRepository extends ApiRepository {
 
   const PersonApiRepository(this._api);
 
+  Future<Person> get(String id) async => _toPerson(await checkNull(_api.getPerson(id)));
+
   Future<Person> update(String id, {String? name, DateTime? birthday, String? featureFaceAssetId}) async {
     final birthdayUtc = birthday == null ? null : DateTime.utc(birthday.year, birthday.month, birthday.day);
     final dto = PersonUpdateDto(

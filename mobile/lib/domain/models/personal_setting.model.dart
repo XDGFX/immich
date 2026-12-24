@@ -20,7 +20,8 @@ enum PersonalSetting {
   jumpToMonth,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
-  surfaceGrain;
+  surfaceGrain,
+  birthdaysFromContacts;
 
   /// The row's key in the settings table. Upstream's keys are bare enum names, which cannot hold a dot.
   String get storageKey => 'personal.$name';
