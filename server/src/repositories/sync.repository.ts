@@ -741,7 +741,6 @@ const partnerAssetExifColumns = [
   unlessLocked('asset_exif', 'profileDescription'),
   unlessLocked('asset_exif', 'rating'),
   unlessLocked('asset_exif', 'fps'),
-  unlessLocked('asset_exif', 'software'),
 ] as const;
 
 class PartnerAssetsSync extends BaseSync {

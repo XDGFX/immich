@@ -428,6 +428,8 @@ export const UserMetadataKeySchema = z
 
 export enum AssetMetadataKey {
   MobileApp = 'mobile-app',
+  /** `{ name }` of the app that wrote the file, from EXIF Software or XMP CreatorTool */
+  Software = 'software',
 }
 
 export enum UserAvatarColor {

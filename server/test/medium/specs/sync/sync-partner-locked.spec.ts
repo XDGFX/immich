@@ -38,7 +38,6 @@ describe('locked assets of a partner', () => {
       city: 'Perth',
       latitude: -31,
       longitude: 115,
-      software: 'Editor',
     });
     const types = [SyncRequestType.PartnerAssetsV2, SyncRequestType.PartnerAssetExifsV1];
     await ctx.syncAckAll(auth, await ctx.syncStream(auth, types));
@@ -62,7 +61,7 @@ describe('locked assets of a partner', () => {
       }),
       expect.objectContaining({
         type: SyncEntityType.PartnerAssetExifV1,
-        data: expect.objectContaining({ assetId: asset.id, software: null }),
+        data: expect.objectContaining({ assetId: asset.id, description: null }),
       }),
       expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
     ]);

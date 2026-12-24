@@ -11,6 +11,7 @@ import { Asset, AssetFile } from 'src/database.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import {
   AssetFileType,
+  AssetMetadataKey,
   AssetType,
   AssetVisibility,
   ChecksumAlgorithm,
@@ -309,7 +310,6 @@ export class MetadataService extends BaseService {
       lensModel: getLensModel(exifTags),
       fNumber: validate(exifTags.FNumber),
       focalLength: validate(exifTags.FocalLength),
-      software,
 
       // comments
       description: String(exifTags.ImageDescription || exifTags.Description || '').trim(),
@@ -401,6 +401,7 @@ export class MetadataService extends BaseService {
         });
         await this.applyTagList(asset);
       },
+      () => this.applySoftware(asset.id, software),
     );
 
     if (this.isMotionPhoto(asset, exifTags)) {
@@ -621,6 +622,12 @@ export class MetadataService extends BaseService {
       packets: videoResult?.packets,
       format: videoResult?.format ?? null,
     };
+  }
+
+  private async applySoftware(assetId: string, name: string | null) {
+    await (name
+      ? this.assetRepository.upsertMetadata(assetId, [{ key: AssetMetadataKey.Software, value: { name } }])
+      : this.assetRepository.deleteMetadataByKey(assetId, AssetMetadataKey.Software));
   }
 
   private getTagList(exifTags: ImmichTags): string[] {

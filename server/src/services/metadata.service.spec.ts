@@ -7,6 +7,7 @@ import { StorageCore, ThumbnailPathEntity } from 'src/cores/storage.core.js';
 import { defaults } from 'src/dtos/config.dto.js';
 import {
   AssetFileType,
+  AssetMetadataKey,
   AssetType,
   AssetVisibility,
   ChecksumAlgorithm,
@@ -1176,7 +1177,6 @@ describe(MetadataService.name, () => {
             projectionType: 'EQUIRECTANGULAR',
             timeZone: tags.zone,
             rating: tags.Rating,
-            software: null,
             country: null,
             state: null,
             city: null,
@@ -1205,9 +1205,20 @@ describe(MetadataService.name, () => {
 
       await sut.handleMetadataExtraction({ id: asset.id });
 
-      expect(mocks.asset.upsertExif).toHaveBeenCalledWith(
-        expect.objectContaining({ exif: expect.objectContaining({ software: 'Adobe Lightroom 9.4.3 (Android)' }) }),
-      );
+      expect(mocks.asset.upsertMetadata).toHaveBeenCalledWith(asset.id, [
+        { key: AssetMetadataKey.Software, value: { name: 'Adobe Lightroom 9.4.3 (Android)' } },
+      ]);
+    });
+
+    it('should forget the app that wrote the file when the file no longer names one', async () => {
+      const asset = AssetFactory.create();
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
+      mockReadTags({});
+
+      await sut.handleMetadataExtraction({ id: asset.id });
+
+      expect(mocks.asset.upsertMetadata).not.toHaveBeenCalled();
+      expect(mocks.asset.deleteMetadataByKey).toHaveBeenCalledWith(asset.id, AssetMetadataKey.Software);
     });
 
     it('should extract +00:00 timezone from raw value', async () => {
