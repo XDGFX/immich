@@ -2,7 +2,9 @@
 
 A public fork of Immich v4.0.0. `main` holds everything Cal runs: the Android app he uses as his
 main photos app (application id `app.alextran.immich.personal`), and the server it talks to. Both
-are Cal's to change: the fork exists so they can differ from upstream wherever that helps. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
+are Cal's to change: the fork exists so they can differ from upstream wherever that helps. Merging to
+`main` deploys nothing: `docs/reference/server-release.md` says how to build and release the server, and how to
+go back. The Fotufilm web editor lives on `spec-27-fotufilm-editor` with its glossary and ADRs; it
 is not on `main` and not deployed. Nothing goes upstream: never open issues or PRs against
 immich-app/immich.
 
