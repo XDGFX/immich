@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/domain/utils/lock_move.dart';
 import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/presentation/actions/lock.action.dart';
-import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
+import 'package:immich_mobile/providers/lock_move.provider.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../../service.mocks.dart';
 import '../../factories/remote_asset_factory.dart';
+import '../../fake_locked_folder_server.dart';
 import '../presentation_context.dart';
 
 void main() {
@@ -33,11 +33,15 @@ void main() {
   Future<void> pumpLock(WidgetTester tester, Set<BaseAsset> selection) =>
       tester.pumpTestAction(context, const LockAction(source: .timeline), overrides: context.selected(selection));
 
-  Future<void> pumpLockFromPhone(WidgetTester tester, Set<BaseAsset> selection, _FakeServer server) async {
+  Future<void> pumpLockFromPhone(WidgetTester tester, Set<BaseAsset> selection, FakeLockedFolderServer server) async {
     await tester.pumpTestAction(
       context,
       const LockAction(source: .timeline),
-      overrides: [...context.selected(selection), lockedFolderServerProvider.overrideWithValue(server)],
+      overrides: [
+        ...context.selected(selection),
+        lockedFolderServerProvider.overrideWithValue(server),
+        lockMoveProvider.overrideWith(LockMoveNotifier.new),
+      ],
     );
     await tester.pumpAndSettle();
   }
@@ -89,7 +93,7 @@ void main() {
 
     testWidgets('checks the server, locks, then removes the phone copies, without a warning', (tester) async {
       when(() => assetService.getLocalAsset(any())).thenAnswer((_) async => null);
-      final server = _FakeServer();
+      final server = FakeLockedFolderServer();
       final merged = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'local-1');
       final remoteOnly = owned();
 
@@ -124,7 +128,7 @@ void main() {
     testWidgets('keeps the phone copies when the lock fails', (tester) async {
       final merged = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'local-1');
 
-      await pumpLockFromPhone(tester, {merged}, _FakeServer(lockFails: true));
+      await pumpLockFromPhone(tester, {merged}, FakeLockedFolderServer(lockFails: true));
 
       verifyNever(() => assetService.deleteLocal(any(), trash: any(named: 'trash')));
     });
@@ -186,27 +190,4 @@ void main() {
       expect(find.byType(ImmichIconButton), findsNothing);
     });
   });
-}
-
-/// Holds every asset outside its trash, and locks unless told to fail.
-class _FakeServer implements LockedFolderServer {
-  _FakeServer({this.lockFails = false});
-
-  final bool lockFails;
-  final checked = <String>{};
-  final locked = <String>[];
-
-  @override
-  Future<Map<String, ServerAnswer>> check(Set<String> remoteIds) async {
-    checked.addAll(remoteIds);
-    return {for (final id in remoteIds) id: ServerAnswer.holds};
-  }
-
-  @override
-  Future<void> lock(List<String> remoteIds) async {
-    if (lockFails) {
-      throw Exception('lock refused');
-    }
-    locked.addAll(remoteIds);
-  }
 }

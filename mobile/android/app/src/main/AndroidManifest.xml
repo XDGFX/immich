@@ -41,6 +41,13 @@
       android:exported="false"
       android:foregroundServiceType="dataSync|shortService" />
 
+    <!-- Keeps a move to the locked folder running while the app is in the background -->
+    <service
+      android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
+      android:exported="false"
+      android:stopWithTask="true"
+      android:foregroundServiceType="dataSync" />
+
     <meta-data
       android:name="com.google.firebase.messaging.default_notification_icon"
       android:resource="@drawable/notification_icon" />
