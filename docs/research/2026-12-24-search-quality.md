@@ -13,11 +13,13 @@ calls). Figures marked **estimate** were scaled or inferred, not measured on the
    2 GB limit. The docs list it at 3,038 MiB; it peaked at 1,224 MiB for search and indexing
    together, not counting cache the kernel can drop.
 2. **A cut-off works as a divider, not as a filter.** With SigLIP2, a fixed distance of about 0.917
-   puts 90% of good matches above the line, and about 71% of what is above the line is right. No
-   method is good enough to hide results.
+   puts 84 to 90% of good matches above the line, and on average 71% of what is above it is right
+   (estimate for the full library). No method is good enough to hide results.
 3. **Show "Best matches", then "Less relevant".** When nothing is above the line, say "No strong
-   matches" and still show the rest. This needs only the app, even on stock v4.0.0.
-4. **OCR fits beside SigLIP2**, using `PP-OCRv5_mobile` with job concurrency 1.
+   matches" and still show the rest. Expect that message only sometimes: most searches for something
+   absent still put some photos above the line. This needs only the app, even on stock v4.0.0.
+4. **OCR fits beside SigLIP2** in the 2 GB container, using `PP-OCRv6_small` with job concurrency 1.
+   The server as a whole is tight on memory, so don't run it during a full re-index.
 5. **Bursts are the other big problem.** In a typical search, about half of the top 100 photos were
    taken within a minute of a better-ranked one.
 
@@ -33,8 +35,9 @@ calls). Figures marked **estimate** were scaled or inferred, not measured on the
 | 6 | Return `distance` in the search response | Low while the app can place the divider itself | Small | Fork server, no migration |
 | 7 | Understand people, places and dates in the query | Medium | Large | App only is possible, using existing filters and suggestions |
 
-MobileCLIP2-S2 is not worth a fork: it ranks below SigLIP2, and its advantage is memory that the
-server doesn't need to save.
+MobileCLIP2-S2 is not worth a fork. It uses about half SigLIP2's memory for search and indexing, and
+encodes photos faster, but ranks lower, separates weak matches worse, and would mean maintaining our
+own server and machine learning images.
 
 ## How it was measured
 
@@ -69,11 +72,15 @@ way. Counting them all as right, or all as wrong, leaves SigLIP2 first and the c
 current model match the live server's to within the 0.0003 the check could resolve. MobileCLIP2-S2
 was exported to ONNX and run in the same container; its output matches Apple's weights in OpenCLIP.
 
+Immich publishes each model's files in two revisions, `main` and `v2`, and one setting picks the
+revision for every model. The live server uses `main`, and so did the quality measurements. SigLIP2's
+`v2` files give the same distances to within 0.00002, checked on 150 photos and every query.
+
 ## 1. Which model
 
 Mean average precision: 1.0 means every right photo ranks above every wrong one.
 
-| Model | All (32 queries) | Random photos only (23) | Few matches | Better / worse than current |
+| Model | All (32 queries) | Random photos only (23) | Queries with 1 to 19 matches (11) | Better / worse than current |
 |---|---|---|---|---|
 | `ViT-B-32__openai` (current) | 0.839 | 0.762 | 0.759 | |
 | `ViT-B-16-SigLIP__webli` | 0.914 | 0.873 | 0.891 | 20 / 3 |
@@ -84,8 +91,9 @@ SigLIP2's lead over the current model is 0.106 (95% interval 0.069 to 0.147, res
 On random photos alone it is 0.155 (0.089 to 0.238). Wrapping queries as "a photo of …" made no
 model meaningfully better and most worse, so the app should send them as typed.
 
-**The index is not the limit.** Vector search is approximate, and missed 2.3% of the photos that
-belonged in the top 100 and 3.1% in the top 1,000. Bad results are mostly the model's ranking.
+**The index is not the limit.** Vector search is approximate. Leaving out the photos that search
+itself had picked, it missed 4.9% of those that belonged in the top 100 and 4.5% in the top 1,000.
+The rest of the bad results are the model's ranking.
 
 ### Memory under a 2 GB limit
 
@@ -120,8 +128,8 @@ and stores the result. For SigLIP2's text half that takes far more memory than r
 So use `v2`, and load the models one at a time. The optimised files are rebuilt when the ONNX Runtime
 version changes, so an Immich upgrade can bring the first load back.
 
-**`v2` is safe for the existing faces.** The setting covers all models, and the server pins `main` to
-keep the face models its people were found with. On 70 photos, both revisions found the same 279
+**`v2` is safe for the existing faces.** The server stays on `main` so that new faces keep matching the
+people already found. On 70 photos, both revisions found the same 279
 faces with identical embeddings (cosine 1.0000).
 
 **The machine is tighter than the container.** Docker has 3.9 GB, and about 1.2 GB was free with the
@@ -140,16 +148,17 @@ other containers into swap, which is a reason to do the big re-index on another 
 
 - Local timings were taken while other builds were running, so trust the ratios more than the
   figures.
-- The server's text encoding takes 4 to 5 times as long as the M4 Pro's, from the gap between
-  searching by text and by an existing photo. Indexing estimates assume 2 to 4.5 times.
+- Searching by an existing photo skips the text model, so the extra time a text search takes is the
+  encoding. On the server that is 100 to 123 ms, 4 to 5 times the M4 Pro's. Indexing estimates assume
+  2 to 4.5 times.
 - The first search after the model unloads takes 1 to 3 s longer.
 - **Smart search is empty when the re-index starts.** SigLIP2's vectors are 768 numbers, not 512, so
   saving the setting clears every embedding. Results fill in as photos are processed.
 - **Remote re-index.** The server sends previews, which average 335 KB: about 18 GB in all. On the
-  same network the M4 Pro is the limit. From away, the link is: previews arrived at about 3 a second
-  during this work, which would take about 5 hours.
-- Duplicate detection uses the same embeddings. At the current 0.01 limit, SigLIP2 pairs 48 photos in
-  the sample and the current model pairs 42, so the setting can stay.
+  same network the M4 Pro is the limit. Over a slower link the transfer is: at 3 previews a second it
+  takes about 5 hours.
+- Duplicate detection uses the same embeddings. At the current 0.01 limit, SigLIP2 finds 48 pairs in
+  the sample and the current model 42, so the setting can stay.
 
 ### Steps to switch (for the follow-up ticket)
 
@@ -175,7 +184,11 @@ against 0.869 to 0.929, but far fewer wrong photos fall inside.
 
 Each method was tuned to lose 5% of good matches, always scored on a query left out of the tuning.
 "Library spread" is an extra method: it scores a photo against that query's distances to random
-photos. Wrong photos shown are per query, out of the 2,070.
+photos.
+
+- **Good lost:** clear matches that fall below the line, averaged over queries.
+- **Weak removed:** photos that don't match and fall below the line.
+- **Wrong shown:** photos per query, out of the 2,070, that don't match and stay above the line.
 
 | Model | Method | Good lost, mean | Good lost, worst query | Weak removed | Wrong shown, query with matches | Wrong shown, no match |
 |---|---|---|---|---|---|---|
@@ -207,17 +220,18 @@ photos. Wrong photos shown are per query, out of the 2,070.
 
 ### What that means on the full library
 
-A sample has fewer near misses than 46,843 photos do. Scaling from the random photos, with a fixed
-distance:
+A sample has fewer near misses than the 46,843 timeline images do. These are **estimates**, scaled from
+the 1,000 random photos, with a fixed distance. "Tuned to lose" is the average over the whole sample.
+The random photos alone lose more, because the photos picked by search include easier matches.
 
-| Model | Good lost | Wrong photos shown, typical query | Same, no-match query | Share of shown that is right |
-|---|---|---|---|---|
-| Current | 10% | 304 | 468 | 58% |
-| SigLIP | 10% | 375 | 234 | 46% |
-| **SigLIP2** | **5%** (0.927) | 515 | 234 | 53% |
-| **SigLIP2** | **10% (0.917)** | **94** | **94** | **71%** |
-| **SigLIP2** | **20%** (0.907) | under 47 | under 47 | 88% |
-| MobileCLIP2-S2 | 10% | 328 | 1,499 | 52% |
+| Model | Tuned to lose | Good lost, random photos | Wrong shown, median / mean / worst | Same, no-match queries | Share of shown that is right, mean / worst |
+|---|---|---|---|---|---|
+| Current | 10% | 23% | 304 / 549 / 2,248 | 468 / 489 / 984 | 58% / 10% |
+| SigLIP | 10% | 17% | 375 / 872 / 4,731 | 234 / 338 / 1,031 | 46% / 0% |
+| SigLIP2 | 5% (0.927) | 10% | 515 / 722 / 2,904 | 234 / 359 / 1,077 | 53% / 10% |
+| **SigLIP2** | **10% (0.917)** | **16%** | **94 / 253 / 1,124** | **94 / 109 / 562** | **71% / 21%** |
+| SigLIP2 | 20% (0.907) | 27% | under 47 / 61 / 328 | under 47 / 42 / 328 | 88% / 50% |
+| MobileCLIP2-S2 | 10% | 15% | 328 / 1,394 / 7,214 | 1,499 / 1,645 / 4,497 | 52% / 0% |
 
 The scaling holds for the current model: over 23 queries, the live server's own counts inside the
 threshold correlated with the estimates at 0.99 and came to 13% more in total. **For the other three
@@ -235,14 +249,18 @@ models the full-library figures stay unproven** until one is indexed.
 
 **The app can do this alone.** The server accepts a cursor made by the app. Asking for one result
 with the cursor `{"distance": 0.917}` returns the first photo past the line, which is where the
-divider goes. On the live server that photo was within 2 places of the right position in 28 of 46
-tries. In 17 of the rest it was at most 14 places out, and once it was 23 out, because each request
+divider goes. On the live server, tried at two depths for 23 queries, that photo was within 2 places
+of the right position in 28 of 46 tries. In 17 of the rest it was at most 14 places out, and once it was 23 out, because each request
 searches the approximate index afresh. That is close enough for a divider. The app would move from
-the older flat request to the `filter` one, and it relies on an undocumented cursor format, so pin it
+the older flat request in `search_api.repository.dart` to one with `filter` and `cursor`, and it relies on an undocumented cursor format, so pin it
 with a test against each server version.
 
 Paging by cursor uses strictly greater than, so photos at exactly the same distance as a page's last
 item can be skipped. That mostly affects identical copies.
+
+**Bursts.** For 20 of the queries on the live server, a median of 51 of the top 100 photos (29 to 75)
+were taken within a minute of a better-ranked one. The server also lists every photo in a stack, not
+just its cover. Grouping results by capture time, or by stack, would roughly halve the scrolling.
 
 ## 4. Should the API return the distance
 
@@ -256,29 +274,30 @@ Thresholds found with the current model won't carry over, so switch model before
 
 ## 5. OCR
 
-Use `PP-OCRv5_mobile`, maximum resolution 736, the default scores (0.5 detection, 0.8 recognition),
-and concurrency 1.
+Use `PP-OCRv6_small` from the `v2` files, maximum resolution 736, the default scores (0.5 detection, 0.8
+recognition), and concurrency 1. The current setting, `PP-OCRv5_mobile`, is the fallback.
 
-| | Mobile | Server |
-|---|---|---|
-| Peak held, alone | 430 MiB | 876 MiB |
-| Peak held, with SigLIP2 and faces | 693 MiB; 713 MiB on text-heavy photos | 1,286 MiB, with the model files being re-read constantly |
-| Per photo, M4 Pro | 0.07 to 0.15 s; 0.4 to 0.6 s when full of text | 2.5 s |
-| Whole library on the server (estimate) | 2 to 6 h | 3 to 7 days |
+| | v5 mobile | **v6 small** | v5 server |
+|---|---|---|---|
+| Finds, of the words both large models agree on | 83% | **93%** | |
+| Peak held alone, text-heavy photos | 330 MiB | **388 MiB** | 876 MiB (ordinary photos) |
+| Peak held with SigLIP2 and faces, text-heavy photos | 707 MiB | **652 MiB** | 1,286 MiB (ordinary photos), re-reading model files constantly |
+| Per text-heavy photo, M4 Pro | 0.62 s | **0.78 s** | 6.4 s |
+| Whole library on the server (estimate) | 2 to 10 h | **3 to 13 h** | 3 to 7 days or more |
 
-With each of the other models and faces, mobile OCR peaked at about 600 MiB held. The server model
-does not fit comfortably beside any of them.
-
-- On 36 text-heavy photos, mobile found 73% of the words the server model found. Neither was checked
-  against the true text.
-- Raising the resolution to 960 found 77%, too little gain to change it. At 1,440, the short side of
-  most previews, memory held rose from 330 to 634 MiB and each photo took 1.7 times as long. Whether
-  1,440 reads small text better wasn't tested.
+- Words were scored on 36 text-heavy photos, against the 1,284 words that v5 server and v6 medium both
+  read. That is agreement between models, not a check against the true text.
+- v6 tiny found 81% and was three times as fast as v5 mobile. v6 medium took 4 s a photo, too slow here.
+- Mobile OCR with faces and each of the other CLIP models peaked at about 600 MiB held. The v5 server
+  model fits comfortably beside none of them.
+- Ordinary photos take v5 mobile 0.07 to 0.15 s. The v6 small library estimate adds a quarter to that.
+- Raising v5 mobile's resolution to 1,440, the short side of most previews, took memory held from 330 to
+  634 MiB and 1.7 times as long. Whether it reads small text better wasn't tested.
 - 18% of random photos held at least one word, and 4% held five or more.
 
-**To turn it on:** finish the re-index first, so the two don't compete. Then set the model above, set
-OCR concurrency to 1, enable it, and run OCR for missing photos overnight. The app already has an OCR
-search mode.
+**To turn it on:** switch to the `v2` files and finish the re-index first, so the two don't compete.
+Then set the model above, set OCR concurrency to 1, enable it, and run OCR for missing photos
+overnight. The app already has an OCR search mode.
 
 ## 6. Gaps from Google Photos
 
@@ -287,7 +306,7 @@ Checked against Google's own pages on 2026-12-24.
 | | Google Photos | Immich and the app | Gap |
 |---|---|---|---|
 | One box | Combined queries, such as a person and a place, in one box ([help][s-web]) | Choose context, filename, description or OCR; people, places and dates are separate filters | Large |
-| Assistant | Ask Photos handles longer questions, and the app picks between it and classic search ([Jul 2026][jul26]). Australia is on the launch list ([Nov 2025][nov25]) | None | Large, and out of proportion for one library |
+| Assistant | Ask Photos handles longer questions, and the app picks between it and classic search ([Jul 2026][jul26]) | None | Large, and out of proportion for one library |
 | Weak matches | "The most relevant results" at the top, then the rest by date ([help][s-web]) | One list by similarity, never ending | Closed by the divider |
 | Text, filename, caption, camera | Same box ([help][s-app]) | Separate modes; OCR is off | Medium |
 | Exact text | Quotation marks ([Jun 2025][quotes]) | Filename and description modes only | Small |
@@ -303,6 +322,7 @@ collapsed in Google's search results, so none of these can be called "what Googl
 ## What is still unproven
 
 - SigLIP2's distances, and so the 0.917 line, on the full library.
+- Whether 0.917 suits other kinds of query: it was tuned on these 45.
 - Speed and memory on the server itself. The container was the same, the machine was not.
 - Queries in other languages, longer descriptions, and videos. All 45 queries were short English.
 - The labels came from agents. The disagreements went to Cal to check.
