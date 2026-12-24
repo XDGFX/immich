@@ -5,6 +5,9 @@ import type { DayRange, MemoryLibrary, MemoryPhoto } from 'src/memories/memory-k
 /** Photos taken before this hour belong to the evening before. */
 const NIGHT_ENDS_HOUR = 5;
 
+export const addDays = (day: string, days: number) =>
+  DateTime.fromISO(day, { zone: 'utc' }).plus({ days }).toISODate()!;
+
 export const daysBetween = (from: string, to: string) =>
   Math.round(DateTime.fromISO(to, { zone: 'utc' }).diff(DateTime.fromISO(from, { zone: 'utc' }), 'days').days);
 

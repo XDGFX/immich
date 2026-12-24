@@ -15,7 +15,7 @@ import {
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
 import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
-import { pruneHistory } from 'src/memories/history.js';
+import { historyEntry, pruneHistory } from 'src/memories/history.js';
 import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
 import { buildAlbums, buildPhotos } from 'src/memories/library.js';
@@ -28,7 +28,7 @@ import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { CollectionData, JobOf } from 'src/types.js';
 import { addAssets, removeAssets } from 'src/utils/asset.util.js';
-import { findOrFail } from 'src/utils/misc.js';
+import { findOrFail, isSmartSearchEnabled } from 'src/utils/misc.js';
 
 const DAYS = 3;
 const DAYS_UNTIL_BIRTHDAY = 3;
@@ -90,6 +90,8 @@ export class MemoryService extends BaseService {
       return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
     });
 
+    const { machineLearning } = await this.getConfig({ withCache: false });
+    const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
@@ -103,6 +105,7 @@ export class MemoryService extends BaseService {
           ownerId,
           library: { photos, albums: buildAlbums(albums, photos), familiarPlaces: findFamiliarPlaces(photos) },
           picker,
+          clipModel,
           repositories: {
             memory: this.memoryRepository,
             search: this.searchRepository,
@@ -143,9 +146,9 @@ export class MemoryService extends BaseService {
     });
 
     for (const { kind, candidate, picked, rank } of cards) {
-      const { key, title, subtitle, covers, place, memoryAt, showDays, showFrom = target } = candidate;
+      const { key, title, subtitle, memoryAt, showDays, showFrom = target } = candidate;
       const memoryId = crypto.randomUUID();
-      history[key] = { kind: kind.name, shownOn: day, covers, place, memoryId };
+      history[key] = { ...historyEntry(kind, candidate, day), memoryId };
       await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
       await this.memoryRepository.create(
         {

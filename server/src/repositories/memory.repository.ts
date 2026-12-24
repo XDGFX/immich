@@ -12,7 +12,7 @@ import { DateTime } from 'luxon';
 import { InjectKysely } from 'nestjs-kysely';
 import { Chunked, ChunkedArray, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemorySearchDto } from 'src/dtos/memory.dto.js';
-import { AlbumUserRole, AssetFileType, AssetOrderWithRandom, AssetVisibility } from 'src/enum.js';
+import { AlbumUserRole, AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility } from 'src/enum.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
@@ -22,6 +22,15 @@ import { asLocalTime } from 'src/utils/date.js';
 
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
   eb.fn('make_date', [sql`${year}::int`, sql`${month}::int`, sql`${day}::int`]);
+
+export type ThemeSearch = {
+  embedding: string;
+  confusers: string[];
+  /** cosine similarity by which the theme must beat every confuser */
+  margin: number;
+  /** how many of the closest photos to consider */
+  limit: number;
+};
 
 @Injectable()
 export class MemoryRepository implements IBulkAsset {
@@ -239,6 +248,40 @@ export class MemoryRepository implements IBulkAsset {
       .selectFrom('smart_search')
       .select(['assetId', 'embedding'])
       .where('assetId', '=', anyUuid(assetIds))
+      .execute();
+  }
+
+  /**
+  Of the owner's photos closest to a theme, those that are closer to it than to every confuser, by the margin.
+  The distances are worked out in full, as the vector index can miss photos of an owner with a small share of them.
+  */
+  @GenerateSql({
+    params: [
+      DummyValue.UUID,
+      { embedding: DummyValue.VECTOR, confusers: [DummyValue.VECTOR, DummyValue.VECTOR], margin: 0.01, limit: 200 },
+    ],
+  })
+  getThemeMatches(ownerId: string, { embedding, confusers, margin, limit }: ThemeSearch) {
+    const toConfusers = confusers.map((confuser) => sql`smart_search.embedding <=> ${confuser}`);
+    return this.db
+      .with(
+        (cte) => cte('distances').materialized(),
+        (qb) =>
+          qb
+            .selectFrom('asset')
+            .innerJoin('smart_search', 'smart_search.assetId', 'asset.id')
+            .select(['asset.id', sql<number>`smart_search.embedding <=> ${embedding}`.as('distance')])
+            .where('asset.ownerId', '=', ownerId)
+            .where('asset.type', '=', AssetType.Image)
+            .where('asset.visibility', '=', AssetVisibility.Timeline)
+            .where('asset.deletedAt', 'is', null),
+      )
+      .with('nearest', (qb) => qb.selectFrom('distances').selectAll().orderBy('distance').limit(limit))
+      .selectFrom('nearest')
+      .innerJoin('smart_search', 'smart_search.assetId', 'nearest.id')
+      .select('smart_search.assetId')
+      .where(sql<boolean>`least(${sql.join(toConfusers)}) - nearest.distance >= ${margin}`)
+      .orderBy('nearest.distance')
       .execute();
   }
 

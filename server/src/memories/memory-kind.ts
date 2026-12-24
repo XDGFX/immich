@@ -67,6 +67,8 @@ export type MemoryContext = {
   target: DateTime<true>;
   library: MemoryLibrary;
   picker: PhotoPicker;
+  /** the CLIP model behind the stored embeddings; undefined when smart search is off */
+  clipModel?: string;
   repositories: {
     memory: MemoryRepository;
     search: SearchRepository;
@@ -98,6 +100,9 @@ export type MemoryCandidate = {
   rank: { significance: number; relevance: number; surprise: number };
 };
 
+/** Six months from the last day of a three-day random pick to its next start. */
+export const RANDOM_PICK_REPEAT_DAYS = 186;
+
 export type MemoryKind = {
   /** stored in the memory's `data.kind` */
   name: string;
@@ -112,7 +117,7 @@ export type MemoryKind = {
   renames?: string[];
   /** ask only about the current day, for a card that depends on where the user is now */
   todayOnly?: boolean;
-  /** cards that would start showing on `context.target` */
+  /** cards that would start showing on `context.target`; for a random pick, every card it could show */
   generate(context: MemoryContext): MemoryCandidate[] | Promise<MemoryCandidate[]>;
   /** the kind's bar; a card that fails it is never made */
   passes(candidate: MemoryCandidate, context: MemoryContext): boolean | Promise<boolean>;

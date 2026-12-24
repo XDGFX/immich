@@ -1,4 +1,4 @@
-import type { MemoryHistory } from 'src/memories/history.js';
+import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
 import { MemoryLane, type MemoryCandidate, type MemoryKind } from 'src/memories/memory-kind.js';
 import { selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import { memoryContext } from 'test/factories/memory-context.factory.js';
@@ -36,6 +36,26 @@ const keys = (cards: Awaited<ReturnType<typeof select>>) => cards.map(({ candida
 
 const naming = (from: string, to: string) =>
   kind('event', [candidate('event', { covers: [{ from, to }] })], { renames: ['day'] });
+
+const random = (keys: string[], overrides: Partial<MemoryKind> = {}) =>
+  kind(
+    'random',
+    keys.map((key, index) => candidate(key, { photos: memoryPhotos(`20${10 + index}-03-04`, 4) })),
+    { lane: MemoryLane.RandomPick, ...overrides },
+  );
+
+/** runs the days in the order given, remembering each card as the job does */
+const run = async (days: string[], kinds: MemoryKind[], history: MemoryHistory = {}) => {
+  const shown: Record<string, string[]> = {};
+  for (const day of days) {
+    const cards = await select(kinds, { day, history });
+    shown[day] = keys(cards);
+    for (const card of cards) {
+      history[card.candidate.key] = historyEntry(card.kind, card.candidate, day);
+    }
+  }
+  return shown;
+};
 
 describe('selectMemories', () => {
   it('should leave out a card that fails its bar', async () => {
@@ -155,6 +175,100 @@ describe('selectMemories', () => {
       const loud = { ...quiet, yieldsToCover: false };
 
       expect(await select([loud], { day: '2025-03-06', history })).toHaveLength(1);
+    });
+  });
+
+  describe('random picks', () => {
+    const letters = [...'abcdefgh'];
+
+    it('should show at most two, without holding back other cards', async () => {
+      const trips = kind('trips', [
+        candidate('trip 1', { photos: memoryPhotos('2001-03-04', 4) }),
+        candidate('trip 2', { photos: memoryPhotos('2002-03-04', 4) }),
+        candidate('trip 3', { photos: memoryPhotos('2003-03-04', 4) }),
+      ]);
+
+      const cards = await select([random(letters), trips]);
+
+      expect(cards.map(({ kind }) => kind.lane)).toEqual([
+        MemoryLane.EventOrTrip,
+        MemoryLane.EventOrTrip,
+        MemoryLane.EventOrTrip,
+        MemoryLane.RandomPick,
+        MemoryLane.RandomPick,
+      ]);
+    });
+
+    it('should share the two places between kinds', async () => {
+      const kinds = [random(['a', 'b']), { ...random([]), generate: () => random(['c', 'd']).generate(undefined!) }];
+
+      expect(await select(kinds)).toHaveLength(2);
+    });
+
+    it('should wait until the cards on show have gone', async () => {
+      const shown = await run(['2025-03-04', '2025-03-05', '2025-03-06', '2025-03-07'], [random(letters)]);
+
+      expect(Object.values(shown).map((cards) => cards.length)).toEqual([2, 0, 0, 2]);
+    });
+
+    it('should add nothing when the same days are run again', async () => {
+      const history = {};
+      const days = ['2025-03-04', '2025-03-05', '2025-03-06', '2025-03-07'];
+      await run(days, [random(letters)], history);
+
+      expect(Object.values(await run(days, [random(letters)], history)).flat()).toEqual([]);
+    });
+
+    it('should not start a card that would still be on show when two later ones are', async () => {
+      const kinds = [random(letters)];
+      const history = {};
+      await run(['2025-03-06'], kinds, history);
+
+      const shown = await run(['2025-03-04', '2025-03-03'], kinds, history);
+
+      expect(Object.values(shown).map((cards) => cards.length)).toEqual([0, 2]);
+    });
+
+    it('should make the same choice each time, and another on another day', async () => {
+      const choices = [];
+      for (const day of ['2025-03-04', '2025-03-04', '2025-04-04', '2025-05-04', '2025-06-04']) {
+        choices.push(
+          keys(await select([random(letters)], { day }))
+            .sort()
+            .join(''),
+        );
+      }
+
+      expect(choices[1]).toBe(choices[0]);
+      expect(new Set(choices).size).toBeGreaterThan(2);
+    });
+
+    it('should try another when one fails its bar, repeats or shares photos', async () => {
+      const photos = memoryPhotos('2005-03-04', 4);
+      const kinds = [
+        random(letters, { passes: ({ key }) => ['a', 'b', 'c', 'd'].includes(key) }),
+        kind('trip', [candidate('trip', { photos })]),
+      ];
+      const history = { a: { kind: 'random', shownOn: '2025-01-01' } };
+      const generate = kinds[0].generate;
+      kinds[0].generate = async (context) => {
+        const cards = await generate(context);
+        return cards.map((card) => (card.key === 'b' ? { ...card, photos } : card));
+      };
+
+      const cards = await select(kinds, { history });
+
+      expect(new Set(keys(cards))).toEqual(new Set(['c', 'd', 'trip']));
+    });
+
+    it('should do no work when there is no room', async () => {
+      const history: MemoryHistory = {};
+      await run(['2025-03-04'], [random(letters)], history);
+      const generate = vi.fn(() => []);
+
+      await select([random([], { generate })], { day: '2025-03-05', history });
+
+      expect(generate).not.toHaveBeenCalled();
     });
   });
 
