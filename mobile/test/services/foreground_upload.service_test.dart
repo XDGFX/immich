@@ -6,7 +6,6 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
-import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' hide AssetVisibility;
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
@@ -108,23 +107,6 @@ void main() {
     });
     return captured;
   }
-
-  test('a backup starts by counting only the photos the connection allows', () async {
-    await SettingsRepository.instance.write(.backupUseCellularForPhotos, true);
-    addTearDown(() => SettingsRepository.instance.write(.backupUseCellularForPhotos, false));
-    final photo = LocalAssetStub.image1;
-    when(
-      () => mockBackupRepository.getCandidates('user-1'),
-    ).thenAnswer((_) async => [photo, photo.copyWith(id: 'video', type: AssetType.video)]);
-    when(() => mockConnectivityApi.getCapabilities()).thenAnswer((_) async => [NetworkCapability.cellular]);
-    when(() => mockStorageRepository.clearCache()).thenAnswer((_) async {});
-    when(() => mockStorageRepository.getAssetEntityForAsset(photo)).thenAnswer((_) async => null);
-    final counts = <int>[];
-
-    await sut.uploadCandidates('user-1', Completer(), callbacks: UploadCallbacks(onStart: counts.add));
-
-    expect(counts, [1]);
-  });
 
   group('uploadSingleAsset', () {
     test('should upload the motion part hidden and keep the still image visible', () async {

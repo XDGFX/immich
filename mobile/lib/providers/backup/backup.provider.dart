@@ -29,18 +29,6 @@ abstract class UploadStatus with _$UploadStatus {
   }) = _UploadStatus;
 }
 
-/// A backup run under way.
-@freezed
-abstract class BackupRun with _$BackupRun {
-  const factory BackupRun({
-    /// How many photos the run set out to upload.
-    required int total,
-
-    /// The photos it has uploaded or failed to.
-    @Default({}) Set<String> finished,
-  }) = _BackupRun;
-}
-
 enum BackupError { none, syncFailed }
 
 @freezed
@@ -56,23 +44,9 @@ abstract class BackupState with _$BackupState {
     @Default(BackupError.none) BackupError error,
     required Map<String, UploadStatus> uploadItems,
     @Default({}) Map<String, double> iCloudDownloadProgress,
-
-    BackupRun? run,
   }) = _BackupState;
 
   int get errorCount => uploadItems.values.where((item) => item.isFailed == true).length;
-
-  /// How much of [run] is through, from 0 to 1, or null without one.
-  double? get runProgress {
-    final run = this.run;
-    if (run == null) {
-      return null;
-    }
-    final partial = uploadItems.values
-        .where((item) => !run.finished.contains(item.taskId))
-        .fold(0.0, (sum, item) => sum + item.progress);
-    return ((run.finished.length + partial) / run.total).clamp(0.0, 1.0);
-  }
 }
 
 final backupProvider = StateNotifierProvider<BackupNotifier, BackupState>((ref) {
@@ -170,29 +144,16 @@ class BackupNotifier extends StateNotifier<BackupState> {
     // otherwise a resume counts duplicate successes against the old baseline (#26215).
     await getBackupStatus(userId);
 
-    bool isCurrent() => mounted && identical(_cancelToken, cancelToken);
-
-    try {
-      await _foregroundUploadService.uploadCandidates(
-        userId,
-        cancelToken,
-        callbacks: UploadCallbacks(
-          onStart: (count) {
-            if (count > 0 && isCurrent()) {
-              state = state.copyWith(run: BackupRun(total: count));
-            }
-          },
-          onProgress: _handleForegroundBackupProgress,
-          onSuccess: _handleForegroundBackupSuccess,
-          onError: _handleForegroundBackupError,
-          onICloudProgress: _handleICloudProgress,
-        ),
-      );
-    } finally {
-      if (isCurrent()) {
-        state = state.copyWith(run: null);
-      }
-    }
+    return _foregroundUploadService.uploadCandidates(
+      userId,
+      cancelToken,
+      callbacks: UploadCallbacks(
+        onProgress: _handleForegroundBackupProgress,
+        onSuccess: _handleForegroundBackupSuccess,
+        onError: _handleForegroundBackupError,
+        onICloudProgress: _handleICloudProgress,
+      ),
+    );
   }
 
   void stopForegroundBackup({required String reason}) {
@@ -202,7 +163,7 @@ class BackupNotifier extends StateNotifier<BackupState> {
     _cancelToken?.complete();
     _cancelToken = null;
     _uploadSpeedManager.clear();
-    state = state.copyWith(uploadItems: {}, iCloudDownloadProgress: {}, run: null);
+    state = state.copyWith(uploadItems: {}, iCloudDownloadProgress: {});
   }
 
   void _handleICloudProgress(String localAssetId, double progress) {
@@ -253,21 +214,12 @@ class BackupNotifier extends StateNotifier<BackupState> {
     }
   }
 
-  BackupRun? _runWithFinished(String localAssetId) {
-    final run = state.run;
-    return run?.copyWith(finished: {...run.finished, localAssetId});
-  }
-
   void _handleForegroundBackupSuccess(String localAssetId, String remoteAssetId) {
     if (!mounted) {
       _logger.warning("Skip _handleForegroundBackupSuccess: notifier disposed");
       return;
     }
-    state = state.copyWith(
-      backupCount: state.backupCount + 1,
-      remainderCount: state.remainderCount - 1,
-      run: _runWithFinished(localAssetId),
-    );
+    state = state.copyWith(backupCount: state.backupCount + 1, remainderCount: state.remainderCount - 1);
     _uploadSpeedManager.removeTask(localAssetId);
 
     Future.delayed(const Duration(milliseconds: 1000), () {
@@ -301,7 +253,6 @@ class BackupNotifier extends StateNotifier<BackupState> {
       );
     }
 
-    state = state.copyWith(run: _runWithFinished(localAssetId));
     _uploadSpeedManager.removeTask(localAssetId);
   }
 

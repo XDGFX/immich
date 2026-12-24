@@ -4,7 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_info.model.dart';
-import 'package:immich_mobile/presentation/widgets/backup/backup_ring.widget.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_badge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
@@ -20,9 +20,10 @@ const double _kToolbarHeight = 52;
 // How much of the page's colour a pinned bar lays over the status bar, fading to nothing at the bar's foot.
 const double _kPinnedScrimOpacity = 0.9;
 const double _kDiscSize = 44;
-const double _kRingSize = 40;
 const double _kAvatarSize = 32;
 const double _kDiscGap = 8;
+// How far a badge sits out from the corner of the avatar's disc.
+const double _kBadgeOverhang = 3;
 
 /// The avatar, and the cast control while casting, floating over the top right of a page.
 class ImmichSliverAppBar extends ConsumerWidget {
@@ -167,22 +168,32 @@ class _ProfileDisc extends ConsumerWidget {
             ),
           );
 
-    return Badge(
-      label: _VersionWarning(isError: versionStatus == VersionStatus.error),
-      backgroundColor: Colors.transparent,
-      alignment: Alignment.bottomRight,
-      isLabelVisible: versionWarningPresent,
-      offset: const Offset(-4, -12),
-      child: _Disc(
-        onTap: () => showDialog(
-          context: context,
-          useRootNavigator: false,
-          barrierDismissible: !isIpad,
-          builder: (ctx) => const ImmichAppBarDialog(),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _Disc(
+          onTap: () => showDialog(
+            context: context,
+            useRootNavigator: false,
+            barrierDismissible: !isIpad,
+            builder: (ctx) => const ImmichAppBarDialog(),
+          ),
+          onLongPress: toggleReadonlyMode,
+          child: avatar,
         ),
-        onLongPress: toggleReadonlyMode,
-        child: isReadonlyModeEnabled ? avatar : BackupRing(size: _kRingSize, child: avatar),
-      ),
+        if (versionWarningPresent)
+          Positioned(
+            top: -_kBadgeOverhang,
+            right: -_kBadgeOverhang,
+            child: IgnorePointer(child: _VersionWarning(isError: versionStatus == VersionStatus.error)),
+          ),
+        if (!isReadonlyModeEnabled)
+          const Positioned(
+            right: -_kBadgeOverhang,
+            bottom: -_kBadgeOverhang,
+            child: IgnorePointer(child: BackupBadge()),
+          ),
+      ],
     );
   }
 }

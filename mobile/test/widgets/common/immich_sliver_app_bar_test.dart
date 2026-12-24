@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_badge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/backup/backup_phase_text.dart';
-import 'package:immich_mobile/presentation/widgets/backup/backup_ring.widget.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_phase.provider.dart';
@@ -47,8 +47,6 @@ class _Casting extends CastNotifier {
 }
 
 void main() {
-  const quarterThrough = BackupRun(total: 4, finished: {'a'});
-
   late PresentationContext context;
   late int taps;
 
@@ -70,7 +68,7 @@ void main() {
   Future<void> pumpBar(
     WidgetTester tester, {
     BackupPhase phase = BackupPhase.done,
-    BackupRun? run,
+    int remainder = 7,
     bool readonly = false,
     bool casting = false,
     bool pinned = false,
@@ -98,52 +96,52 @@ void main() {
           MockBackgroundUploadService(),
           UploadSpeedManager(),
         );
-        notifier.state = notifier.state.copyWith(remainderCount: 7, run: run);
+        notifier.state = notifier.state.copyWith(remainderCount: remainder);
         return notifier;
       }),
       readonlyModeProvider.overrideWith(() => _ReadonlyMode(readonly)),
       if (casting) castProvider.overrideWith((ref) => _Casting(context.service.cast)),
     ],
+    expectSettle: phase != .uploading,
   );
 
-  CircularProgressIndicator? ring(WidgetTester tester) => tester
-      .widgetList<CircularProgressIndicator>(
-        find.descendant(of: find.byType(BackupRing), matching: find.byType(CircularProgressIndicator)),
-      )
-      .firstOrNull;
+  Finder inBadge(Finder finder) => find.descendant(of: find.byType(BackupBadge), matching: finder);
 
   final castControl = find.byIcon(Icons.cast_connected_rounded);
 
-  group('the ring round the avatar', () {
-    for (final (phase, run, filled) in [
-      (BackupPhase.done, null, 1.0),
-      (BackupPhase.uploading, quarterThrough, 0.25),
-      (BackupPhase.failed, quarterThrough, 0.25),
-      (BackupPhase.failed, null, 1.0),
-      (BackupPhase.waiting, null, 0.0),
+  group('the badge on the avatar', () {
+    for (final (phase, mark) in [
+      (BackupPhase.off, find.byIcon(Icons.close_rounded)),
+      (BackupPhase.failed, find.byIcon(Icons.priority_high_rounded)),
+      (BackupPhase.uploading, find.byType(CircularProgressIndicator)),
+      (BackupPhase.waiting, find.text('7')),
+      (BackupPhase.done, find.byIcon(Icons.check_rounded)),
     ]) {
-      testWidgets('is $filled full when backup is ${phase.name} with ${run ?? 'no run'}', (tester) async {
-        await pumpBar(tester, phase: phase, run: run);
+      testWidgets('shows how backup stands when ${phase.name}', (tester) async {
+        await pumpBar(tester, phase: phase);
 
-        expect(ring(tester)!.value, filled);
+        expect(inBadge(mark), findsOneWidget);
       });
     }
 
-    testWidgets('is in the error colour only after a failure', (tester) async {
-      await pumpBar(tester, phase: .failed);
-      final error = Theme.of(tester.element(find.byType(BackupRing))).colorScheme.error;
-      expect(ring(tester)!.color, error);
+    testWidgets('caps the number waiting', (tester) async {
+      await pumpBar(tester, phase: .waiting, remainder: 100);
 
-      await tester.pumpWidget(const SizedBox());
-      await pumpBar(tester, phase: .done);
-      expect(ring(tester)!.color, isNot(error));
+      expect(inBadge(find.text('99+')), findsOneWidget);
     });
 
-    testWidgets('is absent with backup off', (tester) async {
-      await pumpBar(tester, phase: .off);
+    testWidgets('is blank until the photos are counted', (tester) async {
+      await pumpBar(tester, phase: .waiting, remainder: 0);
 
-      expect(find.byType(UserCircleAvatar), findsOneWidget);
-      expect(ring(tester), isNull);
+      expect(inBadge(find.byType(Container)), findsNothing);
+    });
+
+    testWidgets('lets a tap on it open the profile sheet', (tester) async {
+      await pumpBar(tester);
+      await tester.tapAt(tester.getTopLeft(find.byType(BackupBadge)) + const Offset(6, 6));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ImmichAppBarDialog), findsOneWidget);
     });
   });
 
@@ -156,7 +154,7 @@ void main() {
       await tester.timedDrag(scrollable, const Offset(0, 300), Durations.medium2);
       await tester.pumpAndSettle();
 
-      final avatar = tester.getCenter(find.byType(BackupRing));
+      final avatar = tester.getCenter(find.byType(UserCircleAvatar));
       await tester.tapAt(Offset(100, avatar.dy));
 
       expect(taps, 1);
@@ -174,7 +172,7 @@ void main() {
 
   testWidgets('the avatar opens the profile sheet, which says how backup stands and how much is left', (tester) async {
     await pumpBar(tester, phase: .waiting);
-    await tester.tap(find.byType(BackupRing));
+    await tester.tap(find.byType(UserCircleAvatar), warnIfMissed: false);
     await tester.pumpAndSettle();
 
     final sheet = find.byType(ImmichAppBarDialog);
@@ -187,7 +185,7 @@ void main() {
 
   testWidgets('read-only mode hides backup, on the avatar and in the profile sheet', (tester) async {
     await pumpBar(tester, readonly: true);
-    expect(find.byType(BackupRing), findsNothing);
+    expect(find.byType(BackupBadge), findsNothing);
 
     await tester.tap(find.byType(UserCircleAvatar), warnIfMissed: false);
     await tester.pumpAndSettle();

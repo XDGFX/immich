@@ -45,18 +45,15 @@ void main() {
     ).thenAnswer((_) async => (total: total, remainder: remainder, processing: processing));
   }
 
-  // A backup run that stays under way until `finish` completes
-  Future<({UploadCallbacks callbacks, Completer<void> finish})> startRun(int count) async {
+  // Starts a backup run that stays under way, and hands back what it reports through
+  Future<UploadCallbacks> startRun() async {
     final started = Completer<UploadCallbacks>();
-    final finish = Completer<void>();
     when(() => uploads.uploadCandidates(any(), any(), callbacks: any(named: 'callbacks'))).thenAnswer((invocation) {
-      final callbacks = invocation.namedArguments[#callbacks] as UploadCallbacks;
-      callbacks.onStart!(count);
-      started.complete(callbacks);
-      return finish.future;
+      started.complete(invocation.namedArguments[#callbacks] as UploadCallbacks);
+      return Completer<void>().future;
     });
     unawaited(notifier.startForegroundBackup('user-1'));
-    return (callbacks: await started.future, finish: finish);
+    return started.future;
   }
 
   test('backup switched off says so, whatever else is going on', () async {
@@ -70,7 +67,7 @@ void main() {
     expect(container().read(backupPhaseProvider), BackupPhase.waiting);
   });
 
-  test('everything uploaded is done, and anything left with no run under way is waiting', () async {
+  test('everything uploaded is done, and anything left with none uploading is waiting', () async {
     final sut = container();
 
     onPhone(total: 9, remainder: 0);
@@ -82,63 +79,29 @@ void main() {
     expect(sut.read(backupPhaseProvider), BackupPhase.waiting);
   });
 
-  test('progress is of the photos this run set out to upload, not of the whole library', () async {
-    final sut = container();
-    onPhone(total: 1000, remainder: 5);
-    final run = await startRun(4);
-    expect(sut.read(backupPhaseProvider), BackupPhase.uploading);
-    expect(notifier.state.runProgress, 0);
-
-    run.callbacks.onProgress!('a', 'a.jpg', 50, 100);
-    expect(notifier.state.runProgress, 0.125);
-
-    run.callbacks.onProgress!('a', 'a.jpg', 100, 100);
-    run.callbacks.onSuccess!('a', 'remote-a');
-    expect(notifier.state.runProgress, 0.25);
-  });
-
-  test('a run that ends early goes back to waiting', () async {
+  test('a photo on its way shows as uploading until the run is stopped', () async {
     final sut = container();
     onPhone(total: 10, remainder: 2);
-    final run = await startRun(2);
-
-    run.finish.complete();
-    await pumpEventQueue();
-
+    final run = await startRun();
     expect(sut.read(backupPhaseProvider), BackupPhase.waiting);
-  });
 
-  test('a run the connection allows nothing of is waiting', () async {
-    final sut = container();
-    onPhone(total: 10, remainder: 2);
-    await startRun(0);
-
-    expect(sut.read(backupPhaseProvider), BackupPhase.waiting);
-  });
-
-  test('a stopped run cannot end the one that replaced it', () async {
-    final sut = container();
-    onPhone(total: 10, remainder: 2);
-    final first = await startRun(2);
-    await startRun(2);
-
-    first.finish.complete();
-    await pumpEventQueue();
-
+    run.onProgress!('a', 'a.jpg', 50, 100);
     expect(sut.read(backupPhaseProvider), BackupPhase.uploading);
+
+    notifier.stopForegroundBackup(reason: 'test');
+    expect(sut.read(backupPhaseProvider), BackupPhase.waiting);
   });
 
   test('a photo that fails shows as failed until the next run', () async {
     final sut = container();
     onPhone(total: 10, remainder: 2);
-    final run = await startRun(2);
+    final run = await startRun();
 
-    run.callbacks.onError!('a', 'no room');
+    run.onError!('a', 'no room');
     expect(sut.read(backupPhaseProvider), BackupPhase.failed);
-    expect(notifier.state.runProgress, 0.5);
 
-    await startRun(2);
-    expect(sut.read(backupPhaseProvider), BackupPhase.uploading);
+    await startRun();
+    expect(sut.read(backupPhaseProvider), BackupPhase.waiting);
   });
 
   test('a failed sync shows as failed', () {

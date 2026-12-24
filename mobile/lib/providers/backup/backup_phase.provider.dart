@@ -2,13 +2,13 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 
-/// Where backup stands, for the ring round the avatar and the backup row in the profile sheet.
+/// Where backup stands, for the badge on the avatar and the backup row in the profile sheet.
 enum BackupPhase {
   off,
   failed,
   uploading,
 
-  /// Photos are left to upload, or are not counted yet, and no run is under way.
+  /// Photos are left to upload, or are not counted yet, and none is uploading.
   waiting,
   done,
 }
@@ -23,7 +23,7 @@ final backupPhaseProvider = Provider.autoDispose<BackupPhase>((ref) {
       if (state.error != BackupError.none || state.errorCount > 0) {
         return .failed;
       }
-      if (state.runProgress != null) {
+      if (state.uploadItems.isNotEmpty) {
         return .uploading;
       }
       return state.totalCount > 0 && state.remainderCount <= 0 ? .done : .waiting;
