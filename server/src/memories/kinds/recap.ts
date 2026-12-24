@@ -1,8 +1,16 @@
 import { countBy, sortBy, uniqBy } from 'lodash-es';
 import type { DateTime } from 'luxon';
+import { dateOf, weekOf } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
 import { findTrips } from 'src/memories/kinds/trip.js';
-import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import {
+  MemoryLane,
+  YEARLY_REPEAT_DAYS,
+  type MemoryKind,
+  type MemoryLibrary,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
+import { stillsOf } from 'src/memories/stills.js';
 import { formatMonths } from 'src/memories/titles.js';
 
 const YEAR_SHOW_DAYS = 10;
@@ -20,9 +28,6 @@ const SEASONS: Record<number, { north: string; south: string }> = {
   8: { north: 'summer', south: 'winter' },
   11: { north: 'autumn', south: 'spring' },
 };
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-const weekOf = ({ takenAt }: MemoryPhoto) => String(Math.floor(takenAt.getTime() / WEEK_MS));
 
 const dayBefore = (target: DateTime<true>) => target.minus({ days: 1 }).toISODate();
 
@@ -79,15 +84,16 @@ const spreadOut = (
 const selectionOf = (library: MemoryLibrary, from: string, to: string, maxPerWeek: number) => {
   const photos = photosBetween(library, from, to);
   const prefer = rarityIn(photos, library);
-  return { photos: spreadOut(library, photos, maxPerWeek, prefer), pick: { groupBy: weekOf, prefer } };
+  return {
+    photos: spreadOut(library, photos, maxPerWeek, prefer),
+    pick: { groupBy: (photo: MemoryPhoto) => String(weekOf(photo)), prefer },
+  };
 };
-
-const countStills = (photos: MemoryPhoto[]) => photos.filter(({ isVideo }) => !isVideo).length;
 
 export const yearRecap: MemoryKind = {
   name: 'year_recap',
   lane: MemoryLane.Recap,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
   daysAhead: 0,
 
   generate({ library, target }) {
@@ -102,13 +108,13 @@ export const yearRecap: MemoryKind = {
         title: `Your ${target.year}`,
         ...selectionOf(library, from, dayBefore(target), YEAR_MAX_PER_WEEK),
         showDays: YEAR_SHOW_DAYS,
-        memoryAt: new Date(`${from}T00:00:00.000Z`),
+        memoryAt: dateOf(from),
         rank: { significance: 1, relevance: 1, surprise: 0 },
       },
     ];
   },
 
-  passes: ({ photos }) => countStills(photos) >= YEAR_MIN_PHOTOS,
+  passes: ({ photos }) => stillsOf(photos).length >= YEAR_MIN_PHOTOS,
 };
 
 type Hemisphere = 'north' | 'south';
@@ -133,7 +139,7 @@ const mainHemisphere = ({ photos, familiarPlaces }: MemoryLibrary, from: string,
 export const seasonRecap: MemoryKind = {
   name: 'season_recap',
   lane: MemoryLane.Recap,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
   daysAhead: 0,
 
   generate({ library, target }) {
@@ -161,5 +167,5 @@ export const seasonRecap: MemoryKind = {
     ];
   },
 
-  passes: ({ photos }) => countStills(photos) >= SEASON_MIN_PHOTOS,
+  passes: ({ photos }) => stillsOf(photos).length >= SEASON_MIN_PHOTOS,
 };

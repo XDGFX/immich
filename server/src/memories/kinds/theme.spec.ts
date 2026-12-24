@@ -2,7 +2,7 @@ import { theme } from 'src/memories/kinds/theme.js';
 import type { MemoryContext, MemoryPhoto } from 'src/memories/memory-kind.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { THEME_MODEL, themes } from 'src/memories/themes.js';
-import { memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
+import { memoryCards, memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
 import { memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
 const [beach] = themes;
@@ -27,15 +27,7 @@ const setup = (photos: MemoryPhoto[], matches: { id: string }[], overrides: Part
   return { context, encodeText, getThemeMatches };
 };
 
-const cards = async (context: MemoryContext) => {
-  const passed = [];
-  for (const candidate of await theme.generate(context)) {
-    if (await theme.passes(candidate, context)) {
-      passed.push(candidate);
-    }
-  }
-  return passed;
-};
+const cards = (context: MemoryContext) => memoryCards(theme, context);
 
 const limitFor = async (photos: MemoryPhoto[]) => {
   const { context, getThemeMatches } = setup(photos, []);

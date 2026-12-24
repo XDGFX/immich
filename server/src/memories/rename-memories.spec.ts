@@ -8,8 +8,7 @@ const event: MemoryKind = {
   name: 'event',
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: 300,
-  renames: ['day'],
-  passes: () => true,
+  renames: ['day_in'],
   generate: () => [
     {
       key: 'event:lantern fair',
@@ -26,7 +25,7 @@ const renames = (entry: Partial<MemoryHistoryEntry> = {}, kind = event) =>
   findRenames({
     context: memoryContext('2025-03-04', []),
     kinds: [kind],
-    history: { shown: { kind: 'day', shownOn: '2025-03-04', covers, memoryId: 'memory', ...entry } },
+    history: { shown: { kind: 'day_in', shownOn: '2025-03-04', covers, memoryId: 'memory', ...entry } },
     onError: vi.fn(),
   });
 

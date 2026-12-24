@@ -3,8 +3,7 @@ import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
 import { throughTheYears, youTwo } from 'src/memories/kinds/people.js';
 import { buildPhotos } from 'src/memories/library.js';
 import type { MemoryKind, MemoryPerson, MemoryPhoto } from 'src/memories/memory-kind.js';
-import { selectMemories } from 'src/memories/select-memories.js';
-import { memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
+import { memoryContext, memoryDay, selectedMemories } from 'test/factories/memory-context.factory.js';
 import { memoryPhoto, memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
 const person = (name: string, faceArea = 0.02): MemoryPerson => ({ id: name.toLowerCase(), name, faceArea });
@@ -23,15 +22,7 @@ const over = (years: number[], count: number, people: MemoryPerson[]) =>
 type Options = { accountHolderId?: string; history?: MemoryHistory; day?: string };
 
 const select = (kind: MemoryKind, photos: MemoryPhoto[], { history = {}, day = TODAY, ...overrides }: Options = {}) =>
-  selectMemories({
-    context: memoryContext(day, photos, overrides),
-    kinds: [kind],
-    history,
-    active: [],
-    onError: (_, error) => {
-      throw error;
-    },
-  });
+  selectedMemories(kind, memoryContext(day, photos, overrides), history);
 
 const keys = async (...args: Parameters<typeof select>) => {
   const cards = await select(...args);
@@ -89,7 +80,12 @@ describe('through the years', () => {
     const [{ candidate, picked }] = await select(throughTheYears, over(FOUR_YEARS, 100, [alice]));
 
     expect(candidate).toEqual(
-      expect.objectContaining({ key: 'through_the_years:alice', title: 'Alice through the years', showDays: 3 }),
+      expect.objectContaining({
+        key: 'through_the_years:alice',
+        personId: 'alice',
+        title: 'Alice through the years',
+        showDays: 3,
+      }),
     );
     expect(candidate.subtitle).toBe('2019 to 2024');
     expect(picked.photos.map(({ takenAt }) => takenAt.getUTCFullYear())).toEqual(FOUR_YEARS.flatMap((y) => [y, y]));
@@ -167,7 +163,13 @@ describe('you two', () => {
     const [{ candidate, picked }] = await select(youTwo, together, known);
 
     expect(candidate).toEqual(
-      expect.objectContaining({ key: 'you_two:alice', title: 'You and Alice', subtitle: '2019 to 2024', showDays: 3 }),
+      expect.objectContaining({
+        key: 'you_two:alice',
+        personId: 'alice',
+        title: 'You and Alice',
+        subtitle: '2019 to 2024',
+        showDays: 3,
+      }),
     );
     expect(picked.photos).toHaveLength(20);
   });

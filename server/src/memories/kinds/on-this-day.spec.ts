@@ -1,22 +1,13 @@
 import { onThisDay } from 'src/memories/kinds/on-this-day.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
-import { memoryContext } from 'test/factories/memory-context.factory.js';
+import { memoryCards, memoryContext } from 'test/factories/memory-context.factory.js';
 import { livingAt, memoryAlbum, memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const alice = { id: 'alice', name: 'Alice', faceArea: 0.1 };
 const home = livingAt(places.oslo, '2018-01-01', '2020-12-31').filter(({ day }) => !day.endsWith('-03-05'));
 
-const cards = async (photos: MemoryPhoto[], overrides = {}, day = '2025-03-05') => {
-  const context = memoryContext(day, [...home, ...photos], overrides);
-  const candidates = await onThisDay.generate(context);
-  const passing = [];
-  for (const candidate of candidates) {
-    if (await onThisDay.passes(candidate, context)) {
-      passing.push(candidate);
-    }
-  }
-  return passing;
-};
+const cards = (photos: MemoryPhoto[], overrides = {}, day = '2025-03-05') =>
+  memoryCards(onThisDay, memoryContext(day, [...home, ...photos], overrides));
 
 describe('on this day', () => {
   it('should skip a dull day', async () => {
@@ -62,22 +53,26 @@ describe('on this day', () => {
       memoryPhotos('2019-03-05', 5, { ...places.oslo, people: [alice] }),
       'A day with Alice',
       '5 March 2019',
+      'alice',
     ],
     [
       'both, away',
       memoryPhotos('2019-03-05', 5, { ...places.bergen, people: [alice] }),
       'Bergen with Alice',
       '5 March 2019',
+      'alice',
     ],
     ['plainly, for a few photos', memoryPhotos('2019-03-05', 2, places.bergen), 'Bergen, 2019', '5 March 2019'],
     ['the date, with neither', memoryPhotos('2019-03-05', 5), '5 March 2019', undefined],
-  ])('should name %s', async (_, photos, title, subtitle) => {
-    expect(await cards(photos)).toEqual([expect.objectContaining({ title, subtitle })]);
+  ])('should name %s', async (_, photos, title, subtitle, personId?: string) => {
+    const [card] = await cards(photos);
+    expect(card).toEqual(expect.objectContaining({ title, subtitle }));
+    expect(card.personId).toBe(personId);
   });
 
   it('should stay quiet about a day that an album names, on any anniversary of it', async () => {
-    const photos = memoryPhotos('2019-03-05', 6, places.oslo);
-    const later = memoryPhotos('2021-03-09', 6, places.oslo);
+    const photos = memoryPhotos('2019-03-05', 12, places.oslo);
+    const later = memoryPhotos('2021-03-09', 12, places.oslo);
     const library = memoryContext('2025-03-05', [...photos, ...later], {
       albums: [memoryAlbum('Lantern Fair 2019', photos), memoryAlbum('Lantern Fair 2021', later)],
     }).library;

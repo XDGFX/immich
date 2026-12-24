@@ -1,7 +1,13 @@
 import { uniq } from 'lodash-es';
-import { yearOf } from 'src/memories/anniversary.js';
-import { claimedDays, occasionDay, toRanges } from 'src/memories/days.js';
-import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import { claimedDays, dateOf, occasionDay, toRanges, yearOf } from 'src/memories/days.js';
+import {
+  MemoryLane,
+  YEARLY_REPEAT_DAYS,
+  type MemoryKind,
+  type MemoryLibrary,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
+import { stillsOf } from 'src/memories/stills.js';
 import { formatYears } from 'src/memories/titles.js';
 
 const SHOW_DAYS = 3;
@@ -58,7 +64,7 @@ const photosBefore = ({ photos }: MemoryLibrary, annual: Annual, year: number) =
   photos.filter((photo) => isPart(annual, photo) && occasionYear(photo) < year);
 
 const isEnough = (photos: MemoryPhoto[]) => {
-  const stills = photos.filter(({ isVideo }) => !isVideo);
+  const stills = stillsOf(photos);
   return stills.length >= MIN_STILLS && uniq(stills.map((photo) => occasionYear(photo))).length >= MIN_YEARS;
 };
 
@@ -69,7 +75,7 @@ export const hasAnnualCard = (library: MemoryLibrary, name: string, year: number
 export const annual: MemoryKind = {
   name: 'annual',
   lane: MemoryLane.EventOrTrip,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
 
   generate({ library, target }) {
     return ANNUALS.filter(({ shows }) => shows === target.toFormat('MM-dd')).flatMap((annual) => {
@@ -84,7 +90,7 @@ export const annual: MemoryKind = {
         photos,
         pick: { groupBy: (photo: MemoryPhoto) => String(occasionYear(photo)) },
         showDays: SHOW_DAYS,
-        memoryAt: new Date(`${occasionDay(photos.at(-1)!)}T00:00:00.000Z`),
+        memoryAt: dateOf(occasionDay(photos.at(-1)!)),
         covers: toRanges(claimedDays(library, photos)),
         rank: { significance: 0.9, relevance: 1, surprise: 0.5 },
       };

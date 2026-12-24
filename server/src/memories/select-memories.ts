@@ -2,7 +2,13 @@ import { partition, range, sortBy } from 'lodash-es';
 import { createHash } from 'node:crypto';
 import { addDays, daysBetween } from 'src/memories/days.js';
 import { AWAY_KM, distanceKm, type Point } from 'src/memories/familiar-places.js';
-import { historyEntry, isAlreadyAbout, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
+import {
+  historyEntry,
+  isAlreadyAbout,
+  isSameDays,
+  type MemoryHistory,
+  type MemoryHistoryEntry,
+} from 'src/memories/history.js';
 import {
   MemoryLane,
   type MemoryCandidate,
@@ -12,22 +18,36 @@ import {
 } from 'src/memories/memory-kind.js';
 import type { PickedPhotos } from 'src/memories/photo-picker.js';
 
-/** share of the smaller card's photos that makes two cards the same */
+/** share of a card's own photos that, when another card has them, makes it a repeat of that card */
 const OVERLAP = 0.5;
 /** how long after a card appears its covered days stay spoken for */
 const COVER_DAYS = 31;
 /** random picks on show on any one day */
 const MAX_RANDOM_PICKS = 2;
 
-/** A card already on show during the days a new one would be. */
-export type ActiveMemory = { assetIds: string[] };
+/** A card made earlier that is on show now or later. */
+export type ActiveMemory = {
+  id: string;
+  assetIds: string[];
+  isSaved: boolean;
+  /** undefined for a memory that isn't a ranked card, such as a birthday */
+  rank?: number;
+  /** first and last day on show */
+  from: string;
+  to: string;
+};
 
-export type SelectedMemory = {
+type PreparedMemory = {
   kind: MemoryKind;
   candidate: MemoryCandidate;
   picked: PickedPhotos;
   /** lane position; the whole part is the lane and lower comes first */
   rank: number;
+};
+
+export type SelectedMemory = PreparedMemory & {
+  /** ids of the cards made earlier that this one takes the place of */
+  replaces: string[];
 };
 
 type SelectOptions = {
@@ -39,10 +59,11 @@ type SelectOptions = {
 };
 
 /** Whether a card whose own key is no longer offered lives on in this one, as when two people are merged. */
-const isSuccessor = (candidate: MemoryCandidate, { randomPhotos = [] }: MemoryHistoryEntry) => {
-  const ids = new Set(candidate.photos.map(({ id }) => id));
-  return randomPhotos.length > 0 && randomPhotos.filter((id) => ids.has(id)).length >= OVERLAP * randomPhotos.length;
-};
+const isSuccessor = (candidate: MemoryCandidate, { randomPhotos = [] }: MemoryHistoryEntry) =>
+  isMostlyIn(
+    randomPhotos,
+    candidate.photos.map(({ id }) => id),
+  );
 
 const isRepeat = (
   candidate: MemoryCandidate,
@@ -60,7 +81,9 @@ const isRepeat = (
         isAlreadyAbout(entry, candidate, kind, day) ||
         (entry.kind === kind.name &&
           isRecent(entry) &&
-          (isSamePlace(entry.place, candidate.place) || (!offered.has(key) && isSuccessor(candidate, entry)))),
+          (isSameDays(entry.covers, candidate.covers) ||
+            isSamePlace(entry.place, candidate.place) ||
+            (!offered.has(key) && isSuccessor(candidate, entry)))),
     )
   );
 };
@@ -78,11 +101,22 @@ const isCovered = (photos: MemoryPhoto[], entries: Pick<MemoryHistoryEntry, 'sho
     );
   });
 
-const overlaps = (assetIds: string[], other: ActiveMemory) => {
-  const ids = new Set(assetIds);
-  const shared = other.assetIds.filter((id) => ids.has(id)).length;
-  return shared > 0 && shared >= OVERLAP * Math.min(assetIds.length, other.assetIds.length);
+/** Counts only the first card's own size, so that a small card never cancels a bigger one. */
+const isMostlyIn = (assetIds: string[], other: string[]) => {
+  const ids = new Set(other);
+  return assetIds.length > 0 && assetIds.filter((id) => ids.has(id)).length >= OVERLAP * assetIds.length;
 };
+
+/** Whether a dated card should take the place of a lesser one, made before its photos had all arrived. */
+const isReplacedBy = (other: ActiveMemory, { kind, candidate, rank }: PreparedMemory) =>
+  kind.lane !== MemoryLane.RandomPick &&
+  !other.isSaved &&
+  other.rank !== undefined &&
+  rank < other.rank &&
+  isMostlyIn(
+    other.assetIds,
+    candidate.photos.map(({ id }) => id),
+  );
 
 const beauty = (photos: MemoryPhoto[]) =>
   photos.filter(({ isFavorite, rating }) => isFavorite || (rating ?? 0) >= 4).length / photos.length;
@@ -118,9 +152,9 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     }
   };
 
-  const prepare = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<SelectedMemory | undefined> => {
+  const prepare = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
     try {
-      if (!(await kind.passes(candidate, context))) {
+      if (kind.passes && !(await kind.passes(candidate, context))) {
         return;
       }
       const picked = await context.picker.pick(candidate.photos, candidate.pick);
@@ -132,7 +166,9 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
 
   const selected: SelectedMemory[] = [];
   const spokenFor = Object.values(history).filter(({ covers }) => covers);
-  const isFree = ({ kind, candidate, picked }: SelectedMemory) => {
+  /** Adds a card, unless it would only repeat what is on show. */
+  const trySelect = (card: PreparedMemory) => {
+    const { kind, candidate, picked } = card;
     const better = selected.map(({ candidate }) => ({ shownOn: day, covers: candidate.covers }));
     if (kind.yieldsToCover && isCovered(candidate.photos, [...spokenFor, ...better], day)) {
       return false;
@@ -140,12 +176,23 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     if (selected.some((other) => other.kind === kind && isSamePlace(other.candidate.place, candidate.place))) {
       return false;
     }
-    // made on its first day, a recap would otherwise lose to any small card made earlier with some of its photos
-    const others = kind.lane === MemoryLane.Recap ? [] : active;
-    return [...others, ...selected.map(({ picked }) => picked)].every((other) => !overlaps(picked.assetIds, other));
+
+    const from = (candidate.showFrom ?? context.target).toISODate();
+    const to = addDays(from, candidate.showDays - 1);
+    // a recap is about a time and not its photos, so it neither yields to the cards on show nor replaces them
+    const onShow = kind.lane === MemoryLane.Recap ? [] : active.filter((other) => other.from <= to && other.to >= from);
+    const [replaced, others] = partition(onShow, (other) => isReplacedBy(other, card));
+    if (
+      [...others, ...selected.map(({ picked }) => picked)].some((other) => isMostlyIn(picked.assetIds, other.assetIds))
+    ) {
+      return false;
+    }
+
+    selected.push({ ...card, replaces: replaced.map(({ id }) => id) });
+    return true;
   };
 
-  const ready: SelectedMemory[] = [];
+  const ready: PreparedMemory[] = [];
   for (const kind of datedKinds) {
     for (const candidate of await candidatesOf(kind)) {
       const card = await prepare(kind, candidate);
@@ -155,9 +202,7 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     }
   }
   for (const card of sortBy(ready, ({ rank }) => rank)) {
-    if (isFree(card)) {
-      selected.push(card);
-    }
+    trySelect(card);
   }
 
   const remembered = { ...history };
@@ -177,11 +222,9 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
       continue;
     }
     const card = await prepare(kind, candidate);
-    if (!card || !isFree(card)) {
-      continue;
+    if (card && trySelect(card)) {
+      remembered[candidate.key] = historyEntry(kind, candidate, day, card.picked.assetIds);
     }
-    selected.push(card);
-    remembered[candidate.key] = historyEntry(kind, candidate, day, card.picked.assetIds);
   }
 
   return sortBy(selected, ({ rank }) => rank);

@@ -92,12 +92,12 @@ describe(MemoryService.name, () => {
       await sut.onMemoriesCreate();
 
       const starts = themeCards(mocks).map(({ showAt }) => showAt);
-      expect(starts).toHaveLength(6);
-      expect(new Set(starts).size).toBe(3);
+      expect(starts).toHaveLength(4);
+      expect(new Set(starts).size).toBe(2);
 
       await sut.onMemoriesCreate();
 
-      expect(themeCards(mocks)).toHaveLength(6);
+      expect(themeCards(mocks)).toHaveLength(4);
     });
 
     it.each([

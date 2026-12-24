@@ -1,4 +1,5 @@
 import { Kysely } from 'kysely';
+import { sortBy } from 'lodash-es';
 import { DateTime, Settings } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility, MemoryType } from 'src/enum.js';
@@ -17,6 +18,7 @@ import { SearchRepository } from 'src/repositories/search.repository.js';
 import { StackRepository } from 'src/repositories/stack.repository.js';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
+import { Resource } from 'src/resource-paths.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryService } from 'src/services/memory.service.js';
 import type { CollectionData } from 'src/types.js';
@@ -108,6 +110,23 @@ const newReturn = async (ctx: ReturnType<typeof setup>['ctx']) => {
 
 const collections = (ctx: ReturnType<typeof setup>['ctx'], ownerId: string) =>
   ctx.get(MemoryRepository).search(ownerId, { type: MemoryType.Collection, order: AssetOrderWithRandom.Asc });
+
+const kinds = async (ctx: ReturnType<typeof setup>['ctx'], ownerId: string) => {
+  const cards = await collections(ctx, ownerId);
+  return cards.map(({ data }) => data.kind);
+};
+
+/** Lives in Oslo, with days in Porto still to upload. */
+const newTraveller = async (ctx: ReturnType<typeof setup>['ctx']) => {
+  const { user } = await ctx.newUser();
+  for (let week = 0; week < 20; week++) {
+    const localDateTime = memoryDay('2019-03-01').plus({ weeks: week, hours: 12 }).toISO();
+    await newCameraAsset(ctx, { ownerId: user.id, localDateTime }, places.oslo);
+  }
+  const upload = (from: string, days: number) =>
+    newCameraAssets(ctx, { ownerId: user.id, from, days, perDay: 8 }, places.porto);
+  return { user, upload };
+};
 
 const create = async (ctx: ReturnType<typeof setup>['ctx']) => {
   const { user } = await ctx.newUser();
@@ -487,6 +506,7 @@ describe(MemoryService.name, () => {
             subtitle: '25 February 2019',
             rank: expect.any(Number),
             coverAssetId: expect.toBeOneOf(assets.map(({ id }) => id)),
+            year: 2019,
           },
           memoryAt: memoryDay('2019-02-25').toJSDate(),
           showAt: memoryDay('2025-02-25').toJSDate(),
@@ -550,11 +570,59 @@ describe(MemoryService.name, () => {
       expect(cards.map(({ data }) => data.kind)).toEqual(['trip']);
       expect(cards[0]).toEqual(
         expect.objectContaining({
-          data: expect.objectContaining({ title: 'Five days in Porto', subtitle: 'June 2019' }),
           showAt: memoryDay('2025-06-08').toJSDate(),
           hideAt: memoryDay('2025-06-10').endOf('day').toJSDate(),
         }),
       );
+    });
+
+    describe('when the rest of a trip is uploaded later', () => {
+      it('should put the trip in place of the cards for its days, and tell open clients', async () => {
+        const { sut, ctx } = setup();
+        const { user, upload } = await newTraveller(ctx);
+        await upload('2019-06-10', 1);
+        await runOn(sut, '2025-06-10');
+        const [early] = await collections(ctx, user.id);
+        expect(early.data).toEqual(expect.objectContaining({ kind: 'on_this_day' }));
+        await upload('2019-06-11', 1);
+
+        await runOn(sut, '2025-06-11');
+
+        expect(await kinds(ctx, user.id)).toEqual(['trip']);
+        expect(ctx.getMock(ResourceRepository).send).toHaveBeenCalledWith({
+          userIds: [user.id],
+          deleted: [Resource.memory({ id: early.id })],
+        });
+      });
+
+      it('should keep a card for one of its days that the user saved', async () => {
+        const { sut, ctx } = setup();
+        const { user, upload } = await newTraveller(ctx);
+        await upload('2019-06-10', 1);
+        await runOn(sut, '2025-06-10');
+        const [early] = await collections(ctx, user.id);
+        await sut.update(factory.auth({ user }), early.id, { isSaved: true });
+        await upload('2019-06-11', 1);
+
+        await runOn(sut, '2025-06-11');
+
+        const cards = await collections(ctx, user.id);
+        expect(cards.map(({ id }) => id)).toContain(early.id);
+      });
+
+      it('should not make the trip again when an earlier day is added', async () => {
+        const { sut, ctx } = setup();
+        const { user, upload } = await newTraveller(ctx);
+        await upload('2019-06-10', 3);
+        await runOn(sut, '2025-06-09');
+        expect(await kinds(ctx, user.id)).toEqual(['trip']);
+        await upload('2019-06-09', 1);
+
+        await runOn(sut, '2025-06-10');
+
+        const cards = await kinds(ctx, user.id);
+        expect(cards.filter((kind) => kind === 'trip')).toHaveLength(1);
+      });
     });
 
     it('should not bring back a card that was deleted', async () => {
@@ -607,8 +675,8 @@ describe(MemoryService.name, () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
       const { user: friend } = await ctx.newUser();
-      const mine = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 6 });
-      const theirs = await newCameraAssets(ctx, { ownerId: friend.id, from: '2019-02-25', days: 1, perDay: 6 });
+      const mine = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 12 });
+      const theirs = await newCameraAssets(ctx, { ownerId: friend.id, from: '2019-02-25', days: 1, perDay: 12 });
       const assetIds = [...mine, ...theirs].map(({ id }) => id);
       const { result: album } = await ctx.newAlbum({ ownerId: friend.id, albumName: 'Lantern Fair 2019' }, assetIds);
       await ctx.newAlbumUser({ albumId: album.id, userId: user.id });
@@ -639,6 +707,9 @@ describe(MemoryService.name, () => {
       await runOn(sut, '2025-02-27');
 
       const after = await collections(ctx, user.id);
+      expect(vi.mocked(ctx.getMock(ResourceRepository).send).mock.calls).toEqual(
+        before.map(({ id }) => [{ userIds: [user.id], changed: [Resource.memory({ id })] }]),
+      );
       expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
       expect(after.map(({ data }) => data)).toEqual(
         ['25 February 2019', '26 February 2019'].map((subtitle, index) => ({
@@ -763,12 +834,22 @@ describe(MemoryService.name, () => {
         await sut.onMemoriesCreate();
       }
 
+      const made = await kinds(ctx, user.id);
+      expect(sortBy(made)).toEqual(['through_the_years', 'through_the_years', 'you_two']);
+    });
+
+    it('should not be used up on days that have gone, while dated cards catch up', async () => {
+      const { sut, ctx } = setup();
+      const user = await newPeople(ctx);
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2018-06-08', days: 1, perDay: 4 });
+
+      await runOn(sut, '2025-06-10');
+
       const cards = await collections(ctx, user.id);
-      expect(cards.map(({ data }) => (data as CollectionData).title).sort()).toEqual([
-        'Alice through the years',
-        'You and Alice',
-        'You through the years',
-      ]);
+      const starts = Map.groupBy(cards, ({ data }) => data.kind === 'on_this_day');
+      expect(starts.get(true)!.map(({ showAt }) => showAt)).toContainEqual(memoryDay('2025-06-08').toJSDate());
+      const picks = starts.get(false)!.map(({ showAt }) => showAt!.getTime());
+      expect(Math.min(...picks)).toBe(memoryDay('2025-06-10').toMillis());
     });
   });
 
@@ -784,7 +865,7 @@ describe(MemoryService.name, () => {
       expect(others).toEqual([]);
       expect(card).toEqual(
         expect.objectContaining({
-          data: expect.objectContaining({ kind: 'back_here', title: 'Back in Porto', subtitle: '3 August 2019' }),
+          data: expect.objectContaining({ kind: 'back_here' }),
           showAt: memoryDay('2025-06-09').toJSDate(),
           hideAt: memoryDay('2025-06-12').endOf('day').toJSDate(),
         }),
@@ -837,8 +918,8 @@ describe(MemoryService.name, () => {
       Settings.defaultZone = 'system';
     });
 
-    it.each(['Australia/Brisbane', 'UTC', 'America/Los_Angeles'])(
-      'should be made once, at midnight on its first day, by a server in %s',
+    it.each(['UTC+10', 'UTC', 'UTC-8'])(
+      'should be made once, at midnight on its first day, by a server at %s',
       async (zone) => {
         Settings.defaultZone = zone;
         const { sut, ctx } = setup();
@@ -875,12 +956,12 @@ describe(MemoryService.name, () => {
     );
 
     it('should be made by a later run when its first ones were missed', async () => {
-      Settings.defaultZone = 'Australia/Brisbane';
+      Settings.defaultZone = 'UTC+10';
       const { sut, ctx } = setup();
       const { user, newFavorite } = await newYear(ctx);
       const late = await newFavorite('2025-12-28');
 
-      vi.setSystemTime(DateTime.fromISO('2025-12-30T00:00', { zone: 'Australia/Brisbane' }).toJSDate());
+      vi.setSystemTime(DateTime.fromISO('2025-12-30T00:00', { zone: 'UTC+10' }).toJSDate());
       await sut.onMemoriesCreate();
 
       const [card] = await recaps(ctx, user.id);

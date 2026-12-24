@@ -19,7 +19,6 @@ export const memoryPhoto = (takenAt: string, overrides: Partial<MemoryPhoto> = {
     assetIds: [id],
     takenAt: date.toJSDate(),
     day: date.toISODate()!,
-    uploadedAt: date.toJSDate(),
     isVideo: false,
     isCamera: true,
     isFavorite: false,

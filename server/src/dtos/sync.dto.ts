@@ -474,6 +474,10 @@ export type SyncItem = {
 export class SyncStreamDto extends createZodDto({
   types: z.array(SyncRequestTypeSchema).describe('Sync request types'),
   reset: z.boolean().optional().describe('Reset sync state'),
+  collectionMemories: z
+    .boolean()
+    .optional()
+    .describe('The client can read memories of type collection; they are left out unless it says so'),
 }) {}
 
 export class SyncAckDto extends createZodDto({

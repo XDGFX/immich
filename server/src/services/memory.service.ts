@@ -20,7 +20,7 @@ import { historyEntry, pruneHistory } from 'src/memories/history.js';
 import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
 import { buildAlbums, buildPhotos } from 'src/memories/library.js';
-import type { MemoryContext, MemoryKind } from 'src/memories/memory-kind.js';
+import { MemoryLane, type MemoryContext, type MemoryKind } from 'src/memories/memory-kind.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { findRenames } from 'src/memories/rename-memories.js';
 import { selectMemories } from 'src/memories/select-memories.js';
@@ -115,15 +115,17 @@ export class MemoryService extends BaseService {
           clipModel,
           repositories: {
             memory: this.memoryRepository,
-            search: this.searchRepository,
             machineLearning: this.machineLearningRepository,
           },
         };
         for (const target of targets) {
           const daysAway = daysBetween(DateTime.now().toISODate(), target.toISODate());
+          // a random pick suits any day, so one made for a day that has gone would only be used up
           const due = kinds.filter(
-            ({ daysAhead = Infinity, todayOnly }) =>
-              daysAway <= daysAhead && (!todayOnly || target.toISODate() === today),
+            ({ lane, daysAhead = Infinity, todayOnly }) =>
+              daysAway <= daysAhead &&
+              (daysAway >= 0 || lane !== MemoryLane.RandomPick) &&
+              (!todayOnly || target.toISODate() === today),
           );
           await this.createCollectionsFor({ ...context, target }, due);
         }
@@ -144,16 +146,25 @@ export class MemoryService extends BaseService {
       await this.renameMemory(memoryId, title);
     }
 
+    // a card may start the day before its target
+    const active = await this.memoryRepository.getActive(ownerId, target.minus({ days: 1 }).toJSDate());
     const cards = await selectMemories({
       context,
       kinds,
       history,
-      active: await this.memoryRepository.getActive(ownerId, target.toJSDate()),
+      active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => ({
+        id,
+        assetIds,
+        isSaved,
+        rank: (data as Partial<CollectionData>).rank,
+        from: showAt.toISOString().slice(0, 10),
+        to: hideAt.toISOString().slice(0, 10),
+      })),
       onError,
     });
 
-    for (const { kind, candidate, picked, rank } of cards) {
-      const { key, title, subtitle, memoryAt, showDays, showFrom = target } = candidate;
+    for (const { kind, candidate, picked, rank, replaces } of cards) {
+      const { key, title, subtitle, personId, memoryAt, showDays, showFrom = target } = candidate;
       const memoryId = crypto.randomUUID();
       history[key] = { ...historyEntry(kind, candidate, day, picked.assetIds), memoryId };
       await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
@@ -162,7 +173,15 @@ export class MemoryService extends BaseService {
           id: memoryId,
           ownerId,
           type: MemoryType.Collection,
-          data: { kind: kind.name, title, subtitle, rank, coverAssetId: picked.coverAssetId } satisfies CollectionData,
+          data: {
+            kind: kind.name,
+            title,
+            subtitle,
+            personId,
+            rank,
+            coverAssetId: picked.coverAssetId,
+            year: memoryAt.getUTCFullYear(),
+          } satisfies CollectionData,
           memoryAt,
           showAt: showFrom.toISO(),
           hideAt: showFrom
@@ -172,6 +191,17 @@ export class MemoryService extends BaseService {
         },
         new Set(picked.assetIds),
       );
+      await this.deleteReplaced(ownerId, replaces);
+    }
+  }
+
+  private async deleteReplaced(ownerId: string, ids: string[]) {
+    if (ids.length === 0) {
+      return;
+    }
+    const deleted = await this.memoryRepository.deleteUnsaved(ids);
+    if (deleted.length > 0) {
+      this.resourceRepository.send({ userIds: [ownerId], deleted: deleted.map(({ id }) => Resource.memory({ id })) });
     }
   }
 
@@ -183,7 +213,10 @@ export class MemoryService extends BaseService {
     }
     // a card with no subtitle has the date for its title
     const subtitle = data.subtitle ?? data.title;
-    await this.memoryRepository.update(id, { data: { ...data, title, subtitle } satisfies CollectionData });
+    const { ownerId } = await this.memoryRepository.update(id, {
+      data: { ...data, title, subtitle, personId: undefined } satisfies CollectionData,
+    });
+    this.sendMemoryChange(ownerId, id);
   }
 
   private async createBirthdayMemories(ownerId: string, target: DateTime) {
@@ -303,7 +336,7 @@ export class MemoryService extends BaseService {
       memoryAt: dto.memoryAt,
       seenAt: dto.seenAt,
     });
-    this.sendMemoryChange(auth, id);
+    this.sendMemoryChange(auth.user.id, id);
 
     return mapMemory(memory, auth);
   }
@@ -327,7 +360,7 @@ export class MemoryService extends BaseService {
     const hasSuccess = results.some(({ success }) => success);
     if (hasSuccess) {
       await this.memoryRepository.update(id, { updatedAt: new Date() });
-      this.sendMemoryChange(auth, id);
+      this.sendMemoryChange(auth.user.id, id);
     }
 
     return results;
@@ -346,14 +379,14 @@ export class MemoryService extends BaseService {
     const hasSuccess = results.some(({ success }) => success);
     if (hasSuccess) {
       await this.memoryRepository.update(id, { id, updatedAt: new Date() });
-      this.sendMemoryChange(auth, id);
+      this.sendMemoryChange(auth.user.id, id);
     }
 
     return results;
   }
 
-  private sendMemoryChange(auth: AuthDto, id: string) {
-    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.memory({ id })] });
+  private sendMemoryChange(ownerId: string, id: string) {
+    this.resourceRepository.send({ userIds: [ownerId], changed: [Resource.memory({ id })] });
   }
 
   private findOrFail(id: string) {

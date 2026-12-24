@@ -1,22 +1,11 @@
 import { seasonRecap, yearRecap } from 'src/memories/kinds/recap.js';
 import type { MemoryKind, MemoryPhoto } from 'src/memories/memory-kind.js';
-import { selectMemories, type SelectedMemory } from 'src/memories/select-memories.js';
-import { memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
+import type { SelectedMemory } from 'src/memories/select-memories.js';
+import { daysFrom, memoryContext, memoryDay, selectedMemories } from 'test/factories/memory-context.factory.js';
 import { livingAt, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
-const daysFrom = (from: string, count: number) =>
-  Array.from({ length: count }, (_, index) => memoryDay(from).plus({ days: index }).toISODate());
-
-const cards = async (kind: MemoryKind, day: string, photos: MemoryPhoto[], overrides = {}) =>
-  selectMemories({
-    context: memoryContext(day, photos, overrides),
-    kinds: [kind],
-    history: {},
-    active: [],
-    onError: (_, error) => {
-      throw error;
-    },
-  });
+const cards = (kind: MemoryKind, day: string, photos: MemoryPhoto[], overrides = {}) =>
+  selectedMemories(kind, memoryContext(day, photos, overrides));
 
 /** Every card that would start on one of `count` days in a row. */
 const cardsFrom = async (kind: MemoryKind, from: string, count: number, photos: MemoryPhoto[]) => {
@@ -112,7 +101,7 @@ describe('year recap', () => {
   });
 });
 
-const sydney = { latitude: -33.87, longitude: 151.21, city: 'Sydney', state: 'New South Wales', country: 'Australia' };
+const southern = { ...places.porto, latitude: -places.porto.latitude };
 
 const augustTitles = async (photos: MemoryPhoto[]) => {
   const made = await cards(seasonRecap, '2025-08-29', photos);
@@ -132,7 +121,7 @@ describe('season recap', () => {
     const start = memoryDay(shownOn).minus({ days: 10 }).toISODate();
     for (const [place, title] of [
       [places.oslo, north],
-      [sydney, south],
+      [southern, south],
     ] as const) {
       const made = await cardsFrom(seasonRecap, start, 20, livingAt(place, '2024-01-01', '2028-06-30'));
 
@@ -165,7 +154,7 @@ describe('season recap', () => {
   ])('should name the season for where most of it was spent, after a move %s', async (_, moved, title) => {
     const photos = [
       ...livingAt(places.oslo, '2024-01-01', moved),
-      ...livingAt(sydney, memoryDay(moved).plus({ days: 1 }).toISODate(), '2025-08-28'),
+      ...livingAt(southern, memoryDay(moved).plus({ days: 1 }).toISODate(), '2025-08-28'),
     ];
 
     expect(await augustTitles(photos)).toEqual([[title, 'June to August 2025']]);
@@ -173,7 +162,7 @@ describe('season recap', () => {
 
   it('should not let a busy holiday outvote the weeks at home', async () => {
     const holiday = daysFrom('2025-07-07', 14).flatMap((day) => memoryPhotos(day, 20, places.porto));
-    const home = livingAt(sydney, '2024-01-01', '2025-08-28').filter(
+    const home = livingAt(southern, '2024-01-01', '2025-08-28').filter(
       ({ day }) => day < '2025-07-07' || day > '2025-07-20',
     );
 
@@ -183,7 +172,7 @@ describe('season recap', () => {
   it('should go by the last place at home when the season has no located photos', async () => {
     const photos = [
       ...livingAt(places.oslo, '2023-01-01', '2024-03-31'),
-      ...livingAt(sydney, '2024-04-07', '2025-05-10'),
+      ...livingAt(southern, '2024-04-07', '2025-05-10'),
       ...memoryPhotos('2025-05-20', 5, places.porto),
       ...unlocated,
     ];

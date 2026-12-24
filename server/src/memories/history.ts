@@ -39,6 +39,19 @@ export const historyEntry = (
 export const pruneHistory = (history: MemoryHistory, target: DateTime<true>): MemoryHistory =>
   pickBy(history, ({ shownOn }) => daysBetween(shownOn, target.toISODate()) <= KEEP_DAYS);
 
+const lengthOf = ({ from, to }: DayRange) => Math.max(0, daysBetween(from, to) + 1);
+
+const countDays = (ranges: DayRange[]) => sumBy(ranges, (range) => lengthOf(range));
+
+const countShared = (a: DayRange[], b: DayRange[]) =>
+  sumBy(a, (one) =>
+    sumBy(b, (other) => lengthOf({ from: max([one.from, other.from])!, to: min([one.to, other.to])! })),
+  );
+
+/** Whether two cards are about the same days, though later uploads may have added some to one of them. */
+export const isSameDays = (a: DayRange[] = [], b: DayRange[] = []) =>
+  countShared(a, b) * 2 > Math.min(countDays(a), countDays(b));
+
 /** Whether a card already made this time round is about the days that `candidate` puts a name to. */
 export const isAlreadyAbout = (
   entry: MemoryHistoryEntry,
@@ -46,13 +59,12 @@ export const isAlreadyAbout = (
   { renames, repeatAfterDays }: MemoryKind,
   day: string,
 ) => {
-  if (!entry.covers || !renames?.includes(entry.kind) || daysBetween(entry.shownOn, day) >= repeatAfterDays) {
+  if (
+    !entry.covers ||
+    !renames?.some((name) => name === entry.kind) ||
+    daysBetween(entry.shownOn, day) >= repeatAfterDays
+  ) {
     return false;
   }
-  const daysIn = (from: string, to: string) => Math.max(0, daysBetween(from, to) + 1);
-  const total = sumBy(entry.covers, ({ from, to }) => daysIn(from, to));
-  const named = sumBy(entry.covers, (range) =>
-    sumBy(covers, ({ from, to }) => daysIn(max([from, range.from])!, min([to, range.to])!)),
-  );
-  return named * 2 > total;
+  return countShared(entry.covers, covers) * 2 > countDays(entry.covers);
 };

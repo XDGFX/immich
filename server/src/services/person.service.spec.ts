@@ -413,7 +413,10 @@ describe(PersonService.name, () => {
       const person = PersonFactory.create({ ownerId: auth.user.id, isHidden: true });
       const ids = [{ personGroupId: person.personGroupId, ownerId: auth.user.id }];
 
-      mocks.memory.deleteHidden.mockResolvedValue([]);
+      mocks.memory.removeHiddenAssets.mockResolvedValue([]);
+      mocks.memory.getNaming.mockResolvedValue([]);
+      mocks.memory.deleteUnsaved.mockResolvedValue([]);
+      mocks.memory.deleteEmpty.mockResolvedValue([]);
       mocks.person.update.mockResolvedValue(person);
       mocks.access.person.checkAccess.mockResolvedValue(new Set(ids));
 
@@ -535,7 +538,10 @@ describe(PersonService.name, () => {
       mocks.access.person.checkAccess.mockResolvedValue(
         new Set([{ personGroupId: person.personGroupId, ownerId: auth.user.id }]),
       );
-      mocks.memory.deleteHidden.mockResolvedValue([]);
+      mocks.memory.removeHiddenAssets.mockResolvedValue([]);
+      mocks.memory.getNaming.mockResolvedValue([]);
+      mocks.memory.deleteUnsaved.mockResolvedValue([]);
+      mocks.memory.deleteEmpty.mockResolvedValue([]);
       mocks.person.update.mockResolvedValue(person);
 
       await sut.update(auth, person.personGroupId, { isHidden: true });

@@ -513,6 +513,10 @@ export type CollectionData = {
   /** lane position, lowest first */
   rank: number;
   coverAssetId: string;
+  /** the person the title names, if it names one */
+  personId?: string;
+  /** unused here; the home-screen widgets of older apps can't read a memory without it */
+  year: number;
 };
 
 export interface MemoryData {

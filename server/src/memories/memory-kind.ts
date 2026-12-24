@@ -3,7 +3,6 @@ import type { FamiliarPlaces, Point } from 'src/memories/familiar-places.js';
 import type { PhotoPicker, PickOptions } from 'src/memories/photo-picker.js';
 import type { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
 import type { MemoryRepository } from 'src/repositories/memory.repository.js';
-import type { SearchRepository } from 'src/repositories/search.repository.js';
 
 /** Position in the lane, first to last. Written to the card, so the clients need not know about kinds. */
 export enum MemoryLane {
@@ -32,7 +31,6 @@ export type MemoryPhoto = {
   takenAt: Date;
   /** `takenAt` as yyyy-mm-dd */
   day: string;
-  uploadedAt: Date;
   isVideo: boolean;
   isCamera: boolean;
   isFavorite: boolean;
@@ -73,7 +71,6 @@ export type MemoryContext = {
   clipModel?: string;
   repositories: {
     memory: MemoryRepository;
-    search: SearchRepository;
     machineLearning: MachineLearningRepository;
   };
 };
@@ -86,6 +83,8 @@ export type MemoryCandidate = {
   key: string;
   title: string;
   subtitle?: string;
+  /** the person the title names, so that it can go when they are hidden */
+  personId?: string;
   /** everything the card could show; the shared picker chooses from it */
   photos: MemoryPhoto[];
   pick?: PickOptions;
@@ -102,12 +101,27 @@ export type MemoryCandidate = {
   rank: { significance: number; relevance: number; surprise: number };
 };
 
+/** Long enough that a card comes round once a year, whichever day it lands on. */
+export const YEARLY_REPEAT_DAYS = 300;
 /** Six months from the last day of a three-day random pick to its next start. */
 export const RANDOM_PICK_REPEAT_DAYS = 186;
 
+export type MemoryKindName =
+  | 'annual'
+  | 'back_here'
+  | 'day_in'
+  | 'event'
+  | 'on_this_day'
+  | 'season_recap'
+  | 'theme'
+  | 'through_the_years'
+  | 'trip'
+  | 'year_recap'
+  | 'you_two';
+
 export type MemoryKind = {
   /** stored in the memory's `data.kind` */
-  name: string;
+  name: MemoryKindName;
   lane: MemoryLane;
   /** the same key is not shown again until this many days after it last appeared */
   repeatAfterDays: number;
@@ -116,11 +130,11 @@ export type MemoryKind = {
   /** drop a card whose photos all come from days that a recent card covers */
   yieldsToCover?: boolean;
   /** kinds whose cards about the same days take this kind's title instead of getting a second card */
-  renames?: string[];
+  renames?: MemoryKindName[];
   /** ask only about the current day, for a card that depends on where the user is now */
   todayOnly?: boolean;
   /** cards that would start showing on `context.target`; for a random pick, every card it could show */
   generate(context: MemoryContext): MemoryCandidate[] | Promise<MemoryCandidate[]>;
-  /** the kind's bar; a card that fails it is never made */
-  passes(candidate: MemoryCandidate, context: MemoryContext): boolean | Promise<boolean>;
+  /** the kind's whole bar, asked only of a card that isn't a repeat; without it, `generate` offers only cards worth showing */
+  passes?(candidate: MemoryCandidate, context: MemoryContext): boolean | Promise<boolean>;
 };

@@ -51,7 +51,6 @@ export const buildPhotos = (rows: AssetRow[], faces: PersonRow[]): MemoryPhoto[]
       assetIds: members.map(({ id }) => id),
       takenAt: shown.localDateTime,
       day: shown.localDateTime.toISOString().slice(0, 10),
-      uploadedAt: shown.createdAt,
       isVideo: shown.type === AssetType.Video,
       isCamera,
       isFavorite,

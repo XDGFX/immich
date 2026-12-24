@@ -110,6 +110,9 @@ const momentsOf = (ordered: MemoryPhoto[]) => {
   return moments;
 };
 
+/** How many quarter-hour moments photos, oldest first, fall into. */
+export const countMoments = (ordered: MemoryPhoto[]) => new Set(momentsOf(ordered).values()).size;
+
 const cosineDistance = (a: number[], b: number[]) => {
   let dot = 0;
   let lengthA = 0;

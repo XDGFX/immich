@@ -1,18 +1,9 @@
 import { annual } from 'src/memories/kinds/annual.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
-import { memoryContext } from 'test/factories/memory-context.factory.js';
+import { memoryCards, memoryContext } from 'test/factories/memory-context.factory.js';
 import { memoryPhoto, memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
-const cards = async (day: string, photos: MemoryPhoto[]) => {
-  const context = memoryContext(day, photos);
-  const passing = [];
-  for (const candidate of await annual.generate(context)) {
-    if (await annual.passes(candidate, context)) {
-      passing.push(candidate);
-    }
-  }
-  return passing;
-};
+const cards = (day: string, photos: MemoryPhoto[]) => memoryCards(annual, memoryContext(day, photos));
 const at = (...times: string[]) => times.map((time) => memoryPhoto(time));
 
 describe('annual cards', () => {

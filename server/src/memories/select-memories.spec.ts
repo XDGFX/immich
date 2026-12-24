@@ -1,5 +1,11 @@
 import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
-import { MemoryLane, type MemoryCandidate, type MemoryKind } from 'src/memories/memory-kind.js';
+import {
+  MemoryLane,
+  type MemoryCandidate,
+  type MemoryKind,
+  type MemoryKindName,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
 import { selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import { memoryContext } from 'test/factories/memory-context.factory.js';
 import { memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
@@ -14,12 +20,12 @@ const candidate = (key: string, overrides: Partial<MemoryCandidate> = {}): Memor
   ...overrides,
 });
 
+/** `name` may be made up, as the selection knows none of the real ones */
 const kind = (name: string, candidates: MemoryCandidate[], overrides: Partial<MemoryKind> = {}): MemoryKind => ({
-  name,
+  name: name as MemoryKindName,
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: 180,
   generate: () => candidates,
-  passes: () => true,
   ...overrides,
 });
 
@@ -32,10 +38,23 @@ const select = (
   }: { day?: string; history?: MemoryHistory; active?: ActiveMemory[] } = {},
 ) => selectMemories({ context: memoryContext(day, []), kinds, history, active, onError: vi.fn() });
 
+/** a card made earlier, better than any candidate unless given a rank */
+const onShow = (photos: MemoryPhoto[], overrides: Partial<ActiveMemory> = {}): ActiveMemory => ({
+  id: 'active',
+  assetIds: photos.map(({ id }) => id),
+  isSaved: false,
+  rank: 0,
+  from: '2025-03-04',
+  to: '2025-03-04',
+  ...overrides,
+});
+
 const keys = (cards: Awaited<ReturnType<typeof select>>) => cards.map(({ candidate }) => candidate.key);
 
 const naming = (from: string, to: string) =>
-  kind('event', [candidate('event', { covers: [{ from, to }] })], { renames: ['day'] });
+  kind('event', [candidate('event', { covers: [{ from, to }] })], { renames: ['day_in'] });
+
+const trip = (from: string, to: string) => kind('trip', [candidate(`trip:${from}`, { covers: [{ from, to }] })]);
 
 const random = (keys: string[], overrides: Partial<MemoryKind> = {}) =>
   kind(
@@ -70,6 +89,28 @@ describe('selectMemories', () => {
 
     expect(await select(kinds, { day: '2025-06-29', history })).toHaveLength(0);
     expect(await select(kinds, { day: '2025-06-30', history })).toHaveLength(1);
+  });
+
+  describe('a card whose days have changed since it was shown', () => {
+    const history = {
+      'trip:2019-03-04': {
+        kind: 'trip',
+        shownOn: '2025-03-04',
+        covers: [{ from: '2019-03-04', to: '2019-03-06' }],
+      },
+    };
+
+    it('should count as a repeat, whatever its first day is now', async () => {
+      expect(await select([trip('2019-03-02', '2019-03-06')], { day: '2025-03-02', history })).toHaveLength(0);
+      expect(await select([trip('2019-03-05', '2019-03-06')], { day: '2025-03-05', history })).toHaveLength(0);
+    });
+
+    it('should not be confused with another that shares a day, another kind or another year', async () => {
+      expect(await select([trip('2019-03-06', '2019-03-09')], { day: '2025-03-06', history })).toHaveLength(1);
+      const other: MemoryKind = { ...trip('2019-03-03', '2019-03-06'), name: 'back_here' };
+      expect(await select([other], { day: '2025-03-03', history })).toHaveLength(1);
+      expect(await select([trip('2019-03-03', '2019-03-06')], { day: '2026-03-03', history })).toHaveLength(1);
+    });
   });
 
   describe('cards about a return to a place', () => {
@@ -125,29 +166,67 @@ describe('selectMemories', () => {
 
   it('should drop a card whose photos are already on show', async () => {
     const photos = memoryPhotos('2019-03-04', 4);
-    const active = [{ assetIds: photos.map(({ id }) => id) }];
 
-    expect(await select([kind('any', [candidate('card', { photos })])], { active })).toHaveLength(0);
+    expect(await select([kind('any', [candidate('card', { photos })])], { active: [onShow(photos)] })).toHaveLength(0);
+  });
+
+  it('should not lose a card to a smaller one with some of its photos', async () => {
+    const photos = memoryPhotos('2019-03-04', 8);
+    const birthday = onShow(photos.slice(0, 1), { rank: undefined });
+    const small = kind('small', [candidate('small', { photos: photos.slice(1, 3) })], { lane: MemoryLane.Birthday });
+    const trip = kind('trip', [candidate('trip', { photos })]);
+
+    expect(keys(await select([small, trip], { active: [birthday] }))).toEqual(['small', 'trip']);
+  });
+
+  describe('a better card about photos already on show', () => {
+    const photos = memoryPhotos('2019-03-04', 8);
+    const day = (overrides: Partial<ActiveMemory> = {}) => onShow(photos.slice(0, 5), { rank: 4.5, ...overrides });
+    const trip = kind('trip', [candidate('trip', { photos })]);
+    const replaced = async (active: ActiveMemory[], kinds = [trip]) => {
+      const cards = await select(kinds, { active });
+      return cards.map(({ candidate, replaces }) => [candidate.key, replaces]);
+    };
+
+    it('should take the place of the other', async () => {
+      expect(await replaced([day()])).toEqual([['trip', ['active']]]);
+    });
+
+    it('should also replace one that starts while it is on show, but not one that starts later', async () => {
+      expect(await replaced([day({ from: '2025-03-06', to: '2025-03-06' })])).toEqual([['trip', ['active']]]);
+      expect(await replaced([day({ from: '2025-03-07', to: '2025-03-07' })])).toEqual([['trip', []]]);
+    });
+
+    it('should not replace a saved one, a birthday or a better one', async () => {
+      expect(await replaced([day({ isSaved: true })])).toEqual([]);
+      expect(await replaced([day({ rank: undefined })])).toEqual([]);
+      expect(await replaced([day({ rank: 2 })])).toEqual([]);
+    });
+
+    it('should replace nothing when it is a recap or a random pick', async () => {
+      const recap = kind('recap', [candidate('recap', { photos })], { lane: MemoryLane.Recap });
+      const pick = random([], { generate: () => [candidate('pick', { photos })] });
+
+      expect(await replaced([day()], [recap])).toEqual([['recap', []]]);
+      expect(await replaced([day({ rank: 5.99 })], [pick])).toEqual([]);
+    });
   });
 
   it('should not lose a recap to a small card already on show', async () => {
     const photos = memoryPhotos('2019-03-04', 4);
-    const active = [{ assetIds: photos.slice(0, 2).map(({ id }) => id) }];
+    const active = [onShow(photos.slice(0, 2))];
     const recap = kind('recap', [candidate('recap', { photos })], { lane: MemoryLane.Recap });
 
     expect(keys(await select([recap], { active }))).toEqual(['recap']);
   });
 
-  it('should keep cards that share only a photo or two', async () => {
+  it('should keep cards that share less than half of their photos', async () => {
     const photos = memoryPhotos('2019-03-04', 8);
-    const active = [
-      { assetIds: photos.slice(0, 2).map(({ id }) => id) },
-      { assetIds: photos.slice(2, 3).map(({ id }) => id) },
-    ];
-    const other = { assetIds: [...photos.slice(0, 2), ...memoryPhotos('2020-03-04', 8)].map(({ id }) => id) };
+    const sharing = (count: number) => [onShow([...photos.slice(0, count), ...memoryPhotos('2020-03-04', 8)])];
+    const kinds = [kind('any', [candidate('card', { photos })])];
 
-    expect(await select([kind('any', [candidate('card', { photos })])], { active: [other] })).toHaveLength(1);
-    expect(await select([kind('any', [candidate('card', { photos })])], { active })).toHaveLength(0);
+    expect(await select(kinds, { active: sharing(3) })).toHaveLength(1);
+    expect(await select(kinds, { active: sharing(4) })).toHaveLength(0);
   });
 
   describe('covered days', () => {
@@ -289,7 +368,7 @@ describe('selectMemories', () => {
   });
 
   describe('when an album names days already shown', () => {
-    const shown = { kind: 'day', shownOn: '2025-03-04', covers: [{ from: '2019-03-04', to: '2019-03-04' }] };
+    const shown = { kind: 'day_in', shownOn: '2025-03-04', covers: [{ from: '2019-03-04', to: '2019-03-04' }] };
 
     it('should not make a second card, whichever started first', async () => {
       const history = { day: shown };

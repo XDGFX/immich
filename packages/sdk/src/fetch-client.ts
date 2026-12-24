@@ -3284,6 +3284,8 @@ export type SyncAckSetDto = {
     acks: string[];
 };
 export type SyncStreamDto = {
+    /** The client can read memories of type collection; they are left out unless it says so */
+    collectionMemories?: boolean;
     /** Reset sync state */
     reset?: boolean;
     /** Sync request types */

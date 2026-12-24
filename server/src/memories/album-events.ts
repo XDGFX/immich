@@ -1,13 +1,18 @@
 import { groupBy, sortBy, uniq, uniqBy } from 'lodash-es';
 import { readAlbumName, type AlbumName } from 'src/memories/album-names.js';
-import { claimedDays, daysBetween, occasionDay } from 'src/memories/days.js';
+import { claimedDays, daysBetween, occasionDay, yearOf } from 'src/memories/days.js';
 import type { MemoryAlbum, MemoryLibrary, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { perLibrary } from 'src/memories/per-library.js';
+import { countMoments } from 'src/memories/photo-picker.js';
+import { stillsOf } from 'src/memories/stills.js';
 
 /** share of an album's photos that must be in the burst */
 const MIN_SHARE = 0.8;
 const MAX_DAYS = 5;
 /** counted by the minute, so that one press of the shutter isn't an event */
-const MIN_STILLS = 5;
+const MIN_STILLS = 10;
+/** quarter-hours with a photo in them, so that a batch taken at a desk isn't one either */
+const MIN_MOMENTS = 4;
 
 /** One time an event was held, as photographed and named by the user. */
 export type Edition = AlbumName & {
@@ -20,8 +25,11 @@ export type Edition = AlbumName & {
 
 const MINUTE_MS = 60 * 1000;
 
-const countStills = (photos: MemoryPhoto[]) =>
-  uniq(photos.filter(({ isVideo }) => !isVideo).map(({ takenAt }) => Math.floor(takenAt.getTime() / MINUTE_MS))).length;
+const isOccasion = (photos: MemoryPhoto[]) => {
+  const stills = stillsOf(photos).filter(({ isCamera }) => isCamera);
+  const minutes = uniq(stills.map(({ takenAt }) => Math.floor(takenAt.getTime() / MINUTE_MS)));
+  return minutes.length >= MIN_STILLS && countMoments(stills) >= MIN_MOMENTS;
+};
 
 /** The most photos on days in a row, if that is most of the album and only a few days. */
 const findBurst = (photos: MemoryPhoto[]) => {
@@ -42,7 +50,7 @@ const findBurst = (photos: MemoryPhoto[]) => {
     burst &&
     burst.photos.length >= MIN_SHARE * photos.length &&
     daysBetween(burst.from, burst.to) < MAX_DAYS &&
-    countStills(burst.photos) >= MIN_STILLS
+    isOccasion(burst.photos)
   ) {
     return burst;
   }
@@ -55,7 +63,7 @@ const readEdition = (library: MemoryLibrary, album: MemoryAlbum): Edition | unde
   }
 
   const { from, photos } = burst;
-  const years = uniq([from, ...photos.map(({ day }) => day)].map((day) => Number(day.slice(0, 4))));
+  const years = uniq([from, ...photos.map(({ day }) => day)].map((day) => yearOf(day)));
   const places = uniq(photos.flatMap(({ city, state, country }) => [city, state, country])).filter((name) => !!name);
   const name = readAlbumName(album.name, years, places as string[]);
   return name && { ...name, from, photos, days: claimedDays(library, photos) };
@@ -96,19 +104,12 @@ type AlbumEvents = {
   days: Set<string>;
 };
 
-const eventsPerLibrary = new WeakMap<MemoryLibrary, AlbumEvents>();
-
 /** The events the user named by making an album of them. */
-export const findAlbumEvents = (library: MemoryLibrary) => {
-  let events = eventsPerLibrary.get(library);
-  if (!events) {
-    const editions = sortBy(findEditions(library), ({ from }) => from);
-    events = {
-      series: Object.values(groupBy(editions, ({ key }) => key)),
-      editions,
-      days: new Set(editions.flatMap(({ days }) => days)),
-    };
-    eventsPerLibrary.set(library, events);
-  }
-  return events;
-};
+export const findAlbumEvents = perLibrary((library): AlbumEvents => {
+  const editions = sortBy(findEditions(library), ({ from }) => from);
+  return {
+    series: Object.values(groupBy(editions, ({ key }) => key)),
+    editions,
+    days: new Set(editions.flatMap(({ days }) => days)),
+  };
+});

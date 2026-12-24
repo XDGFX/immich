@@ -1,11 +1,19 @@
 import { groupBy, sortBy, uniqBy } from 'lodash-es';
 import { findAlbumEvents } from 'src/memories/album-events.js';
 import { anniversaryRank, isAnniversary } from 'src/memories/anniversary.js';
-import { claimedDays, occasionDay, toRanges } from 'src/memories/days.js';
-import { distanceKm, locationOf, type Point } from 'src/memories/familiar-places.js';
+import { claimedDays, dateOf, occasionDay, toRanges } from 'src/memories/days.js';
+import { cellOf, distanceKm, locationOf } from 'src/memories/familiar-places.js';
 import { findTrips } from 'src/memories/kinds/trip.js';
-import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import {
+  MemoryLane,
+  YEARLY_REPEAT_DAYS,
+  type MemoryKind,
+  type MemoryLibrary,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
+import { perLibrary } from 'src/memories/per-library.js';
 import { formatDay, mainPlace } from 'src/memories/titles.js';
+import { withUnlocated } from 'src/memories/unlocated.js';
 
 const SHOW_DAYS = 3;
 const MIN_PHOTOS = 30;
@@ -16,14 +24,11 @@ const CELLS_PER_DEGREE = 50;
 
 type Burst = { day: string; photos: MemoryPhoto[] };
 
-const cellOf = ({ latitude, longitude }: Point) =>
-  `${Math.floor(latitude * CELLS_PER_DEGREE)}:${Math.floor(longitude * CELLS_PER_DEGREE)}`;
-
 /** The spot within reach of the most photos, tried from one photo in each cell. */
 const findSpot = (photos: MemoryPhoto[]) => {
   const spots = uniqBy(
     photos.map((photo) => locationOf(photo)!),
-    (point) => cellOf(point),
+    (point) => cellOf(point, CELLS_PER_DEGREE).key,
   ).map((point) => ({
     point,
     photos: photos.filter((photo) => distanceKm(point, locationOf(photo)!) <= PLACE_KM),
@@ -33,11 +38,13 @@ const findSpot = (photos: MemoryPhoto[]) => {
 
 const findBursts = (library: MemoryLibrary): Burst[] => {
   const located = library.photos.filter((photo) => locationOf(photo));
-  const seen = uniqBy(located, (photo) => `${occasionDay(photo)}:${cellOf(locationOf(photo)!)}`).map((photo) => ({
+  const seen = uniqBy(
+    located,
+    (photo) => `${occasionDay(photo)}:${cellOf(locationOf(photo)!, CELLS_PER_DEGREE).key}`,
+  ).map((photo) => ({
     day: occasionDay(photo),
     point: locationOf(photo)!,
   }));
-  const days = groupBy(library.photos, (photo) => occasionDay(photo));
 
   const bursts: Burst[] = [];
   for (const [day, photos] of Object.entries(groupBy(located, (photo) => occasionDay(photo)))) {
@@ -54,40 +61,25 @@ const findBursts = (library: MemoryLibrary): Burst[] => {
     if (daysSeen.size > MAX_DAYS_SEEN) {
       continue;
     }
-    const there = new Set(spot.photos);
-    const [first, last] = [spot.photos[0].takenAt, spot.photos.at(-1)!.takenAt];
-    bursts.push({
-      day,
-      photos: days[day].filter(
-        (photo) =>
-          there.has(photo) || (photo.isCamera && !locationOf(photo) && photo.takenAt >= first && photo.takenAt <= last),
-      ),
-    });
+    bursts.push({ day, photos: withUnlocated(spot.photos, library.photos) });
   }
   return bursts;
 };
-
-const burstsPerLibrary = new WeakMap<MemoryLibrary, Burst[]>();
 
 /** Days with many photos in a rare place that are neither part of a trip nor named by an album. */
-const findUnnamedBursts = (library: MemoryLibrary) => {
-  let bursts = burstsPerLibrary.get(library);
-  if (!bursts) {
-    const trips = new Set(findTrips(library).flat());
-    const named = findAlbumEvents(library).days;
-    bursts = findBursts(library).filter(
-      ({ photos }) =>
-        photos.every((photo) => !trips.has(photo)) && claimedDays(library, photos).every((day) => !named.has(day)),
-    );
-    burstsPerLibrary.set(library, bursts);
-  }
-  return bursts;
-};
+const findUnnamedBursts = perLibrary((library) => {
+  const trips = new Set(findTrips(library).flat());
+  const named = findAlbumEvents(library).days;
+  return findBursts(library).filter(
+    ({ photos }) =>
+      photos.every((photo) => !trips.has(photo)) && claimedDays(library, photos).every((day) => !named.has(day)),
+  );
+});
 
 export const dayIn: MemoryKind = {
   name: 'day_in',
   lane: MemoryLane.EventOrTrip,
-  repeatAfterDays: 300,
+  repeatAfterDays: YEARLY_REPEAT_DAYS,
 
   generate({ library, target }) {
     return findUnnamedBursts(library)
@@ -103,12 +95,10 @@ export const dayIn: MemoryKind = {
           subtitle: formatDay(day),
           photos,
           showDays: SHOW_DAYS,
-          memoryAt: new Date(`${day}T00:00:00.000Z`),
+          memoryAt: dateOf(day),
           covers: toRanges(claimedDays(library, photos)),
           rank: anniversaryRank(day, target, 0.7),
         };
       });
   },
-
-  passes: ({ photos }) => photos.some(({ isVideo }) => !isVideo),
 };

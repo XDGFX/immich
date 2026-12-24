@@ -736,6 +736,7 @@ where
   "memory"."updateId" < $1
   and "memory"."updateId" > $2
   and "ownerId" = $3
+  and "type" != 'collection'
 order by
   "memory"."updateId" asc
 
@@ -799,6 +800,7 @@ where
       "memory"
     where
       "ownerId" = $3
+      and "type" != 'collection'
   )
 order by
   "memory_asset"."updateId" asc

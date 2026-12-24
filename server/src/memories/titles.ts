@@ -23,7 +23,7 @@ const NUMBERS = [
 ];
 const WITH_ARTICLE = /^(United |Netherlands$|Philippines$|Bahamas$|Maldives$|Gambia$|Czech Republic$)/;
 
-type PlaceLevel = 'city' | 'state' | 'country';
+export type PlaceLevel = 'city' | 'state' | 'country';
 
 const parse = (day: string) => DateTime.fromISO(day, { zone: 'utc', locale: 'en-GB' });
 

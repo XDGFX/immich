@@ -4,6 +4,7 @@ import {
   type ExpressionBuilder,
   type Insertable,
   type Kysely,
+  type NotNull,
   type OrderByDirection,
   type Updateable,
 } from 'kysely';
@@ -12,7 +13,14 @@ import { DateTime } from 'luxon';
 import { InjectKysely } from 'nestjs-kysely';
 import { Chunked, ChunkedArray, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemorySearchDto } from 'src/dtos/memory.dto.js';
-import { AlbumUserRole, AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility } from 'src/enum.js';
+import {
+  AlbumUserRole,
+  AssetFileType,
+  AssetOrderWithRandom,
+  AssetType,
+  AssetVisibility,
+  MemoryType,
+} from 'src/enum.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
@@ -248,32 +256,71 @@ export class MemoryRepository implements IBulkAsset {
       .execute();
   }
 
-  /** Deletes the owner's unsaved memories in which every photo they could still see shows a hidden person. */
+  /** Takes the photos that show a hidden person out of the owner's unsaved cards. */
   @GenerateSql({ params: [DummyValue.UUID] })
-  deleteHidden(ownerId: string) {
+  removeHiddenAssets(ownerId: string) {
     return this.db
-      .deleteFrom('memory')
+      .deleteFrom('memory_asset')
+      .using(['memory', 'asset'])
+      .whereRef('memory.id', '=', 'memory_asset.memoriesId')
+      .whereRef('asset.id', '=', 'memory_asset.assetId')
       .where('memory.ownerId', '=', ownerId)
+      .where('memory.type', '=', sql.lit(MemoryType.Collection))
       .where('memory.isSaved', '=', false)
-      .where((eb) => eb.exists(timelinePhotos(eb).where((eb) => showsHiddenPerson(eb))))
-      .where((eb) => eb.not(eb.exists(timelinePhotos(eb).where((eb) => eb.not(showsHiddenPerson(eb))))))
+      .where((eb) => showsHiddenPerson(eb))
       .returning('memory.id')
       .execute();
   }
 
-  /** The assets of each memory on show on a day, given as midnight UTC. */
+  /** The owner's unsaved cards with a title that names a person. */
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.UUID] })
+  getNaming(ownerId: string, personGroupId: string) {
+    return this.db
+      .selectFrom('memory')
+      .select(['id', 'data'])
+      .where('ownerId', '=', ownerId)
+      .where('type', '=', sql.lit(MemoryType.Collection))
+      .where('isSaved', '=', false)
+      .where(sql<string>`data ->> 'personId'`, '=', personGroupId)
+      .execute();
+  }
+
+  /** Deletes those of the memories that have no photo left to show. */
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  deleteEmpty(ids: string[]) {
+    return this.db
+      .deleteFrom('memory')
+      .where('memory.id', '=', anyUuid(ids))
+      .where('memory.isSaved', '=', false)
+      .where((eb) => eb.not(eb.exists(timelinePhotos(eb))))
+      .returning('memory.id')
+      .execute();
+  }
+
+  /** Each memory on show on or after a day, given as midnight UTC, with its assets. */
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.DATE] })
   getActive(ownerId: string, day: Date) {
     return this.db
       .selectFrom('memory')
       .innerJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
-      .select('memory.id')
+      .select(['memory.id', 'memory.data', 'memory.isSaved', 'memory.showAt', 'memory.hideAt'])
       .select((eb) => eb.fn.agg<string[]>('array_agg', ['memory_asset.assetId']).as('assetIds'))
       .where('memory.ownerId', '=', ownerId)
       .where('memory.deletedAt', 'is', null)
-      .where('memory.showAt', '<=', day)
+      .where('memory.showAt', 'is not', null)
       .where('memory.hideAt', '>=', day)
       .groupBy('memory.id')
+      .$narrowType<{ showAt: NotNull; hideAt: NotNull }>()
+      .execute();
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  deleteUnsaved(ids: string[]) {
+    return this.db
+      .deleteFrom('memory')
+      .where('id', '=', anyUuid(ids))
+      .where('isSaved', '=', false)
+      .returning('id')
       .execute();
   }
 
