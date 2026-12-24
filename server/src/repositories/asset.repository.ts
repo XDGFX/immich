@@ -299,7 +299,6 @@ export class AssetRepository {
                 bitsPerSample: ref('bitsPerSample'),
                 rating: ref('rating'),
                 fps: ref('fps'),
-                software: ref('software'),
                 tags: ref('tags'),
                 lockedProperties:
                   lockedPropertiesBehavior === 'append'

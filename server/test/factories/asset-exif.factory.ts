@@ -41,7 +41,6 @@ export class AssetExifFactory {
       profileDescription: null,
       projectionType: null,
       rating: 4,
-      software: null,
       lockedProperties: [],
       state: 'Texas',
       tags: ['parent/child'],
