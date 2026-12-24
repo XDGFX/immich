@@ -1,7 +1,13 @@
 import { sortBy } from 'lodash-es';
 import { daysBetween } from 'src/memories/days.js';
 import type { MemoryHistory, MemoryHistoryEntry } from 'src/memories/history.js';
-import type { MemoryCandidate, MemoryContext, MemoryKind, MemoryPhoto } from 'src/memories/memory-kind.js';
+import {
+  MemoryLane,
+  type MemoryCandidate,
+  type MemoryContext,
+  type MemoryKind,
+  type MemoryPhoto,
+} from 'src/memories/memory-kind.js';
 import type { PickedPhotos } from 'src/memories/photo-picker.js';
 
 /** share of the smaller card's photos that makes two cards the same */
@@ -82,7 +88,9 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     if (kind.yieldsToCover && isCovered(candidate.photos, [...spokenFor, ...better], day)) {
       continue;
     }
-    if ([...active, ...selected.map(({ picked }) => picked)].some((other) => overlaps(picked.assetIds, other))) {
+    // made on its first day, a recap would otherwise lose to any small card made earlier with some of its photos
+    const others = kind.lane === MemoryLane.Recap ? [] : active;
+    if ([...others, ...selected.map(({ picked }) => picked)].some((other) => overlaps(picked.assetIds, other))) {
       continue;
     }
     selected.push(card);
