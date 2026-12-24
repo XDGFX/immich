@@ -1,7 +1,8 @@
+import { MEMORY_MODEL } from 'src/memories/clip-model.js';
 import { theme } from 'src/memories/kinds/theme.js';
 import type { MemoryContext, MemoryPhoto } from 'src/memories/memory-kind.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
-import { THEME_MODEL, themes } from 'src/memories/themes.js';
+import { themes } from 'src/memories/themes.js';
 import { memoryCards, memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
 import { memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
@@ -20,7 +21,7 @@ const setup = (photos: MemoryPhoto[], matches: { id: string }[], overrides: Part
     Promise.resolve(embedding === beach.prompt ? matches.map(({ id }) => ({ assetId: id })) : []),
   );
   const context = memoryContext('2025-03-04', photos, {
-    clipModel: THEME_MODEL,
+    clipModel: MEMORY_MODEL,
     repositories: { memory: { getThemeMatches }, machineLearning: { encodeText } } as never,
     ...overrides,
   });
@@ -78,7 +79,7 @@ describe('theme', () => {
     expect(await cards(setup(daily(3000), []).context)).toEqual([]);
   });
 
-  it.each([{ clipModel: undefined }, { clipModel: 'ViT-B-16-SigLIP2__webli' }])(
+  it.each([{ clipModel: undefined }, { clipModel: 'ViT-B-32__openai' }])(
     'should stay out of the way when the model is $clipModel',
     async ({ clipModel }) => {
       const photos = daily(3000);
@@ -90,11 +91,14 @@ describe('theme', () => {
     },
   );
 
-  it.each(['ViT-B-32::openai', 'immich-app/ViT-B-32__openai'])('should know the model as %s', async (clipModel) => {
-    const photos = daily(3000);
+  it.each(['ViT-B-16-SigLIP2::webli', 'immich-app/ViT-B-16-SigLIP2__webli'])(
+    'should know the model as %s',
+    async (clipModel) => {
+      const photos = daily(3000);
 
-    expect(await cards(setup(photos, photos.slice(0, 20), { clipModel }).context)).toHaveLength(1);
-  });
+      expect(await cards(setup(photos, photos.slice(0, 20), { clipModel }).context)).toHaveLength(1);
+    },
+  );
 
   it('should look only at the closest photos, fewer of them in a small library', async () => {
     expect(await limitFor(daily(1000))).toBeUndefined();

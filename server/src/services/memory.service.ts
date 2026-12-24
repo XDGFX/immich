@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { shuffle } from 'lodash-es';
+import { once, shuffle } from 'lodash-es';
 import { DateTime } from 'luxon';
 import { Memory } from 'src/database.js';
 import { OnJob } from 'src/decorators.js';
@@ -14,6 +14,7 @@ import {
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
 import { findAccountHolder } from 'src/memories/account-holder.js';
+import { isMemoryModel } from 'src/memories/clip-model.js';
 import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import { historyEntry, pruneHistory } from 'src/memories/history.js';
@@ -21,6 +22,7 @@ import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
 import { buildAlbums, buildPhotos } from 'src/memories/library.js';
 import { MemoryLane, type MemoryContext, type MemoryKind } from 'src/memories/memory-kind.js';
+import { loadPaperworkCheck, type PaperworkCheck } from 'src/memories/paperwork.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { findRenames } from 'src/memories/rename-memories.js';
 import { selectMemories } from 'src/memories/select-memories.js';
@@ -87,13 +89,13 @@ export class MemoryService extends BaseService {
 
   /** Adds the cards due on each day; safe to repeat. The caller holds the `MemoryCreation` lock. */
   private async createCollections(ownerIds: string[], targets: DateTime<true>[], kinds: MemoryKind[]) {
+    const { machineLearning } = await this.getConfig({ withCache: false });
+    const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
+    const loadPaperwork = once(() => this.loadPaperworkCheck(clipModel));
     const picker = newPhotoPicker(async (assetIds) => {
       const rows = await this.memoryRepository.getEmbeddings(assetIds);
       return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
-    });
-
-    const { machineLearning } = await this.getConfig({ withCache: false });
-    const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
+    }, loadPaperwork);
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
@@ -134,6 +136,15 @@ export class MemoryService extends BaseService {
         this.logger.error(`Failed to create memory cards for user ${ownerId}: ${error}`);
       }
     }
+  }
+
+  private async loadPaperworkCheck(modelName?: string): Promise<PaperworkCheck> {
+    if (!modelName || !isMemoryModel(modelName)) {
+      return () => false;
+    }
+    return loadPaperworkCheck((text) => this.machineLearningRepository.encodeText(text, { modelName }), {
+      onFailure: (error) => this.logger.warn(`Paperwork may show in memory cards, as its check failed: ${error}`),
+    });
   }
 
   private async createCollectionsFor(context: MemoryContext, kinds: MemoryKind[]) {

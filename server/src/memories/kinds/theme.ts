@@ -1,3 +1,4 @@
+import { isMemoryModel } from 'src/memories/clip-model.js';
 import { daysOf } from 'src/memories/days.js';
 import {
   MemoryLane,
@@ -8,8 +9,7 @@ import {
 } from 'src/memories/memory-kind.js';
 import { perLibrary } from 'src/memories/per-library.js';
 import { stillsOf } from 'src/memories/stills.js';
-import { THEME_MODEL, themes } from 'src/memories/themes.js';
-import { cleanModelName } from 'src/utils/misc.js';
+import { themes } from 'src/memories/themes.js';
 
 const MIN_DAYS = 15;
 /** the margins were checked only on a theme's closest photos, and let anything through further down */
@@ -54,7 +54,7 @@ export const theme: MemoryKind = {
   minPhotos: MIN_DAYS,
 
   generate(context) {
-    if (!context.clipModel || cleanModelName(context.clipModel) !== THEME_MODEL) {
+    if (!context.clipModel || !isMemoryModel(context.clipModel)) {
       return [];
     }
     return findCards(context.library, context, context.clipModel);

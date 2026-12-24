@@ -30,7 +30,27 @@ the 30 of "A day in …" and the 100 of a person, are signs that something matte
 **The cover** is the best photo on the card (`memories/cover.ts`): a favourite, then a high rating, then a named person with a
 large face. A black or blown-out photo is used only when there is nothing else, even if it is a favourite. A dark one, or one
 with a shutter slower than a tenth of a second, loses some of its worth. Contrast and colour decide between photos with nothing else to choose by. Brightness,
-contrast and colour come from the stored thumbhash. Nothing stored tells a receipt or a label from a good photo.
+contrast and colour come from the stored thumbhash.
+
+**Paperwork is left out** (`memories/paperwork.ts`): receipts, labels, screenshots, documents and the like are dropped before
+the photos for a card are chosen, so they can't be the cover either. A still is paperwork when it is closer to one of four
+paper texts, such as "a page of printed text", than to all of fifteen picture texts by a margin of 0.015. Favourites, videos and photos with
+no embedding yet always stay. The margin was set on half of 2,016 photos labelled by eye and checked on the other half:
+
+| Held-back photos | Left out |
+|---|---|
+| Clear paperwork | 106 of 120 (88%) |
+| Borderline, such as a sign or a whiteboard | 53 of 137 (39%) |
+| Good photos | 2 of 678 (0.3%) |
+
+Most of that paperwork was found by searching for paperwork, so expect to catch less in practice: in a random 1,500 photos, 16
+were clear paperwork and 12 of those were caught. The good photos lost were close-ups with print on them.
+The 19 texts are encoded once per run, one after another, and only once a card is due. If that fails or takes over a minute, the job
+logs a warning and makes the cards with nothing left out. A model other than `MEMORY_MODEL` leaves nothing out either.
+
+**Photos that look the same** are compared by cosine distance between embeddings: under 0.12 within an hour, or under 0.05 at any
+time, only one is shown. Both were measured again on real pairs with `ViT-B-16-SigLIP2__webli` and kept. Within an hour, over 355
+pairs, 0.12 catches 85% of the pairs that show the same view and drops 4% of the clearly different ones; 0.14 catches 92% but drops 9%. Further apart, 9 of 42 pairs under 0.05 were clearly different; 0.04 did little better (5 of 28).
 
 **Photos already on show.** A card is dropped when another on show at the same time has at least half of its photos. The
 share is of its own photos, so a one-photo birthday never cancels a trip. If the later card ranks better and could show
@@ -222,7 +242,7 @@ new server starts one card. Missed nights are not made up for: one card starts, 
 (`randomUntil`). So running the job again adds none, and a card the user deletes is not replaced early. The draw is
 shuffled by user and day, the same on every run. A card comes back at least six months after it went away.
 
-**Cost.** Counting the cards means loading them all: for themes, 111 texts to encode and 26 exact searches, about 64 ms
+**Cost.** Counting the cards means loading them all: for themes, 60 texts to encode and 25 exact searches, about 64 ms
 each with 47,000 photos, plus the embeddings of the matches. So each draw also works out when the next is worth making, at
 most seven days on, and keeps it in `system_metadata` under `memories-next-draw`. Until then the nightly job asks no random
 kind for anything. That makes about one such load a week for each user, or one for each new card when they come faster. If a
@@ -262,8 +282,21 @@ the theme's margin. "Closest" means the nearest 200, or the nearest 1% in a libr
 Near-duplicates go next, and a theme with photos from fewer than 15 days has no card. Videos are left out, as
 the margins were not checked on them.
 
-**The list belongs to one CLIP model, `ViT-B-32__openai`.** The margins were tuned by eye on the same photos they
-were tested on, so expect results to be somewhat worse on others. Another model scores photos differently and
-needs the prompts, confusers and margins chosen again. Until `themes.ts` is redone and `THEME_MODEL` changed, a
-server on any other model makes no theme cards. It makes none either when smart search is off, photos have no
-embeddings yet, or machine learning can't be reached. Other cards carry on as normal.
+**The list belongs to one CLIP model, `ViT-B-16-SigLIP2__webli`** (`MEMORY_MODEL` in `memories/clip-model.ts`). Another model scores
+photos differently and needs the prompts, confusers, margins and the distances above chosen again. A server on any
+other model makes no theme cards. It makes none either when smart search is off, photos have no embeddings yet, or
+machine learning can't be reached. Other cards carry on as normal.
+
+**How they were chosen.** About 3,500 matches in one library were labelled right, so-so or wrong by eye. Half of the days, picked by a
+hash of the date, were used to choose the settings and the other half only to check them, counting each
+quarter-hour once. On the half held back, 79% of 492 moments were right, 19% so-so and 2% wrong. The weakest are Skiing, Aircraft and
+Misty mornings, with one or two wrong in 18, 8 and 6 moments: too few to say much. Night skies, Cats, Boats, Trains, Hikes and City lights had one wrong each.
+
+- **Autumn leaves** was approved but is not in the list. 6 of its 13 held-back moments were wrong, and stricter margins left too few days.
+- **Window seat** finds only good photos, but on 9 days so far in that library, so it makes no card until there are 15.
+
+**The model's files matter too.** Machine learning can load different exports of one model (`MACHINE_LEARNING_MODEL_REVISION`: `main` or
+`v2`), and the server can't tell which: neither the model name nor any response from machine learning says. With `ViT-B-32__openai` the other
+files changed what some themes found. With `ViT-B-16-SigLIP2__webli` the two differ by under 0.00002 in distance, so either will do. After any change of
+files, for this model or another, re-index smart search and look at the themes again: photos embedded with one set
+of files are otherwise compared with texts from the other.

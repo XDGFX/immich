@@ -8,6 +8,13 @@ const picker = (embeddings: Record<string, number[]> = {}) =>
   );
 const ids = (photos: MemoryPhoto[]) => photos.map(({ id }) => id);
 
+/** picks where some of the photos look like paperwork */
+const pickWithout = (photos: MemoryPhoto[], paperwork: MemoryPhoto[]) =>
+  newPhotoPicker(
+    () => Promise.resolve(new Map(paperwork.map(({ id }) => [id, [1, 0]]))),
+    () => Promise.resolve(([value]) => value === 1),
+  ).pick(photos);
+
 describe('photo picker', () => {
   it('should return photos in chronological order, whatever order they arrive in', async () => {
     const photos = memoryPhotos('2019-03-04', 5);
@@ -116,6 +123,29 @@ describe('photo picker', () => {
     const picked = await picker().pick([...busy, ...quiet], { atMost: [{ count: 2, groupBy: ({ day }) => day }] });
 
     expect(picked!.photos.map(({ day }) => day)).toEqual(['2019-03-04', '2019-03-04', '2019-03-05', '2019-03-05']);
+  });
+
+  describe('paperwork', () => {
+    it('should leave it out', async () => {
+      const photos = memoryPhotos('2019-03-04', 6, {}, { minutes: 20 });
+
+      const card = await pickWithout(photos, [photos[2]]);
+
+      expect(card!.assetIds).toEqual(ids(photos.filter((photo) => photo !== photos[2])));
+    });
+
+    it('should keep a favourite, whatever it looks like', async () => {
+      const photos = memoryPhotos('2019-03-04', 6, {}, { minutes: 20 });
+      photos[2].isFavorite = true;
+
+      expect((await pickWithout(photos, [photos[2]]))!.assetIds).toEqual(ids(photos));
+    });
+
+    it('should make nothing of a day with only paperwork', async () => {
+      const photos = memoryPhotos('2019-03-04', 6, {}, { minutes: 20 });
+
+      expect(await pickWithout(photos, photos)).toBeUndefined();
+    });
   });
 
   describe('moments', () => {

@@ -1,6 +1,8 @@
 import { groupBy, sortBy } from 'lodash-es';
 import { chooseCover } from 'src/memories/cover.js';
+import { cosineSimilarity } from 'src/memories/embeddings.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
+import type { PaperworkCheck } from 'src/memories/paperwork.js';
 import { bestOf, quality } from 'src/memories/quality.js';
 import { stillsOf } from 'src/memories/stills.js';
 
@@ -10,7 +12,7 @@ const BURST_MS = 10 * 1000;
 /** without an embedding to compare, photos this close together count as the same */
 const UNSEEN_DUPLICATE_MS = 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
-/** cosine distances, chosen by eye on ViT-B-32__openai; a change of model needs new ones */
+/** cosine distances, measured on `MEMORY_MODEL`; a change of model needs new ones */
 const SAME_VIEW_DISTANCE = 0.12;
 const SAME_PICTURE_DISTANCE = 0.05;
 const PHOTOS_PER_VIDEO = 4;
@@ -43,7 +45,10 @@ export type PhotoPicker = {
 
 type Embeddings = Map<string, number[]>;
 
-export const newPhotoPicker = (loadEmbeddings: (assetIds: string[]) => Promise<Embeddings>): PhotoPicker => ({
+export const newPhotoPicker = (
+  loadEmbeddings: (assetIds: string[]) => Promise<Embeddings>,
+  loadPaperworkCheck: () => Promise<PaperworkCheck> = () => Promise.resolve(() => false),
+): PhotoPicker => ({
   async pick(photos, options = {}) {
     const limit = options.limit ?? DEFAULT_LIMIT;
     const ordered = sortBy(photos, ({ takenAt }) => takenAt.getTime());
@@ -54,7 +59,12 @@ export const newPhotoPicker = (loadEmbeddings: (assetIds: string[]) => Promise<E
     };
     const shortlist = choose(ordered, shortlistOptions, new Map());
     const embeddings = await loadEmbeddings(shortlist.map(({ id }) => id));
-    const picked = trimVideos(choose(shortlist, { ...options, limit }, embeddings), options);
+    const isPaperwork = embeddings.size > 0 ? await loadPaperworkCheck() : () => false;
+    const worthShowing = shortlist.filter(({ id, isVideo, isFavorite }) => {
+      const embedding = embeddings.get(id);
+      return isVideo || isFavorite || !embedding || !isPaperwork(embedding);
+    });
+    const picked = trimVideos(choose(worthShowing, { ...options, limit }, embeddings), options);
 
     const cover = chooseCover(picked, options.prefer);
     if (!cover) {
@@ -122,18 +132,6 @@ export const countShowable = (photos: MemoryPhoto[]) => {
   return stills + Math.min(videos, Math.floor(stills / PHOTOS_PER_VIDEO));
 };
 
-const cosineDistance = (a: number[], b: number[]) => {
-  let dot = 0;
-  let lengthA = 0;
-  let lengthB = 0;
-  for (const [index, value] of a.entries()) {
-    dot += value * b[index];
-    lengthA += value * value;
-    lengthB += b[index] * b[index];
-  }
-  return 1 - dot / Math.sqrt(lengthA * lengthB);
-};
-
 const isNearDuplicate = (a: MemoryPhoto, b: MemoryPhoto, embeddings: Embeddings) => {
   if (a.duplicateId && a.duplicateId === b.duplicateId) {
     return true;
@@ -149,7 +147,7 @@ const isNearDuplicate = (a: MemoryPhoto, b: MemoryPhoto, embeddings: Embeddings)
     return apart <= UNSEEN_DUPLICATE_MS;
   }
 
-  return cosineDistance(viewA, viewB) < (apart <= HOUR_MS ? SAME_VIEW_DISTANCE : SAME_PICTURE_DISTANCE);
+  return 1 - cosineSimilarity(viewA, viewB) < (apart <= HOUR_MS ? SAME_VIEW_DISTANCE : SAME_PICTURE_DISTANCE);
 };
 
 /** Splits the groups into `count` even runs and takes the best photo of each. */
