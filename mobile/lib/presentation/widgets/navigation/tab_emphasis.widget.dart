@@ -14,13 +14,12 @@ Rect emphasisRectAt(List<Rect> slots, double position) {
 
 /// Marks the selected one of the slots its child lays out, with a soft fill and a fine edge drawn behind the child
 ///
-/// The mark glides from slot to slot. With nothing selected it fades out where it is, and it fades back in on
-/// whichever slot is selected next.
+/// The mark glides from slot to slot.
 class TabEmphasis extends StatefulWidget {
   final int slotCount;
 
-  /// The slot marked, or null for none.
-  final int? selected;
+  /// The slot marked.
+  final int selected;
 
   /// Builds the child, which gives each slot's key to the widget the mark should cover.
   final Widget Function(List<GlobalKey> slotKeys) builder;
@@ -31,17 +30,15 @@ class TabEmphasis extends StatefulWidget {
   State<TabEmphasis> createState() => _TabEmphasisState();
 }
 
-class _TabEmphasisState extends State<TabEmphasis> with TickerProviderStateMixin {
+class _TabEmphasisState extends State<TabEmphasis> with SingleTickerProviderStateMixin {
   late List<GlobalKey> _slotKeys;
   late final AnimationController _position;
-  late final AnimationController _presence;
 
   @override
   void initState() {
     super.initState();
     _slotKeys = List.generate(widget.slotCount, (_) => GlobalKey());
-    _position = AnimationController.unbounded(vsync: this, value: (widget.selected ?? 0).toDouble());
-    _presence = AnimationController(vsync: this, value: widget.selected == null ? 0 : 1);
+    _position = AnimationController.unbounded(vsync: this, value: widget.selected.toDouble());
   }
 
   @override
@@ -51,27 +48,16 @@ class _TabEmphasisState extends State<TabEmphasis> with TickerProviderStateMixin
       _slotKeys = List.generate(widget.slotCount, (_) => GlobalKey());
     }
 
-    final selected = widget.selected;
-    if (selected == oldWidget.selected) {
-      return;
+    if (widget.selected != oldWidget.selected) {
+      unawaited(
+        _position.animateTo(widget.selected.toDouble(), duration: kEmphasisGlideDuration, curve: kEmphasisGlideCurve),
+      );
     }
-    if (selected == null) {
-      unawaited(_presence.animateTo(0, duration: kEmphasisGlideDuration, curve: kEmphasisGlideCurve));
-      return;
-    }
-
-    if (_presence.value == 0) {
-      _position.value = selected.toDouble();
-    } else {
-      unawaited(_position.animateTo(selected.toDouble(), duration: kEmphasisGlideDuration, curve: kEmphasisGlideCurve));
-    }
-    unawaited(_presence.animateTo(1, duration: kEmphasisGlideDuration, curve: kEmphasisGlideCurve));
   }
 
   @override
   void dispose() {
     _position.dispose();
-    _presence.dispose();
     super.dispose();
   }
 
@@ -84,7 +70,6 @@ class _TabEmphasisState extends State<TabEmphasis> with TickerProviderStateMixin
         owner: context,
         slotKeys: _slotKeys,
         position: _position,
-        presence: _presence,
         accent: colorScheme.primary,
         neutral: colorScheme.onSurface,
       ),
@@ -98,7 +83,6 @@ class _EmphasisPainter extends CustomPainter {
   final BuildContext owner;
   final List<GlobalKey> slotKeys;
   final Animation<double> position;
-  final Animation<double> presence;
   final Color accent;
   final Color neutral;
 
@@ -106,16 +90,14 @@ class _EmphasisPainter extends CustomPainter {
     required this.owner,
     required this.slotKeys,
     required this.position,
-    required this.presence,
     required this.accent,
     required this.neutral,
-  }) : super(repaint: Listenable.merge([position, presence]));
+  }) : super(repaint: position);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final opacity = presence.value;
     final slots = _slots();
-    if (opacity == 0 || slots == null || slots.isEmpty) {
+    if (slots == null || slots.isEmpty) {
       return;
     }
 
@@ -124,15 +106,15 @@ class _EmphasisPainter extends CustomPainter {
     paintGradientFill(
       canvas,
       shape,
-      start: accent.withValues(alpha: kEmphasisFillOpacityStart * opacity),
-      end: accent.withValues(alpha: kEmphasisFillOpacityEnd * opacity),
+      start: accent.withValues(alpha: kEmphasisFillOpacityStart),
+      end: accent.withValues(alpha: kEmphasisFillOpacityEnd),
     );
     paintGradientEdge(
       canvas,
       shape,
       width: kEmphasisEdgeWidth,
-      start: accent.withValues(alpha: kEmphasisEdgeOpacityStart * opacity),
-      end: neutral.withValues(alpha: kEmphasisEdgeOpacityEnd * opacity),
+      start: accent.withValues(alpha: kEmphasisEdgeOpacityStart),
+      end: neutral.withValues(alpha: kEmphasisEdgeOpacityEnd),
     );
   }
 

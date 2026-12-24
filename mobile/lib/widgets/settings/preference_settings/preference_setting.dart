@@ -15,6 +15,7 @@ class PreferenceSetting extends StatelessWidget {
       HapticSetting(),
       ShareSetting(),
       PersonalSettingGroup(.lockedFolder, title: 'Locked folder', icon: Icons.lock_outline_rounded),
+      PersonalSettingGroup(.people, title: 'People', icon: Icons.people_outline_rounded),
     ];
 
     return const SettingsSubPageScaffold(settings: preferenceSettings, showDivider: true);

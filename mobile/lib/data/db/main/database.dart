@@ -166,7 +166,7 @@ class Drift extends $Drift {
   }
 
   @override
-  int get schemaVersion => 40;
+  int get schemaVersion => 41;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -404,6 +404,9 @@ class Drift extends $Drift {
                 await m.create(v40.darkroomMemberEntity);
                 await m.create(v40.darkroomSentEntity);
                 await m.create(v40.idxDarkroomMemberKey);
+              },
+              from40To41: (m, v41) async {
+                await m.addColumn(v41.remoteAssetEntity, v41.remoteAssetEntity.software);
               },
             ),
           );

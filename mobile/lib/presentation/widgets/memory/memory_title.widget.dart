@@ -12,8 +12,9 @@ String getMemoryTitle(Translations t, Memory memory, {RemoteAsset? asset, bool p
       MemoryTypeEnum.onThisDay =>
         preferDate
             ? DateFormat.yMMMMd(resolvedDateTimeLocale()).format(memory.memoryAt)
-            : t.years_ago(years: DateTime.now().year - memory.data.year),
+            : t.years_ago(years: DateTime.now().year - (memory.data.year ?? memory.memoryAt.year)),
       MemoryTypeEnum.birthday => _getBirthdayTitle(t, memory.data, asset),
+      MemoryTypeEnum.collection => memory.data.title ?? t.unknown,
     };
 
 String _getBirthdayTitle(Translations t, MemoryData data, RemoteAsset? asset) {
@@ -22,7 +23,8 @@ String _getBirthdayTitle(Translations t, MemoryData data, RemoteAsset? asset) {
     return t.unknown;
   }
 
-  final age = asset?.let((asset) => asset.createdAt.toLocal().year - data.year);
+  final birthYear = data.year;
+  final age = birthYear == null ? null : asset?.let((asset) => asset.createdAt.toLocal().year - birthYear);
   if (age == null || age < 1) {
     return t.birthday_memory_title(name: name);
   }
@@ -42,7 +44,8 @@ class MemoryTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = getMemoryTitle(context.t, memory, preferDate: preferDate);
-    if (memory.type != MemoryTypeEnum.birthday) {
+    final subtitle = memory.data.subtitle;
+    if (memory.type == MemoryTypeEnum.onThisDay) {
       return Text(title, style: style);
     }
 
@@ -50,9 +53,18 @@ class MemoryTitle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.cake_rounded, color: style?.color, size: 20),
-        const SizedBox(height: 4),
+        if (memory.type == MemoryTypeEnum.birthday) ...[
+          Icon(Icons.cake_rounded, color: style?.color, size: 20),
+          const SizedBox(height: 4),
+        ],
         Text(title, style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (subtitle != null)
+          Text(
+            subtitle,
+            style: style?.copyWith(fontSize: (style?.fontSize ?? 15) * 0.8, fontWeight: FontWeight.w400),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
       ],
     );
   }

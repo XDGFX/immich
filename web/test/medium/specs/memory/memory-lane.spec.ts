@@ -63,6 +63,28 @@ test.describe('memory lane', () => {
     await expect(app.memories.card().first()).toHaveAttribute('href', new RegExp(birthday.id));
   });
 
+  test('shows the title, subtitle and cover the server chose', async ({ page, data, app }) => {
+    const [first, cover] = [factory.asset(), factory.asset()];
+    data.addAssets([first, cover]);
+    data.addMemories(
+      factory.memory({
+        type: MemoryType.Collection,
+        data: { kind: 'trip', title: 'Six days in Porto', subtitle: 'June 2019', rank: 2.2, coverAssetId: cover.id },
+        assets: [first, cover],
+      }),
+    );
+
+    await page.goto(Route.photos());
+
+    const card = app.memories.card().first();
+    await expect(card).toContainText('Six days in Porto');
+    await expect(card).toContainText('June 2019');
+    await expect(card.locator('img')).toHaveAttribute('src', new RegExp(cover.id));
+    await card.click();
+    await expect(app.memory.root).toContainText('Six days in Porto');
+    await expect(app.memory.root).toContainText('June 2019');
+  });
+
   test('closes a memory opened from the lane', async ({ page, data, app }) => {
     const asset = factory.asset();
     data.addAssets(asset);

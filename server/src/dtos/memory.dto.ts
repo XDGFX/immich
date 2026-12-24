@@ -9,9 +9,18 @@ import { isoDateToDate, isoDatetimeToDate, nonEmptyPartial, stringToBool } from 
 
 const MemoryDataSchema = z
   .object({
-    year: z.int().min(1000).max(9999).describe('Year of the memory'),
+    year: z.int().min(1000).max(9999).optional().describe('Year of the memory (on this day and birthday memories)'),
     personId: z.uuidv4().optional().describe('Person ID (birthday memories)'),
     personName: z.string().optional().describe('Name of the person when the memory was created (birthday memories)'),
+    kind: z.string().optional().describe('What the card is about (collection memories)'),
+    title: z.string().optional().describe('Title, written by the server (collection memories)'),
+    subtitle: z.string().optional().describe('Second line under the title (collection memories)'),
+    rank: z
+      .number()
+      .optional()
+      .describe('Position in the memory lane, lowest first (collection memories)')
+      .meta({ format: 'double' }),
+    coverAssetId: z.uuidv4().optional().describe('Asset to show on the card (collection memories)'),
   })
   .meta({ id: 'MemoryDataDto' });
 
@@ -40,16 +49,20 @@ const MemoryCreateBaseSchema = z.object({
     .meta(new HistoryBuilder().added('v2.6.0').stable('v2.6.0').getExtensions()),
 });
 
+const requiredData: Record<MemoryType, (keyof MemoryData)[]> = {
+  [MemoryType.OnThisDay]: ['year'],
+  [MemoryType.Birthday]: ['year', 'personId', 'personName'],
+  [MemoryType.Collection]: ['kind', 'title'],
+};
+
 const MemoryCreateSchema = MemoryCreateBaseSchema.superRefine((dto, ctx) => {
-  if (dto.type === MemoryType.Birthday) {
-    for (const key of ['personId', 'personName'] as const) {
-      if (dto.data[key] === undefined) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['data', key],
-          message: `Required for ${MemoryType.Birthday} memories`,
-        });
-      }
+  for (const key of requiredData[dto.type] ?? []) {
+    if (dto.data[key] === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['data', key],
+        message: `Required for ${dto.type} memories`,
+      });
     }
   }
 }).meta({ id: 'MemoryCreateDto' });

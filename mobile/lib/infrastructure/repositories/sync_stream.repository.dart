@@ -388,6 +388,11 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             RemoteAssetEntityCompanion(width: Value(width), height: Value(height)),
             where: (row) => row.id.equals(exif.assetId) & row.width.isNull() & row.height.isNull(),
           );
+          batch.update(
+            _db.remoteAssetEntity,
+            RemoteAssetEntityCompanion(software: Value(exif.software)),
+            where: (row) => row.id.equals(exif.assetId) & row.software.isNotExp(Variable(exif.software)),
+          );
         }
       });
     } catch (error, stack) {
@@ -989,6 +994,7 @@ extension on MemoryType {
   MemoryTypeEnum toMemoryType() => switch (this) {
     MemoryType.onThisDay => MemoryTypeEnum.onThisDay,
     MemoryType.birthday => MemoryTypeEnum.birthday,
+    MemoryType.collection => MemoryTypeEnum.collection,
   };
 }
 

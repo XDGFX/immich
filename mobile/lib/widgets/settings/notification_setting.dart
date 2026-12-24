@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/settings/personal_settings.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/permission.provider.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -62,6 +66,13 @@ class NotificationSetting extends HookConsumerWidget {
         ),
     ];
 
-    return SettingsSubPageScaffold(settings: notificationSettings);
+    ref.listen(
+      personalSettingProvider(.memoryNotifications),
+      (_, _) => unawaited(ref.read(memoryNotificationServiceProvider).plan()),
+    );
+
+    return SettingsSubPageScaffold(
+      settings: [...notificationSettings, if (CurrentPlatform.isAndroid) const PersonalSettingSwitches(.notifications)],
+    );
   }
 }

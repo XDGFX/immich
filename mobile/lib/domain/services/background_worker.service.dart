@@ -21,6 +21,7 @@ import 'package:immich_mobile/platform/background_worker_lock_api.g.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/cancel.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/export_time.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -61,6 +62,8 @@ class BackgroundWorkerFgService {
 }
 
 class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
+  static const _memoryNotificationsTimeout = Duration(seconds: 30);
+
   ProviderContainer? _ref;
   final DataController _dataController;
   final BackgroundWorkerBgHostApi _backgroundHostApi;
@@ -69,6 +72,8 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
   late LocalSyncService _localSyncService;
   late SyncStreamService _remoteSyncService;
   late HashService _hashService;
+
+  Future<void>? _memoryNotifications;
 
   bool _isCleanedUp = false;
 
@@ -221,6 +226,7 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
     } finally {
       sw.stop();
       _logger.info("$debugLabel completed in ${sw.elapsed.inSeconds}s");
+      await _memoryNotifications?.timeout(_memoryNotificationsTimeout, onTimeout: () {});
       await _cleanup();
     }
   }
@@ -353,6 +359,8 @@ class BackgroundWorkerBgService extends BackgroundWorkerFlutterApi {
     if (_isCleanedUp) {
       return isSuccess;
     }
+    // Runs beside the hashing and the backup. Cards from earlier syncs do, so a failed sync does not matter.
+    _memoryNotifications = _ref?.read(memoryNotificationServiceProvider).plan(catchUp: true);
 
     var hashFuture = _hashService.hashAssets();
     if (hashTimeout != null) {

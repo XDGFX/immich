@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -8,8 +9,11 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/server_info/server_disk_info.model.dart';
 import 'package:immich_mobile/pages/common/settings.page.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_phase_text.dart';
 import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
+import 'package:immich_mobile/providers/backup/backup.provider.dart';
+import 'package:immich_mobile/providers/backup/backup_phase.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_server.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/locale_provider.dart';
@@ -23,6 +27,20 @@ import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/immich_logo.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+void showImmichAppBarDialog(BuildContext context) {
+  // TODO: remove this when update Flutter version newer than 3.35.7
+  final isIpad = defaultTargetPlatform == TargetPlatform.iOS && !context.isMobile;
+
+  unawaited(
+    showDialog(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: !isIpad,
+      builder: (_) => const ImmichAppBarDialog(),
+    ),
+  );
+}
 
 class ImmichAppBarDialog extends HookConsumerWidget {
   const ImmichAppBarDialog({super.key});
@@ -90,6 +108,22 @@ class ImmichAppBarDialog extends HookConsumerWidget {
         Icons.settings_outlined,
         context.t.settings,
         () => context.pushRoute(const SettingsRoute()),
+      );
+    }
+
+    ListTile buildBackupButton() {
+      final phase = ref.watch(backupPhaseProvider);
+      final remainder = ref.watch(backupProvider.select((state) => state.remainderCount));
+      final hasRemainder = remainder > 0 && (phase == .uploading || phase == .waiting);
+
+      return buildActionButton(
+        Icons.backup_outlined,
+        context.t.backup,
+        () => context.pushRoute(const BackupRoute()),
+        trailing: Text(
+          hasRemainder ? '${phase.label(context)} · $remainder' : phase.label(context),
+          style: context.textTheme.bodySmall?.copyWith(color: phase == .failed ? context.colorScheme.error : null),
+        ),
       );
     }
 
@@ -311,7 +345,7 @@ class ImmichAppBarDialog extends HookConsumerWidget {
                     ],
                   ),
                 ),
-                if (isReadonlyModeEnabled) buildReadonlyMessage(),
+                if (isReadonlyModeEnabled) buildReadonlyMessage() else buildBackupButton(),
                 buildAppLogButton(),
                 buildFreeUpSpaceButton(),
                 buildSettingButton(),

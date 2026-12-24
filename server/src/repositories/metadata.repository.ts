@@ -69,6 +69,9 @@ interface ImmichTagOverrides {
     ModelName?: string;
   };
 
+  Software?: StringOrNumber;
+  CreatorTool?: StringOrNumber;
+
   AndroidMake?: string;
   AndroidModel?: string;
   DeviceManufacturer?: string;
@@ -95,6 +98,7 @@ export const IMMICH_TAGS = [
   'ContentIdentifier',
   'CreateDate',
   'CreationDate',
+  'CreatorTool',
   'DateTimeCreated',
   'DateTimeOriginal',
   'DateTimeUTC',
@@ -139,6 +143,7 @@ export const IMMICH_TAGS = [
   'RegionInfo',
   'Rotation',
   'SamsungModel',
+  'Software',
   'SonyDateTime2',
   'SourceImageCreateTime',
   'StandardOutputSensitivity',

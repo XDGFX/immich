@@ -17,7 +17,14 @@ struct MemoryConfigurationAppIntent: WidgetConfigurationIntent {
 // MARK: Provider
 
 struct ImmichMemoryProvider: AppIntentTimelineProvider {
-  func getYearDifferenceSubtitle(assetYear: Int) -> String {
+  func getSubtitle(for data: MemoryResult.MemoryData) -> String? {
+    if let title = data.title {
+      return title
+    }
+    guard let assetYear = data.year else {
+      return nil
+    }
+
     let currentYear = Calendar.current.component(.year, from: Date.now)
     // construct a "X years ago" subtitle
     let yearDifference = currentYear - assetYear
@@ -50,7 +57,7 @@ struct ImmichMemoryProvider: AppIntentTimelineProvider {
           api: api,
           asset: asset,
           dateOffset: 0,
-          subtitle: getYearDifferenceSubtitle(assetYear: memory.data.year),
+          subtitle: getSubtitle(for: memory.data),
           forceFullColor: configuration.forceFullColor
         )
       {
@@ -104,9 +111,7 @@ struct ImmichMemoryProvider: AppIntentTimelineProvider {
                   api: api,
                   asset: asset,
                   dateOffset: totalAssets,
-                  subtitle: getYearDifferenceSubtitle(
-                    assetYear: memory.data.year
-                  ),
+                  subtitle: getSubtitle(for: memory.data),
                   forceFullColor: configuration.forceFullColor
                 )
               }

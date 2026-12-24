@@ -1,5 +1,5 @@
 import { Kysely } from 'kysely';
-import { SyncEntityType, SyncRequestType } from 'src/enum.js';
+import { MemoryType, SyncEntityType, SyncRequestType } from 'src/enum.js';
 import { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { DB } from 'src/schema/index.js';
 import { SyncTestContext } from 'test/medium.factory.js';
@@ -112,5 +112,44 @@ describe(SyncEntityType.MemoryV1, () => {
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.MemoriesV1]);
     await memoryRepo.delete(memory.id);
     await ctx.assertSyncIsComplete(auth, [SyncRequestType.MemoriesV1]);
+  });
+});
+
+const newCard = async (ctx: SyncTestContext, ownerId: string) => {
+  const { asset } = await ctx.newAsset({ ownerId });
+  const { memory: card } = await ctx.newMemory({ ownerId, type: MemoryType.Collection });
+  await ctx.newMemoryAsset({ memoryId: card.id, assetId: asset.id });
+  const { memory: birthday } = await ctx.newMemory({ ownerId, type: MemoryType.Birthday });
+  await ctx.newMemoryAsset({ memoryId: birthday.id, assetId: asset.id });
+  return { card, birthday };
+};
+
+const memoryIds = (response: Awaited<ReturnType<SyncTestContext['syncStream']>>) => ({
+  memories: response.filter(({ type }) => type === SyncEntityType.MemoryV2).map(({ data }) => data.id),
+  withAssets: response.filter(({ type }) => type === SyncEntityType.MemoryToAssetV2).map(({ data }) => data.memoryId),
+});
+
+describe(SyncEntityType.MemoryV2, () => {
+  const types = [SyncRequestType.MemoriesV2, SyncRequestType.MemoryToAssetsV2];
+
+  it('should leave cards and their photos out for a client that does not say it can read them', async () => {
+    const { auth, user, ctx } = await setup();
+    const { birthday } = await newCard(ctx, user.id);
+
+    const response = await ctx.syncStream(auth, types);
+
+    expect(memoryIds(response)).toEqual({ memories: [birthday.id], withAssets: [birthday.id] });
+  });
+
+  it('should send the cards left out before, once an updated app drops its acks and says it can read them', async () => {
+    const { auth, user, ctx } = await setup();
+    const { card, birthday } = await newCard(ctx, user.id);
+    await ctx.syncAckAll(auth, await ctx.syncStream(auth, types));
+
+    await ctx.sut.deleteAcks(auth, { types: [SyncEntityType.MemoryV2, SyncEntityType.MemoryToAssetV2] });
+    const response = await ctx.syncStream(auth, types, undefined, { collectionMemories: true });
+
+    const both = [card.id, birthday.id];
+    expect(memoryIds(response)).toEqual({ memories: both, withAssets: both });
   });
 });

@@ -77,8 +77,8 @@ class MemoryCard extends StatelessWidget {
         ColorFiltered(
           colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.2), BlendMode.darken),
           child: Thumbnail.remote(
-            remoteId: memory.assets[0].id,
-            thumbhash: memory.assets[0].thumbHash ?? "",
+            remoteId: memory.cover.id,
+            thumbhash: memory.cover.thumbHash ?? "",
             fit: BoxFit.cover,
           ),
         ),

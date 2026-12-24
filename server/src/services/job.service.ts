@@ -1,8 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { DateTime } from 'luxon';
 import { OnEvent } from 'src/decorators.js';
 import { mapAsset } from 'src/dtos/asset-response.dto.js';
 import { JobCreateDto } from 'src/dtos/job.dto.js';
 import { AssetType, AssetVisibility, IntegrityReport, JobName, JobStatus, ManualJobName } from 'src/enum.js';
+import { isRecentCapture } from 'src/memories/kinds/back-here.js';
 import { ArgsOf } from 'src/repositories/event.repository.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem } from 'src/types.js';
@@ -76,6 +78,12 @@ const asJobItem = (dto: JobCreateDto): JobItem => {
   }
 };
 
+type UploadedAsset = {
+  visibility: AssetVisibility;
+  localDateTime: Date;
+  exifInfo?: { latitude: number | null } | null;
+};
+
 @Injectable()
 export class JobService extends BaseService {
   async create(dto: JobCreateDto): Promise<void> {
@@ -97,6 +105,18 @@ export class JobService extends BaseService {
     } finally {
       await this.eventRepository.emit('JobComplete', queueName, job);
     }
+  }
+
+  private async canShowReturn({ visibility, localDateTime, exifInfo }: UploadedAsset) {
+    if (
+      visibility !== AssetVisibility.Timeline ||
+      typeof exifInfo?.latitude !== 'number' ||
+      !isRecentCapture(localDateTime.toISOString().slice(0, 10), DateTime.utc().toISODate())
+    ) {
+      return false;
+    }
+    const { nightlyTasks } = await this.getConfig({ withCache: true });
+    return nightlyTasks.generateMemories;
   }
 
   /** Queue follow up jobs */
@@ -185,6 +205,9 @@ export class JobService extends BaseService {
         }
 
         await this.jobRepository.queueAll(jobs);
+        if (item.data.source === 'upload' && (await this.canShowReturn(asset))) {
+          await this.jobRepository.queue({ name: JobName.MemoryBackHere, data: { ownerId: asset.ownerId } });
+        }
         if (asset.visibility === AssetVisibility.Timeline || asset.visibility === AssetVisibility.Archive) {
           this.websocketRepository.clientSend('on_upload_success', asset.ownerId, mapAsset(asset));
           if (asset.exifInfo) {
@@ -239,6 +262,7 @@ export class JobService extends BaseService {
                 profileDescription: exif.profileDescription,
                 rating: exif.rating,
                 fps: exif.fps,
+                software: exif.software,
               },
             });
           }

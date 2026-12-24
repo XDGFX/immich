@@ -11,6 +11,7 @@ const _destinations = [
   NavigationDestination(label: 'Second', icon: Icon(Icons.looks_two)),
   NavigationDestination(label: 'Third', icon: Icon(Icons.looks_3)),
   NavigationDestination(label: 'Off', icon: Icon(Icons.block), enabled: false),
+  NavigationDestination(label: 'Last', icon: Icon(Icons.search)),
 ];
 
 extension on WidgetTester {
@@ -36,7 +37,7 @@ void main() {
   });
 
   group('FloatingTabBar', () {
-    testWidgets('reports the index of the destination tapped, in the pill or as the round button', (tester) async {
+    testWidgets('reports the index of the destination tapped, labelled or as the icon at the end', (tester) async {
       final selected = <int>[];
       await tester.pumpApp(
         MaterialApp(
@@ -44,7 +45,6 @@ void main() {
             bottomNavigationBar: FloatingTabBar(
               destinations: _destinations,
               selectedIndex: 0,
-              detachedIndex: 1,
               onDestinationSelected: selected.add,
             ),
           ),
@@ -52,12 +52,12 @@ void main() {
       );
 
       await tester.tap(find.text('Third'));
-      await tester.tap(find.byIcon(Icons.looks_two));
+      await tester.tap(find.byIcon(Icons.search));
       await tester.tap(find.text('First'));
       await tester.tap(find.text('Off'));
 
-      expect(selected, [2, 1, 0]);
-      expect(find.text('Second'), findsNothing);
+      expect(selected, [2, 4, 0]);
+      expect(find.text('Last'), findsNothing);
     });
 
     testWidgets('lets the page run behind it, take touches beside it, and know how much it covers', (tester) async {
@@ -80,7 +80,6 @@ void main() {
             bottomNavigationBar: FloatingTabBar(
               destinations: _destinations,
               selectedIndex: 0,
-              detachedIndex: 1,
               onDestinationSelected: (_) {},
             ),
           ),
@@ -107,7 +106,6 @@ void main() {
             bottomNavigationBar: FloatingTabBar(
               destinations: _destinations,
               selectedIndex: 0,
-              detachedIndex: 1,
               onDestinationSelected: (_) {},
             ),
           ),
@@ -140,7 +138,6 @@ void main() {
                 bottomNavigationBar: FloatingTabBar(
                   destinations: _destinations,
                   selectedIndex: 0,
-                  detachedIndex: 1,
                   onDestinationSelected: (_) {},
                 ),
               ),
@@ -164,55 +161,39 @@ void main() {
           bottomNavigationBar: FloatingTabBar(
             destinations: _destinations,
             selectedIndex: selectedIndex,
-            detachedIndex: 1,
             onDestinationSelected: (_) {},
           ),
         ),
       ),
     );
 
-    final inPill = find.byType(TabEmphasis).first;
-    final onRoundButton = find.byType(TabEmphasis).last;
+    final emphasis = find.byType(TabEmphasis);
     // The whole of the destination that holds [content], which is what the mark covers
     Rect destination(WidgetTester tester, Finder content) =>
         tester.getRect(find.ancestor(of: content, matching: find.byType(InkWell)));
 
-    testWidgets('glides from one destination of the pill to the next one selected', (tester) async {
+    testWidgets('glides from one destination to the next one selected', (tester) async {
       await pumpBar(tester, selectedIndex: 0);
       final first = destination(tester, find.text('First'));
       final third = destination(tester, find.text('Third'));
-      expect(_markOf(tester, inPill), rectMoreOrLessEquals(first, epsilon: 0.01));
+      expect(_markOf(tester, emphasis), rectMoreOrLessEquals(first, epsilon: 0.01));
 
       await pumpBar(tester, selectedIndex: 2);
       await tester.pump(kEmphasisGlideDuration ~/ 2);
-      final gliding = _markOf(tester, inPill)!;
+      final gliding = _markOf(tester, emphasis)!;
       expect(gliding.left, inExclusiveRange(first.left, third.left));
       expect(gliding.right, inExclusiveRange(first.right, third.right));
 
       await tester.pumpAndSettle();
-      expect(_markOf(tester, inPill), rectMoreOrLessEquals(third, epsilon: 0.01));
+      expect(_markOf(tester, emphasis), rectMoreOrLessEquals(third, epsilon: 0.01));
     });
 
-    testWidgets('leaves the pill for the round button, and comes back on the destination selected without a glide', (
-      tester,
-    ) async {
-      await pumpBar(tester, selectedIndex: 0);
-      expect(_markOf(tester, onRoundButton), isNull);
+    testWidgets('is a circle on the icon at the end', (tester) async {
+      await pumpBar(tester, selectedIndex: 4);
+      final mark = _markOf(tester, emphasis)!;
 
-      await pumpBar(tester, selectedIndex: 1);
-      await tester.pumpAndSettle();
-      expect(_markOf(tester, inPill), isNull);
-      expect(
-        _markOf(tester, onRoundButton),
-        rectMoreOrLessEquals(destination(tester, find.byIcon(Icons.looks_two)), epsilon: 0.01),
-      );
-
-      await pumpBar(tester, selectedIndex: 2);
-      await tester.pump(kEmphasisGlideDuration ~/ 2);
-      expect(_markOf(tester, inPill), rectMoreOrLessEquals(destination(tester, find.text('Third')), epsilon: 0.01));
-
-      await tester.pumpAndSettle();
-      expect(_markOf(tester, onRoundButton), isNull);
+      expect(mark, rectMoreOrLessEquals(destination(tester, find.byIcon(Icons.search)), epsilon: 0.01));
+      expect(mark.width, moreOrLessEquals(mark.height, epsilon: 0.01));
     });
   });
 }

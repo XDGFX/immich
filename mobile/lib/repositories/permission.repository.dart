@@ -70,6 +70,7 @@ extension on DevicePermission {
     .videos => ph.Permission.videos,
     .storage => ph.Permission.storage,
     .mediaLocation => ph.Permission.accessMediaLocation,
+    .contacts => ph.Permission.contacts,
   };
 }
 

@@ -130,6 +130,7 @@ class MediumRepositoryContext {
     String? libraryId,
     DateTime? localDateTime,
     String? name,
+    String? software,
   }) async {
     id ??= TestUtils.uuid();
     createdAt ??= TestUtils.date();
@@ -158,6 +159,7 @@ class MediumRepositoryContext {
             groupDate: .new(timelineGroupDate(date)),
             thumbHash: .new(TestUtils.uuid(thumbHash)),
             libraryId: .new(TestUtils.uuid(libraryId)),
+            software: .new(software),
           ),
         );
   }
@@ -389,6 +391,8 @@ class MediumRepositoryContext {
     MemoryTypeEnum? type,
     int? year,
     String? personName,
+    MemoryData? data,
+    DateTime? createdAt,
     DateTime? memoryAt,
     DateTime? showAt,
     DateTime? hideAt,
@@ -403,8 +407,9 @@ class MediumRepositoryContext {
             id: .new(id),
             ownerId: .new(TestUtils.uuid(ownerId)),
             type: .new(type ?? MemoryTypeEnum.onThisDay),
-            data: .new(MemoryData(year: year ?? 2020, personName: personName).toJson()),
+            data: .new((data ?? MemoryData(year: year ?? 2020, personName: personName)).toJson()),
             isSaved: .new(isSaved ?? false),
+            createdAt: .absentIfNull(createdAt),
             memoryAt: .new(TestUtils.date(memoryAt)),
             showAt: .new(showAt),
             hideAt: .new(hideAt),

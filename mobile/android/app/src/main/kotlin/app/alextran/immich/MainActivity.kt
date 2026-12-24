@@ -10,6 +10,7 @@ import app.alextran.immich.background.BackgroundWorkerFgHostApi
 import app.alextran.immich.background.BackgroundWorkerLockApi
 import app.alextran.immich.connectivity.ConnectivityApi
 import app.alextran.immich.connectivity.ConnectivityApiImpl
+import app.alextran.immich.contacts.ContactsPlugin
 import app.alextran.immich.core.HttpClientManager
 import app.alextran.immich.core.ImmichPlugin
 import app.alextran.immich.core.NetworkApiPlugin
@@ -69,6 +70,7 @@ class MainActivity : FlutterFragmentActivity() {
 
       flutterEngine.plugins.add(ViewIntentPlugin())
       flutterEngine.plugins.add(LightroomPlugin())
+      flutterEngine.plugins.add(ContactsPlugin())
       flutterEngine.plugins.add(SystemGesturePlugin())
       flutterEngine.plugins.add(backgroundEngineLockImpl)
       flutterEngine.plugins.add(nativeSyncApiImpl)

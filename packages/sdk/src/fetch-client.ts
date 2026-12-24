@@ -2030,12 +2030,22 @@ export type MapReverseGeocodeResponseDto = {
     state: string | null;
 };
 export type MemoryDataDto = {
+    /** Asset to show on the card (collection memories) */
+    coverAssetId?: string;
+    /** What the card is about (collection memories) */
+    kind?: string;
     /** Person ID (birthday memories) */
     personId?: string;
     /** Name of the person when the memory was created (birthday memories) */
     personName?: string;
-    /** Year of the memory */
-    year: number;
+    /** Position in the memory lane, lowest first (collection memories) */
+    rank?: number;
+    /** Second line under the title (collection memories) */
+    subtitle?: string;
+    /** Title, written by the server (collection memories) */
+    title?: string;
+    /** Year of the memory (on this day and birthday memories) */
+    year?: number;
 };
 export type MemoryResponseDto = {
     assets: AssetResponseDto[];
@@ -3274,6 +3284,8 @@ export type SyncAckSetDto = {
     acks: string[];
 };
 export type SyncStreamDto = {
+    /** The client can read memories of type collection; they are left out unless it says so */
+    collectionMemories?: boolean;
     /** Reset sync state */
     reset?: boolean;
     /** Sync request types */
@@ -3684,6 +3696,8 @@ export type SyncAssetExifV1 = {
     projectionType: string | null;
     /** Rating */
     rating: number | null;
+    /** App that wrote the file, from EXIF Software or XMP CreatorTool */
+    software: string | null;
     /** State */
     state: string | null;
     /** Time zone */
@@ -9046,7 +9060,8 @@ export enum MemorySearchOrder {
 }
 export enum MemoryType {
     OnThisDay = "on_this_day",
-    Birthday = "birthday"
+    Birthday = "birthday",
+    Collection = "collection"
 }
 export enum PartnerDirection {
     SharedBy = "shared-by",
@@ -9107,6 +9122,7 @@ export enum JobName {
     LibrarySyncFiles = "LibrarySyncFiles",
     LibraryScanQueueAll = "LibraryScanQueueAll",
     HlsSessionCleanup = "HlsSessionCleanup",
+    MemoryBackHere = "MemoryBackHere",
     MemoryCleanup = "MemoryCleanup",
     MemoryGenerate = "MemoryGenerate",
     NotificationsCleanup = "NotificationsCleanup",

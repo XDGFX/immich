@@ -146,6 +146,7 @@ export class SyncAssetExifV1 extends createZodDto({
   profileDescription: z.string().nullable().describe('Profile description'),
   rating: z.int().nullable().describe('Rating'),
   fps: z.number().meta({ format: 'double' }).nullable().describe('FPS'),
+  software: z.string().nullable().describe('App that wrote the file, from EXIF Software or XMP CreatorTool'),
 }) {}
 
 @ExtraModel()
@@ -474,6 +475,10 @@ export type SyncItem = {
 export class SyncStreamDto extends createZodDto({
   types: z.array(SyncRequestTypeSchema).describe('Sync request types'),
   reset: z.boolean().optional().describe('Reset sync state'),
+  collectionMemories: z
+    .boolean()
+    .optional()
+    .describe('The client can read memories of type collection; they are left out unless it says so'),
 }) {}
 
 export class SyncAckDto extends createZodDto({

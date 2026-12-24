@@ -10,6 +10,7 @@
   import { Route } from '#lib/route.ts';
   import { locale } from '#lib/stores/preferences.store.ts';
   import { getAssetMediaUrl, memoryLaneTitle } from '#lib/utils.ts';
+  import { getMemoryCover } from '#lib/utils/memory-utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import type { MemoryResponseDto } from '@immich/sdk';
@@ -71,6 +72,7 @@
         <div class="col-span-full outline-none">{$t('memories_upcoming')}</div>
       {/if}
       {#each memories as memory, index (memory.id)}
+        {const cover = $derived(getMemoryCover(memory))}
         {#if hasUpcoming && index === upcomingCount}
           <div class="col-span-full outline-none">{$t('memories_current')}</div>
         {/if}
@@ -79,13 +81,14 @@
           item={{
             id: memory.id,
             title: $memoryLaneTitle(memory),
+            subtitle: memory.data.subtitle,
             href: Route.viewMemory({
               id: memory.id,
               assetId: memory.assets[0].id,
               isSaved: userPreferencesManager.memories.onlyFavorites || undefined,
             }),
-            src: getAssetMediaUrl({ id: memory.assets[0].id, cacheKey: memory.assets[0].thumbhash }),
-            alt: $getAltText(toTimelineAsset(memory.assets[0])),
+            src: getAssetMediaUrl({ id: cover.id, cacheKey: cover.thumbhash }),
+            alt: $getAltText(toTimelineAsset(cover)),
             isSaved: memory.isSaved,
             type: memory.type,
           }}

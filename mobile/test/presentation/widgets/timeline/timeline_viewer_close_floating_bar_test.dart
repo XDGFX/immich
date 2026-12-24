@@ -62,7 +62,6 @@ void main() {
                   NavigationDestination(icon: Icon(Icons.search), label: 'search'),
                 ],
                 selectedIndex: 0,
-                detachedIndex: 1,
                 onDestinationSelected: (_) {},
               ),
             ),

@@ -11,7 +11,17 @@ const kLightroomSettingsTitle = 'Lightroom';
 const kLightroomSettingsSubtitle = 'Editing and exports';
 
 /// Where in the settings a [PersonalSetting]'s switch sits, beside the stock settings it belongs with.
-enum PersonalSettingPlace { lightroomPage, theme, lockedFolder, viewerVideos, viewerInfo, timeline, backup }
+enum PersonalSettingPlace {
+  lightroomPage,
+  theme,
+  lockedFolder,
+  people,
+  notifications,
+  viewerVideos,
+  viewerInfo,
+  timeline,
+  backup,
+}
 
 extension PersonalSettingText on PersonalSetting {
   PersonalSettingPlace get place => switch (this) {
@@ -23,9 +33,11 @@ extension PersonalSettingText on PersonalSetting {
     .cueArrivingExports => .lightroomPage,
     .surfaceGrain => .theme,
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
+    .birthdaysFromContacts => .people,
+    .memoryNotifications => .notifications,
     .playMotionPhotosOnOpen => .viewerVideos,
     .viewerPhotoKind || .timesWhereTaken || .stackStripLabels => .viewerInfo,
-    .fineScrubbing || .recencyScrubber || .jumpToMonth || .storeThumbnails => .timeline,
+    .fineScrubbing || .recencyScrubber || .storeThumbnails => .timeline,
     .stackRawWithJpg => .backup,
   };
 
@@ -43,11 +55,12 @@ extension PersonalSettingText on PersonalSetting {
     .stackRawWithJpg => 'Stack RAW and JPG',
     .fineScrubbing => 'Fine scrubbing',
     .recencyScrubber => 'Recent-first scrubber',
-    .jumpToMonth => 'Jump to date button',
     .storeThumbnails => 'Keep thumbnails on this phone',
     .lockedFolderTakesPhoneCopies => 'Lock phone-only photos',
     .returnToLockedFolder => 'Return to locked folder',
     .surfaceGrain => 'Grain on surfaces',
+    .birthdaysFromContacts => 'Birthdays from contacts',
+    .memoryNotifications => 'Memories',
   };
 
   String get description => switch (this) {
@@ -64,11 +77,12 @@ extension PersonalSettingText on PersonalSetting {
     .stackRawWithJpg => 'One tile before upload, stacked on upload rather than overnight',
     .fineScrubbing => 'Drag inwards to scrub slower',
     .recencyScrubber => 'Recent months get most of the track; drag inwards for months, then days',
-    .jumpToMonth => 'Calendar in the top bar',
     .storeThumbnails => 'About 1 GB, fetched while charging on Wi-Fi',
     .lockedFolderTakesPhoneCopies => 'Uploads first, then deletes the phone copy',
     .returnToLockedFolder => 'Asks to unlock again after you leave the app',
     .surfaceGrain => 'Faint texture on bars, cards, chips and menus',
+    .birthdaysFromContacts => "Link a person to a phone contact and follow its birthday",
+    .memoryNotifications => 'At most one a day, in the morning, for a new memory worth opening',
   };
 }
 

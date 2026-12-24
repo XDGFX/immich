@@ -20,6 +20,8 @@ type JobMapItem = {
   label: string;
 };
 
+/** long enough for the rest of a batch to arrive and be analysed */
+const BACK_HERE_DELAY_MS = 5 * 60 * 1000;
 const WORKER_WATCH_INTERVAL_MS = 30_000;
 
 @Injectable()
@@ -268,6 +270,13 @@ export class JobRepository {
         return {
           jobId: `${item.data.id}/${item.data.recipientId}`,
           delay: item.data?.delay,
+        };
+      }
+      case JobName.MemoryBackHere: {
+        // One waits for each user however many photos arrive; photos that arrive while it runs get one more.
+        return {
+          delay: BACK_HERE_DELAY_MS,
+          deduplication: { id: `${JobName.MemoryBackHere}/${item.data.ownerId}`, keepLastIfActive: true },
         };
       }
       case JobName.StorageTemplateMigrationSingle: {

@@ -303,7 +303,11 @@ export const handlePromiseError = <T>(promise: Promise<T>): void => {
 
 export const memoryLaneTitle = derived(t, ($t) => {
   return (memory: MemoryResponseDto) => {
-    if (memory.type === MemoryType.OnThisDay) {
+    if (memory.type === MemoryType.Collection && memory.data.title) {
+      return memory.data.title;
+    }
+
+    if (memory.type === MemoryType.OnThisDay && memory.data.year !== undefined) {
       const now = DateTime.now();
       const memoryDate = DateTime.fromISO(memory.memoryAt, { zone: 'utc' });
 
