@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
@@ -16,12 +17,14 @@ import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_s
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/multi_select_status_button.widget.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/recency_scrubber.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/scrubber.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/sliver_segmented_list.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_drag_selection.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_pinch_zoom.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
@@ -430,6 +433,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
         widget.bottomSheet != null && (isMultiSelectStatusVisible || widget.persistentBottomBar);
     final smoothScrubbing = ref.watch(appConfigProvider.select((config) => config.timeline.smoothScrubbing));
     final snapToMonth = widget.snapToMonth && !smoothScrubbing;
+    final recencyScrubber = ref.watch(personalSettingProvider(PersonalSetting.recencyScrubber));
 
     return PopScope(
       canPop: !isMultiSelectEnabled,
@@ -517,7 +521,16 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                       );
 
                       final Widget timeline;
-                      if (widget.withScrubber) {
+                      if (widget.withScrubber && recencyScrubber && RecencyScrubber.suits(segments)) {
+                        timeline = RecencyScrubber(
+                          layoutSegments: segments,
+                          timelineHeight: maxHeight,
+                          topPadding: topPadding,
+                          bottomPadding: scrubberBottomPadding,
+                          scrollSegmentToTop: _scrollSegmentToTop,
+                          child: grid,
+                        );
+                      } else if (widget.withScrubber) {
                         timeline = Scrubber(
                           snapToMonth: snapToMonth,
                           layoutSegments: segments,

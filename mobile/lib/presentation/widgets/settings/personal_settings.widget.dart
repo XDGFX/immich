@@ -25,7 +25,7 @@ extension PersonalSettingText on PersonalSetting {
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
     .playMotionPhotosOnOpen => .viewerVideos,
     .viewerPhotoKind || .timesWhereTaken || .stackStripLabels => .viewerInfo,
-    .fineScrubbing || .jumpToMonth => .timeline,
+    .fineScrubbing || .recencyScrubber || .jumpToMonth => .timeline,
     .stackRawWithJpg => .backup,
   };
 
@@ -42,6 +42,7 @@ extension PersonalSettingText on PersonalSetting {
     .stackStripLabels => 'Label stack thumbnails',
     .stackRawWithJpg => 'Stack RAW and JPG',
     .fineScrubbing => 'Fine scrubbing',
+    .recencyScrubber => 'Recent-first scrubber',
     .jumpToMonth => 'Jump to date button',
     .lockedFolderTakesPhoneCopies => 'Lock phone-only photos',
     .returnToLockedFolder => 'Return to locked folder',
@@ -61,6 +62,7 @@ extension PersonalSettingText on PersonalSetting {
     .stackStripLabels => 'RAW, JPG or EDIT',
     .stackRawWithJpg => 'One tile before upload, stacked on upload rather than overnight',
     .fineScrubbing => 'Drag inwards to scrub slower',
+    .recencyScrubber => 'Recent months get most of the track; drag inwards for months, then days',
     .jumpToMonth => 'Calendar in the top bar',
     .lockedFolderTakesPhoneCopies => 'Uploads first, then deletes the phone copy',
     .returnToLockedFolder => 'Asks to unlock again after you leave the app',
