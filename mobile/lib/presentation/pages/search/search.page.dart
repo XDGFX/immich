@@ -782,23 +782,37 @@ class _SearchResultGrid extends ConsumerWidget {
     );
   }
 
-  static TimelineService _timelineOf(Ref ref, List<BaseAsset> Function(AssetGroups groups) assetsOf) {
+  static TimelineService _timelineOf(
+    Ref ref,
+    List<BaseAsset> Function(AssetGroups groups) assetsOf,
+    List<Bucket> Function(SearchState state) bucketsOf,
+  ) {
     final service = ref
         .watch(timelineFactoryProvider)
         .fromAssetStream(
           () => assetsOf(ref.read(paginatedSearchProvider).groups),
-          ref.read(paginatedSearchProvider.notifier).groups.map((groups) => assetsOf(groups).length),
+          () => bucketsOf(ref.read(paginatedSearchProvider)),
+          ref.read(paginatedSearchProvider.notifier).groups,
           TimelineOrigin.search,
         );
     ref.onDispose(service.dispose);
     return service;
   }
 
+  static List<Bucket> _undivided(int assetCount) => [if (assetCount > 0) Bucket(assetCount: assetCount)];
+
+  static String _titleOf(BuildContext context, SearchHeading heading) => switch (heading) {
+    SearchHeading.bestMatches => context.t.search_best_matches,
+    SearchHeading.noStrongMatches => context.t.search_no_strong_matches,
+    SearchHeading.lessRelevant => context.t.search_less_relevant,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final titles = {for (final heading in SearchHeading.values) heading: _titleOf(context, heading)};
     final hasAssets = ref.watch(paginatedSearchProvider.select((s) => s.groups.covers.isNotEmpty));
     final isLoading = ref.watch(paginatedSearchProvider.select((s) => s.isLoading));
-    final hasMore = ref.watch(paginatedSearchProvider.select((s) => s.nextPage != null));
+    final hasMore = ref.watch(paginatedSearchProvider.select((s) => s.hasMore));
 
     if (!hasAssets && !isLoading) {
       return const _SearchNoResults();
@@ -810,11 +824,20 @@ class _SearchResultGrid extends ConsumerWidget {
         child: ProviderScope(
           overrides: [
             timelineServiceProvider.overrideWith((ref) {
-              return _timelineOf(ref, (groups) => groups.covers);
+              return _timelineOf(
+                ref,
+                (groups) => groups.covers,
+                (state) => state.sections.isEmpty
+                    ? _undivided(state.groups.covers.length)
+                    : [
+                        for (final (:heading, :tileCount) in state.sections)
+                          TitledBucket(title: titles[heading]!, assetCount: tileCount),
+                      ],
+              );
             }),
             groupedTimelineProvider.overrideWith((ref) {
               return (
-                everyPhoto: _timelineOf(ref, (groups) => groups.all),
+                everyPhoto: _timelineOf(ref, (groups) => groups.all, (state) => _undivided(state.groups.all.length)),
                 groups: () => ref.read(paginatedSearchProvider).groups,
               );
             }),

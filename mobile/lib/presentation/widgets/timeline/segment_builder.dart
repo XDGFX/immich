@@ -12,7 +12,7 @@ abstract class SegmentBuilder {
   const SegmentBuilder({required this.buckets, this.spacing = kTimelineSpacing, this.groupBy = GroupAssetsBy.day});
 
   static double headerExtent(HeaderType header) => switch (header) {
-    HeaderType.month || HeaderType.monthAndDay => kTimelineHeaderExtent + kTimelineMonthHeaderGap,
+    HeaderType.month || HeaderType.monthAndDay || HeaderType.title => kTimelineHeaderExtent + kTimelineMonthHeaderGap,
     HeaderType.day => kTimelineHeaderExtent,
     HeaderType.none => 0.0,
   };

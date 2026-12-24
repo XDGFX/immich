@@ -19,6 +19,7 @@ import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 const double _kMonthFontSize = 15;
 const double _kDayFontSize = 13;
 const double _kMonthDayGap = 8;
+const double _kTitleGap = 8;
 const double _kHeaderPaddingLeft = 12;
 const double _kHeaderPaddingRight = 16;
 // No taller than kTimelineHeaderExtent, or the header overlaps the first row of the grid.
@@ -53,11 +54,26 @@ class TimelineHeader extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bucket = this.bucket;
+    if (bucket is TitledBucket) {
+      return Container(
+        height: height,
+        alignment: AlignmentDirectional.bottomStart,
+        padding: const EdgeInsets.symmetric(horizontal: _kHeaderPaddingLeft, vertical: _kTitleGap),
+        child: Text(
+          bucket.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.labelLarge?.copyWith(fontSize: _kMonthFontSize),
+        ),
+      );
+    }
+
     if (bucket is! TimeBucket || header == HeaderType.none) {
       return const SizedBox.shrink();
     }
 
-    final date = (bucket as TimeBucket).date;
+    final date = bucket.date;
     final isMonthHeader = header == HeaderType.month || header == HeaderType.monthAndDay;
     final isDayHeader = header == HeaderType.day || header == HeaderType.monthAndDay;
 

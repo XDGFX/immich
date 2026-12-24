@@ -16,6 +16,14 @@ _Avoid_: Cluster, stack (one kind of group, and the only one the server knows)
 The best-ranked photo of a group, which its tile shows.
 _Avoid_: Primary, top photo (a stack's own choice)
 
+**Cut-off**:
+How far a photo can be from the typed text and still be a strong match. It only holds for one search model.
+_Avoid_: Threshold, limit
+
+**Strong match**:
+A smart search result closer than the cut-off. Its tile goes under Best matches, and the others under Less relevant.
+_Avoid_: Good match, hit
+
 **Timeline order**:
 Every tile of the main timeline, newest first, held in memory as ids and thumbhashes. Other timelines have none.
 _Avoid_: Index, asset list
