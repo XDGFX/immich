@@ -9,7 +9,9 @@ const double _kBarHeight = 56;
 const double _kBarInnerPadding = 6;
 const double _kBarMarginTop = 8;
 const double _kBarMarginBottom = 8;
-const double _kPillToButtonGap = 10;
+const double _kItemHeight = _kBarHeight - 2 * _kBarInnerPadding;
+const double _kDividerGap = 6;
+const double _kDividerInset = 10;
 const double _kItemPaddingHorizontal = 16;
 const double _kIconSize = 24;
 const double _kIconLabelGap = 6;
@@ -29,23 +31,19 @@ class SliverBottomPadding extends StatelessWidget {
       SliverPadding(padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom));
 }
 
-/// A pill of labelled destinations with one more as a round button beside it.
+/// A pill of labelled destinations, with the last one as a round icon after a divider.
 ///
-/// Only the pill and the button take touches, so the page behind stays usable around them. It is for a scaffold
+/// Only the pill takes touches, so the page behind stays usable around it. It is for a scaffold
 /// that does not resize for the keyboard, and takes no room while the keyboard covers it.
 class FloatingTabBar extends StatelessWidget {
   final List<NavigationDestination> destinations;
   final int selectedIndex;
-
-  /// The destination drawn as the round button.
-  final int detachedIndex;
   final ValueChanged<int> onDestinationSelected;
 
   const FloatingTabBar({
     super.key,
     required this.destinations,
     required this.selectedIndex,
-    required this.detachedIndex,
     required this.onDestinationSelected,
   });
 
@@ -53,12 +51,6 @@ class FloatingTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final systemInset = math.max(mediaQuery.viewPadding.bottom, mediaQuery.systemGestureInsets.bottom);
-
-    final inPill = [
-      for (var i = 0; i < destinations.length; i++)
-        if (i != detachedIndex) i,
-    ];
-    final selectedInPill = inPill.indexOf(selectedIndex);
 
     Widget item(int index, {required bool showLabel}) => _Destination(
       destination: destinations[index],
@@ -82,37 +74,27 @@ class FloatingTabBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(_kBarInnerPadding),
                 child: SizedBox(
-                  height: _kBarHeight - 2 * _kBarInnerPadding,
+                  height: _kItemHeight,
                   child: TabEmphasis(
-                    slotCount: inPill.length,
-                    selected: selectedInPill < 0 ? null : selectedInPill,
+                    slotCount: destinations.length,
+                    selected: selectedIndex,
                     builder: (slotKeys) => Row(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final (slot, index) in inPill.indexed)
+                        for (var i = 0; i < destinations.length - 1; i++)
                           Flexible(
-                            child: KeyedSubtree(key: slotKeys[slot], child: item(index, showLabel: true)),
+                            child: KeyedSubtree(key: slotKeys[i], child: item(i, showLabel: true)),
                           ),
+                        const _Divider(),
+                        SizedBox.square(
+                          key: slotKeys.last,
+                          dimension: _kItemHeight,
+                          child: item(destinations.length - 1, showLabel: false),
+                        ),
                       ],
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: _kPillToButtonGap),
-          FloatingSurface(
-            circular: true,
-            child: Padding(
-              padding: const EdgeInsets.all(_kBarInnerPadding),
-              child: SizedBox.square(
-                dimension: _kBarHeight - 2 * _kBarInnerPadding,
-                child: TabEmphasis(
-                  slotCount: 1,
-                  selected: selectedIndex == detachedIndex ? 0 : null,
-                  builder: (slotKeys) =>
-                      KeyedSubtree(key: slotKeys.single, child: item(detachedIndex, showLabel: false)),
                 ),
               ),
             ),
@@ -126,6 +108,16 @@ class FloatingTabBar extends StatelessWidget {
         ? SizedOverflowBox(size: Size.zero, alignment: Alignment.bottomCenter, child: bar)
         : bar;
   }
+}
+
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: _kDividerGap, vertical: _kDividerInset),
+    child: ColoredBox(color: Theme.of(context).colorScheme.outlineVariant, child: const SizedBox(width: 1)),
+  );
 }
 
 class _Destination extends StatelessWidget {

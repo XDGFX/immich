@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/presentation/widgets/feature_message/feature_message_dialog.widget.dart';
 import 'package:immich_mobile/presentation/widgets/memory/memory_lane.widget.dart';
-import 'package:immich_mobile/presentation/widgets/timeline/jump_to_date.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/feature_message.provider.dart';
 import 'package:immich_mobile/utils/cold_start.dart';
@@ -44,7 +43,7 @@ class _MainTimelinePageState extends ConsumerState<MainTimelinePage> {
     return Timeline(
       topSliverWidget: const SliverToBoxAdapter(child: MemoryLane()),
       showStorageIndicator: true,
-      appBar: const ImmichSliverAppBar(floating: true, pinned: false, snap: false, actions: [JumpToDateButton()]),
+      appBar: const ImmichSliverAppBar(),
       onShown: ColdStart.instance.timelineShown,
     );
   }

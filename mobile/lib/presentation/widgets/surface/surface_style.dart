@@ -1,4 +1,4 @@
-// The look of the floating surfaces (the bottom pill, its round button and the app bar's card), of the mark on the
+// The look of the floating surfaces (the bottom pill and the round buttons over a timeline), of the mark on the
 // selected destination and of a search field's focused edge. Every value here is for tuning on the phone.
 
 import 'package:flutter/animation.dart';
@@ -45,7 +45,7 @@ const double kEmphasisEdgeOpacityStart = 0.5;
 /// How opaque the text colour is where that edge ends, at its bottom right.
 const double kEmphasisEdgeOpacityEnd = 0.1;
 
-/// How long the mark takes to move to a newly selected destination, or to fade on the round button.
+/// How long the mark takes to move to a newly selected destination.
 const Duration kEmphasisGlideDuration = Duration(milliseconds: 250);
 
 /// How the mark eases into place.
