@@ -562,6 +562,7 @@ export const columns = {
     'asset_exif.profileDescription',
     'asset_exif.rating',
     'asset_exif.fps',
+    'asset_exif.software',
   ],
   syncAssetOcr: [
     'asset_ocr.id',
@@ -615,6 +616,7 @@ export const columns = {
     'asset_exif.profileDescription',
     'asset_exif.projectionType',
     'asset_exif.rating',
+    'asset_exif.software',
     'asset_exif.state',
     'asset_exif.tags',
     'asset_exif.timeZone',

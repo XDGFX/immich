@@ -11,7 +11,7 @@ PhotoKind _kind(
   bool isVideo = false,
   bool isMotionPhoto = false,
   bool isEdited = false,
-  bool isLightroomExport = false,
+  bool isAppEdit = false,
   int stackSize = 0,
   int stackIndex = -1,
 }) => photoKind(
@@ -19,7 +19,7 @@ PhotoKind _kind(
   isVideo: isVideo,
   isMotionPhoto: isMotionPhoto,
   isEdited: isEdited,
-  isLightroomExport: isLightroomExport,
+  isAppEdit: isAppEdit,
   stackSize: stackSize,
   stackIndex: stackIndex,
 );
@@ -65,7 +65,7 @@ void main() {
     });
 
     test('a Lightroom export is edited, whatever its name', () {
-      expect(_kind('P1000123.jpg', isLightroomExport: true).traits, [PhotoTrait.edited]);
+      expect(_kind('P1000123.jpg', isAppEdit: true).traits, [PhotoTrait.edited]);
     });
 
     test("a file named as Lightroom names its exports is not edited when Lightroom did not write it", () {
@@ -88,7 +88,7 @@ void main() {
     });
 
     test('traits come in the order of PhotoTrait', () {
-      final kind = _kind('$_shot.NIGHT.RAW-02.ORIGINAL.jpg', isLightroomExport: true, isMotionPhoto: true);
+      final kind = _kind('$_shot.NIGHT.RAW-02.ORIGINAL.jpg', isAppEdit: true, isMotionPhoto: true);
       expect(kind.traits, [PhotoTrait.edited, PhotoTrait.motion, PhotoTrait.night]);
     });
   });

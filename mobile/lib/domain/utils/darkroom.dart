@@ -102,7 +102,7 @@ String? darkroomKindLabel(DarkroomShot shot) {
     isVideo: false,
     isMotionPhoto: false,
     isEdited: false,
-    isLightroomExport: false,
+    isAppEdit: false,
   );
   return kind.format == PhotoFormat.raw ? null : kind.formatName;
 }

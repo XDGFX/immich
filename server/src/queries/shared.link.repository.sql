@@ -43,6 +43,7 @@ select
               "asset_exif"."profileDescription",
               "asset_exif"."projectionType",
               "asset_exif"."rating",
+              "asset_exif"."software",
               "asset_exif"."state",
               "asset_exif"."tags",
               "asset_exif"."timeZone"
@@ -394,6 +395,7 @@ from
           "asset_exif"."profileDescription",
           "asset_exif"."projectionType",
           "asset_exif"."rating",
+          "asset_exif"."software",
           "asset_exif"."state",
           "asset_exif"."tags",
           "asset_exif"."timeZone"

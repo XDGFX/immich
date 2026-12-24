@@ -50,6 +50,9 @@ export class AssetExifTable {
   @Column({ type: 'character varying', nullable: true })
   lensModel!: string | null;
 
+  @Column({ type: 'character varying', nullable: true })
+  software!: string | null;
+
   @Column({ type: 'double precision', nullable: true })
   fNumber!: number | null;
 
