@@ -388,11 +388,6 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
             RemoteAssetEntityCompanion(width: Value(width), height: Value(height)),
             where: (row) => row.id.equals(exif.assetId) & row.width.isNull() & row.height.isNull(),
           );
-          batch.update(
-            _db.remoteAssetEntity,
-            RemoteAssetEntityCompanion(software: Value(exif.software)),
-            where: (row) => row.id.equals(exif.assetId) & row.software.isNotExp(Variable(exif.software)),
-          );
         }
       });
     } catch (error, stack) {
@@ -407,6 +402,8 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
         for (final metadata in data) {
           if (metadata.key == kMobileMetadataKey) {
             batch.deleteWhere(_db.remoteAssetCloudIdEntity, (row) => row.assetId.equals(metadata.assetId));
+          } else if (metadata.key == kSoftwareMetadataKey) {
+            _setSoftware(batch, metadata.assetId, null);
           }
         }
       });
@@ -436,6 +433,8 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
               companion.copyWith(assetId: Value(metadata.assetId)),
               onConflict: DoUpdate((_) => companion),
             );
+          } else if (metadata.key == kSoftwareMetadataKey) {
+            _setSoftware(batch, metadata.assetId, metadata.value['name']?.toString());
           }
         }
       });
@@ -444,6 +443,12 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
       rethrow;
     }
   }
+
+  void _setSoftware(Batch batch, String assetId, String? software) => batch.update(
+    _db.remoteAssetEntity,
+    RemoteAssetEntityCompanion(software: Value(software)),
+    where: (row) => row.id.equals(assetId) & row.software.isNotExp(Variable(software)),
+  );
 
   Future<void> updateAssetEditsV1(Iterable<SyncAssetEditV1> data, {String debugLabel = 'user'}) async {
     try {

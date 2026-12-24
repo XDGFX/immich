@@ -241,6 +241,58 @@ set
 where
   "id" = any ($1::uuid[])
 
+-- AssetRepository.getIdsWithStackMembers
+select
+  "asset"."id"
+from
+  "asset"
+where
+  (
+    "asset"."id" = any ($1::uuid[])
+    or "asset"."stackId" in (
+      select
+        "selected"."stackId"
+      from
+        "asset" as "selected"
+      where
+        "selected"."id" = any ($2::uuid[])
+        and "selected"."stackId" is not null
+    )
+  )
+
+-- AssetRepository.resyncRelated
+with
+  "motion" as (
+    update "asset"
+    set
+      "updatedAt" = $1
+    where
+      "asset"."id" in (
+        select
+          "still"."livePhotoVideoId"
+        from
+          "asset" as "still"
+        where
+          "still"."id" = any ($2::uuid[])
+          and "still"."livePhotoVideoId" is not null
+      )
+    returning
+      "asset"."id"
+  )
+update "asset_exif"
+set
+  "updatedAt" = $3
+where
+  (
+    "asset_exif"."assetId" = any ($4::uuid[])
+    or "asset_exif"."assetId" in (
+      select
+        "motion"."id"
+      from
+        "motion"
+    )
+  )
+
 -- AssetRepository.getByChecksum
 select
   "asset".*

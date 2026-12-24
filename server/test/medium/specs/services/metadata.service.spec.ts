@@ -3,6 +3,7 @@ import { Stats } from 'node:fs';
 import { mkdtempDisposable, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AssetMetadataKey } from 'src/enum.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
@@ -270,11 +271,7 @@ describe(MetadataService.name, () => {
     await sut.handleMetadataExtraction({ id: asset.id });
 
     await expect(
-      ctx.database
-        .selectFrom('asset_exif')
-        .where('assetId', '=', asset.id)
-        .select('software')
-        .executeTakeFirstOrThrow(),
-    ).resolves.toEqual({ software: 'Adobe Lightroom 9.4.3 (Android)' });
+      ctx.database.selectFrom('asset_metadata').where('assetId', '=', asset.id).select(['key', 'value']).execute(),
+    ).resolves.toEqual([{ key: AssetMetadataKey.Software, value: { name: 'Adobe Lightroom 9.4.3 (Android)' } }]);
   });
 });
