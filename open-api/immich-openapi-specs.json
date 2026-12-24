@@ -34960,6 +34960,10 @@
       },
       "SyncStreamDto": {
         "properties": {
+          "collectionMemories": {
+            "description": "The client can read memories of type collection; they are left out unless it says so",
+            "type": "boolean"
+          },
           "reset": {
             "description": "Reset sync state",
             "type": "boolean"

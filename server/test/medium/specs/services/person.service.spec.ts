@@ -57,11 +57,11 @@ const setup = (db?: Kysely<DB>) => {
 
 const newCard = async (
   ctx: ReturnType<typeof setup>['ctx'],
-  { ownerId, isSaved = false }: { ownerId: string; isSaved?: boolean },
+  { data = {}, ...memoryDto }: Parameters<typeof ctx.newMemory>[0] & { ownerId: string },
   people: (string | undefined)[],
 ) => {
-  const data = { kind: 'through_the_years', title: 'Alice through the years' };
-  const { memory } = await ctx.newMemory({ ownerId, type: MemoryType.Collection, data, isSaved });
+  const { ownerId } = memoryDto;
+  const { memory } = await ctx.newMemory({ type: MemoryType.Collection, data, ...memoryDto });
   for (const personGroupId of people) {
     const { asset } = await ctx.newAsset({ ownerId });
     await ctx.newMemoryAsset({ memoryId: memory.id, assetId: asset.id });
@@ -81,17 +81,33 @@ const setupCards = async () => {
   const { person: theirs } = await ctx.newPerson({ ownerId: other.id, name: 'Alice', isHidden: true });
   const [aliceId, bobId] = [alice.personGroupId, bob.personGroupId];
   const ownerId = user.id;
+  const named = { kind: 'on_this_day', title: 'A day with Alice', subtitle: '5 March 2019', personId: aliceId };
+  const about = { kind: 'through_the_years', title: 'Alice through the years', personId: aliceId };
   const cards = {
     ofAlice: await newCard(ctx, { ownerId }, [aliceId, aliceId]),
     ofBob: await newCard(ctx, { ownerId }, [bobId]),
-    mixed: await newCard(ctx, { ownerId }, [aliceId, undefined]),
-    saved: await newCard(ctx, { ownerId, isSaved: true }, [aliceId]),
+    mixed: await newCard(ctx, { ownerId, data: { title: 'A weekend in Porto' } }, [aliceId, undefined]),
+    named: await newCard(ctx, { ownerId, data: named }, [aliceId, undefined]),
+    // the file on the card can lack a face that another file of the same shot has
+    about: await newCard(ctx, { ownerId, data: about }, [aliceId, undefined]),
+    saved: await newCard(ctx, { ownerId, data: named, isSaved: true }, [aliceId, undefined]),
+    birthday: await newCard(ctx, { ownerId, type: MemoryType.Birthday }, [aliceId]),
     empty: await newCard(ctx, { ownerId }, []),
     ofOther: await newCard(ctx, { ownerId: other.id }, [theirs.personGroupId]),
   };
   const remaining = async () => {
-    const rows = await ctx.database.selectFrom('memory').select('id').where('id', 'in', Object.values(cards)).execute();
-    return new Set(rows.map(({ id }) => id));
+    const rows = await ctx.database
+      .selectFrom('memory')
+      .leftJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
+      .select(['memory.id', 'memory.data'])
+      .select((eb) => eb.fn.count<string>('memory_asset.assetId').as('photos'))
+      .where('memory.id', 'in', Object.values(cards))
+      .groupBy('memory.id')
+      .execute();
+    const names = new Map(Object.entries(cards).map(([name, id]) => [id, name]));
+    return Object.fromEntries(
+      rows.map(({ id, data, photos }) => [names.get(id), { title: data.title, photos: Number(photos) }]),
+    );
   };
   return { ctx, sut, auth: factory.auth({ user }), aliceId, cards, remaining };
 };
@@ -102,26 +118,40 @@ beforeAll(async () => {
 
 describe(PersonService.name, () => {
   describe('hiding someone whose memories are on show', () => {
-    it('should delete the cards that have nothing left to show, and no others', async () => {
+    it('should take them out of unsaved cards, and delete the cards that are only about them', async () => {
       const { ctx, sut, auth, aliceId, cards, remaining } = await setupCards();
+      const before = await remaining();
 
       await sut.update(auth, aliceId, { isHidden: true });
 
-      const { ofAlice, ...others } = cards;
-      expect(await remaining()).toEqual(new Set(Object.values(others)));
-      expect(ctx.getMock(ResourceRepository).send).toHaveBeenCalledWith({
-        userIds: [auth.user.id],
-        deleted: [Resource.memory({ id: ofAlice })],
+      const { ofAlice: _, about: __, ...others } = before;
+      expect(await remaining()).toEqual({
+        ...others,
+        mixed: { title: 'A weekend in Porto', photos: 1 },
+        named: { title: '5 March 2019', photos: 1 },
       });
+      const [{ deleted, changed }] = vi.mocked(ctx.getMock(ResourceRepository).send).mock.calls[0];
+      expect(new Set(deleted)).toEqual(new Set([cards.ofAlice, cards.about].map((id) => Resource.memory({ id }))));
+      expect(new Set(changed)).toEqual(new Set([cards.mixed, cards.named].map((id) => Resource.memory({ id }))));
+    });
+
+    it('should leave a record of each photo taken out, for the phone to sync', async () => {
+      const { ctx, sut, auth, aliceId, cards } = await setupCards();
+
+      await sut.update(auth, aliceId, { isHidden: true });
+
+      const removed = await ctx.database.selectFrom('memory_asset_audit').select('memoryId').execute();
+      expect(removed.map(({ memoryId }) => memoryId)).toEqual(expect.arrayContaining([cards.mixed, cards.named]));
     });
 
     it('should leave them alone when the person changes in another way', async () => {
-      const { sut, auth, aliceId, cards, remaining } = await setupCards();
+      const { sut, auth, aliceId, remaining } = await setupCards();
+      const before = await remaining();
 
       await sut.update(auth, aliceId, { isFavorite: true });
       await sut.update(auth, aliceId, { isHidden: false });
 
-      expect(await remaining()).toEqual(new Set(Object.values(cards)));
+      expect(await remaining()).toEqual(before);
     });
   });
 

@@ -14,6 +14,7 @@ import { AuthDto, LoginResponseDto } from 'src/dtos/auth.dto.js';
 import { SystemConfig } from 'src/dtos/config.dto.js';
 import { AssetEditActionItem, AssetEditsCreateDto } from 'src/dtos/editing.dto.js';
 import { PersonUserRole } from 'src/dtos/person.dto.js';
+import { SyncStreamDto } from 'src/dtos/sync.dto.js';
 import {
   AlbumUserRole,
   AssetType,
@@ -440,11 +441,16 @@ export class SyncTestContext extends MediumTestContext<typeof SyncService> {
     });
   }
 
-  async syncStream(auth: AuthDto, types: SyncRequestType[], shouldReset?: boolean) {
+  async syncStream(
+    auth: AuthDto,
+    types: SyncRequestType[],
+    shouldReset?: boolean,
+    options: Partial<SyncStreamDto> = {},
+  ) {
     const stream = mediumFactory.syncStream();
     // Wait for 2ms to ensure all updates are available and account for setTimeout inaccuracy
     await wait(2);
-    await this.sut.stream(auth, stream, { types, reset: shouldReset });
+    await this.sut.stream(auth, stream, { types, reset: shouldReset, ...options });
 
     return stream.getResponse();
   }

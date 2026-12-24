@@ -86,6 +86,8 @@ export type MemoryCandidate = {
   key: string;
   title: string;
   subtitle?: string;
+  /** the person the title names, so that it can go when they are hidden */
+  personId?: string;
   /** everything the card could show; the shared picker chooses from it */
   photos: MemoryPhoto[];
   pick?: PickOptions;

@@ -1,4 +1,4 @@
-import { groupBy, uniq, uniqBy } from 'lodash-es';
+import { uniq, uniqBy } from 'lodash-es';
 import { DateTime } from 'luxon';
 import { yearOf } from 'src/memories/anniversary.js';
 import { daysBetween } from 'src/memories/days.js';
@@ -6,6 +6,7 @@ import { AWAY_KM, distanceKm, locationOf, type FamiliarPlaces, type Point } from
 import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
 import type { PhotoPicker } from 'src/memories/photo-picker.js';
 import { formatDay, formatMonths, mainPlace } from 'src/memories/titles.js';
+import { withUnlocated } from 'src/memories/unlocated.js';
 
 /** a photo older than this says nothing about where the user is now */
 const RECENT_DAYS = 3;
@@ -57,22 +58,6 @@ const isWorthShowing = async (visit: MemoryPhoto[], picker: PhotoPicker) => {
   }
   const moments = await picker.moments(visit);
   return moments.length >= MIN_MOMENTS;
-};
-
-/** Adds camera photos without a location, from the days when every other photo was taken here. */
-const withUnlocated = (visit: MemoryPhoto[], photos: MemoryPhoto[]) => {
-  const here = new Set(visit);
-  const days = new Set(visit.map(({ day }) => day));
-  const sameDays = Object.values(
-    groupBy(
-      photos.filter(({ day }) => days.has(day)),
-      ({ day }) => day,
-    ),
-  );
-  return sameDays.flatMap((day) => {
-    const isOnlyHere = day.every((photo) => here.has(photo) || !locationOf(photo));
-    return day.filter((photo) => here.has(photo) || (isOnlyHere && !locationOf(photo) && photo.isCamera));
-  });
 };
 
 /** The latest earlier visit worth showing, or the end of living here, when the user is back after a year or more. */

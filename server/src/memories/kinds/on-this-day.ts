@@ -12,25 +12,23 @@ const isDayAway = (photos: MemoryPhoto[], { familiarPlaces }: MemoryLibrary) => 
   return located.length > 0 && located.filter((photo) => familiarPlaces.isAway(photo)).length * 2 >= located.length;
 };
 
-const titleOf = (day: string, photos: MemoryPhoto[], library: MemoryLibrary) => {
+const titleOf = (
+  day: string,
+  photos: MemoryPhoto[],
+  library: MemoryLibrary,
+): { title: string; personId?: string } | undefined => {
   const isAway = isDayAway(photos, library);
   const place = mainPlace(photos);
   const person = mainPerson(photos, library);
   const isFew = photos.length < MIN_MOMENTS;
 
-  if (place && person && isAway) {
-    return person.share >= 0.5
-      ? `${place} with ${person.name}`
-      : isFew
-        ? `${place}, ${yearOf(day)}`
-        : `A day in ${place}`;
+  if (isAway && place && person && person.share >= 0.5) {
+    return { title: `${place} with ${person.name}`, personId: person.id };
   }
-
-  const name = isAway ? place : (person?.name ?? place);
-  if (!name) {
-    return;
+  if (!isAway && person) {
+    return { title: isFew ? `${person.name}, ${yearOf(day)}` : `A day with ${person.name}`, personId: person.id };
   }
-  return isFew ? `${name}, ${yearOf(day)}` : `A day ${name === person?.name ? 'with' : 'in'} ${name}`;
+  return place ? { title: isFew ? `${place}, ${yearOf(day)}` : `A day in ${place}` } : undefined;
 };
 
 const significanceOf = (photos: MemoryPhoto[], library: MemoryLibrary) => {
@@ -50,18 +48,19 @@ export const onThisDay: MemoryKind = {
   yieldsToCover: true,
 
   generate({ library, target }) {
-    const named = findAlbumEvents(library).days;
+    const inAlbums = findAlbumEvents(library).days;
     const days = groupBy(
-      library.photos.filter(({ day }) => isAnniversary(day, target) && !named.has(day)),
+      library.photos.filter(({ day }) => isAnniversary(day, target) && !inAlbums.has(day)),
       ({ day }) => day,
     );
 
     return Object.entries(days).map(([day, photos]) => {
-      const title = titleOf(day, photos, library);
+      const named = titleOf(day, photos, library);
       return {
         key: `on_this_day:${day}`,
-        title: title ?? formatDay(day),
-        subtitle: title && formatDay(day),
+        title: named?.title ?? formatDay(day),
+        subtitle: named && formatDay(day),
+        personId: named?.personId,
         photos,
         showDays: 1,
         memoryAt: new Date(`${day}T00:00:00.000Z`),

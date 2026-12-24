@@ -290,12 +290,48 @@ group by
 order by
   "album"."id"
 
--- MemoryRepository.deleteHidden
-delete from "memory"
+-- MemoryRepository.removeHiddenAssets
+delete from "memory_asset" using "memory",
+"asset"
 where
-  "memory"."ownerId" = $1
+  "memory"."id" = "memory_asset"."memoriesId"
+  and "asset"."id" = "memory_asset"."assetId"
+  and "memory"."ownerId" = $1
+  and "memory"."type" = 'collection'
   and "memory"."isSaved" = $2
   and exists (
+    select
+    from
+      "asset_face"
+      inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+      and "person"."ownerId" = "asset"."ownerId"
+    where
+      "asset_face"."assetId" = "asset"."id"
+      and "asset_face"."deletedAt" is null
+      and "asset_face"."isVisible" is true
+      and "person"."isHidden" = $3
+  )
+returning
+  "memory"."id"
+
+-- MemoryRepository.getNaming
+select
+  "id",
+  "data"
+from
+  "memory"
+where
+  "ownerId" = $1
+  and "type" = 'collection'
+  and "isSaved" = $2
+  and data ->> 'personId' = $3
+
+-- MemoryRepository.deleteEmpty
+delete from "memory"
+where
+  "memory"."id" = any ($1::uuid[])
+  and "memory"."isSaved" = $2
+  and not exists (
     select
     from
       "memory_asset"
@@ -304,40 +340,6 @@ where
       "memory_asset"."memoriesId" = "memory"."id"
       and "asset"."visibility" = $3
       and "asset"."deletedAt" is null
-      and exists (
-        select
-        from
-          "asset_face"
-          inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
-          and "person"."ownerId" = "asset"."ownerId"
-        where
-          "asset_face"."assetId" = "asset"."id"
-          and "asset_face"."deletedAt" is null
-          and "asset_face"."isVisible" is true
-          and "person"."isHidden" = $4
-      )
-  )
-  and not exists (
-    select
-    from
-      "memory_asset"
-      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
-    where
-      "memory_asset"."memoriesId" = "memory"."id"
-      and "asset"."visibility" = $5
-      and "asset"."deletedAt" is null
-      and not exists (
-        select
-        from
-          "asset_face"
-          inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
-          and "person"."ownerId" = "asset"."ownerId"
-        where
-          "asset_face"."assetId" = "asset"."id"
-          and "asset_face"."deletedAt" is null
-          and "asset_face"."isVisible" is true
-          and "person"."isHidden" = $6
-      )
   )
 returning
   "memory"."id"
@@ -345,6 +347,10 @@ returning
 -- MemoryRepository.getActive
 select
   "memory"."id",
+  "memory"."data",
+  "memory"."isSaved",
+  "memory"."showAt",
+  "memory"."hideAt",
   array_agg("memory_asset"."assetId") as "assetIds"
 from
   "memory"
@@ -352,10 +358,18 @@ from
 where
   "memory"."ownerId" = $1
   and "memory"."deletedAt" is null
-  and "memory"."showAt" <= $2
-  and "memory"."hideAt" >= $3
+  and "memory"."showAt" is not null
+  and "memory"."hideAt" >= $2
 group by
   "memory"."id"
+
+-- MemoryRepository.deleteUnsaved
+delete from "memory"
+where
+  "id" = any ($1::uuid[])
+  and "isSaved" = $2
+returning
+  "id"
 
 -- MemoryRepository.getEmbeddings
 select

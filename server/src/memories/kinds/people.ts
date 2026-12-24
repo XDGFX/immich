@@ -77,6 +77,7 @@ export const throughTheYears: MemoryKind = {
     return findPeople(library).map(({ id, name, photos }) => ({
       ...cardOf(photos),
       key: `through_the_years:${id}`,
+      personId: id,
       title: `${id === library.accountHolderId ? 'You' : name} through the years`,
       pick: {
         limit: MAX_PHOTOS,
@@ -116,6 +117,7 @@ export const youTwo: MemoryKind = {
       .map(({ id, name, photos }) => ({
         ...cardOf(photos),
         key: `you_two:${id}`,
+        personId: id,
         title: `You and ${name}`,
         pick: {
           limit: MAX_PHOTOS,

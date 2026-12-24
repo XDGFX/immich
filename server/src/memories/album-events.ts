@@ -2,12 +2,15 @@ import { groupBy, sortBy, uniq, uniqBy } from 'lodash-es';
 import { readAlbumName, type AlbumName } from 'src/memories/album-names.js';
 import { claimedDays, daysBetween, occasionDay } from 'src/memories/days.js';
 import type { MemoryAlbum, MemoryLibrary, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { countMoments } from 'src/memories/photo-picker.js';
 
 /** share of an album's photos that must be in the burst */
 const MIN_SHARE = 0.8;
 const MAX_DAYS = 5;
 /** counted by the minute, so that one press of the shutter isn't an event */
-const MIN_STILLS = 5;
+const MIN_STILLS = 10;
+/** quarter-hours with a photo in them, so that a batch taken at a desk isn't one either */
+const MIN_MOMENTS = 4;
 
 /** One time an event was held, as photographed and named by the user. */
 export type Edition = AlbumName & {
@@ -20,8 +23,11 @@ export type Edition = AlbumName & {
 
 const MINUTE_MS = 60 * 1000;
 
-const countStills = (photos: MemoryPhoto[]) =>
-  uniq(photos.filter(({ isVideo }) => !isVideo).map(({ takenAt }) => Math.floor(takenAt.getTime() / MINUTE_MS))).length;
+const isOccasion = (photos: MemoryPhoto[]) => {
+  const stills = photos.filter(({ isCamera, isVideo }) => isCamera && !isVideo);
+  const minutes = uniq(stills.map(({ takenAt }) => Math.floor(takenAt.getTime() / MINUTE_MS)));
+  return minutes.length >= MIN_STILLS && countMoments(stills) >= MIN_MOMENTS;
+};
 
 /** The most photos on days in a row, if that is most of the album and only a few days. */
 const findBurst = (photos: MemoryPhoto[]) => {
@@ -42,7 +48,7 @@ const findBurst = (photos: MemoryPhoto[]) => {
     burst &&
     burst.photos.length >= MIN_SHARE * photos.length &&
     daysBetween(burst.from, burst.to) < MAX_DAYS &&
-    countStills(burst.photos) >= MIN_STILLS
+    isOccasion(burst.photos)
   ) {
     return burst;
   }

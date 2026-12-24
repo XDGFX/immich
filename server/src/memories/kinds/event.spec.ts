@@ -10,7 +10,7 @@ const ids = (photos: MemoryPhoto[]) => photos.map(({ id }) => id).sort();
 
 describe('named events', () => {
   it('should title the anniversary of an album that is one burst of photos', async () => {
-    const photos = [...memoryPhotos('2019-08-09', 6), ...memoryPhotos('2019-08-10', 6)];
+    const photos = [...memoryPhotos('2019-08-09', 12), ...memoryPhotos('2019-08-10', 12)];
     const albums = [memoryAlbum('Lantern Fair 2019', photos)];
 
     expect(await cards('2025-08-09', albums)).toEqual([
@@ -27,14 +27,17 @@ describe('named events', () => {
   });
 
   it.each([
-    ['five photos', memoryPhotos('2019-08-09', 5), 1],
-    ['four photos', memoryPhotos('2019-08-09', 4), 0],
-    ['one burst of the shutter', memoryPhotos('2019-08-09', 9, {}, { minutes: 0.05 }), 0],
-    ['videos only', memoryPhotos('2019-08-09', 9, { isVideo: true }), 0],
+    ['ten photos over a morning', memoryPhotos('2019-08-09', 10), 1],
+    ['nine photos over a morning', memoryPhotos('2019-08-09', 9), 0],
+    ['ten photos in three quarters of an hour', memoryPhotos('2019-08-09', 10, {}, { minutes: 4.5 }), 0],
+    ['bursts of the shutter', memoryPhotos('2019-08-09', 30, {}, { minutes: 0.05 }), 0],
+    ['scans of a passport', memoryPhotos('2019-08-09', 6, {}, { minutes: 1 }), 0],
+    ['pictures saved from elsewhere', memoryPhotos('2019-08-09', 20, { isCamera: false, ...places.oslo }), 0],
+    ['videos only', memoryPhotos('2019-08-09', 20, { isVideo: true }), 0],
     ['five days', ['05', '06', '07', '08', '09'].flatMap((day) => memoryPhotos(`2019-08-${day}`, 3)), 1],
     ['six days', ['04', '05', '06', '07', '08', '09'].flatMap((day) => memoryPhotos(`2019-08-${day}`, 3)), 0],
-    ['four fifths on one day', [...memoryPhotos('2019-08-09', 8), ...memoryPhotos('2019-10-01', 2)], 1],
-    ['less than four fifths on one day', [...memoryPhotos('2019-08-09', 7), ...memoryPhotos('2019-10-01', 2)], 0],
+    ['four fifths on one day', [...memoryPhotos('2019-08-09', 12), ...memoryPhotos('2019-10-01', 3)], 1],
+    ['less than four fifths on one day', [...memoryPhotos('2019-08-09', 11), ...memoryPhotos('2019-10-01', 3)], 0],
   ])('should judge an album of %s', async (_, photos, count) => {
     const days = ['04', '05', '09'].map((day) => cards(`2025-08-${day}`, [memoryAlbum('Lantern Fair', photos)]));
 
@@ -43,7 +46,7 @@ describe('named events', () => {
   });
 
   it('should leave the strays of an album off its card', async () => {
-    const burst = memoryPhotos('2019-08-09', 8);
+    const burst = memoryPhotos('2019-08-09', 12);
     const [card] = await cards('2025-08-09', [
       memoryAlbum('Lantern Fair', [...burst, ...memoryPhotos('2019-10-01', 2)]),
     ]);
@@ -52,17 +55,17 @@ describe('named events', () => {
   });
 
   it('should count photos after midnight as part of the evening', async () => {
-    const photos = memoryPhotos('2019-08-09', 6, {}, { minutes: 170 });
+    const photos = memoryPhotos('2019-08-09', 7, {}, { minutes: 140 });
     expect(photos.at(-1)!.day).toBe('2019-08-09');
     const late = ['00:20', '01:10', '02:30'].map((time) => memoryPhoto(`2019-08-10T${time}`));
 
-    const albums = [memoryAlbum('Lantern Fair', [...late, ...photos])];
+    const albums = [memoryAlbum('Lantern Fair', [...photos, ...late])];
     expect(await cards('2025-08-09', albums)).toHaveLength(1);
     expect(await cards('2025-08-10', albums)).toEqual([]);
   });
 
   it('should not name a card after an album that only says where or when', async () => {
-    const photos = memoryPhotos('2019-08-09', 6, places.porto);
+    const photos = memoryPhotos('2019-08-09', 12, places.porto);
 
     expect(await cards('2025-08-09', [memoryAlbum('Weekend in Porto 2019', photos)])).toEqual([]);
     expect(await cards('2025-08-09', [memoryAlbum('Untitled', photos)])).toEqual([]);
@@ -70,9 +73,9 @@ describe('named events', () => {
 
   describe('over several years', () => {
     const editions = [
-      memoryAlbum('91st Lantern Fair 2019', memoryPhotos('2019-08-09', 6)),
-      memoryAlbum('The Lantern Fair 2022', memoryPhotos('2022-08-12', 6)),
-      memoryAlbum('Lantern fair (2023)', memoryPhotos('2023-08-11', 6)),
+      memoryAlbum('91st Lantern Fair 2019', memoryPhotos('2019-08-09', 12)),
+      memoryAlbum('The Lantern Fair 2022', memoryPhotos('2022-08-12', 12)),
+      memoryAlbum('Lantern fair (2023)', memoryPhotos('2023-08-11', 12)),
     ];
 
     it('should make one card, on the anniversary of the latest', async () => {
@@ -81,7 +84,7 @@ describe('named events', () => {
           key: 'event:lantern fair',
           title: 'Lantern fair',
           subtitle: '2019, 2022 and 2023',
-          photos: expect.toSatisfy((photos: MemoryPhoto[]) => photos.length === 18),
+          photos: expect.toSatisfy((photos: MemoryPhoto[]) => photos.length === 36),
           covers: ['2019-08-09', '2022-08-12', '2023-08-11'].map((day) => ({ from: day, to: day })),
         }),
       ]);
@@ -97,21 +100,21 @@ describe('named events', () => {
   });
 
   it('should take two albums of one event as one, and the larger of two names', async () => {
-    const [phone, camera] = [memoryPhotos('2019-08-09', 6), memoryPhotos('2019-08-09', 7, {}, { minutes: 31 })];
+    const [phone, camera] = [memoryPhotos('2019-08-09', 12), memoryPhotos('2019-08-09', 13, {}, { minutes: 31 })];
     const albums = [
       memoryAlbum('Lantern Fair', phone),
       memoryAlbum('Lantern Fair 2019', camera),
-      memoryAlbum('Out with Alice', phone.slice(0, 5)),
+      memoryAlbum('Out with Alice', phone.slice(0, 10)),
     ];
 
     const found = await cards('2025-08-09', albums);
 
     expect(found.map(({ title }) => title)).toEqual(['Lantern Fair']);
-    expect(found[0].photos).toHaveLength(13);
+    expect(found[0].photos).toHaveLength(25);
   });
 
   it('should not speak for a day it was a small part of', async () => {
-    const dinner = memoryPhotos('2019-08-09', 6, {}, { minutes: 5 }).map((photo) => ({ ...photo }));
+    const dinner = memoryPhotos('2019-08-09', 10, {}, { minutes: 6 });
     const hike = Array.from({ length: 20 }, (_, index) =>
       memoryPhoto(`2019-08-09T${12 + Math.floor(index / 4)}:${10 + (index % 4) * 10}`),
     );
@@ -122,7 +125,7 @@ describe('named events', () => {
   });
 
   it('should leave Christmas to its own card once that has enough years', async () => {
-    const christmases = ['2020', '2021', '2022'].map((year) => memoryPhotos(`${year}-12-24`, 6));
+    const christmases = ['2020', '2021', '2022'].map((year) => memoryPhotos(`${year}-12-24`, 12));
     const album = memoryAlbum('Christmas 2022', christmases[2]);
 
     expect(await cards('2025-12-24', [album])).toHaveLength(1);
@@ -132,7 +135,7 @@ describe('named events', () => {
   });
 
   it('should work the same on a day at home', async () => {
-    const photos = memoryPhotos('2019-08-09', 6, places.oslo);
+    const photos = memoryPhotos('2019-08-09', 12, places.oslo);
 
     expect(
       await cards(

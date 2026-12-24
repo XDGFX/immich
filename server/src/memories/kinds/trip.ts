@@ -5,6 +5,7 @@ import { daysBetween } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
 import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
 import { formatDuration, formatMonths, mainPlace } from 'src/memories/titles.js';
+import { withUnlocated } from 'src/memories/unlocated.js';
 
 const MIN_DAYS = 2;
 const MIN_PHOTOS = 15;
@@ -20,43 +21,27 @@ const daysOf = (photos: MemoryPhoto[]) => uniq(photos.map(({ day }) => day));
 const lengthOf = (photos: MemoryPhoto[]) => daysBetween(photos[0].day, photos.at(-1)!.day) + 1;
 const isTrip = (photos: MemoryPhoto[]) => photos.length >= MIN_PHOTOS && daysOf(photos).length >= MIN_DAYS;
 
-/** Every unbroken stay away from home, with the camera photos taken during it that have no location. */
+/** Every unbroken stay away from home. */
 const findStays = ({ photos, familiarPlaces }: MemoryLibrary) => {
-  const stays: { first: MemoryPhoto; last: MemoryPhoto; after?: Date; before?: Date }[] = [];
-  let current: (typeof stays)[number] | undefined;
-  let lastFamiliar: Date | undefined;
+  const stays: MemoryPhoto[][] = [];
+  let current: MemoryPhoto[] | undefined;
   for (const photo of photos) {
     if (!locationOf(photo)) {
       continue;
     }
     if (!familiarPlaces.isAway(photo)) {
-      if (current) {
-        current.before = photo.takenAt;
-        current = undefined;
-      }
-      lastFamiliar = photo.takenAt;
+      current = undefined;
       continue;
     }
-    if (current && daysBetween(current.last.day, photo.day) <= MAX_GAP_DAYS) {
-      current.last = photo;
+    if (current && daysBetween(current.at(-1)!.day, photo.day) <= MAX_GAP_DAYS) {
+      current.push(photo);
       continue;
     }
-    current = { first: photo, last: photo, after: lastFamiliar };
+    current = [photo];
     stays.push(current);
   }
 
-  return stays
-    .filter(({ first, last }) => first.day !== last.day)
-    .map(({ first, last, after, before }) =>
-      photos.filter(
-        (photo) =>
-          photo.day >= first.day &&
-          photo.day <= last.day &&
-          (!after || photo.takenAt > after) &&
-          (!before || photo.takenAt < before) &&
-          (locationOf(photo) || photo.isCamera),
-      ),
-    );
+  return stays.filter((stay) => stay[0].day !== stay.at(-1)!.day).map((stay) => withUnlocated(stay, photos));
 };
 
 const mostCommon = (names: (string | null)[]) => {

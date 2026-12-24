@@ -10,12 +10,32 @@ The nightly `MemoryGenerate` job (`server/src/services/memory.service.ts`) runs 
 2. Work out which places were familiar, and when (`memories/familiar-places.ts`).
 3. For each day from three days ago to three days ahead, ask every kind in `memories/kinds/index.ts` for
    cards that would start on that day. A kind with `daysAhead` is not asked earlier than that.
+   Days that have gone are caught up on by dated cards only: a random pick made for one would never be seen.
 4. `selectMemories` drops cards that repeat too soon, fail their kind's bar, or use photos already on show.
 5. Save the rest as `collection` memories, with title, lane position and cover in `data`.
 
 Before step 4, a card already made for days the user has since named takes the new title (`memories/rename-memories.ts`).
 
 Birthdays are still Immich's own memories, made by the same job.
+
+**Photos already on show.** A card is dropped when another on show at the same time has at least half of its photos. The
+share is of its own photos, so a one-photo birthday never cancels a trip. If the later card ranks better and could show
+at least half of the earlier one's photos, it takes over instead and the earlier one is deleted: a trip replaces the "On
+this day" made before the rest of it was uploaded. A card the user saved and a birthday are never replaced, and a random
+pick never takes over.
+
+**Photos without a location.** One rule serves trips, "Back here" and "A day in …" (`memories/unlocated.ts`): a camera photo
+without a location belongs to a stay when the nearest photos that have one, before and after it, both do.
+
+## Which apps get them
+
+An app that doesn't know the `collection` type fails the whole sync batch, new photos included. So `/sync/stream` leaves
+these memories and their photos out unless the request has `collectionMemories: true`. This fork's app always sends it,
+and a stock server ignores it. Rows that were left out are behind the app's acks, so on its first sync after the update
+the app drops its memory acks once (`v20261224_ResetMemoriesV2`) and gets every memory again.
+
+Reads through the API aren't filtered. The home-screen widgets of older apps read `/memories` and need `data.year`, so
+every card has one.
 
 ## Days
 
@@ -79,13 +99,17 @@ Memories are deleted after 30 days, so what has been shown is kept in `system_me
 `memories-history`: for each user, the card's key and the day it last started. Running the job again adds
 only cards that are new. A card the user deleted stays away until its repeat gap has passed.
 
+A card also counts as a repeat of an earlier one of its kind when they share more than half of the days of the shorter. A
+trip is keyed by its first day, which changes when an earlier day is uploaded later.
+
 ## Events
 
 Names come only from the user's own albums. Nothing is looked up or sent anywhere.
 
-- **Named:** an album names its days when at least 80% of its photos were taken on up to five days in a row, with stills
-  in at least five different minutes. Photos before 05:00 belong to the evening before. The card starts on the anniversary
-  of the first day and shows only the album's photos from those days.
+- **Named:** an album names its days when at least 80% of its photos were taken on up to five days in a row, and they look
+  like an occasion: camera stills in at least ten different minutes and four different quarter-hours. Six scans of a
+  passport don't. Photos before 05:00 belong to the evening before. The card starts on the anniversary of the first day
+  and shows only the album's photos from those days.
 - **Not used:** albums owned by someone else, even when shared with the user; default or empty names; dates; and names made
   only of places and words such as "trip", "weekend" or "summer". Those are trips, and keep the trip card.
 - **Titles** drop a year or date if the photos were taken in that year, so "Class of 2005 reunion" keeps its year.
@@ -171,10 +195,13 @@ about how sharp a face is.
 
 **When people change.** The key holds the person's id, so a new name doesn't bring a card back early. Merging two
 people can change the id, so a random pick also keeps its photos in the history (`randomPhotos`): if its key is no longer on
-offer and half of those photos are in another card of its kind, that card counts as a repeat. Hiding someone deletes, at
-once, the user's unsaved memories in which every photo shows a hidden person, because the phone doesn't check for hidden
-people. A card with other photos stays, title included; the web leaves out the hidden person's photos, the phone doesn't.
-Clearing a name stops new cards, and one already made runs its few days.
+offer and half of those photos are in another card of its kind, that card counts as a repeat. Clearing a name stops new
+cards, and one already made runs its few days.
+
+**Hiding someone** changes the user's unsaved cards at once, because the phone doesn't check for hidden people. Photos that
+show them are taken out, and a card with none left is deleted. A card whose title names them (`data.personId`) takes its
+date for a title, or is deleted if it is about them. Memories the user saved, birthdays included, are left alone, and so
+is a title that comes from the user's own album. Showing the person again doesn't bring the photos back to these cards.
 
 ## Themes
 

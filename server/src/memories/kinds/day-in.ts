@@ -6,6 +6,7 @@ import { distanceKm, locationOf, type Point } from 'src/memories/familiar-places
 import { findTrips } from 'src/memories/kinds/trip.js';
 import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
 import { formatDay, mainPlace } from 'src/memories/titles.js';
+import { withUnlocated } from 'src/memories/unlocated.js';
 
 const SHOW_DAYS = 3;
 const MIN_PHOTOS = 30;
@@ -37,7 +38,6 @@ const findBursts = (library: MemoryLibrary): Burst[] => {
     day: occasionDay(photo),
     point: locationOf(photo)!,
   }));
-  const days = groupBy(library.photos, (photo) => occasionDay(photo));
 
   const bursts: Burst[] = [];
   for (const [day, photos] of Object.entries(groupBy(located, (photo) => occasionDay(photo)))) {
@@ -54,15 +54,7 @@ const findBursts = (library: MemoryLibrary): Burst[] => {
     if (daysSeen.size > MAX_DAYS_SEEN) {
       continue;
     }
-    const there = new Set(spot.photos);
-    const [first, last] = [spot.photos[0].takenAt, spot.photos.at(-1)!.takenAt];
-    bursts.push({
-      day,
-      photos: days[day].filter(
-        (photo) =>
-          there.has(photo) || (photo.isCamera && !locationOf(photo) && photo.takenAt >= first && photo.takenAt <= last),
-      ),
-    });
+    bursts.push({ day, photos: withUnlocated(spot.photos, library.photos) });
   }
   return bursts;
 };
