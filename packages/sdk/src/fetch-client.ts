@@ -9118,6 +9118,7 @@ export enum JobName {
     LibrarySyncFiles = "LibrarySyncFiles",
     LibraryScanQueueAll = "LibraryScanQueueAll",
     HlsSessionCleanup = "HlsSessionCleanup",
+    MemoryBackHere = "MemoryBackHere",
     MemoryCleanup = "MemoryCleanup",
     MemoryGenerate = "MemoryGenerate",
     NotificationsCleanup = "NotificationsCleanup",

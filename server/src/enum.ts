@@ -959,6 +959,7 @@ export enum JobName {
 
   HlsSessionCleanup = 'HlsSessionCleanup',
 
+  MemoryBackHere = 'MemoryBackHere',
   MemoryCleanup = 'MemoryCleanup',
   MemoryGenerate = 'MemoryGenerate',
 

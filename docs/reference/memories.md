@@ -30,6 +30,30 @@ them. A holiday of up to two months never becomes familiar, even if it is repeat
 counts as familiar: gaps of up to a year are filled in, and with no familiar place nothing is away. All of
 this comes from each user's own photos, and there is nothing to configure.
 
+## Back here
+
+This card shows the last visit to a place when the user comes back to it. It depends on where they are now,
+so it is a `todayOnly` kind: it is made only for the current day.
+
+- **When it runs.** A photo with a location, taken in the last three days, queues `MemoryBackHere` for its
+  owner once its thumbnail is made. The job waits five minutes and there is one at a time for each user, so a
+  large import queues one job and old photos queue none. The nightly job makes the same card if that one is
+  missed.
+- **What counts as a return.** Recent photos, by capture date, away from everywhere familiar at the time.
+  A former home counts. The user must have arrived within the last week, with no photos within 100 km in the year
+  before that. This is what keeps a new home quiet for the months before it becomes familiar. Moving
+  somewhere last visited over a year ago, or back to a former home, does make a card in the first week, as
+  nothing yet tells it from a visit.
+- **Which visit.** The latest one within 25 km that has four distinct moments or a favourite.
+- **Former homes.** Photos somewhere familiar, no more than 28 days apart and running for longer than that,
+  are living there. The card then shows only the last 28 days, "Before you left", unless a later visit is
+  worth showing. If those days have too little to show, there is no card. After leaving a home for no regular
+  place at all, the old home still counts as home, so there is no card until a new one is familiar.
+- **Once per visit.** The history also keeps the card's place. Another card within 100 km of it counts as a
+  repeat for 300 days, even if later uploads change the dates or the visit chosen.
+
+The card starts the day before, so that it shows at once in zones behind UTC.
+
 ## Repeats
 
 Memories are deleted after 30 days, so what has been shown is kept in `system_metadata` under

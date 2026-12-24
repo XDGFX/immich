@@ -81,6 +81,22 @@ const newCameraAssets = async (
   return assets;
 };
 
+/** Lives in Oslo, spent a day in Porto in 2019 and is back there on 10 June 2025. */
+const newReturn = async (ctx: ReturnType<typeof setup>['ctx']) => {
+  const { user } = await ctx.newUser();
+  for (let week = 0; week < 20; week++) {
+    const localDateTime = memoryDay('2025-01-01').plus({ weeks: week, hours: 12 }).toISO();
+    await newCameraAsset(ctx, { ownerId: user.id, localDateTime }, places.oslo);
+  }
+  const earlier = await newCameraAssets(
+    ctx,
+    { ownerId: user.id, from: '2019-08-03', days: 1, perDay: 4 },
+    places.porto,
+  );
+  await newCameraAssets(ctx, { ownerId: user.id, from: '2025-06-10', days: 1, perDay: 1 }, places.porto);
+  return { user, earlier };
+};
+
 const collections = (ctx: ReturnType<typeof setup>['ctx'], ownerId: string) =>
   ctx.get(MemoryRepository).search(ownerId, { type: MemoryType.Collection, order: AssetOrderWithRandom.Asc });
 
@@ -541,6 +557,66 @@ describe(MemoryService.name, () => {
 
       const cards = await collections(ctx, user.id);
       expect(cards.map(({ assets }) => assets.length)).toEqual([4]);
+    });
+  });
+
+  describe('onMemoryBackHere', () => {
+    it('should show the earlier visit once, however often it runs and whatever is uploaded later', async () => {
+      const { sut, ctx } = setup();
+      const { user, earlier } = await newReturn(ctx);
+      vi.setSystemTime(memoryDay('2025-06-10').set({ hour: 13 }).toJSDate());
+
+      await sut.onMemoryBackHere({ ownerId: user.id });
+
+      const [card, ...others] = await collections(ctx, user.id);
+      expect(others).toEqual([]);
+      expect(card).toEqual(
+        expect.objectContaining({
+          data: expect.objectContaining({ kind: 'back_here', title: 'Back in Porto', subtitle: '3 August 2019' }),
+          showAt: memoryDay('2025-06-09').toJSDate(),
+          hideAt: memoryDay('2025-06-12').endOf('day').toJSDate(),
+        }),
+      );
+      expect(card.assets.map(({ id }) => id)).toEqual(earlier.map(({ id }) => id));
+
+      await sut.onMemoryBackHere({ ownerId: user.id });
+      await sut.onMemoriesCreate();
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2025-06-08', days: 6, perDay: 1 }, places.porto);
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2021-08-03', days: 1, perDay: 4 }, places.porto);
+      for (const day of ['2025-06-10', '2025-06-11', '2025-06-13', '2025-06-15']) {
+        vi.setSystemTime(memoryDay(day).set({ hour: 20 }).toJSDate());
+        await sut.onMemoryBackHere({ ownerId: user.id });
+        await sut.onMemoriesCreate();
+      }
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ id }) => id)).toEqual([card.id]);
+    });
+
+    it('should be made by the nightly job when the upload job missed it, only for the current day', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await newReturn(ctx);
+
+      vi.setSystemTime(memoryDay('2025-06-12').toJSDate());
+      await sut.onMemoriesCreate();
+
+      expect(await collections(ctx, user.id)).toEqual([
+        expect.objectContaining({ showAt: memoryDay('2025-06-11').toJSDate() }),
+      ]);
+    });
+
+    it('should leave other kinds and other users alone', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await newReturn(ctx);
+      const { user: other } = await newReturn(ctx);
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2020-06-10', days: 1, perDay: 4 }, places.oslo);
+      vi.setSystemTime(memoryDay('2025-06-10').set({ hour: 13 }).toJSDate());
+
+      await sut.onMemoryBackHere({ ownerId: user.id });
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ data }) => data.kind)).toEqual(['back_here']);
+      expect(await collections(ctx, other.id)).toEqual([]);
     });
   });
 

@@ -1,6 +1,6 @@
-import { AssetType, ImmichWorker, JobName, JobStatus, QueueName } from 'src/enum.js';
+import { AssetType, AssetVisibility, ImmichWorker, JobName, JobStatus, QueueName } from 'src/enum.js';
 import { JobService } from 'src/services/job.service.js';
-import type { JobItem } from 'src/types.js';
+import type { JobItem, JobSource } from 'src/types.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { newUuid } from 'test/small.factory.js';
 import { ServiceMocks, newTestService } from 'test/utils.js';
@@ -29,6 +29,63 @@ describe(JobService.name, () => {
       expect(mocks.job.queue).toHaveBeenCalledExactlyOnceWith({
         name: JobName.AssetExtractMetadata,
         data: job.data,
+      });
+    });
+
+    describe('back here', () => {
+      const today = new Date('2025-06-10T13:00:00.000Z');
+      const runUpload = async (
+        localDateTime: string,
+        {
+          source = 'upload' as JobSource,
+          latitude = 41.15 as number | null,
+          visibility = AssetVisibility.Timeline,
+        } = {},
+      ) => {
+        const asset = AssetFactory.from({ ownerId: 'owner-1', localDateTime: new Date(localDateTime), visibility })
+          .exif({ latitude, longitude: latitude })
+          .build();
+        mocks.asset.getByIdsWithAllRelationsButStacks.mockResolvedValue([asset as never]);
+        mocks.job.run.mockResolvedValue(JobStatus.Success);
+        const data = { id: asset.id, source, notify: true };
+        await sut.onJobRun(QueueName.ThumbnailGeneration, { name: JobName.AssetGenerateThumbnails, data });
+      };
+      const job = { name: JobName.MemoryBackHere, data: { ownerId: 'owner-1' } };
+
+      beforeEach(() => {
+        vi.useFakeTimers({ now: today, toFake: ['Date'] });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('should look for a return after a recent photo with a location is uploaded', async () => {
+        await runUpload('2025-06-09T18:00:00.000Z');
+
+        expect(mocks.job.queue).toHaveBeenCalledExactlyOnceWith(job);
+      });
+
+      it.each([
+        ['an old photo', () => runUpload('2019-06-10T12:00:00.000Z')],
+        ['a photo without a location', () => runUpload('2025-06-10T12:00:00.000Z', { latitude: null })],
+        [
+          'a photo outside the timeline',
+          () => runUpload('2025-06-10T12:00:00.000Z', { visibility: AssetVisibility.Locked }),
+        ],
+        ['an edit on the server', () => runUpload('2025-06-10T12:00:00.000Z', { source: 'edit' })],
+      ])('should not after %s', async (_, run) => {
+        await run();
+
+        expect(mocks.job.queue).not.toHaveBeenCalled();
+      });
+
+      it('should not when memories are turned off', async () => {
+        mocks.systemMetadata.get.mockResolvedValue({ nightlyTasks: { generateMemories: false } });
+
+        await runUpload('2025-06-10T12:00:00.000Z');
+
+        expect(mocks.job.queue).not.toHaveBeenCalled();
       });
     });
 
