@@ -80,3 +80,26 @@ with fewer than 15 photos left for a year, or 10 for a season.
 
 The season is named for the hemisphere of the most weeks that have a located photo. With none, or a tie, the last photo
 taken at home decides. With no located photo at all, the title is only the months.
+
+## Random picks
+
+A kind in the `RandomPick` lane offers every card it could show, and `selectMemories` draws from them all.
+At most two are on show on any day, however many kinds there are. They are counted from the history, where a
+random pick also stores its last day on show (`randomUntil`), so running the job again adds none and a card the
+user deletes is not replaced until its days are over. The draw is shuffled by user and day, the same on every
+run. A card comes back 186 days after it started (`RANDOM_PICK_REPEAT_DAYS`), which is at least six months
+after a three-day card went away. When every card is waiting, there is no random pick.
+
+## Themes
+
+`memories/themes.ts` holds the built-in list. A photo belongs to a theme when it is among the photos closest to
+the theme's prompt, and is closer to it than to every "confuser" (something the theme gets mixed up with) by
+the theme's margin. "Closest" means the nearest 200, or the nearest 1% in a library of under 20,000 photos.
+Near-duplicates go next, and a theme with photos from fewer than 15 days has no card. Videos are left out, as
+the margins were not checked on them.
+
+**The list belongs to one CLIP model, `ViT-B-32__openai`.** The margins were tuned by eye on the same photos they
+were tested on, so expect results to be somewhat worse on others. Another model scores photos differently and
+needs the prompts, confusers and margins chosen again. Until `themes.ts` is redone and `THEME_MODEL` changed, a
+server on any other model makes no theme cards. It makes none either when smart search is off, photos have no
+embeddings yet, or machine learning can't be reached. Other cards carry on as normal.
