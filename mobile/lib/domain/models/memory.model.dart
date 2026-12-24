@@ -83,6 +83,9 @@ abstract class Memory with _$Memory {
     required List<RemoteAsset> assets,
   }) = _Memory;
 
+  /// Whether this is an ordinary "On this day" card, made by this fork's server or by stock Immich.
+  bool get isOnThisDay => type == MemoryTypeEnum.onThisDay || data.kind == 'on_this_day';
+
   /// The asset to show on the memory's card. Requires [assets] to not be empty
   RemoteAsset get cover {
     if (type != MemoryTypeEnum.collection) {

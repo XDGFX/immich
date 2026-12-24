@@ -4,16 +4,26 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/memory.model.dart';
+import 'package:immich_mobile/domain/services/memory_notification.service.dart';
 import 'package:immich_mobile/presentation/pages/memory.page.dart';
+import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
 import 'package:mocktail/mocktail.dart';
 import '../../service.mocks.dart';
 import '../factories/remote_asset_factory.dart';
 import 'presentation_context.dart';
 
+class _MockMemoryNotificationService extends Mock implements MemoryNotificationService {}
+
 void main() {
   late PresentationContext context;
 
-  setUp(() async => context = await PresentationContext.create());
+  late _MockMemoryNotificationService notifications;
+
+  setUp(() async {
+    context = await PresentationContext.create();
+    notifications = _MockMemoryNotificationService();
+    when(() => notifications.markSeen(any())).thenAnswer((_) async {});
+  });
   tearDown(() async => await context.dispose());
 
   Memory newMemory({required MemoryTypeEnum type, required DateTime memoryAt, String? personName}) => Memory(
@@ -28,10 +38,32 @@ void main() {
     assets: [RemoteAssetFactory.create(), RemoteAssetFactory.create(), RemoteAssetFactory.create()],
   );
 
-  Future<void> pumpPage(WidgetTester tester, List<Memory> memories) =>
-      tester.pumpTestWidget(context, MemoryPage(memories: memories, memoryIndex: 0), expectSettle: false);
+  Future<void> pumpPage(WidgetTester tester, List<Memory> memories) => tester.pumpTestWidget(
+    context,
+    MemoryPage(memories: memories, memoryIndex: 0),
+    overrides: [memoryNotificationServiceProvider.overrideWithValue(notifications)],
+    expectSettle: false,
+  );
 
   group('MemoryPage', () {
+    testWidgets('marks each memory as seen when it comes on show', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      for (final asset in [...first.assets, ...second.assets]) {
+        when(() => context.service.asset.service.watchAsset(asset)).thenAnswer((_) => const Stream.empty());
+      }
+
+      await pumpPage(tester, [first, second]);
+      verify(() => notifications.markSeen(first.id)).called(1);
+      verifyNever(() => notifications.markSeen(second.id));
+
+      await tester.fling(find.byType(PageView).first, const Offset(0, -500), 2000);
+      await tester.pumpAndSettle();
+      verify(() => notifications.markSeen(second.id)).called(1);
+
+      await tester.pump(const Duration(seconds: 2));
+    });
+
     testWidgets('Ignore repeated clicks during the animation triggered by clicking, '
         'and allow page flipping to continue after the end', (tester) async {
       final Memory memory = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));

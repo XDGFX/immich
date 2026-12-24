@@ -88,8 +88,10 @@ class MemoryRepository extends DatabaseAccessor<Drift> with $MemoryRepositoryMix
     final assets = <RemoteAsset>[];
 
     for (final row in rows) {
-      final asset = row.readTable(_db.remoteAssetEntity);
-      assets.add(asset.toDto());
+      final asset = row.readTableOrNull(_db.remoteAssetEntity);
+      if (asset != null) {
+        assets.add(asset.toDto());
+      }
     }
 
     return memory.toDto().copyWith(assets: assets);
