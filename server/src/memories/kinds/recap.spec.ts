@@ -7,9 +7,9 @@ import { livingAt, memoryPhotos, places } from 'test/factories/memory-photo.fact
 const daysFrom = (from: string, count: number) =>
   Array.from({ length: count }, (_, index) => memoryDay(from).plus({ days: index }).toISODate());
 
-const cards = async (kind: MemoryKind, day: string, photos: MemoryPhoto[]) =>
+const cards = async (kind: MemoryKind, day: string, photos: MemoryPhoto[], overrides = {}) =>
   selectMemories({
-    context: memoryContext(day, photos),
+    context: memoryContext(day, photos, overrides),
     kinds: [kind],
     history: {},
     active: [],
@@ -87,6 +87,21 @@ describe('year recap', () => {
     const [{ picked }] = await cards(yearRecap, '2025-12-27', [...daily, ...rare]);
 
     expect(picked.assetIds).toEqual(expect.arrayContaining(rare.map(({ id }) => id)));
+  });
+
+  it('should not take the user for someone seldom seen', async () => {
+    const alice = { id: 'alice', name: 'Alice', faceArea: 0.1 };
+    const me = { id: 'me', name: 'Robin', faceArea: 0.1 };
+    const daily = daysFrom('2025-01-01', 350).flatMap((day) =>
+      memoryPhotos(day, 1, { ...places.oslo, people: [alice] }),
+    );
+    const [selfie] = memoryPhotos('2025-04-09', 1, { ...places.oslo, people: [me] });
+
+    const [asStranger] = await cards(yearRecap, '2025-12-27', [...daily, selfie]);
+    const [asUser] = await cards(yearRecap, '2025-12-27', [...daily, selfie], { accountHolderId: 'me' });
+
+    expect(asStranger.picked.assetIds).toContain(selfie.id);
+    expect(asUser.picked.assetIds).not.toContain(selfie.id);
   });
 
   it('should skip a year with only a few days of photos', async () => {

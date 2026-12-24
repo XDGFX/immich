@@ -16,6 +16,8 @@ export type MemoryHistoryEntry = {
   memoryId?: string;
   /** last day on show; only random picks have it, for their daily limit */
   randomUntil?: string;
+  /** the photos shown; only random picks have them, to know a card again when its key has changed */
+  randomPhotos?: string[];
 };
 
 /** When each card last appeared, by its key. */
@@ -25,12 +27,13 @@ export const historyEntry = (
   { name, lane }: MemoryKind,
   { covers, place, showDays }: MemoryCandidate,
   shownOn: string,
+  assetIds: string[],
 ): MemoryHistoryEntry => ({
   kind: name,
   shownOn,
   covers,
   place,
-  randomUntil: lane === MemoryLane.RandomPick ? addDays(shownOn, showDays - 1) : undefined,
+  ...(lane === MemoryLane.RandomPick && { randomUntil: addDays(shownOn, showDays - 1), randomPhotos: assetIds }),
 });
 
 export const pruneHistory = (history: MemoryHistory, target: DateTime<true>): MemoryHistory =>

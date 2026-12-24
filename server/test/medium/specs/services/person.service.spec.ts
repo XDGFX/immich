@@ -3,7 +3,7 @@ import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { AssetEditAction, MirrorAxis } from 'src/dtos/editing.dto.js';
 import { AssetFaceCreateDto, PersonSearchDto, PersonUserRole } from 'src/dtos/person.dto.js';
-import { AssetFileType, JobName } from 'src/enum.js';
+import { AssetFileType, JobName, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
@@ -15,6 +15,7 @@ import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
+import { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { PartnerRepository } from 'src/repositories/partner.repository.js';
 import { PersonUserRepository } from 'src/repositories/person-user.repository.js';
 import { PersonRepository } from 'src/repositories/person.repository.js';
@@ -22,6 +23,7 @@ import { ResourceRepository } from 'src/repositories/resource.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
+import { Resource } from 'src/resource-paths.js';
 import { DB } from 'src/schema/index.js';
 import { PersonService } from 'src/services/person.service.js';
 import { newMediumService } from 'test/medium.factory.js';
@@ -39,6 +41,7 @@ const setup = (db?: Kysely<DB>) => {
       ConfigRepository,
       CryptoRepository,
       DatabaseRepository,
+      MemoryRepository,
       PersonRepository,
       PersonUserRepository,
       AssetRepository,
@@ -52,11 +55,76 @@ const setup = (db?: Kysely<DB>) => {
   });
 };
 
+const newCard = async (
+  ctx: ReturnType<typeof setup>['ctx'],
+  { ownerId, isSaved = false }: { ownerId: string; isSaved?: boolean },
+  people: (string | undefined)[],
+) => {
+  const data = { kind: 'through_the_years', title: 'Alice through the years' };
+  const { memory } = await ctx.newMemory({ ownerId, type: MemoryType.Collection, data, isSaved });
+  for (const personGroupId of people) {
+    const { asset } = await ctx.newAsset({ ownerId });
+    await ctx.newMemoryAsset({ memoryId: memory.id, assetId: asset.id });
+    if (personGroupId) {
+      await ctx.newAssetFace({ assetId: asset.id, personGroupId });
+    }
+  }
+  return memory.id;
+};
+
+const setupCards = async () => {
+  const { ctx, sut } = setup(await getKyselyDB());
+  const { user } = await ctx.newUser();
+  const { user: other } = await ctx.newUser();
+  const { person: alice } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+  const { person: bob } = await ctx.newPerson({ ownerId: user.id, name: 'Bob' });
+  const { person: theirs } = await ctx.newPerson({ ownerId: other.id, name: 'Alice', isHidden: true });
+  const [aliceId, bobId] = [alice.personGroupId, bob.personGroupId];
+  const ownerId = user.id;
+  const cards = {
+    ofAlice: await newCard(ctx, { ownerId }, [aliceId, aliceId]),
+    ofBob: await newCard(ctx, { ownerId }, [bobId]),
+    mixed: await newCard(ctx, { ownerId }, [aliceId, undefined]),
+    saved: await newCard(ctx, { ownerId, isSaved: true }, [aliceId]),
+    empty: await newCard(ctx, { ownerId }, []),
+    ofOther: await newCard(ctx, { ownerId: other.id }, [theirs.personGroupId]),
+  };
+  const remaining = async () => {
+    const rows = await ctx.database.selectFrom('memory').select('id').where('id', 'in', Object.values(cards)).execute();
+    return new Set(rows.map(({ id }) => id));
+  };
+  return { ctx, sut, auth: factory.auth({ user }), aliceId, cards, remaining };
+};
+
 beforeAll(async () => {
   defaultDatabase = await getKyselyDB();
 });
 
 describe(PersonService.name, () => {
+  describe('hiding someone whose memories are on show', () => {
+    it('should delete the cards that have nothing left to show, and no others', async () => {
+      const { ctx, sut, auth, aliceId, cards, remaining } = await setupCards();
+
+      await sut.update(auth, aliceId, { isHidden: true });
+
+      const { ofAlice, ...others } = cards;
+      expect(await remaining()).toEqual(new Set(Object.values(others)));
+      expect(ctx.getMock(ResourceRepository).send).toHaveBeenCalledWith({
+        userIds: [auth.user.id],
+        deleted: [Resource.memory({ id: ofAlice })],
+      });
+    });
+
+    it('should leave them alone when the person changes in another way', async () => {
+      const { sut, auth, aliceId, cards, remaining } = await setupCards();
+
+      await sut.update(auth, aliceId, { isFavorite: true });
+      await sut.update(auth, aliceId, { isHidden: false });
+
+      expect(await remaining()).toEqual(new Set(Object.values(cards)));
+    });
+  });
+
   describe('reassignFaces', () => {
     it('should require access to the person the auth user is assigning to', async () => {
       const { ctx, sut } = setup();

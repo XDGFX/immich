@@ -290,6 +290,58 @@ group by
 order by
   "album"."id"
 
+-- MemoryRepository.deleteHidden
+delete from "memory"
+where
+  "memory"."ownerId" = $1
+  and "memory"."isSaved" = $2
+  and exists (
+    select
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."visibility" = $3
+      and "asset"."deletedAt" is null
+      and exists (
+        select
+        from
+          "asset_face"
+          inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+          and "person"."ownerId" = "asset"."ownerId"
+        where
+          "asset_face"."assetId" = "asset"."id"
+          and "asset_face"."deletedAt" is null
+          and "asset_face"."isVisible" is true
+          and "person"."isHidden" = $4
+      )
+  )
+  and not exists (
+    select
+    from
+      "memory_asset"
+      inner join "asset" on "asset"."id" = "memory_asset"."assetId"
+    where
+      "memory_asset"."memoriesId" = "memory"."id"
+      and "asset"."visibility" = $5
+      and "asset"."deletedAt" is null
+      and not exists (
+        select
+        from
+          "asset_face"
+          inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+          and "person"."ownerId" = "asset"."ownerId"
+        where
+          "asset_face"."assetId" = "asset"."id"
+          and "asset_face"."deletedAt" is null
+          and "asset_face"."isVisible" is true
+          and "person"."isHidden" = $6
+      )
+  )
+returning
+  "memory"."id"
+
 -- MemoryRepository.getActive
 select
   "memory"."id",

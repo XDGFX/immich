@@ -51,7 +51,7 @@ const run = async (days: string[], kinds: MemoryKind[], history: MemoryHistory =
     const cards = await select(kinds, { day, history });
     shown[day] = keys(cards);
     for (const card of cards) {
-      history[card.candidate.key] = historyEntry(card.kind, card.candidate, day);
+      history[card.candidate.key] = historyEntry(card.kind, card.candidate, day, card.picked.assetIds);
     }
   }
   return shown;

@@ -3,6 +3,7 @@ import { backHere } from 'src/memories/kinds/back-here.js';
 import { dayIn } from 'src/memories/kinds/day-in.js';
 import { event } from 'src/memories/kinds/event.js';
 import { onThisDay } from 'src/memories/kinds/on-this-day.js';
+import { throughTheYears, youTwo } from 'src/memories/kinds/people.js';
 import { seasonRecap, yearRecap } from 'src/memories/kinds/recap.js';
 import { theme } from 'src/memories/kinds/theme.js';
 import { trip } from 'src/memories/kinds/trip.js';
@@ -13,6 +14,8 @@ export const memoryKinds: MemoryKind[] = [
   backHere,
   onThisDay,
   theme,
+  throughTheYears,
+  youTwo,
   trip,
   event,
   dayIn,

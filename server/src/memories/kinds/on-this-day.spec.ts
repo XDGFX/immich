@@ -85,4 +85,53 @@ describe('on this day', () => {
     expect(await cards(photos)).toHaveLength(1);
     expect(await cards(photos, { library })).toHaveLength(0);
   });
+
+  describe("with the account holder's face", () => {
+    const me = { id: 'me', name: 'Robin', faceArea: 0.3 };
+    const known = { accountHolderId: 'me' };
+
+    it.each([
+      ['taken with a camera', {}],
+      ['saved from elsewhere', { isCamera: false, latitude: null, longitude: null }],
+    ])('should not pass a day on photos of them %s', async (_, overrides) => {
+      const quiet = memoryPhotos('2019-03-05', 3, { ...places.oslo, people: [me], ...overrides });
+
+      expect(await cards(quiet, known)).toHaveLength(0);
+      expect(await cards(quiet)).toHaveLength(1);
+    });
+
+    it('should not count saved pictures kept only for their face as moments', async () => {
+      const saved = memoryPhotos('2019-03-05', 6, { isCamera: false, people: [me] });
+
+      expect(await cards(saved, known)).toHaveLength(0);
+      expect(await cards(memoryPhotos('2019-03-05', 4, { people: [me] }), known)).toHaveLength(1);
+    });
+
+    it('should pass a quiet day with someone else in it, and name them', async () => {
+      const photos = [
+        ...memoryPhotos('2019-03-05', 2, { ...places.oslo, people: [me] }),
+        memoryPhoto('2019-03-05T15:00', { ...places.oslo, people: [me, alice] }),
+      ];
+
+      expect(await cards(photos, known)).toEqual([expect.objectContaining({ title: 'Alice, 2019' })]);
+    });
+
+    it.each([
+      ['at home', places.oslo, 'A day in Oslo'],
+      ['away', places.bergen, 'A day in Bergen'],
+    ])('should title a day %s without them', async (_, place, title) => {
+      const photos = memoryPhotos('2019-03-05', 5, { ...place, people: [me] });
+
+      expect(await cards(photos, known)).toEqual([expect.objectContaining({ title })]);
+    });
+
+    it('should rank a day as if they were not in it', async () => {
+      const [withMe] = await cards(memoryPhotos('2019-03-05', 5, { ...places.oslo, people: [me] }), known);
+      const [without] = await cards(memoryPhotos('2019-03-05', 5, places.oslo), known);
+      const [withAlice] = await cards(memoryPhotos('2019-03-05', 5, { ...places.oslo, people: [me, alice] }), known);
+
+      expect(withMe.rank).toEqual(without.rank);
+      expect(withAlice.rank.significance).toBeGreaterThan(withMe.rank.significance);
+    });
+  });
 });

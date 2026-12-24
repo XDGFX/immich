@@ -56,6 +56,23 @@ so it is a `todayOnly` kind: it is made only for the current day.
 
 The card starts the day before, so that it shows at once in zones behind UTC.
 
+## Who the user is
+
+The user's own face says nothing about a day, so the server works out which person they are, on every run and with no
+setting (`memories/account-holder.ts`). It is the one visible person whose name fits the account's name: the same first name,
+or one that starts with the other and has at least three letters ("Ali" and "Alice"). If both have a surname, those must
+agree too. When nobody fits, or several people do, the user is unknown and every person is treated alike. The number of
+photos decides nothing, as a partner or child can have the most.
+
+When the user is known:
+
+- "On this day" ignores their face: it doesn't pass a day, appear in a title or raise the rank. Saved pictures, with no
+  camera or location, that are in the library only because they show the user don't count as moments either.
+- A recap doesn't treat them as someone seldom seen.
+- Within any card, the picker still slightly prefers photos with a named person, the user included. This chooses
+  photos and doesn't affect the card's bar, title or rank.
+- No event, annual, trip or "Back here" card looks at people. A saved picture of the user can still be one of its photos.
+
 ## Repeats
 
 Memories are deleted after 30 days, so what has been shown is kept in `system_metadata` under
@@ -138,6 +155,26 @@ random pick also stores its last day on show (`randomUntil`), so running the job
 user deletes is not replaced until its days are over. The draw is shuffled by user and day, the same on every
 run. A card comes back 186 days after it started (`RANDOM_PICK_REPEAT_DAYS`), which is at least six months
 after a three-day card went away. When every card is waiting, there is no random pick.
+
+## People
+
+`memories/kinds/people.ts` has two random picks, for named, visible people with at least 100 photos. A shot counts once,
+whatever files it has, and so do photos that Immich matched as duplicates. Videos don't count and aren't shown.
+
+- **Through the years** needs photos from four different years. It shows two a year, or one with more than ten years.
+  The user has one too, as "You through the years": it is about the person and not the day, so their own face is the point.
+- **You two** shows the user with one other person, who has the 100 photos. It uses photos in which those two are the only
+  named people, from at least ten days. There is none while the user is unknown.
+
+Both take at most one photo a day and prefer large faces, by the share of the picture they fill. Immich stores nothing
+about how sharp a face is.
+
+**When people change.** The key holds the person's id, so a new name doesn't bring a card back early. Merging two
+people can change the id, so a random pick also keeps its photos in the history (`randomPhotos`): if its key is no longer on
+offer and half of those photos are in another card of its kind, that card counts as a repeat. Hiding someone deletes, at
+once, the user's unsaved memories in which every photo shows a hidden person, because the phone doesn't check for hidden
+people. A card with other photos stays, title included; the web leaves out the hidden person's photos, the phone doesn't.
+Clearing a name stops new cards, and one already made runs its few days.
 
 ## Themes
 

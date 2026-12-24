@@ -29,13 +29,14 @@ const dayBefore = (target: DateTime<true>) => target.minus({ days: 1 }).toISODat
 const photosBetween = ({ photos }: MemoryLibrary, from: string, to: string) =>
   photos.filter(({ day }) => day >= from && day <= to);
 
-/** Scores a photo from 0 to 2 by how seldom its place and its people appear among `photos`. */
-const rarityIn = (photos: MemoryPhoto[]) => {
+/** Scores a photo from 0 to 2 by how seldom its place and its people, the user aside, appear among `photos`. */
+const rarityIn = (photos: MemoryPhoto[], { accountHolderId }: MemoryLibrary) => {
+  const othersIn = ({ people }: MemoryPhoto) => people.map(({ id }) => id).filter((id) => id !== accountHolderId);
   const places = countBy(photos, ({ city }) => city);
-  const people = countBy(photos.flatMap((photo) => photo.people.map(({ id }) => id)));
+  const people = countBy(photos.flatMap((photo) => othersIn(photo)));
   const rarity = (count: number) => 1 - count / photos.length;
   return (photo: MemoryPhoto) =>
-    (photo.city ? rarity(places[photo.city]) : 0) + Math.max(0, ...photo.people.map(({ id }) => rarity(people[id])));
+    (photo.city ? rarity(places[photo.city]) : 0) + Math.max(0, ...othersIn(photo).map((id) => rarity(people[id])));
 };
 
 /** Keeps the best photos of each day, week and trip, so that none of them can fill the card. */
@@ -77,7 +78,7 @@ const spreadOut = (
 
 const selectionOf = (library: MemoryLibrary, from: string, to: string, maxPerWeek: number) => {
   const photos = photosBetween(library, from, to);
-  const prefer = rarityIn(photos);
+  const prefer = rarityIn(photos, library);
   return { photos: spreadOut(library, photos, maxPerWeek, prefer), pick: { groupBy: weekOf, prefer } };
 };
 

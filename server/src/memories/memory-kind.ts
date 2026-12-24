@@ -59,6 +59,8 @@ export type MemoryLibrary = {
   photos: MemoryPhoto[];
   albums: MemoryAlbum[];
   familiarPlaces: FamiliarPlaces;
+  /** the person who is the user; undefined when that isn't certain */
+  accountHolderId?: string;
 };
 
 export type MemoryContext = {

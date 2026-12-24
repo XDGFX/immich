@@ -1,6 +1,6 @@
 import { countBy, groupBy, sortBy, uniq } from 'lodash-es';
 import { DateTime } from 'luxon';
-import type { MemoryPerson, MemoryPhoto } from 'src/memories/memory-kind.js';
+import type { MemoryLibrary, MemoryPerson, MemoryPhoto } from 'src/memories/memory-kind.js';
 
 const MAIN_SHARE = 0.6;
 const MAX_COUNTRIES = 3;
@@ -108,9 +108,12 @@ export const mainPlace = (photos: MemoryPhoto[]) => {
   return inOrder.length > 0 ? joinNames(inOrder.map((name) => withArticle(name))) : undefined;
 };
 
-/** The named person in the most photos. */
-export const mainPerson = (photos: MemoryPhoto[]): (MemoryPerson & { share: number }) | undefined => {
-  const people = photos.flatMap(({ people }) => people);
+/** The named person in the most photos, other than the user. */
+export const mainPerson = (
+  photos: MemoryPhoto[],
+  { accountHolderId }: Pick<MemoryLibrary, 'accountHolderId'>,
+): (MemoryPerson & { share: number }) | undefined => {
+  const people = photos.flatMap(({ people }) => people).filter(({ id }) => id !== accountHolderId);
   const counts = countBy(people, ({ id }) => id);
   const [person] = sortBy(people, ({ id }) => -counts[id]);
   return person && { ...person, share: counts[person.id] / photos.length };

@@ -166,6 +166,29 @@ const titles = async (ctx: ReturnType<typeof setup>['ctx'], ownerId: string) => 
   return cards.map(({ data }) => (data as CollectionData).title);
 };
 
+/** a user called Robin Berg, with a hundred photos of each group of people over four years */
+const newPeople = async (ctx: ReturnType<typeof setup>['ctx']) => {
+  const { user } = await ctx.newUser({ name: 'Robin Berg' });
+  const newGroup = async (overrides: { name: string; isHidden?: boolean }) => {
+    const { person } = await ctx.newPerson({ ownerId: user.id, ...overrides });
+    return person.personGroupId;
+  };
+  const robin = await newGroup({ name: 'Robin' });
+  const alice = await newGroup({ name: 'Alice' });
+  const hidden = await newGroup({ name: 'Carol', isHidden: true });
+  const unnamed = await newGroup({ name: '' });
+  for (const [index, people] of [[robin, alice], [alice], [hidden], [unnamed]].entries()) {
+    for (let photo = 0; photo < 100; photo++) {
+      const localDateTime = memoryDay(`${2019 + (photo % 4)}-01-01`)
+        .plus({ days: Math.floor(photo / 4) * 4 + index, hours: 12 })
+        .toISO();
+      const { id: assetId } = await newCameraAsset(ctx, { ownerId: user.id, localDateTime });
+      await Promise.all(people.map((personGroupId) => ctx.newAssetFace({ assetId, personGroupId })));
+    }
+  }
+  return user;
+};
+
 describe(MemoryService.name, () => {
   describe('get', () => {
     it('should return the memory', async () => {
@@ -727,6 +750,25 @@ describe(MemoryService.name, () => {
 
       await expect(repository.getThemeMatches(ownerId, { ...search, limit: 1 })).resolves.toHaveLength(0);
       await expect(repository.getThemeMatches(ownerId, { ...search, limit: 2 })).resolves.toHaveLength(1);
+    });
+  });
+
+  describe('people cards', () => {
+    it('should be made from the account name, and never for hidden or unnamed people', async () => {
+      const { sut, ctx } = setup();
+      const user = await newPeople(ctx);
+
+      for (const day of ['2025-06-10', '2025-06-17']) {
+        vi.setSystemTime(memoryDay(day).toJSDate());
+        await sut.onMemoriesCreate();
+      }
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ data }) => (data as CollectionData).title).sort()).toEqual([
+        'Alice through the years',
+        'You and Alice',
+        'You through the years',
+      ]);
     });
   });
 
