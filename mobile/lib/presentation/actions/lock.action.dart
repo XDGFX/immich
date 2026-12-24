@@ -1,18 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
+import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
 import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/lock_targets.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
+import 'package:immich_mobile/providers/lock_move.provider.dart';
+import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/services/toast.service.dart';
+import 'package:immich_mobile/services/widget.service.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:logging/logging.dart';
 
-typedef _State = ({bool shouldLock, List<String> assetIds, List<String> localIds});
+typedef _State = ({bool shouldLock, List<RemoteAsset> targets});
 
 final _stateProvider = Provider.family.autoDispose<_State?, ActionSource>((ref, source) {
   final assets = ref.watch(ownedAssetsActionProvider(source));
@@ -21,13 +30,7 @@ final _stateProvider = Provider.family.autoDispose<_State?, ActionSource>((ref, 
   }
 
   final shouldLock = assets.locked(isLocked: false).isNotEmpty;
-  final targets = assets.locked(isLocked: !shouldLock);
-  return (
-    shouldLock: shouldLock,
-    assetIds: targets.map((asset) => asset.id).toList(growable: false),
-    // Only locking has an on-device copy to clean up; unlocking leaves the device alone.
-    localIds: shouldLock ? targets.map((asset) => asset.localId).nonNulls.toList(growable: false) : const [],
-  );
+  return (shouldLock: shouldLock, targets: assets.locked(isLocked: !shouldLock).toList(growable: false));
 }, dependencies: [ownedAssetsActionProvider]);
 
 class LockAction extends AssetActionBuilder {
@@ -59,7 +62,43 @@ class LockAction extends AssetActionBuilder {
       return;
     }
 
-    final (:shouldLock, :assetIds, :localIds) = state;
+    final shouldLock = state.shouldLock;
+    final assetService = ref.read(assetServiceProvider);
+    final toastService = ref.read(toastServiceProvider);
+    final widgetService = ref.read(widgetServiceProvider);
+    final clearSelection = ref.read(clearSelectionProvider(source));
+
+    var targets = state.targets;
+    if (shouldLock) {
+      final userId = ref.read(authUserProvider).id;
+      final moves = ref.read(lockMoveProvider.notifier);
+      final takesPhoneCopies = ref.read(personalSettingProvider(PersonalSetting.lockedFolderTakesPhoneCopies));
+      final List<BaseAsset> withStacks;
+      try {
+        withStacks = await ref.read(lockTargetsServiceProvider).withStacks(targets, userId);
+      } catch (error, stack) {
+        handleError(error, stack: stack, description: "Failed to find the stacks of the assets to lock");
+        return;
+      }
+      if (takesPhoneCopies && withStacks.any((asset) => asset.localId != null)) {
+        moves.start(withStacks);
+        clearSelection();
+        return;
+      }
+      if (!context.mounted) {
+        return;
+      }
+      targets = [
+        for (final asset in withStacks)
+          if (asset is RemoteAsset && asset.ownerId == userId && !asset.isLocked) asset,
+      ];
+    }
+
+    final assetIds = targets.map((asset) => asset.id).toList(growable: false);
+    // Only locking has an on-device copy to clean up; unlocking leaves the device alone.
+    final localIds = shouldLock
+        ? targets.map((asset) => asset.localId).nonNulls.toList(growable: false)
+        : const <String>[];
     if (shouldLock && localIds.isNotEmpty) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -76,12 +115,11 @@ class LockAction extends AssetActionBuilder {
       }
     }
 
-    final assetService = ref.read(assetServiceProvider);
-    final toastService = ref.read(toastServiceProvider);
-    final clearSelection = ref.read(clearSelectionProvider(source));
-
     try {
       await assetService.update(assetIds, visibility: .some(shouldLock ? .locked : .timeline));
+      if (shouldLock) {
+        unawaited(widgetService.refreshAfterLock());
+      }
       var keptCount = 0;
       if (localIds.isNotEmpty) {
         // A locked asset still sits in the device gallery, so offer to remove the local copy.
