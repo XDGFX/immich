@@ -13,6 +13,7 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
+import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import { pruneHistory } from 'src/memories/history.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
@@ -97,7 +98,9 @@ export class MemoryService extends BaseService {
           },
         };
         for (const target of targets) {
-          await this.createCollectionsFor({ ...context, target }, kinds);
+          const daysAway = daysBetween(DateTime.now().toISODate(), target.toISODate());
+          const due = kinds.filter(({ daysAhead = Infinity }) => daysAway <= daysAhead);
+          await this.createCollectionsFor({ ...context, target }, due);
         }
       } catch (error) {
         this.logger.error(`Failed to create memory cards for user ${ownerId}: ${error}`);

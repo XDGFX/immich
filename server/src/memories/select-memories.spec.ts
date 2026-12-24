@@ -82,6 +82,14 @@ describe('selectMemories', () => {
     expect(await select([kind('any', [candidate('card', { photos })])], { active })).toHaveLength(0);
   });
 
+  it('should not lose a recap to a small card already on show', async () => {
+    const photos = memoryPhotos('2019-03-04', 4);
+    const active = [{ assetIds: photos.slice(0, 2).map(({ id }) => id) }];
+    const recap = kind('recap', [candidate('recap', { photos })], { lane: MemoryLane.Recap });
+
+    expect(keys(await select([recap], { active }))).toEqual(['recap']);
+  });
+
   it('should keep cards that share only a photo or two', async () => {
     const photos = memoryPhotos('2019-03-04', 8);
     const active = [

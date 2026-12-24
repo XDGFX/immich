@@ -89,6 +89,8 @@ export type MemoryKind = {
   lane: MemoryLane;
   /** the same key is not shown again until this many days after it last appeared */
   repeatAfterDays: number;
+  /** how long before a card shows it may be made, by the server's own calendar; as early as the job runs unless given */
+  daysAhead?: number;
   /** drop a card whose photos all come from days that a recent card covers */
   yieldsToCover?: boolean;
   /** cards that would start showing on `context.target` */

@@ -1,5 +1,5 @@
 import { Kysely } from 'kysely';
-import { DateTime } from 'luxon';
+import { DateTime, Settings } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetFileType, AssetOrderWithRandom, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
@@ -112,6 +112,23 @@ const newPersonAsset = async (
     ]),
   ]);
   return asset;
+};
+
+/** A user with enough of 2025 for a recap. */
+const newYear = async (ctx: ReturnType<typeof setup>['ctx']) => {
+  const { user } = await ctx.newUser();
+  for (let week = 0; week < 16; week++) {
+    const localDateTime = memoryDay('2025-08-01').plus({ weeks: week, hours: 12 }).toISO();
+    await newCameraAsset(ctx, { ownerId: user.id, localDateTime }, places.oslo);
+  }
+  const newFavorite = (day: string) =>
+    newCameraAsset(ctx, { ownerId: user.id, isFavorite: true, localDateTime: `${day}T12:00:00.000Z` });
+  return { user, newFavorite };
+};
+
+const recaps = async (ctx: ReturnType<typeof setup>['ctx'], userId: string) => {
+  const cards = await collections(ctx, userId);
+  return cards.filter(({ data }) => data.kind === 'year_recap');
 };
 
 describe(MemoryService.name, () => {
@@ -524,6 +541,63 @@ describe(MemoryService.name, () => {
 
       const cards = await collections(ctx, user.id);
       expect(cards.map(({ assets }) => assets.length)).toEqual([4]);
+    });
+  });
+
+  describe('onMemoryCreate (recap)', () => {
+    afterEach(() => {
+      Settings.defaultZone = 'system';
+    });
+
+    it.each(['Australia/Brisbane', 'UTC', 'America/Los_Angeles'])(
+      'should be made once, at midnight on its first day, by a server in %s',
+      async (zone) => {
+        Settings.defaultZone = zone;
+        const { sut, ctx } = setup();
+        const { user, newFavorite } = await newYear(ctx);
+        const christmas = await newFavorite('2025-12-25');
+        const midnight = DateTime.fromISO('2025-12-24T00:00', { zone });
+        const runOn = async (days: number) => {
+          vi.setSystemTime(midnight.plus({ days }).toJSDate());
+          await sut.onMemoriesCreate();
+        };
+
+        await runOn(0);
+        await runOn(1);
+        const boxingDay = await newFavorite('2025-12-26');
+        await runOn(2);
+        await expect(recaps(ctx, user.id)).resolves.toEqual([]);
+
+        await runOn(3);
+        const made = await recaps(ctx, user.id);
+        expect(made).toEqual([
+          expect.objectContaining({
+            showAt: memoryDay('2025-12-27').toJSDate(),
+            hideAt: memoryDay('2026-01-05').endOf('day').toJSDate(),
+          }),
+        ]);
+        expect(made[0].assets.map(({ id }) => id)).toEqual(expect.arrayContaining([christmas.id, boxingDay.id]));
+
+        await newFavorite('2025-12-24');
+        for (const days of [4, 5, 6, 7, 8]) {
+          await runOn(days);
+        }
+        await expect(recaps(ctx, user.id)).resolves.toEqual(made);
+      },
+    );
+
+    it('should be made by a later run when its first ones were missed', async () => {
+      Settings.defaultZone = 'Australia/Brisbane';
+      const { sut, ctx } = setup();
+      const { user, newFavorite } = await newYear(ctx);
+      const late = await newFavorite('2025-12-28');
+
+      vi.setSystemTime(DateTime.fromISO('2025-12-30T00:00', { zone: 'Australia/Brisbane' }).toJSDate());
+      await sut.onMemoriesCreate();
+
+      const [card] = await recaps(ctx, user.id);
+      expect(card.showAt).toEqual(memoryDay('2025-12-27').toJSDate());
+      expect(card.assets.map(({ id }) => id)).not.toContain(late.id);
     });
   });
 
