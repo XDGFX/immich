@@ -3696,6 +3696,8 @@ export type SyncAssetExifV1 = {
     projectionType: string | null;
     /** Rating */
     rating: number | null;
+    /** App that wrote the file, from EXIF Software or XMP CreatorTool */
+    software: string | null;
     /** State */
     state: string | null;
     /** Time zone */

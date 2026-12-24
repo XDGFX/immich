@@ -159,7 +159,7 @@ class _ThumbnailTileState extends ConsumerState<ThumbnailTile> with TickerProvid
       isVideo: asset.isVideo,
       isMotionPhoto: asset.isMotionPhoto,
       isEdited: asset.isEdited,
-      isLightroomExport: isLightroomExport(name: asset.name, software: software),
+      isAppEdit: isAppEdit(name: asset.name, software: software),
     );
     return kind.traits.map((trait) => _traitIcons[trait]).nonNulls.firstOrNull;
   }

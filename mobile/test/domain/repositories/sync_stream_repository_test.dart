@@ -98,6 +98,7 @@ SyncAssetExifV1 _createExif({
   required int width,
   required int height,
   required String orientation,
+  String? software,
 }) {
   return SyncAssetExifV1(
     assetId: assetId,
@@ -123,6 +124,7 @@ SyncAssetExifV1 _createExif({
     profileDescription: null,
     projectionType: null,
     rating: null,
+    software: software,
     state: null,
     timeZone: null,
   );
@@ -227,6 +229,21 @@ void main() {
       expect(result.width, equals(existingWidth), reason: 'Width should remain as originally set');
       expect(result.height, equals(existingHeight), reason: 'Height should remain as originally set');
     });
+  });
+
+  test('updateAssetsExifV1 stores what wrote the file on its asset', () async {
+    await sut.updateUsersV1([_createUser()]);
+    await sut.updateAssetsV1([_createAsset(id: 'edit', checksum: 'edit', fileName: 'edit.jpg')]);
+
+    Future<String?> softwareAfter(String? software) async {
+      await sut.updateAssetsExifV1([
+        _createExif(assetId: 'edit', width: 1, height: 1, orientation: '1', software: software),
+      ]);
+      return (await db.remoteAssetEntity.select().getSingle()).software;
+    }
+
+    expect(await softwareAfter('Adobe Lightroom 9.4.3 (Android)'), 'Adobe Lightroom 9.4.3 (Android)');
+    expect(await softwareAfter(null), null);
   });
 
   group('SyncStreamRepository - reset()', () {

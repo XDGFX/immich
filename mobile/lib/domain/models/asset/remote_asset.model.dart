@@ -15,7 +15,7 @@ class RemoteAsset extends BaseAsset {
   final DateTime? uploadedAt;
   final DateTime? deletedAt;
 
-  /// The app that wrote the phone's copy, as LocalAsset.software; null when the query that loaded it doesn't read it
+  /// The app that wrote the file, as the server read it, else as LocalAsset.software; null when neither says
   final String? software;
 
   const RemoteAsset({

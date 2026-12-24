@@ -36,4 +36,14 @@ void main() {
       export: savedAt,
     });
   });
+
+  test('a Lightroom export no longer on the phone was saved when it was uploaded', () async {
+    const lightroom = 'Adobe Lightroom 9.4.3 (Android)';
+    final uploadedAt = DateTime.utc(2026, 12, 12);
+    final export = RemoteAssetFactory.create(name: 'P1000123.jpg', software: lightroom, uploadedAt: uploadedAt);
+    final rawCopy = RemoteAssetFactory.create(name: 'P1000123.RW2', software: lightroom, uploadedAt: uploadedAt);
+    final camera = RemoteAssetFactory.create(name: 'P1000124.jpg', software: 'HDR+ 1.0', uploadedAt: uploadedAt);
+
+    expect(await sut.lightroomSavedTimes([export, rawCopy, camera]), <BaseAsset, DateTime>{export: uploadedAt});
+  });
 }
