@@ -467,7 +467,7 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                 _reportShown();
                 final childCount = (segments.lastOrNull?.lastIndex ?? -1) + 1;
                 final systemUiOverScrubber = _systemUiOverScrubber(context, systemOcclusions, maxHeight);
-                final appBarHeight = ImmichSliverAppBar.toolbarHeightOf(isSelectionMode ? null : widget.appBar);
+                final appBarHeight = ImmichSliverAppBar.watchToolbarHeight(ref, isSelectionMode ? null : widget.appBar);
                 final topPadding = math.max(
                   context.padding.top + (widget.appBar == null ? 0 : appBarHeight) + 10,
                   systemUiOverScrubber.top,
@@ -556,9 +556,9 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                             Positioned(
                               top: MediaQuery.paddingOf(context).top,
                               left: 25,
-                              child: SizedBox(
-                                height: appBarHeight,
-                                child: const Center(child: MultiSelectStatusButton()),
+                              child: const SizedBox(
+                                height: kToolbarHeight,
+                                child: Center(child: MultiSelectStatusButton()),
                               ),
                             ),
                           if (isBottomWidgetVisible) widget.bottomSheet!,

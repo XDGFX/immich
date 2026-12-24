@@ -7,14 +7,11 @@ import 'package:immich_mobile/domain/services/feature_message.service.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/presentation/pages/dev/main_timeline.page.dart';
-import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
-import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/feature_message.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/utils/upload_speed_calculator.dart';
-import 'package:immich_mobile/widgets/common/immich_sliver_app_bar.dart';
 
 import '../../service.mocks.dart';
 import '../../unit/presentation/presentation_context.dart';
@@ -69,20 +66,12 @@ void main() {
     );
   }
 
-  testWidgets('the height a timeline allows for the app bar is the bar\'s own, with the avatar in the middle of it and '
-      'as far from the screen\'s side as the other floating surfaces', (tester) async {
+  testWidgets('photos start right below the status bar', (tester) async {
     const statusBar = 30.0;
     tester.view.padding = FakeViewPadding(top: statusBar * tester.view.devicePixelRatio);
     addTearDown(tester.view.reset);
     await pumpMainTimeline(tester);
 
-    final allowed = ImmichSliverAppBar.toolbarHeightOf(tester.widget(find.byType(ImmichSliverAppBar)));
-    final bar = tester.getRect(find.byType(AppBar));
-    final avatar = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.byType(FloatingSurface)));
-
-    expect(bar.height, statusBar + allowed);
-    expect(avatar.center.dy, statusBar + allowed / 2);
-    expect(avatar.size.aspectRatio, 1);
-    expect(avatar.right, bar.right - kFloatingSurfaceMargin);
+    expect(tester.getRect(find.byType(AppBar)).height, statusBar);
   });
 }

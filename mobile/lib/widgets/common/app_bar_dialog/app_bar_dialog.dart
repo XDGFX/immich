@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -26,6 +27,20 @@ import 'package:immich_mobile/widgets/common/confirm_dialog.dart';
 import 'package:immich_mobile/widgets/common/immich_logo.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+void showImmichAppBarDialog(BuildContext context) {
+  // TODO: remove this when update Flutter version newer than 3.35.7
+  final isIpad = defaultTargetPlatform == TargetPlatform.iOS && !context.isMobile;
+
+  unawaited(
+    showDialog(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: !isIpad,
+      builder: (_) => const ImmichAppBarDialog(),
+    ),
+  );
+}
 
 class ImmichAppBarDialog extends HookConsumerWidget {
   const ImmichAppBarDialog({super.key});

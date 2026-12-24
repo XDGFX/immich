@@ -1,24 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:immich_mobile/presentation/widgets/backup/backup_badge.widget.dart';
-import 'package:immich_mobile/presentation/widgets/backup/backup_phase_text.dart';
-import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
-import 'package:immich_mobile/providers/backup/backup_phase.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/locale_provider.dart';
 import 'package:immich_mobile/utils/upload_speed_calculator.dart';
 import 'package:immich_mobile/widgets/common/app_bar_dialog/app_bar_dialog.dart';
 import 'package:immich_mobile/widgets/common/immich_sliver_app_bar.dart';
-import 'package:immich_mobile/widgets/common/user_circle_avatar.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../service.mocks.dart';
 import '../../unit/presentation/presentation_context.dart';
+
+const _page = Key('page');
 
 class _ReadonlyMode extends ReadOnlyModeNotifier {
   final bool isOn;
@@ -66,23 +63,16 @@ void main() {
 
   tearDown(() async => context.dispose());
 
-  Future<void> pumpBar(
-    WidgetTester tester, {
-    BackupPhase phase = BackupPhase.done,
-    int remainder = 7,
-    bool readonly = false,
-    bool casting = false,
-    bool pinned = false,
-  }) => tester.pumpTestWidget(
+  Future<void> pumpBar(WidgetTester tester, {bool readonly = false, bool casting = false}) => tester.pumpTestWidget(
     context,
     CustomScrollView(
       slivers: [
-        ImmichSliverAppBar(pinned: pinned),
+        const ImmichSliverAppBar(),
         SliverToBoxAdapter(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => taps++,
-            child: const SizedBox(height: 5000),
+            child: const SizedBox(key: _page, height: 5000),
           ),
         ),
       ],
@@ -90,116 +80,49 @@ void main() {
     overrides: [
       localeProvider.overrideWithValue(const Locale('en')),
       authProvider.overrideWith((ref) => _Auth(context, ref)),
-      backupPhaseProvider.overrideWithValue(phase),
-      backupProvider.overrideWith((ref) {
-        final notifier = BackupNotifier(
-          MockForegroundUploadService(),
-          MockBackgroundUploadService(),
-          UploadSpeedManager(),
-        );
-        notifier.state = notifier.state.copyWith(remainderCount: remainder);
-        return notifier;
-      }),
+      backupProvider.overrideWith(
+        (ref) => BackupNotifier(MockForegroundUploadService(), MockBackgroundUploadService(), UploadSpeedManager()),
+      ),
       readonlyModeProvider.overrideWith(() => _ReadonlyMode(readonly)),
       if (casting) castProvider.overrideWith((ref) => _Casting(context.service.cast)),
     ],
-    expectSettle: phase != .uploading,
   );
 
-  Finder inBadge(Finder finder) => find.descendant(of: find.byType(BackupBadge), matching: finder);
-
   final castControl = find.byIcon(Icons.cast_connected_rounded);
+  final settings = find.byIcon(Icons.settings_outlined);
 
-  group('the badge on the avatar', () {
-    for (final (phase, mark) in [
-      (BackupPhase.off, find.byIcon(Icons.close_rounded)),
-      (BackupPhase.failed, find.byIcon(Icons.priority_high_rounded)),
-      (BackupPhase.uploading, find.byType(CircularProgressIndicator)),
-      (BackupPhase.waiting, find.text('7')),
-      (BackupPhase.done, find.byIcon(Icons.check_rounded)),
-    ]) {
-      testWidgets('shows how backup stands when ${phase.name}', (tester) async {
-        await pumpBar(tester, phase: phase);
-
-        expect(inBadge(mark), findsOneWidget);
-      });
-    }
-
-    testWidgets('caps the number waiting', (tester) async {
-      await pumpBar(tester, phase: .waiting, remainder: 100);
-
-      expect(inBadge(find.text('99+')), findsOneWidget);
-    });
-
-    testWidgets('is blank until the photos are counted', (tester) async {
-      await pumpBar(tester, phase: .waiting, remainder: 0);
-
-      expect(inBadge(find.byType(Container)), findsNothing);
-    });
-
-    testWidgets('lets a tap on it open the profile sheet', (tester) async {
-      await pumpBar(tester);
-      await tester.tapAt(tester.getTopLeft(find.byType(BackupBadge)) + const Offset(6, 6));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(ImmichAppBarDialog), findsOneWidget);
-    });
-  });
-
-  for (final pinned in [false, true]) {
-    testWidgets('what is under the bar takes touches beside the avatar, pinned: $pinned', (tester) async {
-      await pumpBar(tester, pinned: pinned);
-      final scrollable = find.byType(CustomScrollView);
-      await tester.drag(scrollable, const Offset(0, -1000));
-      await tester.pumpAndSettle();
-      await tester.timedDrag(scrollable, const Offset(0, 300), Durations.medium2);
-      await tester.pumpAndSettle();
-
-      final avatar = tester.getCenter(find.byType(UserCircleAvatar));
-      await tester.tapAt(Offset(100, avatar.dy));
-
-      expect(taps, 1);
-    });
-  }
-
-  testWidgets('the avatar fills its disc', (tester) async {
-    await pumpBar(tester);
-    final avatar = find.byType(UserCircleAvatar);
-    final disc = find.ancestor(of: avatar, matching: find.byType(FloatingSurface));
-
-    expect(tester.getRect(avatar), tester.getRect(disc));
-  });
-
-  testWidgets('the cast control shows only while casting', (tester) async {
+  testWidgets('is empty and takes no room below the status bar, until casting', (tester) async {
     await pumpBar(tester);
     expect(castControl, findsNothing);
+    expect(settings, findsNothing);
+    expect(tester.getTopLeft(find.byKey(_page)).dy, 0);
 
     await tester.pumpWidget(const SizedBox());
     await pumpBar(tester, casting: true);
     expect(castControl, findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(_page)).dy, greaterThanOrEqualTo(tester.getBottomLeft(castControl).dy));
   });
 
-  testWidgets('the avatar opens the profile sheet, which says how backup stands and how much is left', (tester) async {
-    await pumpBar(tester, phase: .waiting);
-    await tester.tap(find.byType(UserCircleAvatar), warnIfMissed: false);
+  testWidgets('read-only mode, which closes the Library page, opens the profile sheet from here', (tester) async {
+    await pumpBar(tester, readonly: true);
+    await tester.tap(settings);
     await tester.pumpAndSettle();
 
     final sheet = find.byType(ImmichAppBarDialog);
-    final label = BackupPhase.waiting.label(tester.element(sheet));
-    expect(
-      find.descendant(of: sheet, matching: find.textContaining(RegExp('^${RegExp.escape(label)}.*7'))),
-      findsOneWidget,
-    );
+    expect(sheet, findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.byIcon(Icons.backup_outlined)), findsNothing);
   });
 
-  testWidgets('read-only mode hides backup, on the avatar and in the profile sheet', (tester) async {
+  testWidgets('what is under the bar takes touches beside its control', (tester) async {
     await pumpBar(tester, readonly: true);
-    expect(find.byType(BackupBadge), findsNothing);
-
-    await tester.tap(find.byType(UserCircleAvatar), warnIfMissed: false);
+    final scrollable = find.byType(CustomScrollView);
+    await tester.drag(scrollable, const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    await tester.timedDrag(scrollable, const Offset(0, 300), Durations.medium2);
     await tester.pumpAndSettle();
 
-    expect(find.byType(ImmichAppBarDialog), findsOneWidget);
-    expect(find.byIcon(Icons.backup_outlined), findsNothing);
+    await tester.tapAt(Offset(100, tester.getCenter(settings).dy));
+
+    expect(taps, 1);
   });
 }

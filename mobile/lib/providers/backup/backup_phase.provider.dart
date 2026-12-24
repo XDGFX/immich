@@ -2,7 +2,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 
-/// Where backup stands, for the badge on the avatar and the backup row in the profile sheet.
+/// Where backup stands, for the Library page's backup button, the Library tab and the profile sheet.
 enum BackupPhase {
   off,
   failed,

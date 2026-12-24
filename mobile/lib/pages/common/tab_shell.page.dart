@@ -9,6 +9,7 @@ import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
+import 'package:immich_mobile/presentation/widgets/backup/backup_badge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/export_arrival/export_arrival.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
@@ -26,6 +27,7 @@ class TabDestination {
   final IconData icon;
   final IconData selectedIcon;
   final bool enabledInReadonlyMode;
+  final bool showsBackup;
 
   const TabDestination({
     required this.route,
@@ -33,9 +35,11 @@ class TabDestination {
     required this.icon,
     required this.selectedIcon,
     this.enabledInReadonlyMode = false,
+    this.showsBackup = false,
   });
 }
 
+// Search stays last, where the floating bar draws it as an icon.
 // In tab index order: kPhotoTabIndex, kLibraryTabIndex, kSearchTabIndex and TabEnum follow it.
 final List<TabDestination> kTabs = [
   TabDestination(
@@ -50,6 +54,7 @@ final List<TabDestination> kTabs = [
     label: (t) => t.library$,
     icon: Icons.space_dashboard_outlined,
     selectedIcon: Icons.space_dashboard_rounded,
+    showsBackup: true,
   ),
   TabDestination(
     route: const SearchRoute(),
@@ -65,11 +70,13 @@ List<NavigationDestination> tabDestinations(BuildContext context, {required bool
   for (final tab in kTabs)
     NavigationDestination(
       label: tab.label(context.t),
-      icon: Icon(tab.icon),
-      selectedIcon: Icon(tab.selectedIcon, color: context.primaryColor),
+      icon: _tabIcon(tab, Icon(tab.icon)),
+      selectedIcon: _tabIcon(tab, Icon(tab.selectedIcon, color: context.primaryColor)),
       enabled: tab.enabledInReadonlyMode || !isReadonlyModeEnabled,
     ),
 ];
+
+Widget _tabIcon(TabDestination tab, Icon icon) => tab.showsBackup ? BackupBadge(child: icon) : icon;
 
 @RoutePage()
 class TabShellPage extends ConsumerStatefulWidget {
@@ -225,7 +232,6 @@ class _BottomNavigationBarState extends ConsumerState<_BottomNavigationBar> {
           : FloatingTabBar(
               key: const ValueKey(true),
               selectedIndex: widget.tabsRouter.activeIndex,
-              detachedIndex: kSearchTabIndex,
               onDestinationSelected: (index) => _onNavigationSelected(widget.tabsRouter, index, ref),
               destinations: widget.destinations,
             ),
