@@ -326,9 +326,10 @@ collapsed in Google's search results, so none of these can be called "what Googl
 - Speed and memory on the server itself. The container was the same, the machine was not.
 - Queries in other languages, longer descriptions, and videos. All 45 queries were short English.
 - The labels came from agents. Cal went through the 136 disagreements, but a fault in the page lost his
-  answers, so they are not used here. They could not have changed the result: with all 136 set to yes,
-  to borderline or to no, SigLIP2 stays first and leads the current model by at least 0.099, and the
-  share of shown photos that is right stays between 68% and 73%.
+  answers, so they are not used here. He recalls most as borderline, with a handful of yes and no, which
+  fits the second labelling pass. They could not have changed the result: with all 136 set to yes, to
+  borderline or to no, SigLIP2 stays first and leads the current model by at least 0.099, and the share
+  of shown photos that is right stays between 68% and 73%.
 
 [s-web]: https://support.google.com/photos/answer/15235862?hl=en&co=GENIE.Platform%3DDesktop
 [s-app]: https://support.google.com/photos/answer/15235862?hl=en&co=GENIE.Platform%3DAndroid
