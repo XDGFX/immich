@@ -16,6 +16,12 @@ class UserMetadataRepository extends DatabaseAccessor<Drift> {
       return userMetadata.toDto();
     }).watch();
   }
+
+  Future<Preferences?> getPreferences(String userId) async {
+    final query = _db.userMetadataEntity.select()
+      ..where((e) => e.userId.equals(userId) & e.key.equalsValue(UserMetadataKey.preferences));
+    return (await query.getSingleOrNull())?.toDto().preferences;
+  }
 }
 
 extension UserMetadataDataExtension on UserMetadataEntityData {

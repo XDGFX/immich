@@ -41,10 +41,10 @@ class DeepLinkService {
     this._currentUser,
   );
 
-  Future<PageRouteInfo?> handleScheme(PlatformDeepLink link, WidgetRef ref) async {
+  Future<PageRouteInfo?> handleScheme(Uri uri, WidgetRef ref) async {
     // get everything after the scheme, since Uri cannot parse path
-    final intent = link.uri.host;
-    final queryParams = link.uri.queryParameters;
+    final intent = uri.host;
+    final queryParams = uri.queryParameters;
 
     return switch (intent) {
       "memory" => await _buildMemoryDeepLink(queryParams['id']),
@@ -94,7 +94,7 @@ class DeepLinkService {
       memories = await _betaMemoryService.getMemoryLane(_currentUser.id);
     } else {
       final memory = await _betaMemoryService.get(memoryId);
-      if (memory != null) {
+      if (memory != null && memory.assets.isNotEmpty) {
         memories = [memory];
       }
     }

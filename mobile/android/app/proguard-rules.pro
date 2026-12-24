@@ -45,3 +45,7 @@
 -keep class okio.** { *; }
 -keep class com.example.ok_http.** { *; }
 ##---------------End: proguard configuration for ok_http JNI ----------
+
+# flutter_local_notifications stores scheduled notifications as JSON by field and class name, which has to
+# stay readable across updates of the app.
+-keep class com.dexterous.flutterlocalnotifications.models.** { *; }

@@ -93,6 +93,22 @@ one has enough years.
 **A day in …** needs 30 photos within 2 km on one day, in a place with photos on at most three days ever. Trip days are
 taken out first.
 
+## Phone notification
+
+The Android app announces at most one card a day, at 8:00 (`mobile/lib/domain/services/memory_notification.service.dart`).
+
+- Cards reach the phone up to three days early, so each sync leaves Android an alarm for every coming morning that has a
+  card. Showing it needs neither the network nor the background worker. `plan()` runs after the app syncs and in every
+  run of the background worker, and brings the alarms in line with the memories then on the phone.
+- A card is new from the first morning that finds it made and on show, until the next notification. The best new card by
+  lane rank wins, and the others don't get another turn. "On this day" cards never count, nor do cards already opened on
+  this phone.
+- The worker runs about hourly. Between 8:00 and noon it also shows today's card if its alarm has not, for a card that
+  came late, such as a recap. From noon the card waits for the next morning.
+- Which morning is for which card, and which cards were opened, are rows of the app's settings table.
+- The alarm is inexact, as an exact one needs a permission of its own. Android aims to fire it within an hour, and gives
+  no limit in Doze or battery saver. "Force stop" cancels it until the app is next opened.
+
 ## Recaps
 
 - **Year:** starts on 27 December and shows until 5 January, as one card. It covers 1 January to 26 December.

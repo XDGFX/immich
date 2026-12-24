@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:auto_route/auto_route.dart';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -34,13 +33,12 @@ import 'package:immich_mobile/providers/infrastructure/personal_settings.provide
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/locale_provider.dart';
-import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_mobile/providers/theme.provider.dart';
 import 'package:immich_mobile/providers/view_intent/view_intent_handler.provider.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
+import 'package:immich_mobile/routing/app_deep_links.dart';
 import 'package:immich_mobile/routing/app_navigation_observer.dart';
 import 'package:immich_mobile/routing/router.dart';
-import 'package:immich_mobile/services/deep_link.service.dart';
 import 'package:immich_mobile/theme/dynamic_theme.dart';
 import 'package:immich_mobile/theme/theme_data.dart';
 import 'package:immich_mobile/utils/bootstrap.dart';
@@ -201,6 +199,7 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
         android: AndroidInitializationSettings('@drawable/notification_icon'),
         iOS: DarwinInitializationSettings(),
       ),
+      onDidReceiveNotificationResponse: (response) => unawaited(AppDeepLinks(ref).openNotification(response.payload)),
     );
   }
 
@@ -218,44 +217,6 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
       }
     }
     SystemChrome.setSystemUIOverlayStyle(overlayStyle);
-  }
-
-  Future<DeepLink> _deepLinkBuilder(PlatformDeepLink deepLink) async {
-    final deepLinkHandler = ref.read(deepLinkServiceProvider);
-    final currentRouteName = ref.read(currentRouteNameProvider.notifier).state;
-
-    final isColdStart = currentRouteName == null || currentRouteName == SplashScreenRoute.name;
-
-    PageRouteInfo? route;
-    if (deepLink.uri.scheme == "immich") {
-      route = await deepLinkHandler.handleScheme(deepLink, ref);
-    } else if (deepLink.uri.host == "my.immich.app") {
-      route = await deepLinkHandler.handleMyImmichApp(deepLink, ref);
-    } else {
-      return DeepLink.path(deepLink.path);
-    }
-
-    if (route == null) {
-      return isColdStart ? DeepLink.defaultPath : DeepLink.none;
-    }
-
-    // We need to replace the route if the destination is the current route
-    if (!isColdStart) {
-      unawaited(
-        ref.read(appRouterProvider).pushAndPopUntil(route, predicate: (r) => r.settings.name != route!.routeName),
-      );
-      return DeepLink.none;
-    }
-
-    if (deepLink.initial) {
-      return DeepLink([SplashScreenRoute(deepLink: route)]);
-    }
-
-    return DeepLink([
-      // we need something to segue back to if the app was cold started
-      if (isColdStart) const TabShellRoute(children: [MainTimelineRoute()]),
-      route,
-    ]);
   }
 
   @override
@@ -335,7 +296,7 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
           child: ImmichThemeProvider(colorScheme: context.colorScheme, child: child!),
         ),
         routerConfig: router.config(
-          deepLinkBuilder: _deepLinkBuilder,
+          deepLinkBuilder: AppDeepLinks(ref).build,
           navigatorObservers: () => [AppNavigationObserver(ref: ref), TransitioningRouteObserver()],
         ),
       ),
