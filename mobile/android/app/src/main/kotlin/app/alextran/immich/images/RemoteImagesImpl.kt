@@ -28,6 +28,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val MAX_PREALLOC_BYTES = 128 * 1024 * 1024
 
@@ -238,12 +239,16 @@ class RemoteImagesImpl(private val context: Context) : RemoteImageApi {
   }
 }
 
-private object ImageFetcherManager {
+internal object ImageFetcherManager {
   private lateinit var cacheDir: File
   private lateinit var fetcher: ImageFetcher
+  private val activeFetches = AtomicInteger()
   private lateinit var store: ThumbnailStore
   private val storeExecutor = Executors.newFixedThreadPool(2)
   private var initialized = false
+
+  /** Whether anything on screen is waiting for the server. */
+  val isFetching get() = activeFetches.get() > 0
 
   fun initialize(context: Context) {
     if (initialized) return
@@ -263,12 +268,12 @@ private object ImageFetcherManager {
     onSuccess: (NativeByteBuffer, String?) -> Unit,
     onFailure: (Exception) -> Unit,
   ) {
-    val key = ThumbnailKey.fromUrl(url) ?: return fetcher.fetch(url, signal, onSuccess, onFailure)
+    val key = ThumbnailKey.fromUrl(url) ?: return fetchFromServer(url, signal, onSuccess, onFailure)
     storeExecutor.execute {
       if (signal.isCanceled) return@execute onFailure(OperationCanceledException())
       store.read(key)?.let { (buffer, contentType) -> return@execute onSuccess(buffer, contentType) }
 
-      fetcher.fetch(
+      fetchFromServer(
         url,
         signal,
         onSuccess = { buffer, contentType ->
@@ -279,6 +284,27 @@ private object ImageFetcherManager {
         onFailure
       )
     }
+  }
+
+  private fun fetchFromServer(
+    url: String,
+    signal: CancellationSignal,
+    onSuccess: (NativeByteBuffer, String?) -> Unit,
+    onFailure: (Exception) -> Unit,
+  ) {
+    activeFetches.incrementAndGet()
+    fetcher.fetch(
+      url,
+      signal,
+      onSuccess = { buffer, contentType ->
+        activeFetches.decrementAndGet()
+        onSuccess(buffer, contentType)
+      },
+      onFailure = { e ->
+        activeFetches.decrementAndGet()
+        onFailure(e)
+      }
+    )
   }
 
   fun clearCache(context: Context, onCleared: (Result<Long>) -> Unit) {

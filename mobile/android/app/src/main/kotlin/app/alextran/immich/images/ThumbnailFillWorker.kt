@@ -16,9 +16,11 @@ import app.alextran.immich.core.HttpClientManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.CacheControl
 import okhttp3.Request
 import java.io.IOException
@@ -29,8 +31,11 @@ import java.util.concurrent.atomic.AtomicInteger
 private const val TAG = "ThumbnailFillWorker"
 private const val WORK_NAME = "thumbnail-fill"
 
-// Few enough to leave the server and the connection free for the photos on screen.
-private const val PARALLEL_FETCHES = 4
+// Over a VPN from abroad each fetch is mostly waiting, so the rate comes from how many wait at once.
+private const val PARALLEL_FETCHES = 16
+
+// The photos on screen go first, but a preview or video that never finishes must not stop the fill.
+private const val MAX_YIELD_MS = 3000L
 private const val MAX_FAILURES_IN_A_ROW = 20
 
 // Android stops a worker after ten minutes.
@@ -73,6 +78,7 @@ class ThumbnailFillWorker(context: Context, params: WorkerParameters) : Coroutin
         launch {
           while (!noRoom.get() && !failing() && !outOfTime()) {
             ensureActive()
+            withTimeoutOrNull(MAX_YIELD_MS) { while (ImageFetcherManager.isFetching) delay(50) }
             val key = missing.getOrNull(next.getAndIncrement()) ?: break
             try {
               val (bytes, type) = fetch(endpoint, key)
