@@ -10,6 +10,7 @@ import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/export_arrival.provider.dart';
 import 'package:immich_mobile/providers/gallery_permission.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/contact_birthday.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -172,6 +173,7 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
           _resumeBackup(),
           _safeRun(backgroundManager.syncCloudIds, "syncCloudIds"),
           _safeRun(backgroundManager.stackMissedShots, "stackMissedShots"),
+          _safeRun(_ref.read(contactBirthdayServiceProvider).syncAll, "syncContactBirthdays"),
         ]);
       } else {
         await _safeRun(backgroundManager.hashAssets, "hashAssets");

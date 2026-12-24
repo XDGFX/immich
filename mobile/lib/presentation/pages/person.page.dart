@@ -6,11 +6,15 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/people/person_contact_link.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_merge_picker.widget.dart';
 import 'package:immich_mobile/presentation/widgets/people/person_option_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/contact_birthday.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_person.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -36,6 +40,11 @@ class _PersonPageState extends ConsumerState<PersonPage> {
   void initState() {
     super.initState();
     _person = widget.person;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(followLinkedContact(context, ref, _person));
+      }
+    });
   }
 
   Future<void> handleEditName(BuildContext context) async {
@@ -89,6 +98,8 @@ class _PersonPageState extends ConsumerState<PersonPage> {
   }
 
   Future<void> showOptionSheet(BuildContext context) {
+    final canLink = CurrentPlatform.isAndroid && ref.read(personalSettingProvider(.birthdaysFromContacts));
+    final link = canLink ? ref.read(contactLinkProvider(_person.id)).valueOrNull : null;
     return showModalBottomSheet(
       context: context,
       backgroundColor: context.colorScheme.surface,
@@ -107,7 +118,18 @@ class _PersonPageState extends ConsumerState<PersonPage> {
             ContextHelper(context).pop();
             await handleMerge(this.context);
           },
+          onLinkContact: canLink
+              ? () async {
+                  ContextHelper(context).pop();
+                  await linkContact(this.context, ref, _person);
+                }
+              : null,
+          onUnlinkContact: () async {
+            ContextHelper(context).pop();
+            await ref.read(contactBirthdayServiceProvider).unlink(_person.id);
+          },
           birthdayExists: _person.birthDate != null,
+          linkedContact: link?.contact.name,
         );
       },
     );
@@ -115,7 +137,8 @@ class _PersonPageState extends ConsumerState<PersonPage> {
 
   @override
   Widget build(BuildContext context) {
-    final person = ref.watch(Store.people.byId(_person.id)).valueOrNull ?? _person;
+    final person = _person = ref.watch(Store.people.byId(_person.id)).valueOrNull ?? _person;
+    ref.watch(contactLinkProvider(_person.id));
 
     return ProviderScope(
       overrides: [
