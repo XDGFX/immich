@@ -15,7 +15,7 @@ import { Route } from '#lib/route.ts';
 import { memoryLaneTitle } from '#lib/utils.ts';
 import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
 import { MemorySearchOrder, type AssetResponseDto, type MemoryResponseDto } from '@immich/sdk';
-import { omitBy } from 'lodash-es';
+import { omitBy, uniqBy } from 'lodash-es';
 import { DateTime } from 'luxon';
 import { fromStore } from 'svelte/store';
 import { goto } from '$app/navigation';
@@ -33,6 +33,8 @@ type MemoryState = {
   asset: TimelineAsset;
   /** The assets the asset viewer can navigate through, spanning the adjacent memories. */
   viewerAssets: AssetResponseDto[];
+  /** The photos just before and after this one, which may be in the adjacent memories. */
+  neighbors: AssetResponseDto[];
   previousMemory?: AdjacentMemory;
   nextMemory?: AdjacentMemory;
   previousHref?: string;
@@ -121,8 +123,15 @@ class MemoryManager {
     const previousMemory = memories[memoryIndex - 1];
     const nextMemory = memories[memoryIndex + 1];
 
+    const previousAsset = memory.assets[assetIndex - 1] ?? previousMemory?.assets.at(-1);
+    const nextAsset = memory.assets[assetIndex + 1] ?? nextMemory?.assets[0];
+
     return {
       memory,
+      neighbors: uniqBy(
+        [previousAsset, nextAsset].filter((asset) => asset !== undefined),
+        'id',
+      ),
       asset: toTimelineAsset(memory.assets[assetIndex]),
       viewerAssets: [...(previousMemory?.assets ?? []), ...memory.assets, ...(nextMemory?.assets ?? [])],
       previousMemory: this.#toAdjacentMemory(previousMemory),

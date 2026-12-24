@@ -56,6 +56,45 @@ test.describe('memory viewer', () => {
     await app.viewer.waitForAsset(sequence.at(-1)!);
   });
 
+  test('fades between memories but not between the photos of one', async ({ page, data, app }) => {
+    const [first, second] = addMemories(data, [2, 1]);
+    await page.addInitScript(() => {
+      Element.prototype.animate = new Proxy(Element.prototype.animate, {
+        apply(animate, element: Element, args) {
+          if (element.closest('.main-view')) {
+            document.documentElement.dataset.memoryFaded = 'true';
+          }
+          return Reflect.apply(animate, element, args);
+        },
+      });
+    });
+    const faded = page.locator('html[data-memory-faded]');
+    await page.goto(Route.viewMemory({ id: first.id, assetId: first.assets[0].id }));
+    await expect(app.memory.photo).toHaveAttribute('src', new RegExp(first.assets[0].id));
+
+    await page.keyboard.press('ArrowRight');
+    await expect(app.memory.photo).toHaveAttribute('src', new RegExp(first.assets[1].id));
+    await expect(faded).toHaveCount(0);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(app.memory.photo.last()).toHaveAttribute('src', new RegExp(second.assets[0].id));
+    await expect(faded).toHaveCount(1);
+  });
+
+  test('loads the photos either side with the address the viewer shows them by', async ({ page, data, app }) => {
+    const [first, second] = addMemories(data, [3, 1]);
+    const preloaded = page.getByTestId('memory-preload');
+    await page.goto(Route.viewMemory({ id: first.id, assetId: first.assets[1].id }));
+    await expect(preloaded).toHaveCount(2);
+    await expect(preloaded.first()).toHaveAttribute('src', new RegExp(first.assets[0].id));
+    const nextUrl = await preloaded.last().getAttribute('src');
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect(app.memory.photo).toHaveAttribute('src', nextUrl!);
+    await expect(preloaded.last()).toHaveAttribute('src', new RegExp(second.assets[0].id));
+  });
+
   test('a single-asset memory between other memories shows both buttons', async ({ page, data, app }) => {
     const assets = data.addTimeline({ years: 3 });
     const memories = factory.memories(
