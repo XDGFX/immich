@@ -21,6 +21,14 @@ describe('annual cards', () => {
     expect(await cards('2025-12-25', photos)).toEqual([]);
   });
 
+  it('should say what photos of the day look like', async () => {
+    const photos = ['2018', '2020', '2021'].flatMap((year) => memoryPhotos(`${year}-12-25`, 3));
+
+    const [card] = await cards('2025-12-24', photos);
+
+    expect(card.pick?.about).toContain('a christmas tree');
+  });
+
   it('should need three earlier years', async () => {
     const photos = ['2023', '2024', '2025'].flatMap((year) => memoryPhotos(`${year}-12-25`, 9));
 

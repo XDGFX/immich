@@ -25,6 +25,8 @@ type Annual = {
   days: string[];
   /** on its first day, only photos taken from this hour on */
   fromHour: number;
+  /** what photos of the day look like */
+  about: string[];
 };
 
 const ANNUALS: Annual[] = [
@@ -35,6 +37,14 @@ const ANNUALS: Annual[] = [
     shows: '12-24',
     days: ['12-24', '12-25'],
     fromHour: 0,
+    about: [
+      'christmas',
+      'a christmas tree',
+      'unwrapping christmas presents',
+      'christmas decorations',
+      'a christmas dinner',
+      'people in santa hats',
+    ],
   },
   {
     key: 'new_years_eve',
@@ -43,6 +53,7 @@ const ANNUALS: Annual[] = [
     shows: '12-30',
     days: ['12-31'],
     fromHour: 17,
+    about: ['a party', 'fireworks', 'friends celebrating at night'],
   },
 ];
 
@@ -80,7 +91,7 @@ export const annual: MemoryKind = {
         title: `${annual.title} through the years`,
         subtitle: formatYears(photos.map((photo) => occasionYear(photo))),
         photos,
-        pick: { groupBy: (photo: MemoryPhoto) => String(occasionYear(photo)) },
+        pick: { groupBy: (photo: MemoryPhoto) => String(occasionYear(photo)), about: annual.about },
         showDays: SHOW_DAYS,
         memoryAt: dateOf(occasionDay(photos.at(-1)!)),
         covers: toRanges(claimedDays(library, photos)),

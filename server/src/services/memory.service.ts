@@ -14,6 +14,7 @@ import {
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
 import { findAccountHolder } from 'src/memories/account-holder.js';
+import { loadAppeal } from 'src/memories/appeal.js';
 import { isMemoryModel } from 'src/memories/clip-model.js';
 import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
@@ -92,10 +93,14 @@ export class MemoryService extends BaseService {
     const { machineLearning } = await this.getConfig({ withCache: false });
     const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
     const loadPaperwork = once(() => this.loadPaperworkCheck(clipModel));
-    const picker = newPhotoPicker(async (assetIds) => {
-      const rows = await this.memoryRepository.getEmbeddings(assetIds);
-      return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
-    }, loadPaperwork);
+    const picker = newPhotoPicker(
+      async (assetIds) => {
+        const rows = await this.memoryRepository.getEmbeddings(assetIds);
+        return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
+      },
+      loadPaperwork,
+      once(() => this.loadAppeal(clipModel)),
+    );
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
@@ -145,6 +150,15 @@ export class MemoryService extends BaseService {
     }
     return loadPaperworkCheck((text) => this.machineLearningRepository.encodeText(text, { modelName }), {
       onFailure: (error) => this.logger.warn(`Paperwork may show in memory cards, as its check failed: ${error}`),
+    });
+  }
+
+  private async loadAppeal(modelName?: string) {
+    if (!modelName || !isMemoryModel(modelName)) {
+      return;
+    }
+    return loadAppeal((text) => this.machineLearningRepository.encodeText(text, { modelName }), {
+      onFailure: (error) => this.logger.warn(`Memory cards are made without judging photos, as that failed: ${error}`),
     });
   }
 

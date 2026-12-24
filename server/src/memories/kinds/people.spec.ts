@@ -3,6 +3,7 @@ import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
 import { personYear, spotlight, throughTheYears, youTwo } from 'src/memories/kinds/people.js';
 import { buildPhotos } from 'src/memories/library.js';
 import { RANDOM_PICK_DAYS, type MemoryKind, type MemoryPerson, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { memoryCards, memoryContext, memoryDay, selectedMemories } from 'test/factories/memory-context.factory.js';
 import { memoryPhoto, memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
@@ -272,6 +273,28 @@ describe('spotlight', () => {
     expect(await keys(spotlight, [...over(FOUR_YEARS, 6, [alice]), ...party])).toEqual([]);
     expect(await keys(spotlight, [...over(FOUR_YEARS, 7, [alice]), ...party])).toHaveLength(1);
   });
+});
+
+it('should show the person large rather than small in a finer picture', async () => {
+  const portraits = over([2020], 10, [person('Alice', 0.2)]);
+  const views = portraits.map((photo) =>
+    memoryPhoto(new Date(photo.takenAt.getTime() + 60 * 60 * 1000).toISOString().slice(0, 16), {
+      people: [person('Alice', 0.002)],
+    }),
+  );
+  const isView = new Set(views.map(({ id }) => id));
+  const picker = newPhotoPicker(
+    (ids) =>
+      Promise.resolve(
+        new Map(ids.map((id, index) => [id, [isView.has(id) ? 2 : 1, ...ids.map((_, at) => (at === index ? 9 : 0))]])),
+      ),
+    undefined,
+    () => Promise.resolve({ scorerFor: () => Promise.resolve(([appeal]) => appeal) }),
+  );
+
+  const [{ picked }] = await selectedMemories(spotlight, memoryContext(TODAY, [...portraits, ...views], { picker }));
+
+  expect(picked.assetIds).toEqual(portraits.map(({ id }) => id));
 });
 
 describe('person year', () => {

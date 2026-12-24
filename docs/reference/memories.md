@@ -49,6 +49,34 @@ were clear paperwork and 12 of those were caught. The good photos lost were clos
 The 19 texts are encoded once per run, one after another, and only once a card is due. If that fails or takes over a minute, the job
 logs a warning and makes the cards with nothing left out. A model other than `MEMORY_MODEL` leaves nothing out either.
 
+**Which photos a card shows** (`memories/photo-picker.ts`, `memories/appeal.ts`). Photos are shared out between the card's moments, days or
+years, favourites first, and the best of each goes in. Best means a favourite, a rating, a named person, and appeal: how good the photo looks.
+
+- **Appeal** comes from the embedding smart search already holds, so no image is read and no score is stored. It is the photo's
+  similarity to 24 texts, each with a weight: "a portrait of a person", "a stunning view" and "a cat" count for it, "a damaged surface",
+  "a shop shelf" and "a blurry photo" against. Most photos score from 0 to 2. A very dark or blown-out one loses up to 0.5.
+- **There need not be 20.** A photo needs 0.7 to be the first of its moment, day or year, and 1 to be there beside another. With too few left,
+  there is no card. Favourites, videos and photos with no embedding are never left out for this. Nor are those of a theme or
+  an activity, which were already matched to its subject: "In the workshop" would lose nearly all of its photos.
+- **What the card is about.** Christmas and New Year's Eve pass texts for what the day looks like (`about`), and photos closer to those than
+  to six neutral ones gain up to about half a point. Others lose as much. Place names were tried for trips and made no difference.
+
+The weights were fitted to 362 photos from one library, marked good, ordinary or poor by eye, with the sign of each text fixed first. On 118 others:
+
+| Pair, one photo of each | Better one scores higher |
+|---|---|
+| Good and poor | 98.6% |
+| Good and ordinary | 88.2% |
+
+On all 480, a limit of 0.7 leaves out 81% of the poor, 13% of the ordinary and none of the good; a limit of 1 leaves out 95%, 40% and 2%.
+The old and new choices were then compared unlabelled on 51 cards kept out of the fitting: the new one was better on 43, the old on 2, with 6 level.
+Poor photos went from 100 of 683 to 22 of 644, and named people kept their share. One person did all the marking, and those cards could choose only
+from part of their photos. Videos were not in the test.
+
+**Cost.** The 24 texts are encoded once per run, and 12 more for an annual card, one after another and only once a card is due. A card compares
+up to 1,000 photos by embedding, about 9 KB each; from a longer list it takes every favourite and an even spread of the rest. If encoding
+fails or takes over a minute, the job logs a warning and chooses without appeal. Another model than `MEMORY_MODEL` does the same.
+
 **Photos that look the same** are compared by cosine distance between embeddings: under 0.12 within an hour, or under 0.05 at any
 time, only one is shown. Both were measured again on real pairs with `ViT-B-16-SigLIP2__webli` and kept. Within an hour, over 355
 pairs, 0.12 catches 85% of the pairs that show the same view and drops 4% of the clearly different ones; 0.14 catches 92% but drops 9%. Further apart, 9 of 42 pairs under 0.05 were clearly different; 0.04 did little better (5 of 28).

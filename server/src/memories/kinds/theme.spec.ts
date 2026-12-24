@@ -58,6 +58,7 @@ describe('theme', () => {
 
     expect(others).toEqual([]);
     expect(card.title).toBe(beach.title);
+    expect(card.pick?.isMatched).toBe(true);
     expect(card.photos.map(({ id }) => id)).toEqual(matches.map(({ id }) => id));
   });
 
@@ -212,6 +213,7 @@ describe('activity', () => {
     expect(others).toEqual([]);
     expect(card.title).toBe(workshop.activity!.weekend);
     expect(card.covers).toEqual([{ from: saturday, to: sunday }]);
+    expect(card.pick).toMatchObject({ isMatched: true });
     expect(card.photos.map(({ id }) => id).toSorted()).toEqual([...matches, ...alike].map(({ id }) => id).toSorted());
   });
 
