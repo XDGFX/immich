@@ -12,7 +12,7 @@ import {
   type MemoryKindName,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
-import { newPhotoPicker } from 'src/memories/photo-picker.js';
+import { newPhotoPicker, type PhotoPicker } from 'src/memories/photo-picker.js';
 import { APART_DAYS, LANE_SIZE, selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import {
   countOnShow,
@@ -49,10 +49,11 @@ const select = (
     day = '2025-03-04',
     history = {},
     active = [],
-  }: { day?: string; history?: MemoryHistory; active?: ActiveMemory[] } = {},
+    picker,
+  }: { day?: string; history?: MemoryHistory; active?: ActiveMemory[]; picker?: PhotoPicker } = {},
 ) =>
   selectMemories({
-    context: memoryContext(day, []),
+    context: memoryContext(day, [], picker && { picker }),
     kinds,
     history,
     active,
@@ -500,6 +501,42 @@ describe('selectMemories', () => {
         const [{ picked }] = await select(picks, { day: after(200), history: shownWith(earlier) });
 
         expect(picked.assetIds).toEqual(card.photos.slice(20).map(({ id }) => id));
+      });
+
+      describe('when its other photos are too poor to show', () => {
+        const shown = card.photos.slice(0, 20);
+        const history = shownWith(shown);
+        const isPoor = new Set(card.photos.slice(20).map(({ id }) => id));
+        /** every photo looks unlike the others, and the first number is its appeal */
+        const picker = newPhotoPicker(
+          (ids) =>
+            Promise.resolve(
+              new Map(
+                ids.map((id, index) => [id, [isPoor.has(id) ? 0 : 2, ...ids.map((_, at) => (at === index ? 9 : 0))]]),
+              ),
+            ),
+          undefined,
+          () => Promise.resolve({ scorerFor: () => Promise.resolve(([appeal]) => appeal) }),
+        );
+
+        it('should rest as long as one with only the same photos', async () => {
+          expect(await select(picks, { day: after(RANDOM_PICK_REST_DAYS - 1), history, picker })).toHaveLength(0);
+
+          const [{ picked }] = await select(picks, { day: after(RANDOM_PICK_REST_DAYS), history, picker });
+          expect(picked.assetIds).toEqual(shown.map(({ id }) => id));
+        });
+
+        it('should give way to every other card', async () => {
+          const others = manyKeys(LANE_SIZE).map((key, index) => randomPick(key, index + 1));
+          const kinds = [
+            random([], { name: 'few' as MemoryKindName, generate: () => [card] }),
+            random([], { generate: () => others }),
+          ];
+
+          expect(keys(await select(kinds, { day: after(RANDOM_PICK_REST_DAYS), history, picker }))).not.toContain(
+            card.key,
+          );
+        });
       });
 
       it('should give way to cards that have rested, then to those with other photos', async () => {

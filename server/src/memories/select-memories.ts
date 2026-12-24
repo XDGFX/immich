@@ -107,19 +107,25 @@ enum Turn {
   Worn,
 }
 
-const turnOf = ({ key, photos }: MemoryCandidate, history: MemoryHistory, day: string) => {
-  const last = history[key];
+const turnOf = (last: MemoryHistoryEntry | undefined, day: string, hasOthers: (shown: Set<string>) => boolean) => {
   const age = last ? daysBetween(last.shownOn, day) : Infinity;
   if (age >= YEARLY_REPEAT_DAYS) {
     return Turn.Rested;
   }
-  const shown = new Set(last.photos);
-  const hasOthers = countShowable(photos.filter(({ id }) => !shown.has(id))) * 2 >= shown.size;
+  const isFresh = hasOthers(new Set(last!.photos));
   if (age >= RANDOM_PICK_REST_DAYS) {
-    return hasOthers ? Turn.Rested : Turn.Worn;
+    return isFresh ? Turn.Rested : Turn.Worn;
   }
-  return hasOthers ? Turn.Early : undefined;
+  return isFresh ? Turn.Early : undefined;
 };
+
+/** The turn a card may have, going by all it could show. */
+const likelyTurn = ({ key, photos }: MemoryCandidate, history: MemoryHistory, day: string) =>
+  turnOf(history[key], day, (shown) => countShowable(photos.filter(({ id }) => !shown.has(id))) * 2 >= shown.size);
+
+/** The turn it does have: its other photos may have been too poor or too alike to be picked. */
+const turnOfPicked = ({ key }: MemoryCandidate, { assetIds }: PickedPhotos, history: MemoryHistory, day: string) =>
+  turnOf(history[key], day, (shown) => assetIds.filter((id) => !shown.has(id)).length * 2 >= assetIds.length);
 
 const isSamePlace = (a?: Point, b?: Point) => !!a && !!b && distanceKm(a, b) <= AWAY_KM;
 
@@ -295,7 +301,7 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     let cards: { kind: MemoryKind; candidate: MemoryCandidate; turn: Turn; draw: string }[] = [];
     for (const kind of randomKinds) {
       for (const candidate of await candidatesOf(kind)) {
-        const turn = turnOf(candidate, history, day);
+        const turn = likelyTurn(candidate, history, day);
         if (turn !== undefined && !isTooSoon(candidate, context, recent)) {
           cards.push({ kind, candidate, turn, draw: drawOrder(context, day, candidate.key) });
         }
@@ -322,6 +328,14 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
           (await meetsBar(kind, candidate, context)) &&
           (await pickPhotos(kind, candidate, [seen, new Set(history[candidate.key]?.photos)]));
         if (!card) {
+          continue;
+        }
+        const turn = turnOfPicked(candidate, card.picked, history, day);
+        if (turn === undefined) {
+          continue;
+        }
+        if (turn > next.turn) {
+          cards.push({ ...next, turn });
           continue;
         }
         const showDays = daysBetween(day, lastDayOf(day, candidate.showDays, onShow)) + 1;

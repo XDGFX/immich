@@ -276,7 +276,8 @@ person are never on show together. If a card turns out to have too little to sho
 on its last day, so cards that started together, as on the first run, don't all leave together.
 
 **Coming back.** A card rests for six months after it was last on show. If that leaves too few, one that has enough other photos may be back
-after three months. The picker takes photos that no card has shown lately first, then those that other cards have shown, and last those
+after three months. That is settled by the photos picked: a card whose other photos are too poor or too alike to be shown rests the full
+six months. The picker takes photos that no card has shown lately first, then those that other cards have shown, and last those
 this card showed last time. A small card with nothing else to show comes back with the same photos, but only after the six months and when
 no other card is waiting.
 
