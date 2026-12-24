@@ -13,6 +13,7 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
+import { findAccountHolder } from 'src/memories/account-holder.js';
 import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import { historyEntry, pruneHistory } from 'src/memories/history.js';
@@ -95,7 +96,8 @@ export class MemoryService extends BaseService {
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
-        const [assets, faces, albums] = await Promise.all([
+        const [owner, assets, faces, albums] = await Promise.all([
+          this.userRepository.get(ownerId, { withDeleted: false }),
           this.memoryRepository.getLibraryAssets(ownerId),
           this.memoryRepository.getLibraryPeople(ownerId),
           this.memoryRepository.getLibraryAlbums(ownerId),
@@ -103,7 +105,12 @@ export class MemoryService extends BaseService {
         const photos = buildPhotos(assets, faces);
         const context = {
           ownerId,
-          library: { photos, albums: buildAlbums(albums, photos), familiarPlaces: findFamiliarPlaces(photos) },
+          library: {
+            photos,
+            albums: buildAlbums(albums, photos),
+            familiarPlaces: findFamiliarPlaces(photos),
+            accountHolderId: owner && findAccountHolder(owner.name, faces),
+          },
           picker,
           clipModel,
           repositories: {
@@ -148,7 +155,7 @@ export class MemoryService extends BaseService {
     for (const { kind, candidate, picked, rank } of cards) {
       const { key, title, subtitle, memoryAt, showDays, showFrom = target } = candidate;
       const memoryId = crypto.randomUUID();
-      history[key] = { ...historyEntry(kind, candidate, day), memoryId };
+      history[key] = { ...historyEntry(kind, candidate, day, picked.assetIds), memoryId };
       await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
       await this.memoryRepository.create(
         {

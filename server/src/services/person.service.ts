@@ -375,6 +375,17 @@ export class PersonService extends BaseService {
       color,
     });
 
+    if (isHidden) {
+      // the phone shows a memory's photos whoever is in them, so the memory itself has to go
+      const memories = await this.memoryRepository.deleteHidden(targetOwnerId);
+      if (memories.length > 0) {
+        this.resourceRepository.send({
+          userIds: [targetOwnerId],
+          deleted: memories.map(({ id }) => Resource.memory({ id })),
+        });
+      }
+    }
+
     if (assetId) {
       await this.jobRepository.queue({
         name: JobName.PersonGenerateThumbnail,

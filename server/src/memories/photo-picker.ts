@@ -18,6 +18,8 @@ export type PickOptions = {
   limit?: number;
   /** picks are shared out evenly between groups; a group is a quarter-hour moment unless given */
   groupBy?: (photo: MemoryPhoto) => string;
+  /** the most photos from any one group, whether or not they fill the card */
+  atMost?: { count: number; groupBy: (photo: MemoryPhoto) => string }[];
   /** extra weight for a photo; being a favourite is worth 3 */
   prefer?: (photo: MemoryPhoto) => number;
 };
@@ -42,7 +44,12 @@ export const newPhotoPicker = (loadEmbeddings: (assetIds: string[]) => Promise<E
   async pick(photos, options = {}) {
     const limit = options.limit ?? DEFAULT_LIMIT;
     const ordered = sortBy(photos, ({ takenAt }) => takenAt.getTime());
-    const shortlist = choose(ordered, { ...options, limit: limit * SHORTLIST_FACTOR }, new Map());
+    const shortlistOptions = {
+      ...options,
+      limit: limit * SHORTLIST_FACTOR,
+      atMost: options.atMost?.map((cap) => ({ ...cap, count: cap.count * SHORTLIST_FACTOR })),
+    };
+    const shortlist = choose(ordered, shortlistOptions, new Map());
     const embeddings = await loadEmbeddings(shortlist.map(({ id }) => id));
     const picked = trimVideos(choose(shortlist, { ...options, limit }, embeddings), options);
 
@@ -143,7 +150,7 @@ const spread = (photos: MemoryPhoto[], count: number, options: PickOptions) =>
   );
 
 const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }, embeddings: Embeddings) => {
-  const { limit } = options;
+  const { limit, atMost = [] } = options;
   const moments = options.groupBy ? undefined : momentsOf(ordered);
   const groupOf = (photo: MemoryPhoto) => (options.groupBy ? options.groupBy(photo) : moments!.get(photo.id)!);
   const maxVideos = Math.floor(limit / (PHOTOS_PER_VIDEO + 1));
@@ -151,6 +158,12 @@ const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }
   const chosen: MemoryPhoto[] = [];
   const chosenPerGroup = new Map<string, number>();
   let videos = 0;
+  const isFull = (photo: MemoryPhoto) =>
+    (photo.isVideo && videos >= maxVideos) ||
+    atMost.some(({ count, groupBy }) => {
+      const group = groupBy(photo);
+      return chosen.filter((other) => groupBy(other) === group).length >= count;
+    });
 
   const favourites = ordered.filter(({ isFavorite }) => isFavorite);
   const others = ordered.filter(({ isFavorite }) => !isFavorite);
@@ -159,7 +172,7 @@ const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }
     while (chosen.length < limit) {
       remaining = remaining.filter(
         (photo) =>
-          !(photo.isVideo && videos >= maxVideos) &&
+          !isFull(photo) &&
           chosen.every((other) => other.id !== photo.id && !isNearDuplicate(photo, other, embeddings)),
       );
       if (remaining.length === 0) {
@@ -175,7 +188,7 @@ const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }
       const round = next.length > slots ? spread(sortByTime(next), slots, options) : next;
 
       for (const photo of round) {
-        if (photo.isVideo && videos >= maxVideos) {
+        if (isFull(photo)) {
           continue;
         }
         if (chosen.some((other) => isNearDuplicate(photo, other, embeddings))) {

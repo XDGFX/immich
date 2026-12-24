@@ -23,6 +23,29 @@ import { asLocalTime } from 'src/utils/date.js';
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
   eb.fn('make_date', [sql`${year}::int`, sql`${month}::int`, sql`${day}::int`]);
 
+const showsHiddenPerson = (eb: ExpressionBuilder<DB, 'asset'>) =>
+  eb.exists(
+    eb
+      .selectFrom('asset_face')
+      .innerJoin('person', (join) =>
+        join
+          .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
+          .onRef('person.ownerId', '=', 'asset.ownerId'),
+      )
+      .whereRef('asset_face.assetId', '=', 'asset.id')
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.isVisible', 'is', true)
+      .where('person.isHidden', '=', true),
+  );
+
+const timelinePhotos = (eb: ExpressionBuilder<DB, 'memory'>) =>
+  eb
+    .selectFrom('memory_asset')
+    .innerJoin('asset', 'asset.id', 'memory_asset.assetId')
+    .whereRef('memory_asset.memoriesId', '=', 'memory.id')
+    .where('asset.visibility', '=', AssetVisibility.Timeline)
+    .where('asset.deletedAt', 'is', null);
+
 export type ThemeSearch = {
   embedding: string;
   confusers: string[];
@@ -222,6 +245,19 @@ export class MemoryRepository implements IBulkAsset {
       .where('asset.deletedAt', 'is', null)
       .groupBy('album.id')
       .orderBy('album.id')
+      .execute();
+  }
+
+  /** Deletes the owner's unsaved memories in which every photo they could still see shows a hidden person. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  deleteHidden(ownerId: string) {
+    return this.db
+      .deleteFrom('memory')
+      .where('memory.ownerId', '=', ownerId)
+      .where('memory.isSaved', '=', false)
+      .where((eb) => eb.exists(timelinePhotos(eb).where((eb) => showsHiddenPerson(eb))))
+      .where((eb) => eb.not(eb.exists(timelinePhotos(eb).where((eb) => eb.not(showsHiddenPerson(eb))))))
+      .returning('memory.id')
       .execute();
   }
 

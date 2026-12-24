@@ -9,13 +9,17 @@ export const memoryDay = (day: string) => DateTime.fromISO(day, { zone: 'utc' })
 export const memoryContext = (
   day: string,
   photos: MemoryPhoto[],
-  { albums = [], ...overrides }: Partial<MemoryContext> & { albums?: MemoryAlbum[] } = {},
+  {
+    albums = [],
+    accountHolderId,
+    ...overrides
+  }: Partial<MemoryContext> & { albums?: MemoryAlbum[]; accountHolderId?: string } = {},
 ): MemoryContext => {
   const ordered = [...photos].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime());
   return {
     ownerId: 'owner',
     target: memoryDay(day),
-    library: { photos: ordered, albums, familiarPlaces: findFamiliarPlaces(ordered) },
+    library: { photos: ordered, albums, accountHolderId, familiarPlaces: findFamiliarPlaces(ordered) },
     picker: newPhotoPicker(() => Promise.resolve(new Map())),
     repositories: {} as MemoryContext['repositories'],
     ...overrides,

@@ -38,15 +38,29 @@ type SelectOptions = {
   onError: (kind: MemoryKind, error: unknown) => void;
 };
 
-const isRepeat = (candidate: MemoryCandidate, kind: MemoryKind, history: MemoryHistory, day: string) => {
+/** Whether a card whose own key is no longer offered lives on in this one, as when two people are merged. */
+const isSuccessor = (candidate: MemoryCandidate, { randomPhotos = [] }: MemoryHistoryEntry) => {
+  const ids = new Set(candidate.photos.map(({ id }) => id));
+  return randomPhotos.length > 0 && randomPhotos.filter((id) => ids.has(id)).length >= OVERLAP * randomPhotos.length;
+};
+
+const isRepeat = (
+  candidate: MemoryCandidate,
+  kind: MemoryKind,
+  offered: Set<string>,
+  history: MemoryHistory,
+  day: string,
+) => {
   const isRecent = ({ shownOn }: MemoryHistoryEntry) => daysBetween(shownOn, day) < kind.repeatAfterDays;
   const last = history[candidate.key];
   return (
     (!!last && isRecent(last)) ||
-    Object.values(history).some(
-      (entry) =>
+    Object.entries(history).some(
+      ([key, entry]) =>
         isAlreadyAbout(entry, candidate, kind, day) ||
-        (entry.kind === kind.name && isSamePlace(entry.place, candidate.place) && isRecent(entry)),
+        (entry.kind === kind.name &&
+          isRecent(entry) &&
+          (isSamePlace(entry.place, candidate.place) || (!offered.has(key) && isSuccessor(candidate, entry)))),
     )
   );
 };
@@ -96,7 +110,8 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
   const candidatesOf = async (kind: MemoryKind) => {
     try {
       const candidates = await kind.generate(context);
-      return candidates.filter((candidate) => !isRepeat(candidate, kind, history, day));
+      const offered = new Set(candidates.map(({ key }) => key));
+      return candidates.filter((candidate) => !isRepeat(candidate, kind, offered, history, day));
     } catch (error) {
       onError(kind, error);
       return [];
@@ -166,7 +181,7 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
       continue;
     }
     selected.push(card);
-    remembered[candidate.key] = historyEntry(kind, candidate, day);
+    remembered[candidate.key] = historyEntry(kind, candidate, day, card.picked.assetIds);
   }
 
   return sortBy(selected, ({ rank }) => rank);

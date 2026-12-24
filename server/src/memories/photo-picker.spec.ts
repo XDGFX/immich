@@ -109,6 +109,15 @@ describe('photo picker', () => {
     expect(picked!.assetIds).toEqual([photos[6].id]);
   });
 
+  it('should keep to a limit for each group, even with favourites', async () => {
+    const busy = memoryPhotos('2019-03-04', 12, { isFavorite: true });
+    const quiet = memoryPhotos('2019-03-05', 12);
+
+    const picked = await picker().pick([...busy, ...quiet], { atMost: [{ count: 2, groupBy: ({ day }) => day }] });
+
+    expect(picked!.photos.map(({ day }) => day)).toEqual(['2019-03-04', '2019-03-04', '2019-03-05', '2019-03-05']);
+  });
+
   describe('moments', () => {
     it('should count a run of shots as one moment', async () => {
       const photos = [...memoryPhotos('2019-03-04', 8, {}, { minutes: 1 }), memoryPhoto('2019-03-04T16:00')];

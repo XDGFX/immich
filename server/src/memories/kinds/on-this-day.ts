@@ -15,7 +15,7 @@ const isDayAway = (photos: MemoryPhoto[], { familiarPlaces }: MemoryLibrary) => 
 const titleOf = (day: string, photos: MemoryPhoto[], library: MemoryLibrary) => {
   const isAway = isDayAway(photos, library);
   const place = mainPlace(photos);
-  const person = mainPerson(photos);
+  const person = mainPerson(photos, library);
   const isFew = photos.length < MIN_MOMENTS;
 
   if (place && person && isAway) {
@@ -40,7 +40,7 @@ const significanceOf = (photos: MemoryPhoto[], library: MemoryLibrary) => {
   if (photos.some(({ isFavorite }) => isFavorite)) {
     return 0.6;
   }
-  return mainPerson(photos) ? 0.5 : 0.3;
+  return mainPerson(photos, library) ? 0.5 : 0.3;
 };
 
 export const onThisDay: MemoryKind = {
@@ -72,10 +72,11 @@ export const onThisDay: MemoryKind = {
   },
 
   async passes({ photos }, { library, picker }) {
-    if (photos.some(({ isFavorite }) => isFavorite) || mainPerson(photos) || isDayAway(photos, library)) {
+    if (photos.some(({ isFavorite }) => isFavorite) || mainPerson(photos, library) || isDayAway(photos, library)) {
       return true;
     }
-    const moments = await picker.moments(photos);
+    // a saved picture is in the library only for who is in it, and nobody but the user is in these
+    const moments = await picker.moments(photos.filter((photo) => photo.isCamera || locationOf(photo)));
     return moments.length >= MIN_MOMENTS;
   },
 };
