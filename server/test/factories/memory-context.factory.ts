@@ -44,8 +44,8 @@ export const memoryCards = async (kind: MemoryKind, context: MemoryContext) => {
 };
 
 /** the cards of one kind that would start showing, with their photos picked */
-export const selectedMemories = (kind: MemoryKind, context: MemoryContext, history: MemoryHistory = {}) =>
-  selectMemories({
+export const selectedMemories = async (kind: MemoryKind, context: MemoryContext, history: MemoryHistory = {}) => {
+  const { selected } = await selectMemories({
     context,
     kinds: [kind],
     history,
@@ -54,3 +54,5 @@ export const selectedMemories = (kind: MemoryKind, context: MemoryContext, histo
       throw error;
     },
   });
+  return selected;
+};

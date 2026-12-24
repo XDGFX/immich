@@ -11,6 +11,7 @@ import {
 } from 'src/memories/history.js';
 import {
   MemoryLane,
+  RANDOM_PICK_REPEAT_DAYS,
   type MemoryCandidate,
   type MemoryContext,
   type MemoryKind,
@@ -24,6 +25,8 @@ const OVERLAP = 0.5;
 const COVER_DAYS = 31;
 /** random picks on show on any one day */
 const MAX_RANDOM_PICKS = 2;
+/** the longest wait between two draws, so that the pace soon follows cards that come and go */
+const MAX_DAYS_BETWEEN_DRAWS = 7;
 
 /** A card made earlier that is on show now or later. */
 export type ActiveMemory = {
@@ -55,6 +58,8 @@ type SelectOptions = {
   kinds: MemoryKind[];
   history: MemoryHistory;
   active: ActiveMemory[];
+  /** what the last call returned */
+  nextDrawOn?: string;
   onError: (kind: MemoryKind, error: unknown) => void;
 };
 
@@ -80,10 +85,10 @@ const isRepeat = (
       ([key, entry]) =>
         isAlreadyAbout(entry, candidate, kind, day) ||
         (entry.kind === kind.name &&
-          isRecent(entry) &&
           (isSameDays(entry.covers, candidate.covers) ||
             isSamePlace(entry.place, candidate.place) ||
-            (!offered.has(key) && isSuccessor(candidate, entry)))),
+            (!offered.has(key) && isSuccessor(candidate, entry))) &&
+          isRecent(entry)),
     )
   );
 };
@@ -126,17 +131,30 @@ const rankOf = ({ lane }: MemoryKind, { rank }: MemoryCandidate, photos: MemoryP
   return Number((lane + 0.99 * (1 - Math.min(1, Math.max(0, score)))).toFixed(3));
 };
 
-/** Counted from the history, so a card the user deleted still holds its place and re-runs add no more. */
-const randomPicksOn = (day: string, history: MemoryHistory) =>
-  Object.values(history).filter(({ shownOn, randomUntil }) => randomUntil && shownOn <= day && day <= randomUntil)
-    .length;
+/** Counted from the history, so a card the user deleted still holds its place. */
+const randomPicksOf = (history: MemoryHistory) => Object.values(history).filter(({ randomUntil }) => randomUntil);
+
+const hasRoom = (day: string, showDays: number, randomPicks: MemoryHistoryEntry[]) =>
+  range(showDays)
+    .map((offset) => addDays(day, offset))
+    .every(
+      (day) =>
+        randomPicks.filter(({ shownOn, randomUntil }) => shownOn <= day && day <= randomUntil!).length <
+        MAX_RANDOM_PICKS,
+    );
+
+/** Spreads the cards over the time each has to rest; rounding up keeps one always ready. */
+const isPaced = (day: string, cardCount: number, randomPicks: MemoryHistoryEntry[]) => {
+  const interval = Math.ceil(RANDOM_PICK_REPEAT_DAYS / cardCount);
+  return randomPicks.every(({ shownOn }) => Math.abs(daysBetween(shownOn, day)) >= interval);
+};
 
 /** A shuffle that differs by user and day but not between runs. */
 const drawOrder = ({ ownerId }: MemoryContext, day: string, key: string) =>
   createHash('sha1').update(`${ownerId}:${day}:${key}`).digest('hex');
 
-/** The cards to start showing on `context.target`, in lane order. */
-export const selectMemories = async ({ context, kinds, history, active, onError }: SelectOptions) => {
+/** The cards to start showing on `context.target`, in lane order, and the first day to ask the random kinds again. */
+export const selectMemories = async ({ context, kinds, history, active, nextDrawOn, onError }: SelectOptions) => {
   const day = context.target.toISODate();
 
   const [randomKinds, datedKinds] = partition(kinds, ({ lane }) => lane === MemoryLane.RandomPick);
@@ -152,16 +170,12 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     }
   };
 
-  const prepare = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
-    try {
-      if (kind.passes && !(await kind.passes(candidate, context))) {
-        return;
-      }
-      const picked = await context.picker.pick(candidate.photos, candidate.pick);
-      return picked && { kind, candidate, picked, rank: rankOf(kind, candidate, picked.photos) };
-    } catch (error) {
-      onError(kind, error);
-    }
+  const meetsBar = async ({ passes }: MemoryKind, candidate: MemoryCandidate) =>
+    !passes || (await passes(candidate, context));
+
+  const pickPhotos = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
+    const picked = await context.picker.pick(candidate.photos, candidate.pick);
+    return picked && { kind, candidate, picked, rank: rankOf(kind, candidate, picked.photos) };
   };
 
   const selected: SelectedMemory[] = [];
@@ -195,9 +209,13 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
   const ready: PreparedMemory[] = [];
   for (const kind of datedKinds) {
     for (const candidate of await candidatesOf(kind)) {
-      const card = await prepare(kind, candidate);
-      if (card) {
-        ready.push(card);
+      try {
+        const card = (await meetsBar(kind, candidate)) && (await pickPhotos(kind, candidate));
+        if (card) {
+          ready.push(card);
+        }
+      } catch (error) {
+        onError(kind, error);
       }
     }
   }
@@ -205,27 +223,59 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     trySelect(card);
   }
 
-  const remembered = { ...history };
-  const hasRoom = (showDays: number) =>
-    range(showDays).every((offset) => randomPicksOn(addDays(day, offset), remembered) < MAX_RANDOM_PICKS);
-
-  const draw: { kind: MemoryKind; candidate: MemoryCandidate }[] = [];
-  if (hasRoom(1)) {
+  /** Starts one random pick at most, and returns the next day worth asking on; undefined if a kind failed. */
+  const drawRandomPick = async () => {
+    const cards: { kind: MemoryKind; candidate: MemoryCandidate; offered: Set<string> }[] = [];
+    let hasFailed = false;
     for (const kind of randomKinds) {
-      for (const candidate of await candidatesOf(kind)) {
-        draw.push({ kind, candidate });
+      try {
+        const candidates = await kind.generate(context);
+        const offered = new Set(candidates.map(({ key }) => key));
+        for (const candidate of candidates) {
+          if (await meetsBar(kind, candidate)) {
+            cards.push({ kind, candidate, offered });
+          }
+        }
+      } catch (error) {
+        hasFailed = true;
+        onError(kind, error);
       }
     }
-  }
-  for (const { kind, candidate } of sortBy(draw, ({ candidate }) => drawOrder(context, day, candidate.key))) {
-    if (!hasRoom(candidate.showDays)) {
-      continue;
-    }
-    const card = await prepare(kind, candidate);
-    if (card && trySelect(card)) {
-      remembered[candidate.key] = historyEntry(kind, candidate, day, card.picked.assetIds);
-    }
-  }
 
-  return sortBy(selected, ({ rank }) => rank);
+    const remembered = { ...history };
+    const cardsDue = (on: string) => {
+      const randomPicks = randomPicksOf(remembered);
+      return isPaced(on, cards.length, randomPicks)
+        ? cards.filter(
+            ({ kind, candidate, offered }) =>
+              hasRoom(on, candidate.showDays, randomPicks) && !isRepeat(candidate, kind, offered, remembered, on),
+          )
+        : [];
+    };
+
+    for (const { kind, candidate } of sortBy(cardsDue(day), ({ candidate }) =>
+      drawOrder(context, day, candidate.key),
+    )) {
+      try {
+        const card = await pickPhotos(kind, candidate);
+        if (card && trySelect(card)) {
+          remembered[candidate.key] = historyEntry(kind, candidate, day, card.picked.assetIds);
+          break;
+        }
+      } catch (error) {
+        onError(kind, error);
+      }
+    }
+
+    if (hasFailed) {
+      return;
+    }
+    const waits = range(1, MAX_DAYS_BETWEEN_DRAWS).map((days) => addDays(day, days));
+    return waits.find((on) => cardsDue(on).length > 0) ?? addDays(day, MAX_DAYS_BETWEEN_DRAWS);
+  };
+
+  const isDrawDue = randomKinds.length > 0 && (!nextDrawOn || nextDrawOn <= day);
+  const next = isDrawDue ? await drawRandomPick() : nextDrawOn;
+
+  return { selected: sortBy(selected, ({ rank }) => rank), nextDrawOn: next };
 };

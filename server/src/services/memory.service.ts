@@ -148,7 +148,8 @@ export class MemoryService extends BaseService {
 
     // a card may start the day before its target
     const active = await this.memoryRepository.getActive(ownerId, target.minus({ days: 1 }).toJSDate());
-    const cards = await selectMemories({
+    const nextDraws = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesNextDraw)) ?? {};
+    const { selected, nextDrawOn } = await selectMemories({
       context,
       kinds,
       history,
@@ -160,10 +161,11 @@ export class MemoryService extends BaseService {
         from: showAt.toISOString().slice(0, 10),
         to: hideAt.toISOString().slice(0, 10),
       })),
+      nextDrawOn: nextDraws[ownerId],
       onError,
     });
 
-    for (const { kind, candidate, picked, rank, replaces } of cards) {
+    for (const { kind, candidate, picked, rank, replaces } of selected) {
       const { key, title, subtitle, personId, memoryAt, showDays, showFrom = target } = candidate;
       const memoryId = crypto.randomUUID();
       history[key] = { ...historyEntry(kind, candidate, day, picked.assetIds), memoryId };
@@ -192,6 +194,13 @@ export class MemoryService extends BaseService {
         new Set(picked.assetIds),
       );
       await this.deleteReplaced(ownerId, replaces);
+    }
+
+    if (nextDrawOn !== nextDraws[ownerId]) {
+      await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesNextDraw, {
+        ...nextDraws,
+        [ownerId]: nextDrawOn,
+      });
     }
   }
 
