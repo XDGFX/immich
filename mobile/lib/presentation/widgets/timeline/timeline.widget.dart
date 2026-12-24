@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/extensions/asyncvalue_extensions.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -31,7 +32,6 @@ import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/system_occlusions.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 import 'package:immich_mobile/routing/app_navigation_observer.dart';
-import 'package:immich_mobile/utils/debounce.dart';
 import 'package:immich_mobile/widgets/common/immich_sliver_app_bar.dart';
 import 'package:immich_mobile/widgets/common/selection_sliver_app_bar.dart';
 
@@ -169,8 +169,8 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
 
   int? _restoreAssetIndex;
   bool _shownReported = false;
-
-  final Debouncer _fastScrollDebouncer = Debouncer(interval: const Duration(milliseconds: 100));
+  Timer? _scrollIdle;
+  TimelineService? _held;
 
   @override
   void initState() {
@@ -183,6 +183,12 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     _eventSubscription = EventStream.shared.listen(_onEvent);
 
     ref.listenManual(multiSelectProvider.select((s) => s.isEnabled), _onMultiSelectionToggled);
+    ref.listenManual(timelineSegmentProvider, (before, after) {
+      final (previous, next) = (before?.valueOrNull, after.valueOrNull);
+      if (previous != null && next != null) {
+        _keepTopTileInPlace(previous, next);
+      }
+    });
   }
 
   @override
@@ -325,6 +331,40 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
     _scrollController.jumpTo(target.clamp(0.0, _scrollController.position.maxScrollExtent));
   }
 
+  /// Moves the scroll with the tile at its top when [after] puts that tile elsewhere, as photos arriving above it do.
+  /// At the start of the timeline the new photos show instead.
+  void _keepTopTileInPlace(List<Segment> before, List<Segment> after) {
+    final list = _segmentedListKey.currentContext?.findRenderObject() as RenderSliver?;
+    if (list == null || !_scrollController.hasClients || _restoreAssetIndex != null) {
+      return;
+    }
+    final scrolled = _scrollController.offset - list.constraints.precedingScrollExtent;
+    final segment = scrolled <= 0 ? null : before.findByOffset(scrolled);
+    final bucket = segment?.bucket;
+    if (segment == null || bucket is! TileBucket) {
+      return;
+    }
+
+    final columnCount = ref.read(timelineArgsProvider).columnCount;
+    final row = math.max(0, segment.getMinChildIndexForScrollOffset(scrolled) - segment.firstIndex - 1);
+    final indexInBucket = row * columnCount;
+    final moved = after.firstWhereOrNull((s) => s.bucket is TileBucket && (s.bucket as TileBucket).date == bucket.date);
+    if (moved == null || indexInBucket >= bucket.tiles.length) {
+      return;
+    }
+    final tile = bucket.tiles[indexInBucket];
+    final movedIndex = (moved.bucket as TileBucket).tiles.indexWhere(tile.isSameTile);
+    if (movedIndex < 0) {
+      return;
+    }
+
+    final top = _getAssetRowPosition(before, segment.firstAssetIndex + indexInBucket)?.top;
+    final movedTop = _getAssetRowPosition(after, moved.firstAssetIndex + movedIndex)?.top;
+    if (top != null && movedTop != null && movedTop != top) {
+      _scrollController.position.correctBy(movedTop - top);
+    }
+  }
+
   void _onMultiSelectionToggled(_, bool isEnabled) {
     EventStream.shared.emit(MultiSelectToggleEvent(isEnabled));
   }
@@ -350,26 +390,42 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _fastScrollDebouncer.dispose();
+    _scrollIdle?.cancel();
+    _release();
     _scrollController.dispose();
     unawaited(_eventSubscription?.cancel());
     super.dispose();
   }
 
+  void _release() {
+    _held?.hold(false);
+    _held = null;
+  }
+
   /// Track whether the timeline is moving fast enough to defer per-row asset loading
   bool _onScrollVelocityNotification(ScrollNotification notification) {
-    // Only consider the primary timeline ScrollView (no nested views) and update events
-    if (notification.depth != 0 || notification is! ScrollUpdateNotification) {
+    // Only consider the primary timeline ScrollView (no nested views)
+    if (notification.depth != 0) {
       return false;
     }
+    if (notification is ScrollEndNotification) {
+      _scrollIdle?.cancel();
+      // A jump, as from the scrubber, ends its scroll at once, with the next soon after
+      _scrollIdle = Timer(kTimelineSettleDelay, _release);
+      return false;
+    }
+    if (notification is! ScrollUpdateNotification) {
+      return false;
+    }
+    _scrollIdle?.cancel();
+    final timeline = ref.read(timelineServiceProvider);
+    timeline.hold(true);
+    _held = timeline;
 
     // Use Flutter's built in fast velocity tracking
     if (_scrollController.position.recommendDeferredLoading(context)) {
-      ref.read(timelineStateProvider.notifier).setRecommendDeferredLoading(true);
-
-      // We cannot rely on scroll end events, as the timeline scrubber jumps from position
-      // to position, resulting in large spikes in velocity followed by low velocity
-      _fastScrollDebouncer.run(() => ref.read(timelineStateProvider.notifier).setRecommendDeferredLoading(false));
+      // Not until the scroll ends: the timeline scrubber jumps from position to position, which ends a scroll each time
+      ref.read(timelineStateProvider.notifier).moveFast();
     }
     return false;
   }

@@ -28,6 +28,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val MAX_PREALLOC_BYTES = 128 * 1024 * 1024
 
@@ -90,7 +91,7 @@ private fun decodeInCore(
   )
 }
 
-class RemoteImagesImpl(context: Context) : RemoteImageApi {
+class RemoteImagesImpl(private val context: Context) : RemoteImageApi {
   private val requestMap = ConcurrentHashMap<Long, RemoteRequest>()
 
   init {
@@ -230,7 +231,7 @@ class RemoteImagesImpl(context: Context) : RemoteImageApi {
   override fun clearCache(callback: (Result<Long>) -> Unit) {
     CoroutineScope(Dispatchers.IO).launch {
       try {
-        ImageFetcherManager.clearCache(callback)
+        ImageFetcherManager.clearCache(context.applicationContext, callback)
       } catch (e: Exception) {
         callback(Result.failure(e))
       }
@@ -238,16 +239,23 @@ class RemoteImagesImpl(context: Context) : RemoteImageApi {
   }
 }
 
-private object ImageFetcherManager {
+internal object ImageFetcherManager {
   private lateinit var cacheDir: File
   private lateinit var fetcher: ImageFetcher
+  private val activeFetches = AtomicInteger()
+  private lateinit var store: ThumbnailStore
+  private val storeExecutor = Executors.newFixedThreadPool(2)
   private var initialized = false
+
+  /** Whether anything on screen is waiting for the server. */
+  val isFetching get() = activeFetches.get() > 0
 
   fun initialize(context: Context) {
     if (initialized) return
     synchronized(this) {
       if (initialized) return
       cacheDir = context.cacheDir
+      store = ThumbnailStore.get(context)
       fetcher = build()
       HttpClientManager.addClientChangedListener(::invalidate)
       initialized = true
@@ -260,11 +268,49 @@ private object ImageFetcherManager {
     onSuccess: (NativeByteBuffer, String?) -> Unit,
     onFailure: (Exception) -> Unit,
   ) {
-    fetcher.fetch(url, signal, onSuccess, onFailure)
+    val key = ThumbnailKey.fromUrl(url) ?: return fetchFromServer(url, signal, onSuccess, onFailure)
+    storeExecutor.execute {
+      if (signal.isCanceled) return@execute onFailure(OperationCanceledException())
+      store.read(key)?.let { (buffer, contentType) -> return@execute onSuccess(buffer, contentType) }
+
+      fetchFromServer(
+        url,
+        signal,
+        onSuccess = { buffer, contentType ->
+          val bytes = ByteArray(buffer.offset).also { NativeBuffer.wrap(buffer.pointer, buffer.offset).get(it) }
+          store.saveLater(key, bytes, contentType)
+          onSuccess(buffer, contentType)
+        },
+        onFailure
+      )
+    }
   }
 
-  fun clearCache(onCleared: (Result<Long>) -> Unit) {
-    fetcher.clearCache(onCleared)
+  private fun fetchFromServer(
+    url: String,
+    signal: CancellationSignal,
+    onSuccess: (NativeByteBuffer, String?) -> Unit,
+    onFailure: (Exception) -> Unit,
+  ) {
+    activeFetches.incrementAndGet()
+    fetcher.fetch(
+      url,
+      signal,
+      onSuccess = { buffer, contentType ->
+        activeFetches.decrementAndGet()
+        onSuccess(buffer, contentType)
+      },
+      onFailure = { e ->
+        activeFetches.decrementAndGet()
+        onFailure(e)
+      }
+    )
+  }
+
+  fun clearCache(context: Context, onCleared: (Result<Long>) -> Unit) {
+    val stored = store.clear(forgetWanted = false)
+    ThumbnailFillWorker.enqueue(context)
+    fetcher.clearCache { cached -> onCleared(cached.map { if (it < 0) it else it + stored }) }
   }
 
   private fun invalidate() {

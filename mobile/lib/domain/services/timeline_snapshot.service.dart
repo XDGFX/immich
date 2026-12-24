@@ -54,6 +54,13 @@ class TimelineSnapshotService {
         cancelled = true;
         return liveSubscription?.cancel();
       };
+      controller
+        ..onPause = () {
+          liveSubscription?.pause();
+        }
+        ..onResume = () {
+          liveSubscription?.resume();
+        };
 
       Future<void> start() async {
         final stored = _wentLive ? null : await _stored;
@@ -74,6 +81,9 @@ class TimelineSnapshotService {
           onError: controller.addError,
           onDone: controller.close,
         );
+        if (controller.isPaused) {
+          liveSubscription!.pause();
+        }
       }
 
       unawaited(start());

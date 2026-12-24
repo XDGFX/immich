@@ -25,7 +25,7 @@ extension PersonalSettingText on PersonalSetting {
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
     .playMotionPhotosOnOpen => .viewerVideos,
     .viewerPhotoKind || .timesWhereTaken || .stackStripLabels => .viewerInfo,
-    .fineScrubbing || .recencyScrubber || .jumpToMonth => .timeline,
+    .fineScrubbing || .recencyScrubber || .jumpToMonth || .storeThumbnails => .timeline,
     .stackRawWithJpg => .backup,
   };
 
@@ -44,6 +44,7 @@ extension PersonalSettingText on PersonalSetting {
     .fineScrubbing => 'Fine scrubbing',
     .recencyScrubber => 'Recent-first scrubber',
     .jumpToMonth => 'Jump to date button',
+    .storeThumbnails => 'Keep thumbnails on this phone',
     .lockedFolderTakesPhoneCopies => 'Lock phone-only photos',
     .returnToLockedFolder => 'Return to locked folder',
     .surfaceGrain => 'Grain on surfaces',
@@ -64,6 +65,7 @@ extension PersonalSettingText on PersonalSetting {
     .fineScrubbing => 'Drag inwards to scrub slower',
     .recencyScrubber => 'Recent months get most of the track; drag inwards for months, then days',
     .jumpToMonth => 'Calendar in the top bar',
+    .storeThumbnails => 'About 1 GB, fetched while charging on Wi-Fi',
     .lockedFolderTakesPhoneCopies => 'Uploads first, then deletes the phone copy',
     .returnToLockedFolder => 'Asks to unlock again after you leave the app',
     .surfaceGrain => 'Faint texture on bars, cards, chips and menus',

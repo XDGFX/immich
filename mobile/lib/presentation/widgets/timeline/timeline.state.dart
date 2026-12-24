@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -59,12 +60,30 @@ class TimelineStateNotifier extends Notifier<TimelineState> {
     }
   }
 
-  void setRecommendDeferredLoading(bool recommendDeferredLoading) {
-    state = state.copyWith(recommendDeferredLoading: recommendDeferredLoading);
+  Timer? _settleTimer;
+
+  /// The timeline moves too fast to build each row it passes: rows show only their tiles' colours until no more such
+  /// moves come for [kTimelineSettleDelay], or [settle] is called.
+  void moveFast() {
+    _settleTimer?.cancel();
+    _settleTimer = Timer(kTimelineSettleDelay, settle);
+    if (!state.recommendDeferredLoading) {
+      state = state.copyWith(recommendDeferredLoading: true);
+    }
+  }
+
+  void settle() {
+    _settleTimer?.cancel();
+    if (state.recommendDeferredLoading) {
+      state = state.copyWith(recommendDeferredLoading: false);
+    }
   }
 
   @override
-  TimelineState build() => const TimelineState(isScrolling: false, recommendDeferredLoading: false);
+  TimelineState build() {
+    ref.onDispose(() => _settleTimer?.cancel());
+    return const TimelineState(isScrolling: false, recommendDeferredLoading: false);
+  }
 }
 
 // This provider watches the buckets from the timeline service & args and serves the segments.

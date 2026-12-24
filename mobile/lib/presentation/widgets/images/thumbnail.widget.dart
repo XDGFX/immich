@@ -7,7 +7,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/images/image_provider.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
-import 'package:immich_mobile/presentation/widgets/images/thumb_hash_provider.dart';
+import 'package:immich_mobile/presentation/widgets/images/tile_blur.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:logging/logging.dart';
 
@@ -16,9 +16,10 @@ final log = Logger('ThumbnailWidget');
 class Thumbnail extends StatefulWidget {
   final ImageProvider? imageProvider;
   final ImageProvider? thumbhashProvider;
+  final String? thumbHash;
   final BoxFit fit;
 
-  const Thumbnail({this.imageProvider, this.fit = BoxFit.cover, this.thumbhashProvider, super.key});
+  const Thumbnail({this.imageProvider, this.fit = BoxFit.cover, this.thumbhashProvider, this.thumbHash, super.key});
 
   Thumbnail.remote({
     required String remoteId,
@@ -29,25 +30,29 @@ class Thumbnail extends StatefulWidget {
     Size? decodeSize,
     super.key,
   }) : imageProvider = RemoteImageProvider.thumbnail(assetId: remoteId, thumbhash: thumbhash, decodeSize: decodeSize),
-       thumbhashProvider = null;
+       thumbhashProvider = null,
+       thumbHash = null;
 
-  Thumbnail.fromAsset({
+  factory Thumbnail.fromAsset({
     required BaseAsset? asset,
-    this.fit = BoxFit.cover,
+    BoxFit fit = BoxFit.cover,
 
     /// Decode size for local thumbnails. This does not affect the widget size.
     Size size = kThumbnailResolution,
 
     /// Physical size to decode for remote thumbnails.
     Size? remoteSize,
-    super.key,
-  }) : thumbhashProvider = switch (asset) {
-         RemoteAsset() when asset.thumbHash != null && asset.localId == null => ThumbHashProvider(
-           thumbHash: asset.thumbHash!,
-         ),
-         _ => null,
-       },
-       imageProvider = asset == null ? null : getThumbnailImageProvider(asset, size: size, remoteSize: remoteSize);
+    Key? key,
+  }) {
+    final images = asset == null ? null : getTileImages(asset, size: size, remoteSize: remoteSize);
+    return Thumbnail(
+      key: key,
+      imageProvider: images?.thumbnail,
+      thumbhashProvider: images?.blurred,
+      thumbHash: images?.thumbHash,
+      fit: fit,
+    );
+  }
 
   @override
   State<Thumbnail> createState() => _ThumbnailState();
@@ -204,6 +209,7 @@ class _ThumbnailState extends State<Thumbnail> with SingleTickerProviderStateMix
       doFadeIn: _doFadeIn,
       fit: widget.fit,
       placeholderGradient: gradient,
+      thumbHash: widget.fit == BoxFit.cover ? widget.thumbHash : null,
     );
   }
 
@@ -221,6 +227,7 @@ class _ThumbnailLeaf extends LeafRenderObjectWidget {
   final bool doFadeIn;
   final BoxFit fit;
   final Gradient placeholderGradient;
+  final String? thumbHash;
 
   const _ThumbnailLeaf({
     required this.vsync,
@@ -228,11 +235,18 @@ class _ThumbnailLeaf extends LeafRenderObjectWidget {
     required this.doFadeIn,
     required this.fit,
     required this.placeholderGradient,
+    required this.thumbHash,
   });
 
   @override
   RenderObject createRenderObject(BuildContext context) {
-    return _ThumbnailRenderBox(vsync: vsync, image: image?.clone(), fit: fit, placeholderGradient: placeholderGradient);
+    return _ThumbnailRenderBox(
+      vsync: vsync,
+      image: image?.clone(),
+      fit: fit,
+      placeholderGradient: placeholderGradient,
+      thumbHash: thumbHash,
+    );
   }
 
   @override
@@ -240,7 +254,8 @@ class _ThumbnailLeaf extends LeafRenderObjectWidget {
     renderObject
       ..show(image, doFadeIn: doFadeIn)
       ..fit = fit
-      ..placeholderGradient = placeholderGradient;
+      ..placeholderGradient = placeholderGradient
+      ..thumbHash = thumbHash;
   }
 }
 
@@ -251,6 +266,7 @@ class _ThumbnailRenderBox extends RenderBox {
   AnimationController? _fade;
   BoxFit _fit;
   Gradient _placeholderGradient;
+  String? _thumbHash;
 
   @override
   bool isRepaintBoundary = true;
@@ -260,6 +276,7 @@ class _ThumbnailRenderBox extends RenderBox {
     required this._image,
     required this._fit,
     required this._placeholderGradient,
+    required this._thumbHash,
   });
 
   double get _fadeValue {
@@ -322,8 +339,14 @@ class _ThumbnailRenderBox extends RenderBox {
         opacity: 1.0,
       );
     } else if (_image == null || fadeValue < 1.0) {
-      final paint = Paint()..shader = _placeholderGradient.createShader(rect);
-      canvas.drawRect(rect, paint);
+      final thumbHash = _thumbHash;
+      final blur = thumbHash == null || rect.isEmpty ? null : tileBlur(thumbHash, rect);
+      if (blur != null) {
+        canvas.drawVertices(blur, BlendMode.dst, Paint());
+        blur.dispose();
+      } else {
+        canvas.drawRect(rect, Paint()..shader = _placeholderGradient.createShader(rect));
+      }
     }
 
     if (_image != null) {
@@ -354,6 +377,15 @@ class _ThumbnailRenderBox extends RenderBox {
     if (_placeholderGradient != value) {
       _placeholderGradient = value;
       markNeedsPaint();
+    }
+  }
+
+  set thumbHash(String? value) {
+    if (_thumbHash != value) {
+      _thumbHash = value;
+      if (_image == null) {
+        markNeedsPaint();
+      }
     }
   }
 }

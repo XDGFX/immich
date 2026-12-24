@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/data/db/main/query/merged_asset.drift.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
@@ -15,6 +17,7 @@ import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
 import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
+import 'package:immich_mobile/domain/utils/refresh_on_change.dart';
 import 'package:immich_mobile/infrastructure/repositories/map.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/personal_settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.drift.dart';
@@ -39,35 +42,73 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         .map((users) => users..add(userId));
   }
 
-  TimelineQuery main(List<String> userIds, GroupAssetsBy groupBy) => (
-    bucketSource: () => _watchMainBucket(userIds, groupBy: groupBy),
-    assetSource: (offset, count) => _getMainBucketAssets(userIds, offset: offset, count: count),
-    origin: TimelineOrigin.main,
-  );
-
-  Stream<List<Bucket>> _watchMainBucket(List<String> userIds, {GroupAssetsBy groupBy = GroupAssetsBy.day}) {
+  /// The main timeline. Its order is queried whole and kept, so that assets anywhere in it are found by id.
+  TimelineQuery main(List<String> userIds, GroupAssetsBy groupBy) {
     if (groupBy == GroupAssetsBy.none || groupBy == GroupAssetsBy.auto) {
-      throw UnsupportedError("$groupBy is not supported for watchMainBucket");
+      throw UnsupportedError("$groupBy is not supported for the main timeline");
     }
 
-    final settings = PersonalSettingsRepository.current;
-    return _db.mergedAssetDrift
-        .mergedBucket(
-          userIds: userIds,
-          groupBy: groupBy.index,
-          stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
-          stackExports: settings[PersonalSetting.stackLightroomExports],
-          rawExtensions: rawExtensions.toList(),
-        )
-        .map((row) {
-          final date = row.bucketDate!.truncateDate(groupBy);
-          return TimeBucket(date: date, assetCount: row.assetCount);
-        })
-        .watch();
+    List<TileBucket>? order;
+    Future<List<TileBucket>> queryOrder() async =>
+        _tileBuckets(await _mergedTiles(userIds).get(), byMonth: groupBy == GroupAssetsBy.month);
+
+    return (
+      bucketSource: () => refreshOnChange(
+        changes: _db.tableUpdates(
+          TableUpdateQuery.onAllTables([
+            _db.remoteAssetEntity,
+            _db.stackEntity,
+            _db.localAssetEntity,
+            _db.localAlbumAssetEntity,
+            _db.localAlbumEntity,
+          ]),
+        ),
+        fetch: () async => order = await queryOrder(),
+      ),
+      assetSource: (offset, count) async => _tileAssets(_tilesIn(order ?? await queryOrder(), offset, count)),
+      origin: TimelineOrigin.main,
+    );
   }
 
-  Future<List<BaseAsset>> _getMainBucketAssets(List<String> userIds, {required int offset, required int count}) =>
-      _mergedAssets(userIds, limit: Limit(count, offset));
+  Selectable<MergedTilesResult> _mergedTiles(List<String> userIds, {String? shot}) {
+    final settings = PersonalSettingsRepository.current;
+    return _db.mergedAssetDrift.mergedTiles(
+      userIds: userIds,
+      stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
+      stackExports: settings[PersonalSetting.stackLightroomExports],
+      shot: shot,
+      rawExtensions: rawExtensions.toList(),
+    );
+  }
+
+  static List<TileBucket> _tileBuckets(List<MergedTilesResult> days, {required bool byMonth}) => [
+    for (final group in days.splitBetween(
+      (a, b) => !byMonth || a.groupDate!.substring(0, 7) != b.groupDate!.substring(0, 7),
+    ))
+      TileBucket(
+        date: DateTime.parse(byMonth ? '${group.first.groupDate!.substring(0, 7)}-01' : group.first.groupDate!),
+        assetCount: group.fold(0, (count, day) => count + day.tileCount),
+        lines: group.map((day) => day.tiles).join('\n'),
+      ),
+  ];
+
+  static List<TileRef> _tilesIn(List<TileBucket> order, int offset, int count) {
+    final tiles = <TileRef>[];
+    var bucketStart = 0;
+    for (final bucket in order) {
+      final bucketEnd = bucketStart + bucket.assetCount;
+      if (bucketStart >= offset + count) {
+        break;
+      }
+      if (bucketEnd > offset) {
+        tiles.addAll(
+          bucket.tiles.getRange(max(0, offset - bucketStart), min(bucket.assetCount, offset + count - bucketStart)),
+        );
+      }
+      bucketStart = bucketEnd;
+    }
+    return tiles;
+  }
 
   /// The phone-side stack of [tile] until a server stack holds its files, [tile] first as a server stack lists its tile
   /// first; empty for any other. With stackLightroomExports, a shot with a Lightroom export on the phone stacks under
@@ -87,7 +128,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
 
     final shotTiles = [
       if (shot != null)
-        for (final asset in await _mergedAssets(userIds, shot: shot, limit: Limit(-1, 0)))
+        for (final asset in await _tileAssets(_tilesOfShot(await _mergedTiles(userIds, shot: shot).get())))
           if (!(asset is RemoteAsset && asset.stackId != null)) asset,
     ];
     final tiles = [
@@ -217,16 +258,32 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     return names.where(isRawName).map(shotKey).nonNulls.firstOrNull;
   }
 
-  Future<List<BaseAsset>> _mergedAssets(List<String> userIds, {String? shot, required Limit limit}) {
-    final settings = PersonalSettingsRepository.current;
-    return _db.mergedAssetDrift
-        .mergedAsset(
-          userIds: userIds,
-          stackRawWithJpg: settings[PersonalSetting.stackRawWithJpg],
-          stackExports: settings[PersonalSetting.stackLightroomExports],
-          shot: shot,
-          rawExtensions: rawExtensions.toList(),
-          limit: limit,
+  /// The thumbnails to keep on the phone for the timeline of [userIds], as ThumbnailStoreApi.want takes them, and again
+  /// [settle] after each change to the library.
+  Stream<String> watchThumbnailsToStore(List<String> userIds, {required Duration settle}) => refreshOnChange(
+    changes: _db.tableUpdates(TableUpdateQuery.onAllTables([_db.remoteAssetEntity, _db.localAssetEntity])),
+    fetch: () async {
+      await Future<void>.delayed(settle);
+      return await _db.mergedAssetDrift.thumbnailsToStore(userIds: userIds).getSingle() ?? '';
+    },
+  ).distinct();
+
+  static List<TileRef> _tilesOfShot(List<MergedTilesResult> days) => [
+    for (final bucket in _tileBuckets(days, byMonth: false)) ...bucket.tiles,
+  ];
+
+  /// The assets behind [tiles], in their order; without any deleted since the order was queried.
+  Future<List<BaseAsset>> _tileAssets(List<TileRef> tiles) async {
+    final assets = await _db.mergedAssetDrift
+        .tileAssets(
+          remoteIds: [
+            for (final tile in tiles)
+              if (tile.onServer) tile.id,
+          ],
+          localIds: [
+            for (final tile in tiles)
+              if (!tile.onServer) tile.id,
+          ],
         )
         .map(
           (row) => row.remoteId != null && row.ownerId != null
@@ -273,7 +330,11 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
                 ),
         )
         .get();
+    final byTile = {for (final asset in assets) (asset is RemoteAsset, _idOf(asset)): asset};
+    return [for (final tile in tiles) ?byTile[(tile.onServer, tile.id)]];
   }
+
+  static String _idOf(BaseAsset asset) => asset is RemoteAsset ? asset.id : (asset as LocalAsset).id;
 
   TimelineQuery localAlbum(String albumId, GroupAssetsBy groupBy) => (
     bucketSource: () => _watchLocalAlbumBucket(albumId, groupBy: groupBy),

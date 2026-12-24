@@ -108,7 +108,7 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(find.byType(RecencyScrubber)));
     bool deferred() => container.read(timelineStateProvider).recommendDeferredLoading;
     expect(deferred(), isTrue, reason: 'rows wait while the date changes');
-    await tester.pump(kRecencyScrubSettleDelay);
+    await tester.pump(kTimelineSettleDelay);
     expect(deferred(), isFalse, reason: 'rows load once the finger rests');
 
     await gesture.moveTo(Offset(screen.width - (tuning.laneWidth + tuning.laneHysteresis + 4), fingerY));
