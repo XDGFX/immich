@@ -292,6 +292,44 @@ from
 where
   "assetId" = any ($1::uuid[])
 
+-- MemoryRepository.getThemeMatches
+with
+  "distances" as materialized (
+    select
+      "asset"."id",
+      smart_search.embedding <=> $1 as "distance"
+    from
+      "asset"
+      inner join "smart_search" on "smart_search"."assetId" = "asset"."id"
+    where
+      "asset"."ownerId" = $2
+      and "asset"."type" = $3
+      and "asset"."visibility" = $4
+      and "asset"."deletedAt" is null
+  ),
+  "nearest" as (
+    select
+      *
+    from
+      "distances"
+    order by
+      "distance"
+    limit
+      $5
+  )
+select
+  "smart_search"."assetId"
+from
+  "nearest"
+  inner join "smart_search" on "smart_search"."assetId" = "nearest"."id"
+where
+  least(
+    smart_search.embedding <=> $6,
+    smart_search.embedding <=> $7
+  ) - nearest.distance >= $8
+order by
+  "nearest"."distance"
+
 -- MemoryRepository.getPersonBirthdayYears
 select distinct
   date_part(

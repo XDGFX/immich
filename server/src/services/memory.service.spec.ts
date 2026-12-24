@@ -1,14 +1,68 @@
 import { BadRequestException } from '@nestjs/common';
-import { MemoryType } from 'src/enum.js';
+import { DateTime } from 'luxon';
+import { AssetType, MemoryType, SystemMetadataKey } from 'src/enum.js';
+import { THEME_MODEL } from 'src/memories/themes.js';
 import { Resource } from 'src/resource-paths.js';
 import { MemoryService } from 'src/services/memory.service.js';
 import { OnThisDayData } from 'src/types.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
 import { MemoryFactory } from 'test/factories/memory.factory.js';
+import { UserFactory } from 'test/factories/user.factory.js';
 import { getForMemory } from 'test/mappers.js';
 import { factory, newUuid, newUuids } from 'test/small.factory.js';
 import { ServiceMocks, expectResourceEvents, newTestService } from 'test/utils.js';
+
+/** a photo every day for years, the last a favourite from a year ago, with a different run matching each theme */
+const setupThemes = (
+  mocks: ServiceMocks,
+  machineLearning: { enabled?: boolean; clip?: { enabled?: boolean; modelName?: string } },
+) => {
+  const stored = new Map<SystemMetadataKey, unknown>([[SystemMetadataKey.SystemConfig, { machineLearning }]]);
+  mocks.systemMetadata.get.mockImplementation((key) => Promise.resolve(stored.get(key) as never));
+  mocks.systemMetadata.set.mockImplementation((key, value) => Promise.resolve(void stored.set(key, value)));
+
+  const assets = Array.from({ length: 3000 }, (_, index) => {
+    const localDateTime = DateTime.utc().startOf('day').minus({ years: 1, days: index }).toJSDate();
+    return {
+      id: newUuid(),
+      type: AssetType.Image,
+      localDateTime,
+      createdAt: localDateTime,
+      originalFileName: 'photo.jpg',
+      isFavorite: index === 0,
+      duplicateId: null,
+      stackId: null,
+      primaryAssetId: null,
+      make: 'Canon',
+      model: null,
+      rating: null,
+      latitude: null,
+      longitude: null,
+      city: null,
+      state: null,
+      country: null,
+    };
+  });
+  mocks.user.getList.mockResolvedValue([UserFactory.create()]);
+  mocks.person.forBirthdayMemories.mockResolvedValue([]);
+  mocks.memory.getLibraryAssets.mockResolvedValue(assets);
+  mocks.memory.getLibraryPeople.mockResolvedValue([]);
+  mocks.memory.getActive.mockResolvedValue([]);
+  mocks.memory.getEmbeddings.mockResolvedValue([]);
+  mocks.memory.create.mockResolvedValue(undefined as never);
+  mocks.machineLearning.encodeText.mockResolvedValue('[]');
+  let theme = 0;
+  mocks.memory.getThemeMatches.mockImplementation(() => {
+    const start = 20 * (theme++ % 100);
+    return Promise.resolve(assets.slice(start, start + 20).map(({ id }) => ({ assetId: id })));
+  });
+};
+
+const themeCards = (mocks: ServiceMocks) =>
+  mocks.memory.create.mock.calls
+    .map(([memory]) => memory)
+    .filter(({ data }) => 'kind' in data && data.kind === 'theme');
 
 describe(MemoryService.name, () => {
   let sut: MemoryService;
@@ -27,6 +81,46 @@ describe(MemoryService.name, () => {
       mocks.memory.cleanup.mockResolvedValue([]);
       await sut.onMemoriesCleanup();
       expect(mocks.memory.cleanup).toHaveBeenCalled();
+    });
+  });
+
+  describe('onMemoriesCreate (themes)', () => {
+    it('should show themes, two at a time, and add none when run again', async () => {
+      setupThemes(mocks, { clip: { modelName: THEME_MODEL } });
+
+      await sut.onMemoriesCreate();
+
+      const starts = themeCards(mocks).map(({ showAt }) => showAt);
+      expect(starts).toHaveLength(6);
+      expect(new Set(starts).size).toBe(3);
+
+      await sut.onMemoriesCreate();
+
+      expect(themeCards(mocks)).toHaveLength(6);
+    });
+
+    it.each([
+      { enabled: false, clip: { modelName: THEME_MODEL } },
+      { clip: { enabled: false, modelName: THEME_MODEL } },
+      { clip: { modelName: 'ViT-B-16-SigLIP2__webli' } },
+    ])('should leave themes out with $clip, machine learning $enabled', async (machineLearning) => {
+      setupThemes(mocks, machineLearning);
+
+      await sut.onMemoriesCreate();
+
+      expect(mocks.memory.create).toHaveBeenCalled();
+      expect(themeCards(mocks)).toEqual([]);
+      expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
+    });
+
+    it('should still make other cards when machine learning is down', async () => {
+      setupThemes(mocks, { clip: { modelName: THEME_MODEL } });
+      mocks.machineLearning.encodeText.mockRejectedValue(new Error('down'));
+
+      await sut.onMemoriesCreate();
+
+      expect(mocks.memory.create).toHaveBeenCalled();
+      expect(themeCards(mocks)).toEqual([]);
     });
   });
 

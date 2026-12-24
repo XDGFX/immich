@@ -1,9 +1,10 @@
 import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
-import { AssetFileType, AssetOrderWithRandom, MemoryType } from 'src/enum.js';
+import { AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
+import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MemoryRepository } from 'src/repositories/memory.repository.js';
@@ -31,6 +32,7 @@ const setup = (db?: Kysely<DB>) => {
     real: [
       AccessRepository,
       AssetRepository,
+      ConfigRepository,
       DatabaseRepository,
       MemoryRepository,
       UserRepository,
@@ -62,6 +64,8 @@ const newCameraAsset = async (
 };
 
 const unitVector = (index: number) => JSON.stringify(Array.from({ length: 512 }, (_, i) => (i === index ? 1 : 0)));
+
+const vector = (values: number[]) => JSON.stringify(Array.from({ length: 512 }, (_, index) => values[index] ?? 0));
 
 /** Hourly photos from 09:00 for a number of days, `perDay` each. */
 const newCameraAssets = async (
@@ -524,6 +528,53 @@ describe(MemoryService.name, () => {
 
       const cards = await collections(ctx, user.id);
       expect(cards.map(({ assets }) => assets.length)).toEqual([4]);
+    });
+  });
+
+  describe('themes', () => {
+    const search = { embedding: vector([1]), confusers: [vector([0, 1]), vector([0, 0, 1])], margin: 0.1, limit: 10 };
+
+    const newEmbedded = async (
+      ctx: ReturnType<typeof setup>['ctx'],
+      asset: Parameters<typeof ctx.newAsset>[0],
+      values: number[],
+    ) => {
+      const { asset: created } = await ctx.newAsset(asset);
+      await ctx.get(SearchRepository).upsert(created.id, vector(values));
+      return created.id;
+    };
+
+    it('should match photos that beat every confuser by the margin, closest first', async () => {
+      const { ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: other } = await ctx.newUser();
+      const ownerId = user.id;
+      const good = await newEmbedded(ctx, { ownerId }, [0.8, 0.6]);
+      const best = await newEmbedded(ctx, { ownerId }, [1]);
+      await newEmbedded(ctx, { ownerId }, [0.72, 0.694]);
+      await newEmbedded(ctx, { ownerId }, [0.6, 0, 0.8]);
+      await newEmbedded(ctx, { ownerId, type: AssetType.Video }, [1]);
+      await newEmbedded(ctx, { ownerId, visibility: AssetVisibility.Locked }, [1]);
+      await newEmbedded(ctx, { ownerId, deletedAt: new Date() }, [1]);
+      await newEmbedded(ctx, { ownerId: other.id }, [1]);
+      await ctx.newAsset({ ownerId });
+
+      const matches = await ctx.get(MemoryRepository).getThemeMatches(ownerId, search);
+
+      expect(matches.map(({ assetId }) => assetId)).toEqual([best, good]);
+    });
+
+    it('should judge only the closest photos', async () => {
+      const { ctx } = setup();
+      const { user } = await ctx.newUser();
+      const ownerId = user.id;
+      await newEmbedded(ctx, { ownerId }, [0.71, 0.704]);
+      await newEmbedded(ctx, { ownerId }, [0.5, 0, 0, 0.866]);
+
+      const repository = ctx.get(MemoryRepository);
+
+      await expect(repository.getThemeMatches(ownerId, { ...search, limit: 1 })).resolves.toHaveLength(0);
+      await expect(repository.getThemeMatches(ownerId, { ...search, limit: 2 })).resolves.toHaveLength(1);
     });
   });
 
