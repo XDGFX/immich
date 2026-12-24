@@ -130,6 +130,7 @@ class MediumRepositoryContext {
     String? libraryId,
     DateTime? localDateTime,
     String? name,
+    String? software,
   }) async {
     id ??= TestUtils.uuid();
     createdAt ??= TestUtils.date();
@@ -158,6 +159,7 @@ class MediumRepositoryContext {
             groupDate: .new(timelineGroupDate(date)),
             thumbHash: .new(TestUtils.uuid(thumbHash)),
             libraryId: .new(TestUtils.uuid(libraryId)),
+            software: .new(software),
           ),
         );
   }

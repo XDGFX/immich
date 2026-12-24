@@ -224,7 +224,7 @@ SELECT
 	rae.is_edited,
 	0 as playback_style,
 	rae.uploaded_at,
-	(SELECT lae.software FROM local_asset_entity lae WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1) as software
+	COALESCE(rae.software, (SELECT lae.software FROM local_asset_entity lae WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1)) as software
 FROM
 	remote_asset_entity rae
 WHERE

@@ -58,6 +58,9 @@ class RemoteAssetEntity extends Table with DriftDefaultsMixin, AssetEntityMixin 
 
   BoolColumn get isEdited => boolean().withDefault(const Constant(false))();
 
+  /// The app that wrote the file, as the server read it; null when the file names none
+  TextColumn get software => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -83,5 +86,6 @@ extension RemoteAssetEntityDataDomainEx on RemoteAssetEntityData {
     stackId: stackId,
     isEdited: isEdited,
     deletedAt: deletedAt,
+    software: software,
   );
 }

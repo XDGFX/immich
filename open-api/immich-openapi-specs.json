@@ -33441,6 +33441,13 @@
               "null"
             ]
           },
+          "software": {
+            "description": "App that wrote the file, from EXIF Software or XMP CreatorTool",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "state": {
             "description": "State",
             "type": [
@@ -33480,6 +33487,7 @@
           "profileDescription",
           "projectionType",
           "rating",
+          "software",
           "state",
           "timeZone"
         ],

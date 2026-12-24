@@ -36,8 +36,8 @@ class DarkroomRepository {
           '''
           SELECT rae.*, rex.city AS x_city, rex.state AS x_state, rex.country AS x_country, rex.file_size AS x_file_size,
             (SELECT lae.id FROM local_asset_entity lae WHERE lae.checksum = rae.checksum LIMIT 1) AS x_local_id,
-            (SELECT lae.software FROM local_asset_entity lae
-              WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1) AS x_software,
+            COALESCE(rae.software, (SELECT lae.software FROM local_asset_entity lae
+              WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1)) AS x_software,
             (SELECT lae.updated_at FROM local_asset_entity lae
               WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1) AS x_saved_at
           FROM remote_asset_entity rae
