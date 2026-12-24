@@ -22,12 +22,16 @@ abstract class SegmentBuilder {
     int count, {
     Size size = kTimelineFixedTileExtent,
     double spacing = kTimelineSpacing,
+    String? Function(int index)? thumbHashAt,
   }) => RepaintBoundary(
     child: TimelineRow.fixed(
       dimension: size.height,
       spacing: spacing,
       textDirection: Directionality.of(context),
-      children: List.generate(count, (_) => ThumbnailPlaceholder(width: size.width, height: size.height)),
+      children: List.generate(
+        count,
+        (index) => ThumbnailPlaceholder(width: size.width, height: size.height, thumbHash: thumbHashAt?.call(index)),
+      ),
     ),
   );
 }

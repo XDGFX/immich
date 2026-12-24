@@ -17,9 +17,6 @@ import 'package:immich_mobile/providers/infrastructure/back_gesture_exclusion.pr
 import 'package:intl/intl.dart' hide TextDirection;
 
 const ScrubTuning _kTuning = ScrubTuning();
-
-/// How long the finger rests on a date before the timeline loads the rows it shows
-const Duration kRecencyScrubSettleDelay = Duration(milliseconds: 160);
 const double _kTickerGap = 64.0;
 const double _kTickerLift = 20.0;
 const double _kDrumSpacing = 12.0;
@@ -72,7 +69,6 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
   late final BackGestureExclusionRepository _backGestureExclusion;
   late ScrollController _scrollController;
   Timer? _fadeOutTimer;
-  Timer? _settleTimer;
 
   ScrubAxis? _axis;
   ScrubSession? _session;
@@ -124,7 +120,6 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     _thumbController.dispose();
     _panelController.dispose();
     _fadeOutTimer?.cancel();
-    _settleTimer?.cancel();
     super.dispose();
   }
 
@@ -227,7 +222,7 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
       ref.read(hapticFeedbackProvider.notifier).selectionClick();
     }
     if (step.selectionChanged) {
-      _deferLoadingUntilSettled();
+      ref.read(timelineStateProvider.notifier).moveFast();
       widget.scrollSegmentToTop(widget.layoutSegments[session.selection.firstBucket]);
     }
 
@@ -244,23 +239,8 @@ class _RecencyScrubberState extends ConsumerState<RecencyScrubber> with TickerPr
     }
   }
 
-  /// Rows show placeholders while the date keeps changing, as in a fling, and load once the finger rests on one for
-  /// [kRecencyScrubSettleDelay]; a jump that loaded every row it passed would stall each frame on the database
-  void _deferLoadingUntilSettled() {
-    ref.read(timelineStateProvider.notifier).setRecommendDeferredLoading(true);
-    _settleTimer?.cancel();
-    _settleTimer = Timer(kRecencyScrubSettleDelay, _loadRows);
-  }
-
-  void _loadRows() {
-    _settleTimer?.cancel();
-    if (mounted) {
-      ref.read(timelineStateProvider.notifier).setRecommendDeferredLoading(false);
-    }
-  }
-
   void _onDragEnd(DragEndDetails _) {
-    _loadRows();
+    ref.read(timelineStateProvider.notifier).settle();
     unawaited(_panelController.reverse());
     setState(() {
       _session = null;
