@@ -22,6 +22,9 @@ export type MemoryPerson = {
   faceArea: number;
 };
 
+/** What a picture is like at a glance, each from 0 up; brightness ends at 1. */
+export type PhotoLook = { brightness: number; contrast: number; colour: number };
+
 /** One photo or video, standing for its whole stack. */
 export type MemoryPhoto = {
   id: string;
@@ -42,6 +45,8 @@ export type MemoryPhoto = {
   country: string | null;
   duplicateId: string | null;
   people: MemoryPerson[];
+  look: PhotoLook | null;
+  exposureSeconds: number | null;
 };
 
 /** An album the user owns, with those of its photos that are in their library. */
@@ -101,6 +106,8 @@ export type MemoryCandidate = {
   rank: { significance: number; relevance: number; surprise: number };
 };
 
+/** The fewest photos on any card. */
+export const MIN_PHOTOS = 4;
 /** Long enough that a card comes round once a year, whichever day it lands on. */
 export const YEARLY_REPEAT_DAYS = 300;
 /** Six months from the last day of a three-day random pick to its next start. */
@@ -135,6 +142,8 @@ export type MemoryKind = {
   todayOnly?: boolean;
   /** cards that would start showing on `context.target`; for a random pick, every card it could show */
   generate(context: MemoryContext): MemoryCandidate[] | Promise<MemoryCandidate[]>;
-  /** the kind's whole bar, asked only of a card that isn't a repeat; without it, `generate` offers only cards worth showing */
+  /** the fewest photos the card may end up with, once near-duplicates and most videos are gone; `MIN_PHOTOS` unless given */
+  minPhotos?: number;
+  /** the rest of the kind's bar, asked only of a card that isn't a repeat; without it, `generate` offers only cards worth showing */
   passes?(candidate: MemoryCandidate, context: MemoryContext): boolean | Promise<boolean>;
 };

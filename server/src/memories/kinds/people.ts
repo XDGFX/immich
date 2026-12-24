@@ -92,6 +92,7 @@ export const youTwo: MemoryKind = {
   name: 'you_two',
   lane: MemoryLane.RandomPick,
   repeatAfterDays: RANDOM_PICK_REPEAT_DAYS,
+  minPhotos: MIN_DAYS_TOGETHER,
 
   generate({ library }) {
     const { accountHolderId } = library;

@@ -1,5 +1,8 @@
 import { groupBy, sortBy } from 'lodash-es';
+import { chooseCover } from 'src/memories/cover.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
+import { bestOf, quality } from 'src/memories/quality.js';
+import { stillsOf } from 'src/memories/stills.js';
 
 const DEFAULT_LIMIT = 20;
 const MOMENT_MS = 15 * 60 * 1000;
@@ -53,10 +56,7 @@ export const newPhotoPicker = (loadEmbeddings: (assetIds: string[]) => Promise<E
     const embeddings = await loadEmbeddings(shortlist.map(({ id }) => id));
     const picked = trimVideos(choose(shortlist, { ...options, limit }, embeddings), options);
 
-    const cover = best(
-      picked.filter(({ isVideo }) => !isVideo),
-      options,
-    );
+    const cover = chooseCover(picked, options.prefer);
     if (!cover) {
       return;
     }
@@ -80,22 +80,7 @@ export const newPhotoPicker = (loadEmbeddings: (assetIds: string[]) => Promise<E
   },
 });
 
-const quality = (photo: MemoryPhoto, { prefer }: PickOptions) =>
-  (photo.isFavorite ? 3 : 0) +
-  Math.max(0, (photo.rating ?? 0) - 3) +
-  (photo.people.length > 0 ? 0.5 : 0) -
-  (photo.isVideo ? 0.25 : 0) +
-  (prefer?.(photo) ?? 0);
-
-const best = (photos: MemoryPhoto[], options: PickOptions) => {
-  let winner: MemoryPhoto | undefined;
-  for (const photo of photos) {
-    if (!winner || quality(photo, options) > quality(winner, options)) {
-      winner = photo;
-    }
-  }
-  return winner;
-};
+const best = (photos: MemoryPhoto[], { prefer }: PickOptions) => bestOf(photos, (photo) => quality(photo, prefer));
 
 /** Labels photos, oldest first, with the quarter-hour they start or fall in. */
 const momentsOf = (ordered: MemoryPhoto[]) => {
@@ -112,6 +97,30 @@ const momentsOf = (ordered: MemoryPhoto[]) => {
 
 /** How many quarter-hour moments photos, oldest first, fall into. */
 export const countMoments = (ordered: MemoryPhoto[]) => new Set(momentsOf(ordered).values()).size;
+
+const countApart = (photos: MemoryPhoto[]) => {
+  const duplicates = new Set<string>();
+  let last = -Infinity;
+  let count = 0;
+  for (const { takenAt, duplicateId } of sortByTime(photos)) {
+    if (takenAt.getTime() - last <= UNSEEN_DUPLICATE_MS || (duplicateId && duplicates.has(duplicateId))) {
+      continue;
+    }
+    if (duplicateId) {
+      duplicates.add(duplicateId);
+    }
+    last = takenAt.getTime();
+    count++;
+  }
+  return count;
+};
+
+/** The most of these photos that a card could show. It loads nothing, so it can be asked of the whole library. */
+export const countShowable = (photos: MemoryPhoto[]) => {
+  const stills = countApart(stillsOf(photos));
+  const videos = countApart(photos.filter(({ isVideo }) => isVideo));
+  return stills + Math.min(videos, Math.floor(stills / PHOTOS_PER_VIDEO));
+};
 
 const cosineDistance = (a: number[], b: number[]) => {
   let dot = 0;
@@ -213,7 +222,7 @@ const trimVideos = (picked: MemoryPhoto[], options: PickOptions) => {
   const videos = picked.filter(({ isVideo }) => isVideo);
   const allowed = Math.floor((picked.length - videos.length) / PHOTOS_PER_VIDEO);
   const kept = new Set(
-    sortBy(videos, (video) => -quality(video, options))
+    sortBy(videos, (video) => -quality(video, options.prefer))
       .slice(0, allowed)
       .map(({ id }) => id),
   );

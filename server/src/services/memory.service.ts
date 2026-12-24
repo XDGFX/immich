@@ -24,6 +24,7 @@ import { MemoryLane, type MemoryContext, type MemoryKind } from 'src/memories/me
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { findRenames } from 'src/memories/rename-memories.js';
 import { selectMemories } from 'src/memories/select-memories.js';
+import { tidyName } from 'src/memories/titles.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
@@ -238,7 +239,7 @@ export class MemoryService extends BaseService {
     const hideAt = target.endOf('day').toISO();
 
     await Promise.all(
-      people.map(async ({ personGroupId, name: personName, birthDate }) => {
+      people.map(async ({ personGroupId, name, birthDate }) => {
         const assets = await this.getBirthdayAssets(ownerId, personGroupId, birthDate, target);
         if (assets.length === 0) {
           return;
@@ -248,7 +249,7 @@ export class MemoryService extends BaseService {
           {
             ownerId,
             type: MemoryType.Birthday,
-            data: { personId: personGroupId, personName, year: birthDate.year },
+            data: { personId: personGroupId, personName: tidyName(name), year: birthDate.year },
             memoryAt: target.startOf('day').toISO()!,
             showAt,
             hideAt,

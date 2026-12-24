@@ -10,7 +10,6 @@ import {
   type MemoryLibrary,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
-import { stillsOf } from 'src/memories/stills.js';
 import { formatMonths } from 'src/memories/titles.js';
 
 const YEAR_SHOW_DAYS = 10;
@@ -94,6 +93,7 @@ export const yearRecap: MemoryKind = {
   name: 'year_recap',
   lane: MemoryLane.Recap,
   repeatAfterDays: YEARLY_REPEAT_DAYS,
+  minPhotos: YEAR_MIN_PHOTOS,
   daysAhead: 0,
 
   generate({ library, target }) {
@@ -113,8 +113,6 @@ export const yearRecap: MemoryKind = {
       },
     ];
   },
-
-  passes: ({ photos }) => stillsOf(photos).length >= YEAR_MIN_PHOTOS,
 };
 
 type Hemisphere = 'north' | 'south';
@@ -140,6 +138,7 @@ export const seasonRecap: MemoryKind = {
   name: 'season_recap',
   lane: MemoryLane.Recap,
   repeatAfterDays: YEARLY_REPEAT_DAYS,
+  minPhotos: SEASON_MIN_PHOTOS,
   daysAhead: 0,
 
   generate({ library, target }) {
@@ -166,6 +165,4 @@ export const seasonRecap: MemoryKind = {
       },
     ];
   },
-
-  passes: ({ photos }) => stillsOf(photos).length >= SEASON_MIN_PHOTOS,
 };

@@ -33,6 +33,13 @@ describe('trips', () => {
   it.each([
     ['one day', away('2019-06-03', 1, 20, places.porto)],
     ['fewer than 15 photos', away('2019-06-03', 2, 7, places.porto)],
+    [
+      '15 photos and videos, most of them videos',
+      [
+        ...memoryPhotos('2019-06-03', 9, places.porto),
+        ...memoryPhotos('2019-06-04', 87, { ...places.porto, isVideo: true }, { minutes: 5 }),
+      ],
+    ],
     ['a place near home', away('2019-06-03', 3, 8, { ...places.oslo, latitude: 60.4 })],
   ])('should not make a trip of %s', async (_, photos) => {
     expect(await cards('2025-06-03', [...homeExcept('2019-06-03', '2019-06-08'), ...photos])).toEqual([]);

@@ -1,7 +1,7 @@
 import { groupBy } from 'lodash-es';
 import { findAlbumEvents } from 'src/memories/album-events.js';
 import { anniversaryRank, isAnniversary } from 'src/memories/anniversary.js';
-import { dateOf, yearOf } from 'src/memories/days.js';
+import { dateOf } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
 import {
   MemoryLane,
@@ -27,15 +27,14 @@ const titleOf = (
   const isAway = isDayAway(photos, library);
   const place = mainPlace(photos);
   const person = mainPerson(photos, library);
-  const isFew = photos.length < MIN_MOMENTS;
 
   if (isAway && place && person && person.share >= 0.5) {
     return { title: `${place} with ${person.name}`, personId: person.id };
   }
   if (!isAway && person) {
-    return { title: isFew ? `${person.name}, ${yearOf(day)}` : `A day with ${person.name}`, personId: person.id };
+    return { title: `A day with ${person.name}`, personId: person.id };
   }
-  return place ? { title: isFew ? `${place}, ${yearOf(day)}` : `A day in ${place}` } : undefined;
+  return place ? { title: `A day in ${place}` } : undefined;
 };
 
 const significanceOf = (photos: MemoryPhoto[], library: MemoryLibrary) => {

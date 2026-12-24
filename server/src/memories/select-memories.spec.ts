@@ -2,6 +2,7 @@ import { groupBy, sortBy } from 'lodash-es';
 import { addDays, daysBetween } from 'src/memories/days.js';
 import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
 import {
+  MIN_PHOTOS,
   MemoryLane,
   RANDOM_PICK_REPEAT_DAYS,
   type MemoryCandidate,
@@ -9,9 +10,10 @@ import {
   type MemoryKindName,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
+import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import { daysFrom, memoryContext } from 'test/factories/memory-context.factory.js';
-import { memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
+import { memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const candidate = (key: string, overrides: Partial<MemoryCandidate> = {}): MemoryCandidate => ({
   key,
@@ -103,6 +105,19 @@ const simulate = async (
   return sortBy(shown, ({ from }) => from);
 };
 
+const picksOf = async (photos: MemoryPhoto[], minPhotos?: number, loadEmbeddings = () => new Map()) => {
+  const { selected } = await selectMemories({
+    context: memoryContext('2025-03-04', [], {
+      picker: newPhotoPicker(() => Promise.resolve(loadEmbeddings())),
+    }),
+    kinds: [kind('any', [candidate('card', { photos })], { minPhotos })],
+    history: {},
+    active: [],
+    onError: vi.fn(),
+  });
+  return selected.map(({ picked }) => picked.photos.length);
+};
+
 type Shown = Awaited<ReturnType<typeof simulate>>;
 
 /** days between each card and the next */
@@ -124,6 +139,43 @@ describe('selectMemories', () => {
     const picky = kind('picky', [candidate('dull'), candidate('good')], { passes: ({ key }) => key === 'good' });
 
     expect(keys(await select([picky]))).toEqual(['good']);
+  });
+
+  describe('the least a card may show', () => {
+    const videos = memoryPhotos('2019-03-05', 40, { isVideo: true });
+
+    it('should be the same for a kind that sets no bar of its own', async () => {
+      expect(await picksOf(memoryPhotos('2019-03-04', MIN_PHOTOS - 1))).toEqual([]);
+      expect(await picksOf(memoryPhotos('2019-03-04', MIN_PHOTOS))).toEqual([MIN_PHOTOS]);
+    });
+
+    it('should not count videos that the card leaves out', async () => {
+      expect(await picksOf([...memoryPhotos('2019-03-04', 9), ...videos], 12)).toEqual([]);
+      expect(await picksOf([...memoryPhotos('2019-03-04', 9), ...videos], 11)).toEqual([11]);
+    });
+
+    it('should count a burst once', async () => {
+      const burst = memoryPhotos('2019-03-05', 20, {}, { minutes: 0.05 });
+
+      expect(await picksOf([...memoryPhotos('2019-03-04', 5), ...burst], 7)).toEqual([]);
+      expect(await picksOf([...memoryPhotos('2019-03-04', 5), ...burst], 6)).toEqual([6]);
+    });
+
+    it('should count photos that look the same once', async () => {
+      const alike = memoryPhotos('2019-03-04', 6, {}, { minutes: 5 });
+      const other = memoryPhoto('2019-03-05T12:00');
+      const embeddings = () => new Map(alike.map(({ id }) => [id, [1, 0]])).set(other.id, [0, 1]);
+
+      expect(await picksOf([...alike, other], 3, embeddings)).toEqual([]);
+      expect(await picksOf([...alike, other], 2, embeddings)).toEqual([2]);
+    });
+
+    it('should compare no photos for a card that could not reach it', async () => {
+      const loadEmbeddings = vi.fn(() => new Map());
+
+      expect(await picksOf([...memoryPhotos('2019-03-04', 9), ...videos], 12, loadEmbeddings)).toEqual([]);
+      expect(loadEmbeddings).not.toHaveBeenCalled();
+    });
   });
 
   it('should not repeat a card until the gap has passed', async () => {
@@ -214,9 +266,9 @@ describe('selectMemories', () => {
   });
 
   it('should not lose a card to a smaller one with some of its photos', async () => {
-    const photos = memoryPhotos('2019-03-04', 8);
+    const photos = memoryPhotos('2019-03-04', 12);
     const birthday = onShow(photos.slice(0, 1), { rank: undefined });
-    const small = kind('small', [candidate('small', { photos: photos.slice(1, 3) })], { lane: MemoryLane.Birthday });
+    const small = kind('small', [candidate('small', { photos: photos.slice(1, 5) })], { lane: MemoryLane.Birthday });
     const trip = kind('trip', [candidate('trip', { photos })]);
 
     expect(keys(await select([small, trip], { active: [birthday] }))).toEqual(['small', 'trip']);

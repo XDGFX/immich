@@ -1,12 +1,22 @@
 import { groupBy, sortBy, uniq, uniqBy } from 'lodash-es';
 import { AssetType } from 'src/enum.js';
+import { readLook } from 'src/memories/cover.js';
 import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { tidyName } from 'src/memories/titles.js';
 import type { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
 type AssetRow = Awaited<ReturnType<MemoryRepository['getLibraryAssets']>>[number];
 type AlbumRow = Awaited<ReturnType<MemoryRepository['getLibraryAlbums']>>[number];
 type PersonRow = Awaited<ReturnType<MemoryRepository['getLibraryPeople']>>[number];
+
+const placeName = (name?: string | null) => tidyName(name ?? '') || null;
+
+/** Exposure times are stored as text, such as "1/60" or "0.5". */
+const readSeconds = (exposureTime: string | null) => {
+  const [value, divisor = 1] = (exposureTime ?? '').split('/').map(Number);
+  return value / divisor > 0 ? value / divisor : null;
+};
 
 const cameraOf = ({ make, model }: AssetRow) => !!(make || model);
 
@@ -25,7 +35,10 @@ const shownOf = (members: AssetRow[]) =>
 
 /** One entry for each shot worth showing, oldest first. */
 export const buildPhotos = (rows: AssetRow[], faces: PersonRow[]): MemoryPhoto[] => {
-  const facesByAsset = groupBy(faces, ({ assetId }) => assetId);
+  const facesByAsset = groupBy(
+    faces.map((face) => ({ ...face, name: tidyName(face.name) })).filter(({ name, isHidden }) => name || isHidden),
+    ({ assetId }) => assetId,
+  );
 
   const photos: MemoryPhoto[] = [];
   for (const members of Object.values(groupBy(rows, (row) => shotOf(row)))) {
@@ -57,11 +70,13 @@ export const buildPhotos = (rows: AssetRow[], faces: PersonRow[]): MemoryPhoto[]
       rating: shown.rating,
       latitude: place?.latitude ?? null,
       longitude: place?.longitude ?? null,
-      city: place?.city ?? null,
-      state: place?.state ?? null,
-      country: place?.country ?? null,
+      city: placeName(place?.city),
+      state: placeName(place?.state),
+      country: placeName(place?.country),
       duplicateId: shown.duplicateId,
       people,
+      look: readLook(shown.thumbhash),
+      exposureSeconds: readSeconds(shown.exposureTime),
     });
   }
 
@@ -73,7 +88,7 @@ export const buildAlbums = (rows: AlbumRow[], photos: MemoryPhoto[]): MemoryAlbu
   const photoOf = new Map(photos.flatMap((photo) => photo.assetIds.map((id) => [id, photo] as const)));
   return rows.map(({ id, albumName, assetIds }) => ({
     id,
-    name: albumName,
+    name: tidyName(albumName),
     photos: sortBy(uniq(assetIds.map((assetId) => photoOf.get(assetId)).filter((photo) => !!photo)), ({ takenAt }) =>
       takenAt.getTime(),
     ),

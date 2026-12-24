@@ -27,7 +27,10 @@ describe('on this day', () => {
     ['a named person', { ...places.oslo, people: [alice] }],
     ['a day away from home', places.bergen],
   ])('should pass a quiet day with %s', async (_, overrides) => {
-    expect(await cards([memoryPhoto('2019-03-05T12:00', overrides)])).toHaveLength(1);
+    const quiet = (count: number) => memoryPhotos('2019-03-05', count, overrides, { minutes: 2 });
+
+    expect(await cards(quiet(4))).toHaveLength(1);
+    expect(await cards(quiet(3))).toHaveLength(0);
   });
 
   it('should make one card for each past year, and none for this year', async () => {
@@ -62,7 +65,6 @@ describe('on this day', () => {
       '5 March 2019',
       'alice',
     ],
-    ['plainly, for a few photos', memoryPhotos('2019-03-05', 2, places.bergen), 'Bergen, 2019', '5 March 2019'],
     ['the date, with neither', memoryPhotos('2019-03-05', 5), '5 March 2019', undefined],
   ])('should name %s', async (_, photos, title, subtitle, personId?: string) => {
     const [card] = await cards(photos);
@@ -89,7 +91,7 @@ describe('on this day', () => {
       ['taken with a camera', {}],
       ['saved from elsewhere', { isCamera: false, latitude: null, longitude: null }],
     ])('should not pass a day on photos of them %s', async (_, overrides) => {
-      const quiet = memoryPhotos('2019-03-05', 3, { ...places.oslo, people: [me], ...overrides });
+      const quiet = memoryPhotos('2019-03-05', 4, { ...places.oslo, people: [me], ...overrides }, { minutes: 2 });
 
       expect(await cards(quiet, known)).toHaveLength(0);
       expect(await cards(quiet)).toHaveLength(1);
@@ -104,11 +106,11 @@ describe('on this day', () => {
 
     it('should pass a quiet day with someone else in it, and name them', async () => {
       const photos = [
-        ...memoryPhotos('2019-03-05', 2, { ...places.oslo, people: [me] }),
+        ...memoryPhotos('2019-03-05', 3, { ...places.oslo, people: [me] }, { minutes: 2 }),
         memoryPhoto('2019-03-05T15:00', { ...places.oslo, people: [me, alice] }),
       ];
 
-      expect(await cards(photos, known)).toEqual([expect.objectContaining({ title: 'Alice, 2019' })]);
+      expect(await cards(photos, known)).toEqual([expect.objectContaining({ title: 'A day with Alice' })]);
     });
 
     it.each([
