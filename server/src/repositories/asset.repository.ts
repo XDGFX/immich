@@ -299,7 +299,6 @@ export class AssetRepository {
                 bitsPerSample: ref('bitsPerSample'),
                 rating: ref('rating'),
                 fps: ref('fps'),
-                software: ref('software'),
                 tags: ref('tags'),
                 lockedProperties:
                   lockedPropertiesBehavior === 'append'
@@ -591,6 +590,70 @@ export class AssetRepository {
       return;
     }
     await this.db.updateTable('asset').set(options).where('id', '=', anyUuid(ids)).execute();
+  }
+
+  /** The given assets and every other member of their stacks. */
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  @ChunkedArray()
+  async getIdsWithStackMembers(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const assets = await this.db
+      .selectFrom('asset')
+      .select('asset.id')
+      .where((eb) =>
+        eb.or([
+          eb('asset.id', '=', anyUuid(ids)),
+          eb(
+            'asset.stackId',
+            'in',
+            eb
+              .selectFrom('asset as selected')
+              .select('selected.stackId')
+              .where('selected.id', '=', anyUuid(ids))
+              .where('selected.stackId', 'is not', null),
+          ),
+        ]),
+      )
+      .execute();
+
+    return assets.map(({ id }) => id);
+  }
+
+  /** Makes partners sync the metadata and motion videos again, which a change of the assets' own rows does not. */
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  @Chunked()
+  async resyncRelated(ids: string[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    const updatedAt = new Date();
+    await this.db
+      .with('motion', (db) =>
+        db
+          .updateTable('asset')
+          .set({ updatedAt })
+          .where('asset.id', 'in', (eb) =>
+            eb
+              .selectFrom('asset as still')
+              .select('still.livePhotoVideoId')
+              .where('still.id', '=', anyUuid(ids))
+              .where('still.livePhotoVideoId', 'is not', null),
+          )
+          .returning('asset.id'),
+      )
+      .updateTable('asset_exif')
+      .set({ updatedAt })
+      .where((eb) =>
+        eb.or([
+          eb('asset_exif.assetId', '=', anyUuid(ids)),
+          eb('asset_exif.assetId', 'in', eb.selectFrom('motion').select('motion.id')),
+        ]),
+      )
+      .execute();
   }
 
   async updateByLibraryId(libraryId: string, options: Updateable<AssetTable>): Promise<void> {

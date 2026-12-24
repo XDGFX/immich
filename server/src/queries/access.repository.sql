@@ -122,6 +122,18 @@ where
     "asset"."visibility" = 'timeline'
     or "asset"."visibility" = 'hidden'
   )
+  and not (
+    "asset"."visibility" = 'locked'
+    or exists (
+      select
+        1 as "found"
+      from
+        "asset" as "still"
+      where
+        "still"."livePhotoVideoId" = "asset"."id"
+        and "still"."visibility" = 'locked'
+    )
+  )
   and "asset"."id" in ($2)
 
 -- AccessRepository.asset.checkSharedLinkAccess
@@ -168,6 +180,18 @@ from
   ) as "membership" on true
 where
   "asset"."deletedAt" is null
+  and not (
+    "asset"."visibility" = 'locked'
+    or exists (
+      select
+        1 as "found"
+      from
+        "asset" as "still"
+      where
+        "still"."livePhotoVideoId" = "asset"."id"
+        and "still"."visibility" = 'locked'
+    )
+  )
   and (
     "asset"."id" = any ("target"."ids")
     or "asset"."livePhotoVideoId" = any ("target"."ids")

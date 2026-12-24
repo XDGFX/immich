@@ -578,6 +578,7 @@ export class PersonRepository {
       .where('person.ownerId', '=', ownerId)
       .where('person.personGroupId', '=', personGroupId)
       .where('asset_face.deletedAt', 'is', null)
+      .where('asset.visibility', '!=', sql.lit(AssetVisibility.Locked))
       .executeTakeFirst();
   }
 
@@ -937,7 +938,20 @@ export class PersonRepository {
       .where('asset_face.personGroupId', '=', personGroupId)
       .where('asset_face.deletedAt', 'is', null)
       .where('asset_face.isVisible', 'is', true)
+      .where('asset_face.assetVisibility', '!=', sql.lit(AssetVisibility.Locked))
       .executeTakeFirst();
+  }
+
+  /** People whose cover was cut from a locked asset: one of [assetIds] when given, else any. */
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  getWithLockedCover(assetIds?: string[]) {
+    return this.db
+      .selectFrom('person')
+      .innerJoin('asset_face', 'asset_face.id', 'person.faceAssetId')
+      .select(['person.ownerId', 'person.personGroupId', 'person.thumbnailPath'])
+      .where('asset_face.assetVisibility', '=', sql.lit(AssetVisibility.Locked))
+      .$if(!!assetIds, (qb) => qb.where('asset_face.assetId', '=', anyUuid(assetIds!)))
+      .execute();
   }
 
   @GenerateSql()
@@ -1005,6 +1019,7 @@ export class PersonRepository {
       .where('asset_face.assetId', '=', assetId)
       .where('asset_face.personGroupId', '=', personGroupId)
       .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.assetVisibility', '!=', sql.lit(AssetVisibility.Locked))
       .innerJoin('asset', (join) => join.onRef('asset.id', '=', 'asset_face.assetId').on('asset.isOffline', '=', false))
       .executeTakeFirst();
   }
