@@ -21,15 +21,25 @@ import '../../../unit/presentation/presentation_context.dart';
 void main() {
   setUpAll(() => registerFallbackValue(LocalAssetStub.image1));
 
-  // Bursts of three, far apart: tile n stands for 'n-0', 'n-1' and 'n-2'.
+  // Stacks of three: tile n stands for 'n-0', 'n-1' and 'n-2'.
   final photos = [
-    for (var burst = 0; burst < 200; burst++)
+    for (var stack = 0; stack < 200; stack++)
       for (var i = 0; i < 3; i++)
-        LocalAssetStub.image1.copyWith(id: '$burst-$i', createdAt: DateTime(2025).add(burstGap * (burst * 3))),
+        RemoteAsset(
+          id: '$stack-$i',
+          name: '$stack-$i.jpg',
+          ownerId: 'owner',
+          checksum: '$stack-$i',
+          type: AssetType.image,
+          createdAt: DateTime(2025),
+          updatedAt: DateTime(2025),
+          stackId: '$stack',
+          isEdited: false,
+        ),
   ];
-  final groups = AssetGroups.byShot(photos);
+  final groups = AssetGroups.byStack(photos);
 
-  Finder tile(int burst) => find.byWidgetPredicate((w) => w is ThumbnailTile && w.asset?.id == '$burst-0');
+  Finder tile(int stack) => find.byWidgetPredicate((w) => w is ThumbnailTile && w.asset?.id == '$stack-0');
 
   Future<StackRouter> pumpGrid(WidgetTester tester) async {
     final context = await PresentationContext.create();
@@ -74,7 +84,7 @@ void main() {
     return router;
   }
 
-  testWidgets('tapping a tile opens its photo among all of them, with the rest of its burst next', (tester) async {
+  testWidgets('tapping a tile opens its photo among all of them, with the rest of its stack next', (tester) async {
     final router = await pumpGrid(tester);
     expect(tester.widget<ThumbnailTile>(tile(2)).groupSize, 3);
 
@@ -87,7 +97,7 @@ void main() {
     expect(viewed, ['2-0', '2-1', '2-2', '3-0']);
   });
 
-  testWidgets('closing the viewer on another photo of a burst brings the tile of that burst into view', (tester) async {
+  testWidgets('closing the viewer on another photo of a stack brings the tile of that stack into view', (tester) async {
     await pumpGrid(tester);
     expect(tile(150), findsNothing);
 
