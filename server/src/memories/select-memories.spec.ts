@@ -34,6 +34,9 @@ const select = (
 
 const keys = (cards: Awaited<ReturnType<typeof select>>) => cards.map(({ candidate }) => candidate.key);
 
+const naming = (from: string, to: string) =>
+  kind('event', [candidate('event', { covers: [{ from, to }] })], { renames: ['day'] });
+
 const random = (keys: string[], overrides: Partial<MemoryKind> = {}) =>
   kind(
     'random',
@@ -152,7 +155,7 @@ describe('selectMemories', () => {
       lane: MemoryLane.OnThisDay,
       yieldsToCover: true,
     });
-    const covers = { from: '2019-03-04', to: '2019-03-13' };
+    const covers = [{ from: '2019-03-04', to: '2019-03-13' }];
 
     it('should drop a card about a day that a better card covers', async () => {
       const longer = kind('longer', [candidate('longer', { covers })]);
@@ -283,5 +286,30 @@ describe('selectMemories', () => {
     const photos = memoryPhotos('2019-03-04', 4, { isVideo: true });
 
     expect(await select([kind('any', [candidate('card', { photos })])])).toHaveLength(0);
+  });
+
+  describe('when an album names days already shown', () => {
+    const shown = { kind: 'day', shownOn: '2025-03-04', covers: [{ from: '2019-03-04', to: '2019-03-04' }] };
+
+    it('should not make a second card, whichever started first', async () => {
+      const history = { day: shown };
+
+      expect(await select([naming('2019-03-03', '2019-03-05')], { day: '2025-03-03', history })).toHaveLength(0);
+      expect(await select([naming('2019-03-04', '2019-03-04')], { day: '2025-03-05', history })).toHaveLength(0);
+    });
+
+    it('should make one for other days, other kinds and the next year', async () => {
+      const event = naming('2019-03-04', '2019-03-04');
+
+      expect(await select([naming('2019-03-05', '2019-03-06')], { history: { day: shown } })).toHaveLength(1);
+      expect(await select([event], { history: { day: { ...shown, kind: 'annual' } } })).toHaveLength(1);
+      expect(await select([event], { day: '2026-03-04', history: { day: shown } })).toHaveLength(1);
+    });
+
+    it('should make one for a small part of a longer card', async () => {
+      const history = { day: { ...shown, covers: [{ from: '2019-03-01', to: '2019-03-07' }] } };
+
+      expect(await select([naming('2019-03-03', '2019-03-05')], { history })).toHaveLength(1);
+    });
   });
 });

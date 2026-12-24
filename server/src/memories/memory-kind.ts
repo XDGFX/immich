@@ -26,6 +26,8 @@ export type MemoryPerson = {
 /** One photo or video, standing for its whole stack. */
 export type MemoryPhoto = {
   id: string;
+  /** every file of the shot, this one included */
+  assetIds: string[];
   /** wall-clock time where it was taken, held as UTC */
   takenAt: Date;
   /** `takenAt` as yyyy-mm-dd */
@@ -44,9 +46,18 @@ export type MemoryPhoto = {
   people: MemoryPerson[];
 };
 
+/** An album the user owns, with those of its photos that are in their library. */
+export type MemoryAlbum = {
+  id: string;
+  name: string;
+  /** oldest first */
+  photos: MemoryPhoto[];
+};
+
 export type MemoryLibrary = {
   /** oldest first */
   photos: MemoryPhoto[];
+  albums: MemoryAlbum[];
   familiarPlaces: FamiliarPlaces;
 };
 
@@ -82,7 +93,7 @@ export type MemoryCandidate = {
   showDays: number;
   memoryAt: Date;
   /** capture days this card speaks for, so a kind with `yieldsToCover` stays quiet about them */
-  covers?: DayRange;
+  covers?: DayRange[];
   /** where the card is about; another of its kind near here counts as a repeat, whatever its key */
   place?: Point;
   /** each from 0 to 1; beauty is worked out from the chosen photos */
@@ -102,6 +113,8 @@ export type MemoryKind = {
   daysAhead?: number;
   /** drop a card whose photos all come from days that a recent card covers */
   yieldsToCover?: boolean;
+  /** kinds whose cards about the same days take this kind's title instead of getting a second card */
+  renames?: string[];
   /** ask only about the current day, for a card that depends on where the user is now */
   todayOnly?: boolean;
   /** cards that would start showing on `context.target`; for a random pick, every card it could show */

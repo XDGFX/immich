@@ -1,5 +1,5 @@
 import { AssetType } from 'src/enum.js';
-import { buildPhotos } from 'src/memories/library.js';
+import { buildAlbums, buildPhotos } from 'src/memories/library.js';
 import { places } from 'test/factories/memory-photo.factory.js';
 
 type Rows = Parameters<typeof buildPhotos>;
@@ -97,5 +97,20 @@ describe('buildPhotos', () => {
     const [photo] = buildPhotos([row('a')], [face('a', { faceArea: 0.1 }), face('a', { faceArea: 0.4 })]);
 
     expect(photo.people).toEqual([{ id: 'alice', name: 'Alice', faceArea: 0.4 }]);
+  });
+});
+
+describe('buildAlbums', () => {
+  it('should find a shot by any of its files, and count it once', () => {
+    const stack = { stackId: 'stack', primaryAssetId: 'edit' };
+    const photos = buildPhotos([row('raw', stack), row('edit', stack), row('other')], []);
+
+    const [album] = buildAlbums(
+      [{ id: 'album', albumName: 'Lantern Fair', assetIds: ['raw', 'edit', 'gone'] }],
+      photos,
+    );
+
+    expect(album.name).toBe('Lantern Fair');
+    expect(album.photos.map(({ id }) => id)).toEqual(['edit']);
   });
 });

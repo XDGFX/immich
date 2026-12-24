@@ -268,6 +268,28 @@ where
     or "person"."isHidden" = $4
   )
 
+-- MemoryRepository.getLibraryAlbums
+select
+  "album"."id",
+  "album"."albumName",
+  array_agg("asset"."id") as "assetIds"
+from
+  "album"
+  inner join "album_user" on "album_user"."albumId" = "album"."id"
+  inner join "album_asset" on "album_asset"."albumId" = "album"."id"
+  inner join "asset" on "asset"."id" = "album_asset"."assetId"
+where
+  "album_user"."userId" = $1
+  and "album_user"."role" = 'owner'
+  and "album"."deletedAt" is null
+  and "asset"."ownerId" = $2
+  and "asset"."visibility" = $3
+  and "asset"."deletedAt" is null
+group by
+  "album"."id"
+order by
+  "album"."id"
+
 -- MemoryRepository.getActive
 select
   "memory"."id",

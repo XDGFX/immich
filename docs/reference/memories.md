@@ -13,6 +13,8 @@ The nightly `MemoryGenerate` job (`server/src/services/memory.service.ts`) runs 
 4. `selectMemories` drops cards that repeat too soon, fail their kind's bar, or use photos already on show.
 5. Save the rest as `collection` memories, with title, lane position and cover in `data`.
 
+Before step 4, a card already made for days the user has since named takes the new title (`memories/rename-memories.ts`).
+
 Birthdays are still Immich's own memories, made by the same job.
 
 ## Days
@@ -59,6 +61,37 @@ The card starts the day before, so that it shows at once in zones behind UTC.
 Memories are deleted after 30 days, so what has been shown is kept in `system_metadata` under
 `memories-history`: for each user, the card's key and the day it last started. Running the job again adds
 only cards that are new. A card the user deleted stays away until its repeat gap has passed.
+
+## Events
+
+Names come only from the user's own albums. Nothing is looked up or sent anywhere.
+
+- **Named:** an album names its days when at least 80% of its photos were taken on up to five days in a row, with stills
+  in at least five different minutes. Photos before 05:00 belong to the evening before. The card starts on the anniversary
+  of the first day and shows only the album's photos from those days.
+- **Not used:** albums owned by someone else, even when shared with the user; default or empty names; dates; and names made
+  only of places and words such as "trip", "weekend" or "summer". Those are trips, and keep the trip card.
+- **Titles** drop a year or date if the photos were taken in that year, so "Class of 2005 reunion" keeps its year.
+- **Several years** make one card, on the anniversary of the latest. Names match without case, accents, punctuation, a leading
+  "The", years and edition numbers ("91st", "#12", "vol. 3", "XIV").
+- **An event speaks for a day** when at least half of that day's photos fall between the first and last of the album's. There is
+  then no "On this day" or "A day in …" card for that day, and no trip card if the event has more than half the trip's days.
+- **Named later:** if a card about those days was already made in the last 300 days, it is retitled and no second card is made.
+- **Two albums** of the same days: same name, one event; otherwise the one with more photos wins.
+
+**Annual** cards need photos from three earlier years and six stills. Each starts a little early and shows for three days:
+
+| Card | Starts | Photos |
+|---|---|---|
+| Halloween | 29 October | 31 October from 15:00, to 05:00 |
+| Christmas | 24 December | 24 and 25 December |
+| New Year's Eve | 30 December | 31 December from 17:00, to 05:00 |
+
+Times are where the photo was taken. An album called just "Christmas" or "NYE" makes its own card only until the annual
+one has enough years.
+
+**A day in …** needs 30 photos within 2 km on one day, in a place with photos on at most three days ever. Trip days are
+taken out first.
 
 ## Phone notification
 

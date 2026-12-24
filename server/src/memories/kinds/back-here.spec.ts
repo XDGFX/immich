@@ -20,7 +20,7 @@ describe('back here', () => {
         key: 'back_here:2019-08-03',
         title: 'Back in Porto',
         subtitle: 'August 2019',
-        covers: { from: '2019-08-03', to: '2019-08-05' },
+        covers: [{ from: '2019-08-03', to: '2019-08-05' }],
         memoryAt: memoryDay('2019-08-03').toJSDate(),
       }),
     ]);
@@ -146,7 +146,7 @@ describe('back here', () => {
           key: `back_here:${from}`,
           title: 'Back in Porto',
           subtitle: 'Before you left, June 2017',
-          covers: { from, to },
+          covers: [{ from, to }],
         }),
       );
       expect(ids(card.photos)).toEqual(ids(lived.filter(({ day }) => day >= from)));

@@ -1,4 +1,5 @@
 import { groupBy, uniq } from 'lodash-es';
+import { findAlbumEvents } from 'src/memories/album-events.js';
 import { anniversaryRank, isAnniversary } from 'src/memories/anniversary.js';
 import { daysBetween } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
@@ -114,6 +115,13 @@ export const findTrips = (library: MemoryLibrary) => {
   return trips;
 };
 
+const isNamedEvent = (library: MemoryLibrary, photos: MemoryPhoto[]) => {
+  const days = daysOf(photos);
+  return findAlbumEvents(library).editions.some(
+    (edition) => days.filter((day) => edition.days.includes(day)).length * 2 > days.length,
+  );
+};
+
 export const trip: MemoryKind = {
   name: 'trip',
   lane: MemoryLane.EventOrTrip,
@@ -121,7 +129,7 @@ export const trip: MemoryKind = {
 
   generate({ library, target }) {
     return findTrips(library)
-      .filter(([first]) => isAnniversary(first.day, target))
+      .filter((photos) => isAnniversary(photos[0].day, target) && !isNamedEvent(library, photos))
       .map((photos) => {
         const [from, to] = [photos[0].day, photos.at(-1)!.day];
         const place = mainPlace(photos);
@@ -134,7 +142,7 @@ export const trip: MemoryKind = {
           pick: { groupBy: ({ day }) => day },
           showDays: SHOW_DAYS,
           memoryAt: new Date(`${from}T00:00:00.000Z`),
-          covers: { from, to },
+          covers: [{ from, to }],
           rank: anniversaryRank(from, target, Math.min(1, 0.5 + lengthOf(photos) / (2 * MAX_DAYS))),
         };
       });

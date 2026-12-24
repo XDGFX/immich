@@ -12,7 +12,7 @@ import { DateTime } from 'luxon';
 import { InjectKysely } from 'nestjs-kysely';
 import { Chunked, ChunkedArray, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemorySearchDto } from 'src/dtos/memory.dto.js';
-import { AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility } from 'src/enum.js';
+import { AlbumUserRole, AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility } from 'src/enum.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
@@ -201,6 +201,27 @@ export class MemoryRepository implements IBulkAsset {
       .where('asset_face.deletedAt', 'is', null)
       .where('asset_face.isVisible', 'is', true)
       .where((eb) => eb.or([eb('person.name', '!=', ''), eb('person.isHidden', '=', true)]))
+      .execute();
+  }
+
+  /** The user's own albums, with the timeline assets in each that are theirs. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getLibraryAlbums(ownerId: string) {
+    return this.db
+      .selectFrom('album')
+      .innerJoin('album_user', 'album_user.albumId', 'album.id')
+      .innerJoin('album_asset', 'album_asset.albumId', 'album.id')
+      .innerJoin('asset', 'asset.id', 'album_asset.assetId')
+      .select(['album.id', 'album.albumName'])
+      .select((eb) => eb.fn.agg<string[]>('array_agg', ['asset.id']).as('assetIds'))
+      .where('album_user.userId', '=', ownerId)
+      .where('album_user.role', '=', sql.lit(AlbumUserRole.Owner))
+      .where('album.deletedAt', 'is', null)
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where('asset.deletedAt', 'is', null)
+      .groupBy('album.id')
+      .orderBy('album.id')
       .execute();
   }
 

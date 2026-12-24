@@ -143,7 +143,7 @@ export const backHere: MemoryKind = {
         showFrom: target.minus({ days: 1 }),
         showDays: SHOW_DAYS,
         memoryAt: new Date(`${from}T00:00:00.000Z`),
-        covers: { from, to },
+        covers: [{ from, to }],
         rank: {
           significance: Math.min(1, 0.5 + days / 14),
           relevance: 1,

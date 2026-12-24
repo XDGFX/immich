@@ -1,4 +1,5 @@
 import { groupBy } from 'lodash-es';
+import { findAlbumEvents } from 'src/memories/album-events.js';
 import { anniversaryRank, isAnniversary, yearOf } from 'src/memories/anniversary.js';
 import { locationOf } from 'src/memories/familiar-places.js';
 import { MemoryLane, type MemoryKind, type MemoryLibrary, type MemoryPhoto } from 'src/memories/memory-kind.js';
@@ -49,8 +50,9 @@ export const onThisDay: MemoryKind = {
   yieldsToCover: true,
 
   generate({ library, target }) {
+    const named = findAlbumEvents(library).days;
     const days = groupBy(
-      library.photos.filter(({ day }) => isAnniversary(day, target)),
+      library.photos.filter(({ day }) => isAnniversary(day, target) && !named.has(day)),
       ({ day }) => day,
     );
 
@@ -63,6 +65,7 @@ export const onThisDay: MemoryKind = {
         photos,
         showDays: 1,
         memoryAt: new Date(`${day}T00:00:00.000Z`),
+        covers: [{ from: day, to: day }],
         rank: anniversaryRank(day, target, significanceOf(photos, library)),
       };
     });

@@ -48,6 +48,7 @@ const setupThemes = (
   mocks.person.forBirthdayMemories.mockResolvedValue([]);
   mocks.memory.getLibraryAssets.mockResolvedValue(assets);
   mocks.memory.getLibraryPeople.mockResolvedValue([]);
+  mocks.memory.getLibraryAlbums.mockResolvedValue([]);
   mocks.memory.getActive.mockResolvedValue([]);
   mocks.memory.getEmbeddings.mockResolvedValue([]);
   mocks.memory.create.mockResolvedValue(undefined as never);

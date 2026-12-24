@@ -2,7 +2,7 @@ import { partition, range, sortBy } from 'lodash-es';
 import { createHash } from 'node:crypto';
 import { addDays, daysBetween } from 'src/memories/days.js';
 import { AWAY_KM, distanceKm, type Point } from 'src/memories/familiar-places.js';
-import { historyEntry, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
+import { historyEntry, isAlreadyAbout, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
 import {
   MemoryLane,
   type MemoryCandidate,
@@ -44,7 +44,9 @@ const isRepeat = (candidate: MemoryCandidate, kind: MemoryKind, history: MemoryH
   return (
     (!!last && isRecent(last)) ||
     Object.values(history).some(
-      (entry) => entry.kind === kind.name && isSamePlace(entry.place, candidate.place) && isRecent(entry),
+      (entry) =>
+        isAlreadyAbout(entry, candidate, kind, day) ||
+        (entry.kind === kind.name && isSamePlace(entry.place, candidate.place) && isRecent(entry)),
     )
   );
 };
@@ -54,7 +56,12 @@ const isSamePlace = (a?: Point, b?: Point) => !!a && !!b && distanceKm(a, b) <= 
 const isCovered = (photos: MemoryPhoto[], entries: Pick<MemoryHistoryEntry, 'shownOn' | 'covers'>[], day: string) =>
   entries.some(({ shownOn, covers }) => {
     const age = daysBetween(shownOn, day);
-    return covers && age >= 0 && age < COVER_DAYS && photos.every(({ day }) => day >= covers.from && day <= covers.to);
+    return (
+      covers &&
+      age >= 0 &&
+      age < COVER_DAYS &&
+      photos.every(({ day }) => covers.some(({ from, to }) => day >= from && day <= to))
+    );
   });
 
 const overlaps = (assetIds: string[], other: ActiveMemory) => {

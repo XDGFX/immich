@@ -55,6 +55,11 @@ const withArticle = (country: string) => {
 export const joinNames = (names: string[]) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
+export const formatYears = (years: number[]) => {
+  const inOrder = uniq(years).sort((a, b) => a - b);
+  return inOrder.length > 3 ? `${inOrder[0]} to ${inOrder.at(-1)}` : joinNames(inOrder.map(String));
+};
+
 /** The place that took up most of the photos; each day counts the same, however many photos it has. */
 export const placeAt = (photos: MemoryPhoto[], level: PlaceLevel) => {
   const shares = placeShares(photos, level);

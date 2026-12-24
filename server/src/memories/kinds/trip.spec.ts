@@ -1,7 +1,7 @@
 import { trip } from 'src/memories/kinds/trip.js';
-import type { MemoryPhoto } from 'src/memories/memory-kind.js';
+import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
 import { memoryContext, memoryDay } from 'test/factories/memory-context.factory.js';
-import { livingAt, memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
+import { livingAt, memoryAlbum, memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const home = livingAt(places.oslo, '2018-01-01', '2020-12-31');
 const homeExcept = (from: string, to: string) => home.filter(({ day }) => day < from || day > to);
@@ -11,8 +11,8 @@ const daysOf = (from: string, count: number) =>
 const away = (from: string, days: number, perDay: number, place: Partial<MemoryPhoto>) =>
   daysOf(from, days).flatMap((day) => memoryPhotos(day, perDay, place));
 
-const cards = async (day: string, photos: MemoryPhoto[]) => {
-  const context = memoryContext(day, photos);
+const cards = async (day: string, photos: MemoryPhoto[], albums: MemoryAlbum[] = []) => {
+  const context = memoryContext(day, photos, { albums });
   const candidates = await trip.generate(context);
   const passing = [];
   for (const candidate of candidates) {
@@ -33,7 +33,7 @@ describe('trips', () => {
         showDays: 3,
         title: 'Six days in Porto',
         subtitle: 'June 2019',
-        covers: { from: '2019-06-03', to: '2019-06-08' },
+        covers: [{ from: '2019-06-03', to: '2019-06-08' }],
       }),
     ]);
     expect(await cards('2025-06-02', photos)).toEqual([]);
@@ -131,5 +131,16 @@ describe('trips', () => {
     const photos = [...homeExcept('2019-06-07', '2019-06-10'), ...away('2019-06-08', 2, 8, places.bergen)];
 
     expect(await cards('2025-06-08', photos)).toEqual([expect.objectContaining({ title: 'A weekend in Bergen' })]);
+  });
+
+  it('should leave a trip that was mostly one named event to the event', async () => {
+    const stay = away('2019-06-03', 5, 4, places.porto);
+    const photos = [...homeExcept('2019-06-03', '2019-06-07'), ...stay];
+    const until = (last: string) => stay.filter(({ day }) => day > '2019-06-03' && day <= last);
+
+    expect(await cards('2025-06-03', photos, [memoryAlbum('Lantern Fair', until('2019-06-07'))])).toEqual([]);
+    const [card] = await cards('2025-06-03', photos, [memoryAlbum('Lantern Fair', until('2019-06-05'))]);
+    expect(card.photos).toHaveLength(20);
+    expect(await cards('2025-06-03', photos, [memoryAlbum('Trip to Porto', stay)])).toHaveLength(1);
   });
 });
