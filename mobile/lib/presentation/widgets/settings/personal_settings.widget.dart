@@ -11,7 +11,7 @@ const kLightroomSettingsTitle = 'Lightroom';
 const kLightroomSettingsSubtitle = 'Editing and exports';
 
 /// Where in the settings a [PersonalSetting]'s switch sits, beside the stock settings it belongs with.
-enum PersonalSettingPlace { lightroomPage, theme, lockedFolder, viewerVideos, viewerInfo, timeline, backup }
+enum PersonalSettingPlace { lightroomPage, theme, lockedFolder, people, viewerVideos, viewerInfo, timeline, backup }
 
 extension PersonalSettingText on PersonalSetting {
   PersonalSettingPlace get place => switch (this) {
@@ -23,6 +23,7 @@ extension PersonalSettingText on PersonalSetting {
     .cueArrivingExports => .lightroomPage,
     .surfaceGrain => .theme,
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
+    .birthdaysFromContacts => .people,
     .playMotionPhotosOnOpen => .viewerVideos,
     .viewerPhotoKind || .timesWhereTaken || .stackStripLabels => .viewerInfo,
     .fineScrubbing || .recencyScrubber || .jumpToMonth => .timeline,
@@ -47,6 +48,7 @@ extension PersonalSettingText on PersonalSetting {
     .lockedFolderTakesPhoneCopies => 'Lock phone-only photos',
     .returnToLockedFolder => 'Return to locked folder',
     .surfaceGrain => 'Grain on surfaces',
+    .birthdaysFromContacts => 'Birthdays from contacts',
   };
 
   String get description => switch (this) {
@@ -67,6 +69,7 @@ extension PersonalSettingText on PersonalSetting {
     .lockedFolderTakesPhoneCopies => 'Uploads first, then deletes the phone copy',
     .returnToLockedFolder => 'Asks to unlock again after you leave the app',
     .surfaceGrain => 'Faint texture on bars, cards, chips and menus',
+    .birthdaysFromContacts => "Link a person to a phone contact and follow its birthday",
   };
 }
 
