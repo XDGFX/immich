@@ -3,6 +3,8 @@ import { DateTime, Settings } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
 import { AssetFileType, AssetOrderWithRandom, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
+import { AlbumUserRepository } from 'src/repositories/album-user.repository.js';
+import { AlbumRepository } from 'src/repositories/album.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
@@ -16,6 +18,7 @@ import { SystemMetadataRepository } from 'src/repositories/system-metadata.repos
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryService } from 'src/services/memory.service.js';
+import type { CollectionData } from 'src/types.js';
 import { memoryDay } from 'test/factories/memory-context.factory.js';
 import { places } from 'test/factories/memory-photo.factory.js';
 import { newMediumService } from 'test/medium.factory.js';
@@ -30,6 +33,8 @@ const setup = (db?: Kysely<DB>) => {
     database: db || defaultDatabase,
     real: [
       AccessRepository,
+      AlbumRepository,
+      AlbumUserRepository,
       AssetRepository,
       DatabaseRepository,
       MemoryRepository,
@@ -129,6 +134,16 @@ const newYear = async (ctx: ReturnType<typeof setup>['ctx']) => {
 const recaps = async (ctx: ReturnType<typeof setup>['ctx'], userId: string) => {
   const cards = await collections(ctx, userId);
   return cards.filter(({ data }) => data.kind === 'year_recap');
+};
+
+const runOn = async (sut: MemoryService, day: string) => {
+  vi.setSystemTime(memoryDay(day).toJSDate());
+  await sut.onMemoriesCreate();
+};
+
+const titles = async (ctx: ReturnType<typeof setup>['ctx'], ownerId: string) => {
+  const cards = await collections(ctx, ownerId);
+  return cards.map(({ data }) => (data as CollectionData).title);
 };
 
 describe(MemoryService.name, () => {
@@ -541,6 +556,110 @@ describe(MemoryService.name, () => {
 
       const cards = await collections(ctx, user.id);
       expect(cards.map(({ assets }) => assets.length)).toEqual([4]);
+    });
+  });
+
+  describe('onMemoryCreate (events)', () => {
+    it('should name a card after an album of the user, but not after one shared with them', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const { user: friend } = await ctx.newUser();
+      const mine = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 6 });
+      const theirs = await newCameraAssets(ctx, { ownerId: friend.id, from: '2019-02-25', days: 1, perDay: 6 });
+      const assetIds = [...mine, ...theirs].map(({ id }) => id);
+      const { result: album } = await ctx.newAlbum({ ownerId: friend.id, albumName: 'Lantern Fair 2019' }, assetIds);
+      await ctx.newAlbumUser({ albumId: album.id, userId: user.id });
+
+      await runOn(sut, '2025-02-25');
+
+      expect(await titles(ctx, friend.id)).toEqual(['Lantern Fair']);
+      const [card] = await collections(ctx, friend.id);
+      expect(card.assets.map(({ id }) => id).sort()).toEqual(theirs.map(({ id }) => id).sort());
+      const [other, ...rest] = await collections(ctx, user.id);
+      expect(other.data).toEqual(expect.objectContaining({ kind: 'on_this_day' }));
+      expect(rest).toEqual([]);
+    });
+
+    it('should rename the cards already made when an album is made later', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const assets = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 2, perDay: 6 });
+      await runOn(sut, '2025-02-25');
+      const before = await collections(ctx, user.id);
+      expect(before.map(({ data }) => data.kind)).toEqual(['on_this_day', 'on_this_day']);
+
+      await ctx.newAlbum(
+        { ownerId: user.id, albumName: 'Lantern Fair' },
+        assets.map(({ id }) => id),
+      );
+      await runOn(sut, '2025-02-26');
+      await runOn(sut, '2025-02-27');
+
+      const after = await collections(ctx, user.id);
+      expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+      expect(after.map(({ data }) => data)).toEqual(
+        ['25 February 2019', '26 February 2019'].map((subtitle, index) => ({
+          ...before[index].data,
+          title: 'Lantern Fair',
+          subtitle,
+        })),
+      );
+    });
+
+    it('should rename a trip, and leave a deleted card deleted', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      for (let week = 0; week < 20; week++) {
+        const localDateTime = memoryDay('2019-03-01').plus({ weeks: week, hours: 12 }).toISO();
+        await newCameraAsset(ctx, { ownerId: user.id, localDateTime }, places.oslo);
+      }
+      const newStay = (from: string) =>
+        newCameraAssets(ctx, { ownerId: user.id, from, days: 4, perDay: 5 }, places.porto);
+      const stays = [await newStay('2019-05-20'), await newStay('2019-05-28')];
+      await runOn(sut, '2025-05-19');
+      await runOn(sut, '2025-05-26');
+      const [, second] = await collections(ctx, user.id);
+      await sut.remove(factory.auth({ user }), second.id);
+
+      for (const [index, stay] of stays.entries()) {
+        await ctx.newAlbum(
+          { ownerId: user.id, albumName: ['Lantern Fair', 'Kite Fair'][index] },
+          stay.slice(5).map(({ id }) => id),
+        );
+      }
+      await runOn(sut, '2025-05-21');
+      await runOn(sut, '2025-05-28');
+
+      expect(await titles(ctx, user.id)).toEqual(['Lantern Fair']);
+    });
+
+    it("should keep New Year's Eve together across midnight, wherever it was", async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const eves = [];
+      for (const [year, utcHour] of [
+        [2021, 11],
+        [2022, 13],
+        [2023, 30],
+      ]) {
+        const evening = memoryDay(`${year}-12-31`);
+        for (const hours of [21, 24.2]) {
+          const { id } = await newCameraAsset(ctx, {
+            ownerId: user.id,
+            localDateTime: evening.plus({ hours }).toISO(),
+            fileCreatedAt: evening.plus({ hours: utcHour + hours - 21 }).toISO(),
+          });
+          eves.push(id);
+        }
+      }
+
+      await runOn(sut, '2024-12-29');
+
+      const cards = await collections(ctx, user.id);
+      const card = cards.find(({ data }) => data.kind === 'annual')!;
+      expect(card.assets.map(({ id }) => id).sort()).toEqual(eves.sort());
+      expect(card.showAt).toEqual(memoryDay('2024-12-30').toJSDate());
+      expect(card.hideAt).toEqual(memoryDay('2025-01-01').endOf('day').toJSDate());
     });
   });
 

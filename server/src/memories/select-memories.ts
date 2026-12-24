@@ -1,6 +1,6 @@
 import { sortBy } from 'lodash-es';
 import { daysBetween } from 'src/memories/days.js';
-import type { MemoryHistory, MemoryHistoryEntry } from 'src/memories/history.js';
+import { isAlreadyAbout, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
 import {
   MemoryLane,
   type MemoryCandidate,
@@ -36,13 +36,21 @@ type SelectOptions = {
 
 const isRepeat = (candidate: MemoryCandidate, kind: MemoryKind, history: MemoryHistory, day: string) => {
   const last = history[candidate.key];
-  return !!last && daysBetween(last.shownOn, day) < kind.repeatAfterDays;
+  return (
+    (!!last && daysBetween(last.shownOn, day) < kind.repeatAfterDays) ||
+    Object.values(history).some((entry) => isAlreadyAbout(entry, candidate, kind, day))
+  );
 };
 
 const isCovered = (photos: MemoryPhoto[], entries: Pick<MemoryHistoryEntry, 'shownOn' | 'covers'>[], day: string) =>
   entries.some(({ shownOn, covers }) => {
     const age = daysBetween(shownOn, day);
-    return covers && age >= 0 && age < COVER_DAYS && photos.every(({ day }) => day >= covers.from && day <= covers.to);
+    return (
+      covers &&
+      age >= 0 &&
+      age < COVER_DAYS &&
+      photos.every(({ day }) => covers.some(({ from, to }) => day >= from && day <= to))
+    );
   });
 
 const overlaps = (assetIds: string[], other: ActiveMemory) => {

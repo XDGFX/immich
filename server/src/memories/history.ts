@@ -1,15 +1,33 @@
-import { pickBy } from 'lodash-es';
+import { max, min, pickBy, sumBy } from 'lodash-es';
 import type { DateTime } from 'luxon';
 import { daysBetween } from 'src/memories/days.js';
-import type { DayRange } from 'src/memories/memory-kind.js';
+import type { DayRange, MemoryCandidate, MemoryKind } from 'src/memories/memory-kind.js';
 
 /** Longer than any kind's repeat gap, so that yearly cards are remembered. */
 const KEEP_DAYS = 800;
 
-export type MemoryHistoryEntry = { kind: string; shownOn: string; covers?: DayRange };
+export type MemoryHistoryEntry = { kind: string; shownOn: string; covers?: DayRange[]; memoryId?: string };
 
 /** When each card last appeared, by its key. */
 export type MemoryHistory = Record<string, MemoryHistoryEntry>;
 
 export const pruneHistory = (history: MemoryHistory, target: DateTime<true>): MemoryHistory =>
   pickBy(history, ({ shownOn }) => daysBetween(shownOn, target.toISODate()) <= KEEP_DAYS);
+
+/** Whether a card already made this time round is about the days that `candidate` puts a name to. */
+export const isAlreadyAbout = (
+  entry: MemoryHistoryEntry,
+  { covers = [] }: MemoryCandidate,
+  { renames, repeatAfterDays }: MemoryKind,
+  day: string,
+) => {
+  if (!entry.covers || !renames?.includes(entry.kind) || daysBetween(entry.shownOn, day) >= repeatAfterDays) {
+    return false;
+  }
+  const daysIn = (from: string, to: string) => Math.max(0, daysBetween(from, to) + 1);
+  const total = sumBy(entry.covers, ({ from, to }) => daysIn(from, to));
+  const named = sumBy(entry.covers, (range) =>
+    sumBy(covers, ({ from, to }) => daysIn(max([from, range.from])!, min([to, range.to])!)),
+  );
+  return named * 2 > total;
+};

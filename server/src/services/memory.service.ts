@@ -17,9 +17,10 @@ import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import { pruneHistory } from 'src/memories/history.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
-import { buildPhotos } from 'src/memories/library.js';
+import { buildAlbums, buildPhotos } from 'src/memories/library.js';
 import type { MemoryContext, MemoryKind } from 'src/memories/memory-kind.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
+import { findRenames } from 'src/memories/rename-memories.js';
 import { selectMemories } from 'src/memories/select-memories.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
@@ -82,14 +83,15 @@ export class MemoryService extends BaseService {
 
     for (const ownerId of ownerIds) {
       try {
-        const [assets, faces] = await Promise.all([
+        const [assets, faces, albums] = await Promise.all([
           this.memoryRepository.getLibraryAssets(ownerId),
           this.memoryRepository.getLibraryPeople(ownerId),
+          this.memoryRepository.getLibraryAlbums(ownerId),
         ]);
         const photos = buildPhotos(assets, faces);
         const context = {
           ownerId,
-          library: { photos, familiarPlaces: findFamiliarPlaces(photos) },
+          library: { photos, albums: buildAlbums(albums, photos), familiarPlaces: findFamiliarPlaces(photos) },
           picker,
           repositories: {
             memory: this.memoryRepository,
@@ -113,20 +115,28 @@ export class MemoryService extends BaseService {
     const day = target.toISODate();
     const histories = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesHistory)) ?? {};
     const history = pruneHistory(histories[ownerId] ?? {}, target);
+    const onError = (kind: MemoryKind, error: unknown) =>
+      this.logger.error(`Failed to create ${kind.name} memories for ${day}: ${error}`);
+    for (const { memoryId, title } of await findRenames({ context, kinds, history, onError })) {
+      await this.renameMemory(memoryId, title);
+    }
+
     const cards = await selectMemories({
       context,
       kinds,
       history,
       active: await this.memoryRepository.getActive(ownerId, target.toJSDate()),
-      onError: (kind, error) => this.logger.error(`Failed to create ${kind.name} memories for ${day}: ${error}`),
+      onError,
     });
 
     for (const { kind, candidate, picked, rank } of cards) {
       const { key, title, subtitle, covers, memoryAt, showDays } = candidate;
-      history[key] = { kind: kind.name, shownOn: day, covers };
+      const memoryId = crypto.randomUUID();
+      history[key] = { kind: kind.name, shownOn: day, covers, memoryId };
       await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
       await this.memoryRepository.create(
         {
+          id: memoryId,
           ownerId,
           type: MemoryType.Collection,
           data: { kind: kind.name, title, subtitle, rank, coverAssetId: picked.coverAssetId } satisfies CollectionData,
@@ -139,6 +149,16 @@ export class MemoryService extends BaseService {
         },
         new Set(picked.assetIds),
       );
+    }
+  }
+
+  private async renameMemory(id: string, title: string) {
+    const memory = await this.memoryRepository.get(id);
+    const data = memory?.data as CollectionData | undefined;
+    if (data && data.title !== title) {
+      // a card with no subtitle has the date for its title
+      const subtitle = data.subtitle ?? data.title;
+      await this.memoryRepository.update(id, { data: { ...data, title, subtitle } satisfies CollectionData });
     }
   }
 

@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import type { MemoryPhoto } from 'src/memories/memory-kind.js';
+import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
 import { newUuid } from 'test/small.factory.js';
 
 export const places = {
@@ -13,8 +13,10 @@ export const places = {
 
 export const memoryPhoto = (takenAt: string, overrides: Partial<MemoryPhoto> = {}): MemoryPhoto => {
   const date = DateTime.fromISO(takenAt, { zone: 'utc' });
+  const id = overrides.id ?? newUuid();
   return {
-    id: newUuid(),
+    id,
+    assetIds: [id],
     takenAt: date.toJSDate(),
     day: date.toISODate()!,
     uploadedAt: date.toJSDate(),
@@ -58,3 +60,5 @@ export const livingAt = (place: Partial<MemoryPhoto>, from: string, to: string) 
   }
   return photos;
 };
+
+export const memoryAlbum = (name: string, photos: MemoryPhoto[]): MemoryAlbum => ({ id: newUuid(), name, photos });
