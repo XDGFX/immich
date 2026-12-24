@@ -3,6 +3,7 @@ import { findAlbumEvents } from 'src/memories/album-events.js';
 import { anniversaryRank, isAnniversary } from 'src/memories/anniversary.js';
 import { dateOf } from 'src/memories/days.js';
 import { locationOf } from 'src/memories/familiar-places.js';
+import { findStays } from 'src/memories/kinds/trip.js';
 import {
   MemoryLane,
   YEARLY_REPEAT_DAYS,
@@ -10,13 +11,20 @@ import {
   type MemoryLibrary,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
+import { perLibrary } from 'src/memories/per-library.js';
+import { stillsOf } from 'src/memories/stills.js';
 import { formatDay, mainPerson, mainPlace } from 'src/memories/titles.js';
 
-const MIN_MOMENTS = 4;
+const findPhotosAway = perLibrary((library) => new Set(findStays(library).flat()));
 
-const isDayAway = (photos: MemoryPhoto[], { familiarPlaces }: MemoryLibrary) => {
+/** A day with no location is taken as spent near home, unless it falls within a stay away. */
+const isDayAway = (photos: MemoryPhoto[], library: MemoryLibrary) => {
   const located = photos.filter((photo) => locationOf(photo));
-  return located.length > 0 && located.filter((photo) => familiarPlaces.isAway(photo)).length * 2 >= located.length;
+  if (located.length === 0) {
+    const photosAway = findPhotosAway(library);
+    return photos.some((photo) => photosAway.has(photo));
+  }
+  return located.filter((photo) => library.familiarPlaces.isAway(photo)).length * 2 >= located.length;
 };
 
 const titleOf = (
@@ -31,7 +39,7 @@ const titleOf = (
   if (isAway && place && person && person.share >= 0.5) {
     return { title: `${place} with ${person.name}`, personId: person.id };
   }
-  if (!isAway && person) {
+  if (person && (!isAway || !place)) {
     return { title: `A day with ${person.name}`, personId: person.id };
   }
   return place ? { title: `A day in ${place}` } : undefined;
@@ -41,10 +49,7 @@ const significanceOf = (photos: MemoryPhoto[], library: MemoryLibrary) => {
   if (isDayAway(photos, library)) {
     return 0.8;
   }
-  if (photos.some(({ isFavorite }) => isFavorite)) {
-    return 0.6;
-  }
-  return mainPerson(photos, library) ? 0.5 : 0.3;
+  return photos.some(({ isFavorite }) => isFavorite) ? 0.6 : 0.5;
 };
 
 export const onThisDay: MemoryKind = {
@@ -68,6 +73,8 @@ export const onThisDay: MemoryKind = {
         subtitle: named && formatDay(day),
         personId: named?.personId,
         photos,
+        // the card would leave out a favourite video without enough photos beside it
+        minPhotos: stillsOf(photos).some(({ isFavorite }) => isFavorite) ? 1 : undefined,
         showDays: 1,
         memoryAt: dateOf(day),
         covers: [{ from: day, to: day }],
@@ -76,12 +83,6 @@ export const onThisDay: MemoryKind = {
     });
   },
 
-  async passes({ photos }, { library, picker }) {
-    if (photos.some(({ isFavorite }) => isFavorite) || mainPerson(photos, library) || isDayAway(photos, library)) {
-      return true;
-    }
-    // a saved picture is in the library only for who is in it, and nobody but the user is in these
-    const moments = await picker.moments(photos.filter((photo) => photo.isCamera || locationOf(photo)));
-    return moments.length >= MIN_MOMENTS;
-  },
+  passes: ({ photos }, { library }) =>
+    photos.some(({ isFavorite }) => isFavorite) || !!mainPerson(photos, library) || isDayAway(photos, library),
 };

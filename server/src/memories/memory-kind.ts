@@ -93,6 +93,8 @@ export type MemoryCandidate = {
   /** everything the card could show; the shared picker chooses from it */
   photos: MemoryPhoto[];
   pick?: PickOptions;
+  /** the fewest photos this card may end up with, in place of its kind's `minPhotos` */
+  minPhotos?: number;
   /** first day on show; `context.target` unless given */
   showFrom?: DateTime<true>;
   /** days on show, counting the first */

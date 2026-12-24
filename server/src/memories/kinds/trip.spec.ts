@@ -1,6 +1,6 @@
 import { trip } from 'src/memories/kinds/trip.js';
 import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
-import { daysFrom, memoryCards, memoryContext } from 'test/factories/memory-context.factory.js';
+import { daysFrom, memoryCards, memoryContext, selectedMemories } from 'test/factories/memory-context.factory.js';
 import { livingAt, memoryAlbum, memoryPhoto, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 const home = livingAt(places.oslo, '2018-01-01', '2020-12-31');
@@ -8,6 +8,12 @@ const homeExcept = (from: string, to: string) => home.filter(({ day }) => day < 
 
 const away = (from: string, days: number, perDay: number, place: Partial<MemoryPhoto>) =>
   daysFrom(from, days).flatMap((day) => memoryPhotos(day, perDay, place));
+
+/** 15 photos over two days, all but the given number of them in one burst */
+const tripShowing = (count: number) => [
+  ...memoryPhotos('2019-06-03', 16 - count, places.porto, { minutes: 0.05 }),
+  ...memoryPhotos('2019-06-04', count - 1, places.porto),
+];
 
 const cards = (day: string, photos: MemoryPhoto[], albums: MemoryAlbum[] = []) =>
   memoryCards(trip, memoryContext(day, photos, { albums }));
@@ -33,22 +39,19 @@ describe('trips', () => {
   it.each([
     ['one day', away('2019-06-03', 1, 20, places.porto)],
     ['fewer than 15 photos', away('2019-06-03', 2, 7, places.porto)],
-    [
-      '15 photos and videos, most of them videos',
-      [
-        ...memoryPhotos('2019-06-03', 9, places.porto),
-        ...memoryPhotos('2019-06-04', 87, { ...places.porto, isVideo: true }, { minutes: 5 }),
-      ],
-    ],
+    ['15 photos, of which a card would show seven', tripShowing(7)],
     ['a place near home', away('2019-06-03', 3, 8, { ...places.oslo, latitude: 60.4 })],
   ])('should not make a trip of %s', async (_, photos) => {
     expect(await cards('2025-06-03', [...homeExcept('2019-06-03', '2019-06-08'), ...photos])).toEqual([]);
   });
 
-  it('should accept exactly two days and 15 photos', async () => {
-    const photos = [...memoryPhotos('2019-06-03', 8, places.porto), ...memoryPhotos('2019-06-04', 7, places.porto)];
+  it('should accept exactly two days and 15 photos, of which a card would show eight', async () => {
+    const photos = [...homeExcept('2019-06-03', '2019-06-08'), ...tripShowing(8)];
 
-    expect(await cards('2025-06-03', [...homeExcept('2019-06-03', '2019-06-08'), ...photos])).toHaveLength(1);
+    const [card] = await selectedMemories(trip, memoryContext('2025-06-03', photos));
+
+    expect(card.candidate.photos).toHaveLength(15);
+    expect(card.picked.photos).toHaveLength(8);
   });
 
   it('should end one trip when photos show a return home', async () => {

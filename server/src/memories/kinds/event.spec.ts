@@ -158,6 +158,14 @@ describe('named events', () => {
     expect(await cards('2025-12-24', [lunch], christmases.flat())).toHaveLength(1);
   });
 
+  it('should treat an album named Halloween like any other', async () => {
+    const halloweens = ['2020', '2021', '2022'].map((year) => memoryPhotos(`${year}-10-31`, 20));
+
+    expect(await cards('2025-10-31', [memoryAlbum('Halloween 2022', halloweens[2])], halloweens.flat())).toEqual([
+      expect.objectContaining({ title: 'Halloween', subtitle: '31 October 2022' }),
+    ]);
+  });
+
   it('should work the same on a day at home', async () => {
     const photos = memoryPhotos('2019-08-09', 12, places.oslo);
 
