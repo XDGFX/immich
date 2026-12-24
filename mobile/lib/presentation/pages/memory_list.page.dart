@@ -65,8 +65,8 @@ class _MemoryListPageState extends ConsumerState<MemoryListPage> {
                             colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.2), BlendMode.darken),
                             child: AbsorbPointer(
                               child: Thumbnail.remote(
-                                remoteId: memories[index].assets[0].id,
-                                thumbhash: memories[index].assets[0].thumbHash ?? "",
+                                remoteId: memories[index].cover.id,
+                                thumbhash: memories[index].cover.thumbHash ?? "",
                                 fit: BoxFit.cover,
                               ),
                             ),

@@ -43,6 +43,7 @@ import {
   SystemMetadataKey,
   VectorIndex,
 } from 'src/enum.js';
+import { withoutPerson } from 'src/memories/hide-person.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { DB } from 'src/schema/index.js';
@@ -50,7 +51,7 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonUserTable } from 'src/schema/tables/person-user.table.js';
 import { BaseService } from 'src/services/base.service.js';
-import type { JobItem, JobOf } from 'src/types.js';
+import type { CollectionData, JobItem, JobOf } from 'src/types.js';
 import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { isHttpException } from 'src/utils/logger.js';
@@ -375,6 +376,10 @@ export class PersonService extends BaseService {
       color,
     });
 
+    if (isHidden) {
+      await this.hideFromCards({ ownerId: targetOwnerId, personGroupId });
+    }
+
     if (assetId) {
       await this.jobRepository.queue({
         name: JobName.PersonGenerateThumbnail,
@@ -406,6 +411,36 @@ export class PersonService extends BaseService {
     ];
 
     return { person, userIds };
+  }
+
+  /** The phone shows whatever photos and title a card has, so a hidden person has to be taken out of the card itself. */
+  private async hideFromCards({ ownerId, personGroupId }: PersonId) {
+    const removed = await this.memoryRepository.removeHiddenAssets(ownerId);
+    const changed = new Set(removed.map(({ id }) => id));
+
+    const aboutPerson: string[] = [];
+    for (const { id, data } of await this.memoryRepository.getNaming(ownerId, personGroupId)) {
+      const unnamed = withoutPerson(data as CollectionData);
+      if (unnamed) {
+        await this.memoryRepository.update(id, { data: unnamed });
+        changed.add(id);
+      } else {
+        aboutPerson.push(id);
+      }
+    }
+
+    const deleted = [
+      ...(await this.memoryRepository.deleteUnsaved(aboutPerson)),
+      ...(await this.memoryRepository.deleteEmpty([...changed])),
+    ].map(({ id }) => id);
+    const remaining = [...changed].filter((id) => !deleted.includes(id));
+    if (deleted.length > 0 || remaining.length > 0) {
+      this.resourceRepository.send({
+        userIds: [ownerId],
+        changed: remaining.map((id) => Resource.memory({ id })),
+        deleted: deleted.map((id) => Resource.memory({ id })),
+      });
+    }
   }
 
   @Chunked()

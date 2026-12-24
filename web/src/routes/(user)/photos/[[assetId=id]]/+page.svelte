@@ -23,6 +23,7 @@
   import { getAssetMediaUrl, memoryLaneTitle } from '#lib/utils.ts';
   import { type OnLink, type OnUnlink } from '#lib/utils/actions.ts';
   import { openFileUploadDialog } from '#lib/utils/file-uploader.ts';
+  import { getMemoryCover } from '#lib/utils/memory-utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { AssetVisibility } from '@immich/sdk';
@@ -68,9 +69,10 @@
     (memoryLane.data ?? []).map((memory) => ({
       id: memory.id,
       title: $memoryLaneTitle(memory),
+      subtitle: memory.data.subtitle,
       href: Route.viewMemory({ id: memory.id, assetId: memory.assets[0].id }),
-      alt: $t('memory_lane_title', { values: { title: $getAltText(toTimelineAsset(memory.assets[0])) } }),
-      src: getAssetMediaUrl({ id: memory.assets[0].id }),
+      alt: $t('memory_lane_title', { values: { title: $getAltText(toTimelineAsset(getMemoryCover(memory))) } }),
+      src: getAssetMediaUrl({ id: getMemoryCover(memory).id }),
       type: memory.type,
     })),
   );

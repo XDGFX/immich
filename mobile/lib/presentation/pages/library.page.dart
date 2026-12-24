@@ -386,8 +386,8 @@ class _MemoriesCollectionCard extends ConsumerWidget {
                         return ClipRRect(
                           borderRadius: const BorderRadius.all(Radius.circular(10)),
                           child: Thumbnail.remote(
-                            remoteId: memory.assets[0].id,
-                            thumbhash: memory.assets[0].thumbHash ?? "",
+                            remoteId: memory.cover.id,
+                            thumbhash: memory.cover.thumbHash ?? "",
                             fit: BoxFit.cover,
                           ),
                         );

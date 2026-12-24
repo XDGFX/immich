@@ -8,8 +8,10 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/locked_folder_place.model.dart';
 import 'package:immich_mobile/domain/models/log.model.dart';
+import 'package:immich_mobile/domain/services/contact_birthday.service.dart';
 import 'package:immich_mobile/domain/services/device_permission.service.dart';
 import 'package:immich_mobile/domain/services/log.service.dart';
+import 'package:immich_mobile/domain/services/memory_notification.service.dart';
 import 'package:immich_mobile/models/auth/auth_state.model.dart';
 import 'package:immich_mobile/models/server_info/server_version.model.dart';
 import 'package:immich_mobile/providers/app_life_cycle.provider.dart';
@@ -17,7 +19,9 @@ import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/gallery_permission.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/contact_birthday.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/locked_folder_place.provider.dart';
@@ -102,6 +106,10 @@ class TestGalleryPermissionNotifier extends GalleryPermissionNotifier {
   Future<DevicePermissionStatus> getGalleryPermissionStatus() async => state;
 }
 
+class MockContactBirthdayService extends Mock implements ContactBirthdayService {}
+
+class MockMemoryNotificationService extends Mock implements MemoryNotificationService {}
+
 void main() {
   late LogService logService;
   late Completer<ServerVersion?> serverVersion;
@@ -113,6 +121,7 @@ void main() {
   late TestWebsocketNotifier websocket;
   late AppLifeCycleNotifier lifeCycle;
   late MockAppRouter router;
+  late MockMemoryNotificationService memoryNotifications;
   late int serverVersionCount;
   late int memoryLaneBuilds;
 
@@ -155,12 +164,16 @@ void main() {
     when(() => backgroundSync.syncRemote()).thenAnswer((_) async => true);
     when(() => backgroundSync.hashAssets()).thenAnswer((_) async {});
 
+    memoryNotifications = MockMemoryNotificationService();
+    when(() => memoryNotifications.plan()).thenAnswer((_) async {});
     router = MockAppRouter();
     when(() => router.push<void>(any())).thenAnswer((_) async {});
 
     container = ProviderContainer(
       overrides: [
         appRouterProvider.overrideWithValue(router),
+        memoryNotificationServiceProvider.overrideWithValue(memoryNotifications),
+        contactBirthdayServiceProvider.overrideWithValue(MockContactBirthdayService()),
         authProvider.overrideWith(TestAuthNotifier.new),
         serverInfoProvider.overrideWith((_) => ServerInfoNotifier(serverInfoService)),
         websocketProvider.overrideWith((ref) {
@@ -253,6 +266,17 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(memoryLaneBuilds, 2);
+  });
+
+  test('resume plans the memory notifications from what it synced', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    websocket.throwOnConnect = false;
+    serverVersion.complete();
+
+    await lifeCycle.handleAppPause();
+    await lifeCycle.handleAppResume();
+
+    verifyInOrder([() => backgroundSync.syncRemote(), () => memoryNotifications.plan()]);
   });
 
   test('first resume runs when the app was launched in the background', () async {

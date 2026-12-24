@@ -57,13 +57,13 @@ class LocalThumbProvider extends ImageProvider<LocalThumbProvider> {
       return true;
     }
     if (other is LocalThumbProvider) {
-      return id == other.id && checksum == other.checksum;
+      return id == other.id && checksum == other.checksum && size == other.size;
     }
     return false;
   }
 
   @override
-  int get hashCode => Object.hash(id, checksum);
+  int get hashCode => Object.hash(id, checksum, size);
 }
 
 class LocalFullImageProvider extends ImageProvider<LocalFullImageProvider> {

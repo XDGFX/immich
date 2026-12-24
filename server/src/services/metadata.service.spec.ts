@@ -1176,6 +1176,7 @@ describe(MetadataService.name, () => {
             projectionType: 'EQUIRECTANGULAR',
             timeZone: tags.zone,
             rating: tags.Rating,
+            software: null,
             country: null,
             state: null,
             city: null,
@@ -1191,6 +1192,21 @@ describe(MetadataService.name, () => {
           fileCreatedAt: dateForTest,
           localDateTime: DateTime.fromISO('1970-01-01T00:00:00.000Z').toJSDate(),
         }),
+      );
+    });
+
+    it.each([
+      { from: 'EXIF Software', media: { Software: ' Adobe Lightroom 9.4.3 (Android) ', CreatorTool: 'Other' } },
+      { from: 'XMP CreatorTool', media: { CreatorTool: 'Adobe Lightroom 9.4.3 (Android)' } },
+    ])('should store the app that wrote the file from $from, never from its sidecar', async ({ media }) => {
+      const asset = AssetFactory.from().file({ type: AssetFileType.Sidecar }).build();
+      mocks.assetJob.getForMetadataExtraction.mockResolvedValue(getForMetadataExtraction(asset));
+      mockReadTags(media, { Software: 'Sidecar editor', CreatorTool: 'Sidecar editor' });
+
+      await sut.handleMetadataExtraction({ id: asset.id });
+
+      expect(mocks.asset.upsertExif).toHaveBeenCalledWith(
+        expect.objectContaining({ exif: expect.objectContaining({ software: 'Adobe Lightroom 9.4.3 (Android)' }) }),
       );
     });
 

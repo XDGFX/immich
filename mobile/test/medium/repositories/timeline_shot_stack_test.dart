@@ -207,13 +207,18 @@ void main() {
       return file.id;
     }
 
-    Future<String> export(String name, {required DateTime savedAt, DateTime? takenAt}) async {
+    Future<String> export(
+      String name, {
+      required DateTime savedAt,
+      DateTime? takenAt,
+      String software = lightroomSoftware,
+    }) async {
       final file = await ctx.newLocalAsset(
         name: name,
         createdAt: takenAt ?? shotAt,
         updatedAt: savedAt,
         checksumOption: const Option.none(),
-        software: lightroomSoftware,
+        software: software,
       );
       await ctx.newLocalAlbumAsset(albumId: lightroomId, assetId: file.id);
       return file.id;
@@ -227,6 +232,18 @@ void main() {
       expect(await tiles(), {exported});
       final stack = await sut.phoneShotStack([userId], await tileNamed('PXL_20261220_013000223.RAW-01.jpg'));
       expect(stack.map(_id), [exported, jpg, raw]);
+    });
+
+    test('is its shot\'s one tile when Lightroom on a computer made it, over an older one from the phone', () async {
+      const desktop = 'Adobe Photoshop Lightroom Classic 13.4 (Macintosh)';
+      final jpg = await cameraFile(_jpg, jpgAt);
+      final raw = await cameraFile(_raw, rawAt);
+      final older = await export(_export, savedAt: DateTime.utc(2026, 12, 21));
+      final newer = await export('edit.jpg', savedAt: DateTime.utc(2026, 12, 22), software: desktop);
+
+      expect(await tiles(), {newer});
+      final stack = await sut.phoneShotStack([userId], await tileNamed('edit.jpg'));
+      expect(stack.map(_id), [newer, older, jpg, raw]);
     });
 
     test('puts the newest export on top and the older under it', () async {
@@ -346,6 +363,35 @@ void main() {
       for (final select in timelineSelects) {
         expect(await _correlatedScans(ctx.db, select), isEmpty, reason: select.sql);
       }
+    });
+
+    test('finds a RAW\'s JPG by time, not among every unstacked asset', () async {
+      for (var i = 0; i < 300; i++) {
+        // Many small stacks make stack_id look selective, which it is not for NULL
+        final stackId = i.isEven ? 'stack-$i' : null;
+        if (stackId != null) {
+          await ctx.db
+              .into(ctx.db.stackEntity)
+              .insert(StackEntityCompanion.insert(id: stackId, ownerId: userId, primaryAssetId: 'asset-$i'));
+        }
+        await ctx.newRemoteAsset(
+          id: 'asset-$i',
+          name: 'SRV_$i.jpg',
+          ownerId: userId,
+          createdAt: shotAt.subtract(Duration(minutes: i)),
+          stackId: stackId,
+        );
+      }
+      await ctx.db.customStatement('ANALYZE');
+      selects.recorded.clear();
+
+      await sut.main([userId], .day).bucketSource().first;
+      final order = selects.recorded.singleWhere((select) => select.sql.contains('sibling'));
+      final plan = await ctx.db.executor.runSelect('EXPLAIN QUERY PLAN ${order.sql}', order.args);
+      final siblingLookups = plan.map((row) => row['detail']! as String).where((step) => step.contains('sibling'));
+
+      expect(siblingLookups, isNotEmpty);
+      expect(siblingLookups, everyElement(isNot(contains('stack_id'))));
     });
 
     test('keeps its own tile beside the shot when stacking exports is off', () async {

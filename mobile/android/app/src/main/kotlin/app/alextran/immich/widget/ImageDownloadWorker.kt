@@ -215,8 +215,10 @@ class ImageDownloadWorker(
       val memory = memories.random()
       asset = memory.assets.random()
 
-      val yearDiff = today.year - memory.data.year
-      subtitle = "$yearDiff ${if (yearDiff == 1) "year" else "years"} ago"
+      subtitle = memory.data.title ?: memory.data.year?.let {
+        val yearDiff = today.year - it
+        "$yearDiff ${if (yearDiff == 1) "year" else "years"} ago"
+      }
     } else {
       val filters = SearchFilters(size=1)
       asset = api.fetchSearchResults(filters).first()

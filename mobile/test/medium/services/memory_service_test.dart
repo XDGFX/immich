@@ -62,6 +62,31 @@ void main() {
 
       expect(result.map((memory) => memory.id), [aliceBirthday, bobBirthday, onThisDay2022, onThisDay2020]);
     });
+
+    test('places collections by the rank the server gave them', () async {
+      Future<String> newCollection(double rank) async {
+        final memory = await ctx.newMemory(
+          ownerId: ownerId,
+          type: MemoryTypeEnum.collection,
+          data: MemoryData(kind: 'any', title: 'Any', rank: rank),
+          showAt: today,
+          hideAt: today.add(const Duration(days: 1)),
+        );
+        final asset = await ctx.newRemoteAsset(ownerId: ownerId);
+        await ctx.newMemoryAsset(memoryId: memory.id, assetId: asset.id);
+        return memory.id;
+      }
+
+      final pick = await newCollection(5.2);
+      final trip = await newCollection(2.1);
+      final recap = await newCollection(0);
+      final birthday = await newBirthday('Alice', daysUntilBirthday: 1);
+      final onThisDay = await newOnThisDay(2020);
+
+      final result = await sut.getMemoryLane(ownerId);
+
+      expect(result.map((memory) => memory.id), [recap, birthday, trip, onThisDay, pick]);
+    });
   });
 
   group('getAll', () {

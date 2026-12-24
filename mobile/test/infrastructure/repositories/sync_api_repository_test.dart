@@ -304,4 +304,13 @@ void main() {
       expect((jsonDecode(request.body) as Map)['types'], matcher);
     });
   }
+
+  test('streamChanges says that this app can read collection memories', () async {
+    final future = streamChanges((_, _, _) async {}, const ServerVersion(major: 4, minor: 0, patch: 0));
+    await responseStreamController.close();
+    await future;
+
+    final request = verify(() => mockHttpClient.send(captureAny())).captured.single as http.Request;
+    expect((jsonDecode(request.body) as Map)['collectionMemories'], isTrue);
+  });
 }

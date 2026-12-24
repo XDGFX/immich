@@ -86,6 +86,7 @@ class FixedSegment extends Segment {
       tileHeight: tileHeight,
       spacing: spacing,
       columnCount: columnCount,
+      thumbHashAt: (indexInRow) => bucket.thumbHashAt(assetIndex + indexInRow),
     );
   }
 }
@@ -96,6 +97,7 @@ class _FixedSegmentRow extends ConsumerWidget {
   final double tileHeight;
   final double spacing;
   final int columnCount;
+  final String? Function(int indexInRow) thumbHashAt;
 
   const _FixedSegmentRow({
     required this.assetIndex,
@@ -103,6 +105,7 @@ class _FixedSegmentRow extends ConsumerWidget {
     required this.tileHeight,
     required this.spacing,
     required this.columnCount,
+    required this.thumbHashAt,
   });
 
   @override
@@ -137,7 +140,13 @@ class _FixedSegmentRow extends ConsumerWidget {
   }
 
   Widget _buildPlaceholder(BuildContext context) {
-    return SegmentBuilder.buildPlaceholder(context, assetCount, size: Size.square(tileHeight), spacing: spacing);
+    return SegmentBuilder.buildPlaceholder(
+      context,
+      assetCount,
+      size: Size.square(tileHeight),
+      spacing: spacing,
+      thumbHashAt: thumbHashAt,
+    );
   }
 
   Widget _buildAssetRow(

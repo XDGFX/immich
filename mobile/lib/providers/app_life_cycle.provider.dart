@@ -10,7 +10,9 @@ import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/export_arrival.provider.dart';
 import 'package:immich_mobile/providers/gallery_permission.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/contact_birthday.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
 import 'package:immich_mobile/providers/locked_folder_place.provider.dart';
@@ -172,6 +174,8 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
           _resumeBackup(),
           _safeRun(backgroundManager.syncCloudIds, "syncCloudIds"),
           _safeRun(backgroundManager.stackMissedShots, "stackMissedShots"),
+          _safeRun(_ref.read(contactBirthdayServiceProvider).syncAll, "syncContactBirthdays"),
+          _planMemoryNotifications(),
         ]);
       } else {
         await _safeRun(backgroundManager.hashAssets, "hashAssets");
@@ -182,6 +186,12 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
       }
     } catch (e, stackTrace) {
       _log.severe("Error during background sync", e, stackTrace);
+    }
+  }
+
+  Future<void> _planMemoryNotifications() async {
+    if (CurrentPlatform.isAndroid) {
+      await _safeRun(_ref.read(memoryNotificationServiceProvider).plan, "planMemoryNotifications");
     }
   }
 

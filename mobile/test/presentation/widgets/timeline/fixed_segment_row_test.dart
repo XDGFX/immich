@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail_tile.widget.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.state.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -78,10 +79,11 @@ void main() {
     final drawn = find.byType(ThumbnailTile).evaluate().length;
     expect(drawn, greaterThan(0));
 
-    container.read(timelineStateProvider.notifier).setRecommendDeferredLoading(true);
+    container.read(timelineStateProvider.notifier).moveFast();
     await tester.pump();
 
     expect(find.byType(ThumbnailTile), findsNWidgets(drawn));
+    await tester.pump(kTimelineSettleDelay);
   });
 
   testWidgets('should not load old rows from a new timeline service', (tester) async {

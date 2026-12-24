@@ -14,10 +14,14 @@ import 'package:immich_mobile/domain/services/background_worker.service.dart';
 import 'package:immich_mobile/domain/services/export_time.service.dart';
 import 'package:immich_mobile/domain/services/hash.service.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
+import 'package:immich_mobile/domain/services/memory_notification.service.dart';
 import 'package:immich_mobile/domain/services/sync_linked_album.service.dart';
 import 'package:immich_mobile/domain/services/sync_stream.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
+import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/providers/infrastructure/export_time.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/platform.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/sync.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/services/background_upload.service.dart';
@@ -37,6 +41,10 @@ class MockHashService extends Mock implements HashService {}
 
 class MockExportTimeService extends Mock implements ExportTimeService {}
 
+class MockNativeSyncApi extends Mock implements NativeSyncApi {}
+
+class MockMemoryNotificationService extends Mock implements MemoryNotificationService {}
+
 class MockSyncLinkedAlbumService extends Mock implements SyncLinkedAlbumService {}
 
 void main() {
@@ -45,6 +53,8 @@ void main() {
   late MockBackgroundUploadService mockBackgroundUploadService;
   late MockForegroundUploadService mockForegroundUploadService;
   late MockSyncLinkedAlbumService mockSyncLinkedAlbumService;
+  late MockMemoryNotificationService mockMemoryNotificationService;
+  late MockNativeSyncApi mockNativeSyncApi;
   late int albumSteps;
   late Drift db;
 
@@ -74,6 +84,9 @@ void main() {
     mockBackgroundUploadService = MockBackgroundUploadService();
     mockForegroundUploadService = MockForegroundUploadService();
     mockSyncLinkedAlbumService = MockSyncLinkedAlbumService();
+    mockMemoryNotificationService = MockMemoryNotificationService();
+    mockNativeSyncApi = MockNativeSyncApi();
+    when(mockNativeSyncApi.cancelHashing).thenAnswer((_) async {});
 
     when(() => mockLocalSyncService.sync()).thenAnswer((_) async {});
     when(() => mockHashService.hashAssets()).thenAnswer((_) async {});
@@ -84,6 +97,7 @@ void main() {
     when(() => mockBackgroundUploadService.getActiveTasks(kBackupGroup)).thenAnswer((_) async => []);
     when(() => mockBackgroundUploadService.uploadBackupCandidates(any())).thenAnswer((_) async {});
     when(() => mockBackgroundUploadService.resume()).thenAnswer((_) async {});
+    when(() => mockMemoryNotificationService.plan(catchUp: true)).thenAnswer((_) async {});
     albumSteps = 0;
     when(
       () => mockSyncLinkedAlbumService.syncLinkedAlbums(any(), cancellation: any(named: 'cancellation')),
@@ -101,6 +115,8 @@ void main() {
         foregroundUploadServiceProvider.overrideWithValue(mockForegroundUploadService),
         backgroundUploadServiceProvider.overrideWithValue(mockBackgroundUploadService),
         syncLinkedAlbumServiceProvider.overrideWithValue(mockSyncLinkedAlbumService),
+        memoryNotificationServiceProvider.overrideWithValue(mockMemoryNotificationService),
+        nativeSyncApiProvider.overrideWithValue(mockNativeSyncApi),
       ],
     );
   });
@@ -179,6 +195,48 @@ void main() {
         albumStep.complete();
         async.flushMicrotasks();
         expect(albumSteps, 2);
+      });
+    });
+
+    group('memory notifications', () {
+      test('are planned after the remote sync, without holding up the backup', () async {
+        final synced = Completer<bool>();
+        when(() => mockRemoteSyncService.sync()).thenAnswer((_) => synced.future);
+        final planned = Completer<void>();
+        when(() => mockMemoryNotificationService.plan(catchUp: true)).thenAnswer((_) => planned.future);
+        final uploading = Completer<void>();
+        stubUploads((_) async => uploading.complete());
+
+        final run = sut.onAndroidUpload(20);
+        await pumpEventQueue();
+        verifyNever(() => mockMemoryNotificationService.plan(catchUp: true));
+
+        synced.complete(true);
+        await uploading.future;
+        verify(() => mockMemoryNotificationService.plan(catchUp: true)).called(1);
+
+        planned.complete();
+        await run;
+      });
+
+      test('are planned from earlier syncs when the server is away', () async {
+        when(() => mockRemoteSyncService.sync()).thenAnswer((_) async => false);
+
+        await sut.onAndroidUpload(20);
+
+        verify(() => mockMemoryNotificationService.plan(catchUp: true)).called(1);
+      });
+
+      test('cannot keep the worker alive', () {
+        fakeAsync((async) {
+          when(() => mockMemoryNotificationService.plan(catchUp: true)).thenAnswer((_) => Completer<void>().future);
+          stubUploads((_) async {});
+
+          unawaited(sut.onAndroidUpload(20));
+          async.elapse(const Duration(minutes: 1));
+
+          verify(mockNativeSyncApi.cancelHashing).called(1);
+        });
       });
     });
 

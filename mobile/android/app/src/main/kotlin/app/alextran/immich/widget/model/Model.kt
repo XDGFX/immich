@@ -27,7 +27,7 @@ data class MemoryResult(
   val type: String,
   val data: MemoryData
 ) {
-  data class MemoryData(val year: Int)
+  data class MemoryData(val year: Int?, val title: String?)
 }
 
 data class Album(

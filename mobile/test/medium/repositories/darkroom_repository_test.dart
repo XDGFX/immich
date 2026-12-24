@@ -66,6 +66,19 @@ void main() {
       expect(exportFile.asset.localId, isNotNull);
     });
 
+    test('knows what wrote a photo that is no longer on the phone', () async {
+      await ctx.newRemoteAsset(ownerId: ownerId, name: 'edit.jpg', createdAt: noon, software: lightroom);
+
+      final files = await sut.getFiles(
+        ownerId,
+        from: noon.add(const Duration(minutes: 1)),
+        direction: DarkroomDirection.older,
+        limit: 10,
+      );
+
+      expect(files.single.software, lightroom);
+    });
+
     test("adds phone-only photos from albums chosen for backup or Lightroom's, nearest first", () async {
       final backedUp = (await ctx.newLocalAlbum(backupSelection: .selected)).id;
       final lightroomAlbum = (await ctx.newLocalAlbum(name: lightroomExportAlbumName)).id;

@@ -3,7 +3,7 @@ import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { AssetEditAction, MirrorAxis } from 'src/dtos/editing.dto.js';
 import { AssetFaceCreateDto, PersonSearchDto, PersonUserRole } from 'src/dtos/person.dto.js';
-import { AssetFileType, JobName } from 'src/enum.js';
+import { AssetFileType, JobName, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetEditRepository } from 'src/repositories/asset-edit.repository.js';
 import { AssetJobRepository } from 'src/repositories/asset-job.repository.js';
@@ -15,6 +15,7 @@ import { DatabaseRepository } from 'src/repositories/database.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
+import { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { PartnerRepository } from 'src/repositories/partner.repository.js';
 import { PersonUserRepository } from 'src/repositories/person-user.repository.js';
 import { PersonRepository } from 'src/repositories/person.repository.js';
@@ -22,6 +23,7 @@ import { ResourceRepository } from 'src/repositories/resource.repository.js';
 import { StorageRepository } from 'src/repositories/storage.repository.js';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
+import { Resource } from 'src/resource-paths.js';
 import { DB } from 'src/schema/index.js';
 import { PersonService } from 'src/services/person.service.js';
 import { newMediumService } from 'test/medium.factory.js';
@@ -39,6 +41,7 @@ const setup = (db?: Kysely<DB>) => {
       ConfigRepository,
       CryptoRepository,
       DatabaseRepository,
+      MemoryRepository,
       PersonRepository,
       PersonUserRepository,
       AssetRepository,
@@ -52,11 +55,106 @@ const setup = (db?: Kysely<DB>) => {
   });
 };
 
+const newCard = async (
+  ctx: ReturnType<typeof setup>['ctx'],
+  { data = {}, ...memoryDto }: Parameters<typeof ctx.newMemory>[0] & { ownerId: string },
+  people: (string | undefined)[],
+) => {
+  const { ownerId } = memoryDto;
+  const { memory } = await ctx.newMemory({ type: MemoryType.Collection, data, ...memoryDto });
+  for (const personGroupId of people) {
+    const { asset } = await ctx.newAsset({ ownerId });
+    await ctx.newMemoryAsset({ memoryId: memory.id, assetId: asset.id });
+    if (personGroupId) {
+      await ctx.newAssetFace({ assetId: asset.id, personGroupId });
+    }
+  }
+  return memory.id;
+};
+
+const setupCards = async () => {
+  const { ctx, sut } = setup(await getKyselyDB());
+  const { user } = await ctx.newUser();
+  const { user: other } = await ctx.newUser();
+  const { person: alice } = await ctx.newPerson({ ownerId: user.id, name: 'Alice' });
+  const { person: bob } = await ctx.newPerson({ ownerId: user.id, name: 'Bob' });
+  const { person: theirs } = await ctx.newPerson({ ownerId: other.id, name: 'Alice', isHidden: true });
+  const [aliceId, bobId] = [alice.personGroupId, bob.personGroupId];
+  const ownerId = user.id;
+  const named = { kind: 'on_this_day', title: 'A day with Alice', subtitle: '5 March 2019', personId: aliceId };
+  const about = { kind: 'through_the_years', title: 'Alice through the years', personId: aliceId };
+  const cards = {
+    ofAlice: await newCard(ctx, { ownerId }, [aliceId, aliceId]),
+    ofBob: await newCard(ctx, { ownerId }, [bobId]),
+    mixed: await newCard(ctx, { ownerId, data: { title: 'A weekend in Porto' } }, [aliceId, undefined]),
+    named: await newCard(ctx, { ownerId, data: named }, [aliceId, undefined]),
+    // the file on the card can lack a face that another file of the same shot has
+    about: await newCard(ctx, { ownerId, data: about }, [aliceId, undefined]),
+    saved: await newCard(ctx, { ownerId, data: named, isSaved: true }, [aliceId, undefined]),
+    birthday: await newCard(ctx, { ownerId, type: MemoryType.Birthday }, [aliceId]),
+    empty: await newCard(ctx, { ownerId }, []),
+    ofOther: await newCard(ctx, { ownerId: other.id }, [theirs.personGroupId]),
+  };
+  const remaining = async () => {
+    const rows = await ctx.database
+      .selectFrom('memory')
+      .leftJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
+      .select(['memory.id', 'memory.data'])
+      .select((eb) => eb.fn.count<string>('memory_asset.assetId').as('photos'))
+      .where('memory.id', 'in', Object.values(cards))
+      .groupBy('memory.id')
+      .execute();
+    const names = new Map(Object.entries(cards).map(([name, id]) => [id, name]));
+    return Object.fromEntries(
+      rows.map(({ id, data, photos }) => [names.get(id), { title: data.title, photos: Number(photos) }]),
+    );
+  };
+  return { ctx, sut, auth: factory.auth({ user }), aliceId, cards, remaining };
+};
+
 beforeAll(async () => {
   defaultDatabase = await getKyselyDB();
 });
 
 describe(PersonService.name, () => {
+  describe('hiding someone whose memories are on show', () => {
+    it('should take them out of unsaved cards, and delete the cards that are only about them', async () => {
+      const { ctx, sut, auth, aliceId, cards, remaining } = await setupCards();
+      const before = await remaining();
+
+      await sut.update(auth, aliceId, { isHidden: true });
+
+      const { ofAlice: _, about: __, ...others } = before;
+      expect(await remaining()).toEqual({
+        ...others,
+        mixed: { title: 'A weekend in Porto', photos: 1 },
+        named: { title: '5 March 2019', photos: 1 },
+      });
+      const [{ deleted, changed }] = vi.mocked(ctx.getMock(ResourceRepository).send).mock.calls[0];
+      expect(new Set(deleted)).toEqual(new Set([cards.ofAlice, cards.about].map((id) => Resource.memory({ id }))));
+      expect(new Set(changed)).toEqual(new Set([cards.mixed, cards.named].map((id) => Resource.memory({ id }))));
+    });
+
+    it('should leave a record of each photo taken out, for the phone to sync', async () => {
+      const { ctx, sut, auth, aliceId, cards } = await setupCards();
+
+      await sut.update(auth, aliceId, { isHidden: true });
+
+      const removed = await ctx.database.selectFrom('memory_asset_audit').select('memoryId').execute();
+      expect(removed.map(({ memoryId }) => memoryId)).toEqual(expect.arrayContaining([cards.mixed, cards.named]));
+    });
+
+    it('should leave them alone when the person changes in another way', async () => {
+      const { sut, auth, aliceId, remaining } = await setupCards();
+      const before = await remaining();
+
+      await sut.update(auth, aliceId, { isFavorite: true });
+      await sut.update(auth, aliceId, { isHidden: false });
+
+      expect(await remaining()).toEqual(before);
+    });
+  });
+
   describe('reassignFaces', () => {
     it('should require access to the person the auth user is assigning to', async () => {
       const { ctx, sut } = setup();

@@ -5,7 +5,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 class DarkroomFile {
   final BaseAsset asset;
 
-  /// The app that wrote the phone's copy, as LocalAsset.software: empty for none, null when unknown.
+  /// The app that wrote the file, as RemoteAsset.software or LocalAsset.software: empty for none, null when unknown.
   final String? software;
 
   /// When the phone's copy was last written, which for a Lightroom export is when Lightroom saved it.

@@ -556,6 +556,11 @@ class AssetEditSync extends BaseSync {
   }
 }
 
+type MemoryQueryOptions = SyncQueryOptions & {
+  /** an app that doesn't know the type fails the whole batch, new photos included */
+  withCollections?: boolean;
+};
+
 class MemorySync extends BaseSync {
   @GenerateSql({ params: [dummyQueryOptions], stream: true })
   getDeletes(options: SyncQueryOptions) {
@@ -570,7 +575,7 @@ class MemorySync extends BaseSync {
   }
 
   @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getUpserts(options: SyncQueryOptions) {
+  getUpserts(options: MemoryQueryOptions) {
     return this.upsertQuery('memory', options)
       .select([
         'id',
@@ -588,6 +593,7 @@ class MemorySync extends BaseSync {
       ])
       .select('updateId')
       .where('ownerId', '=', options.userId)
+      .$if(!options.withCollections, (qb) => qb.where('type', '!=', sql.lit(MemoryType.Collection)))
       .stream();
   }
 }
@@ -621,11 +627,17 @@ class MemoryToAssetSync extends BaseSync {
   }
 
   @GenerateSql({ params: [dummyQueryOptions], stream: true })
-  getUpserts(options: SyncQueryOptions) {
+  getUpserts(options: MemoryQueryOptions) {
     return this.upsertQuery('memory_asset', options)
       .select(['memoriesId as memoryId', 'assetId as assetId'])
       .select('updateId')
-      .where('memoriesId', 'in', (eb) => eb.selectFrom('memory').select('id').where('ownerId', '=', options.userId))
+      .where('memoriesId', 'in', (eb) =>
+        eb
+          .selectFrom('memory')
+          .select('id')
+          .where('ownerId', '=', options.userId)
+          .$if(!options.withCollections, (qb) => qb.where('type', '!=', sql.lit(MemoryType.Collection))),
+      )
       .stream();
   }
 }

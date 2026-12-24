@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { shuffle } from 'lodash-es';
+import { once, shuffle } from 'lodash-es';
 import { DateTime } from 'luxon';
 import { Memory } from 'src/database.js';
 import { OnJob } from 'src/decorators.js';
@@ -13,11 +13,26 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
+import { findAccountHolder } from 'src/memories/account-holder.js';
+import { isMemoryModel } from 'src/memories/clip-model.js';
+import { daysBetween } from 'src/memories/days.js';
+import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
+import { historyEntry, pruneHistory } from 'src/memories/history.js';
+import { backHere } from 'src/memories/kinds/back-here.js';
+import { memoryKinds } from 'src/memories/kinds/index.js';
+import { buildAlbums, buildPhotos } from 'src/memories/library.js';
+import { MemoryLane, type MemoryContext, type MemoryKind } from 'src/memories/memory-kind.js';
+import { loadPaperworkCheck, type PaperworkCheck } from 'src/memories/paperwork.js';
+import { newPhotoPicker } from 'src/memories/photo-picker.js';
+import { findRenames } from 'src/memories/rename-memories.js';
+import { selectMemories } from 'src/memories/select-memories.js';
+import { tidyName } from 'src/memories/titles.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
+import type { CollectionData, JobOf } from 'src/types.js';
 import { addAssets, removeAssets } from 'src/utils/asset.util.js';
-import { findOrFail } from 'src/utils/misc.js';
+import { findOrFail, isSmartSearchEnabled } from 'src/utils/misc.js';
 
 const DAYS = 3;
 const DAYS_UNTIL_BIRTHDAY = 3;
@@ -42,16 +57,9 @@ export class MemoryService extends BaseService {
           continue;
         }
 
-        this.logger.log(`Creating memories for ${target.toISO()}`);
+        this.logger.log(`Creating birthday memories for ${target.toISO()}`);
         try {
-          await Promise.all(
-            users.map((owner) =>
-              Promise.all([
-                this.createOnThisDayMemories(owner.id, target),
-                this.createBirthdayMemories(owner.id, target),
-              ]),
-            ),
-          );
+          await Promise.all(users.map((owner) => this.createBirthdayMemories(owner.id, target)));
         } catch (error) {
           this.logger.error(`Failed to create memories for ${target.toISO()}: ${error}`);
         }
@@ -61,28 +69,175 @@ export class MemoryService extends BaseService {
           lastOnThisDayDate: target.toISO(),
         });
       }
+
+      const targets = Array.from({ length: DAYS * 2 + 1 }, (_, day) => start.plus({ days: day }));
+      await this.createCollections(
+        users.map(({ id }) => id),
+        targets,
+        memoryKinds,
+      );
     });
   }
 
-  private async createOnThisDayMemories(ownerId: string, target: DateTime) {
-    const showAt = target.startOf('day').toISO();
-    const hideAt = target.endOf('day').toISO();
-    const memories = await this.assetRepository.getByDayOfYear([ownerId], target);
-    await Promise.all(
-      memories.map(({ year, assets }) =>
-        this.memoryRepository.create(
-          {
-            ownerId,
-            type: MemoryType.OnThisDay,
-            data: { year },
-            memoryAt: target.set({ year }).toISO()!,
-            showAt,
-            hideAt,
-          },
-          new Set(assets.map(({ id }) => id)),
-        ),
-      ),
+  /** Runs soon after an upload; the nightly job makes the same card if this one is missed. */
+  @OnJob({ name: JobName.MemoryBackHere, queue: QueueName.BackgroundTask })
+  async onMemoryBackHere({ ownerId }: JobOf<JobName.MemoryBackHere>) {
+    await this.databaseRepository.withLock(DatabaseLock.MemoryCreation, () =>
+      this.createCollections([ownerId], [DateTime.utc().startOf('day')], [backHere]),
     );
+  }
+
+  /** Adds the cards due on each day; safe to repeat. The caller holds the `MemoryCreation` lock. */
+  private async createCollections(ownerIds: string[], targets: DateTime<true>[], kinds: MemoryKind[]) {
+    const { machineLearning } = await this.getConfig({ withCache: false });
+    const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
+    const loadPaperwork = once(() => this.loadPaperworkCheck(clipModel));
+    const picker = newPhotoPicker(async (assetIds) => {
+      const rows = await this.memoryRepository.getEmbeddings(assetIds);
+      return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
+    }, loadPaperwork);
+    const today = DateTime.utc().toISODate();
+    for (const ownerId of ownerIds) {
+      try {
+        const [owner, assets, faces, albums] = await Promise.all([
+          this.userRepository.get(ownerId, { withDeleted: false }),
+          this.memoryRepository.getLibraryAssets(ownerId),
+          this.memoryRepository.getLibraryPeople(ownerId),
+          this.memoryRepository.getLibraryAlbums(ownerId),
+        ]);
+        const photos = buildPhotos(assets, faces);
+        const context = {
+          ownerId,
+          library: {
+            photos,
+            albums: buildAlbums(albums, photos),
+            familiarPlaces: findFamiliarPlaces(photos),
+            accountHolderId: owner && findAccountHolder(owner.name, faces),
+          },
+          picker,
+          clipModel,
+          repositories: {
+            memory: this.memoryRepository,
+            machineLearning: this.machineLearningRepository,
+          },
+        };
+        for (const target of targets) {
+          const daysAway = daysBetween(DateTime.now().toISODate(), target.toISODate());
+          // a random pick suits any day, so one made for a day that has gone would only be used up
+          const due = kinds.filter(
+            ({ lane, daysAhead = Infinity, todayOnly }) =>
+              daysAway <= daysAhead &&
+              (daysAway >= 0 || lane !== MemoryLane.RandomPick) &&
+              (!todayOnly || target.toISODate() === today),
+          );
+          await this.createCollectionsFor({ ...context, target }, due);
+        }
+      } catch (error) {
+        this.logger.error(`Failed to create memory cards for user ${ownerId}: ${error}`);
+      }
+    }
+  }
+
+  private async loadPaperworkCheck(modelName?: string): Promise<PaperworkCheck> {
+    if (!modelName || !isMemoryModel(modelName)) {
+      return () => false;
+    }
+    return loadPaperworkCheck((text) => this.machineLearningRepository.encodeText(text, { modelName }), {
+      onFailure: (error) => this.logger.warn(`Paperwork may show in memory cards, as its check failed: ${error}`),
+    });
+  }
+
+  private async createCollectionsFor(context: MemoryContext, kinds: MemoryKind[]) {
+    const { ownerId, target } = context;
+    const day = target.toISODate();
+    const histories = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesHistory)) ?? {};
+    const history = pruneHistory(histories[ownerId] ?? {}, target);
+    const onError = (kind: MemoryKind, error: unknown) =>
+      this.logger.error(`Failed to create ${kind.name} memories for ${day}: ${error}`);
+    for (const { memoryId, title } of await findRenames({ context, kinds, history, onError })) {
+      await this.renameMemory(memoryId, title);
+    }
+
+    // a card may start the day before its target
+    const active = await this.memoryRepository.getActive(ownerId, target.minus({ days: 1 }).toJSDate());
+    const nextDraws = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesNextDraw)) ?? {};
+    const { selected, nextDrawOn } = await selectMemories({
+      context,
+      kinds,
+      history,
+      active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => ({
+        id,
+        assetIds,
+        isSaved,
+        rank: (data as Partial<CollectionData>).rank,
+        from: showAt.toISOString().slice(0, 10),
+        to: hideAt.toISOString().slice(0, 10),
+      })),
+      nextDrawOn: nextDraws[ownerId],
+      onError,
+    });
+
+    for (const { kind, candidate, picked, rank, replaces } of selected) {
+      const { key, title, subtitle, personId, memoryAt, showDays, showFrom = target } = candidate;
+      const memoryId = crypto.randomUUID();
+      history[key] = { ...historyEntry(kind, candidate, day, picked.assetIds), memoryId };
+      await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
+      await this.memoryRepository.create(
+        {
+          id: memoryId,
+          ownerId,
+          type: MemoryType.Collection,
+          data: {
+            kind: kind.name,
+            title,
+            subtitle,
+            personId,
+            rank,
+            coverAssetId: picked.coverAssetId,
+            year: memoryAt.getUTCFullYear(),
+          } satisfies CollectionData,
+          memoryAt,
+          showAt: showFrom.toISO(),
+          hideAt: showFrom
+            .plus({ days: showDays - 1 })
+            .endOf('day')
+            .toISO(),
+        },
+        new Set(picked.assetIds),
+      );
+      await this.deleteReplaced(ownerId, replaces);
+    }
+
+    if (nextDrawOn !== nextDraws[ownerId]) {
+      await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesNextDraw, {
+        ...nextDraws,
+        [ownerId]: nextDrawOn,
+      });
+    }
+  }
+
+  private async deleteReplaced(ownerId: string, ids: string[]) {
+    if (ids.length === 0) {
+      return;
+    }
+    const deleted = await this.memoryRepository.deleteUnsaved(ids);
+    if (deleted.length > 0) {
+      this.resourceRepository.send({ userIds: [ownerId], deleted: deleted.map(({ id }) => Resource.memory({ id })) });
+    }
+  }
+
+  private async renameMemory(id: string, title: string) {
+    const memory = await this.memoryRepository.get(id);
+    const data = memory?.data as CollectionData | undefined;
+    if (!data || data.title === title) {
+      return;
+    }
+    // a card with no subtitle has the date for its title
+    const subtitle = data.subtitle ?? data.title;
+    const { ownerId } = await this.memoryRepository.update(id, {
+      data: { ...data, title, subtitle, personId: undefined } satisfies CollectionData,
+    });
+    this.sendMemoryChange(ownerId, id);
   }
 
   private async createBirthdayMemories(ownerId: string, target: DateTime) {
@@ -95,7 +250,7 @@ export class MemoryService extends BaseService {
     const hideAt = target.endOf('day').toISO();
 
     await Promise.all(
-      people.map(async ({ personGroupId, name: personName, birthDate }) => {
+      people.map(async ({ personGroupId, name, birthDate }) => {
         const assets = await this.getBirthdayAssets(ownerId, personGroupId, birthDate, target);
         if (assets.length === 0) {
           return;
@@ -105,7 +260,7 @@ export class MemoryService extends BaseService {
           {
             ownerId,
             type: MemoryType.Birthday,
-            data: { personId: personGroupId, personName, year: birthDate.year },
+            data: { personId: personGroupId, personName: tidyName(name), year: birthDate.year },
             memoryAt: target.startOf('day').toISO()!,
             showAt,
             hideAt,
@@ -202,7 +357,7 @@ export class MemoryService extends BaseService {
       memoryAt: dto.memoryAt,
       seenAt: dto.seenAt,
     });
-    this.sendMemoryChange(auth, id);
+    this.sendMemoryChange(auth.user.id, id);
 
     return mapMemory(memory, auth);
   }
@@ -226,7 +381,7 @@ export class MemoryService extends BaseService {
     const hasSuccess = results.some(({ success }) => success);
     if (hasSuccess) {
       await this.memoryRepository.update(id, { updatedAt: new Date() });
-      this.sendMemoryChange(auth, id);
+      this.sendMemoryChange(auth.user.id, id);
     }
 
     return results;
@@ -245,14 +400,14 @@ export class MemoryService extends BaseService {
     const hasSuccess = results.some(({ success }) => success);
     if (hasSuccess) {
       await this.memoryRepository.update(id, { id, updatedAt: new Date() });
-      this.sendMemoryChange(auth, id);
+      this.sendMemoryChange(auth.user.id, id);
     }
 
     return results;
   }
 
-  private sendMemoryChange(auth: AuthDto, id: string) {
-    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.memory({ id })] });
+  private sendMemoryChange(ownerId: string, id: string) {
+    this.resourceRepository.send({ userIds: [ownerId], changed: [Resource.memory({ id })] });
   }
 
   private findOrFail(id: string) {
