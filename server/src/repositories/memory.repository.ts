@@ -10,13 +10,14 @@ import {
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { DateTime } from 'luxon';
 import { InjectKysely } from 'nestjs-kysely';
-import { Chunked, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
+import { Chunked, ChunkedArray, ChunkedSet, DummyValue, GenerateSql } from 'src/decorators.js';
 import { MemorySearchDto } from 'src/dtos/memory.dto.js';
 import { AssetFileType, AssetOrderWithRandom, AssetVisibility } from 'src/enum.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryTable } from 'src/schema/tables/memory.table.js';
 import type { IBulkAsset } from 'src/types.js';
+import { anyUuid } from 'src/utils/database.js';
 import { asLocalTime } from 'src/utils/date.js';
 
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
@@ -121,6 +122,102 @@ export class MemoryRepository implements IBulkAsset {
       .$if(dto.id !== undefined, (qb) => qb.where('id', '=', dto.id!))
       .$if(dto.size !== undefined, (qb) => qb.limit(dto.size!))
       .$if(dto.page !== undefined && dto.size !== undefined, (qb) => qb.offset((dto.page! - 1) * dto.size!))
+      .execute();
+  }
+
+  /** Every timeline asset that could go on a card, with what is needed to judge it. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getLibraryAssets(ownerId: string) {
+    return this.db
+      .selectFrom('asset')
+      .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
+      .leftJoin('stack', 'stack.id', 'asset.stackId')
+      .select([
+        'asset.id',
+        'asset.type',
+        'asset.localDateTime',
+        'asset.createdAt',
+        'asset.originalFileName',
+        'asset.isFavorite',
+        'asset.duplicateId',
+        'asset.stackId',
+        'stack.primaryAssetId',
+        'asset_exif.make',
+        'asset_exif.model',
+        'asset_exif.rating',
+        'asset_exif.latitude',
+        'asset_exif.longitude',
+        'asset_exif.city',
+        'asset_exif.state',
+        'asset_exif.country',
+      ])
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where('asset.deletedAt', 'is', null)
+      .where((eb) =>
+        eb.exists((qb) =>
+          qb
+            .selectFrom('asset_file')
+            .whereRef('asset_file.assetId', '=', 'asset.id')
+            .where('asset_file.type', '=', AssetFileType.Preview),
+        ),
+      )
+      .orderBy('asset.localDateTime')
+      .orderBy('asset.id')
+      .execute();
+  }
+
+  /** Named or hidden people in the owner's photos, and how much of the picture each face fills. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getLibraryPeople(ownerId: string) {
+    return this.db
+      .selectFrom('asset_face')
+      .innerJoin('asset', 'asset.id', 'asset_face.assetId')
+      .innerJoin('person', (join) =>
+        join
+          .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
+          .onRef('person.ownerId', '=', 'asset.ownerId'),
+      )
+      .select(['asset_face.assetId', 'person.personGroupId', 'person.name', 'person.isHidden'])
+      .select(
+        sql<number>`coalesce(
+          ("boundingBoxX2" - "boundingBoxX1")::float8 * ("boundingBoxY2" - "boundingBoxY1")
+            / nullif("imageWidth"::float8 * "imageHeight", 0),
+          0
+        )`.as('faceArea'),
+      )
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset.visibility', '=', AssetVisibility.Timeline)
+      .where('asset.deletedAt', 'is', null)
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.isVisible', 'is', true)
+      .where((eb) => eb.or([eb('person.name', '!=', ''), eb('person.isHidden', '=', true)]))
+      .execute();
+  }
+
+  /** The assets of each memory on show on a day, given as midnight UTC. */
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.DATE] })
+  getActive(ownerId: string, day: Date) {
+    return this.db
+      .selectFrom('memory')
+      .innerJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
+      .select('memory.id')
+      .select((eb) => eb.fn.agg<string[]>('array_agg', ['memory_asset.assetId']).as('assetIds'))
+      .where('memory.ownerId', '=', ownerId)
+      .where('memory.deletedAt', 'is', null)
+      .where('memory.showAt', '<=', day)
+      .where('memory.hideAt', '>=', day)
+      .groupBy('memory.id')
+      .execute();
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID]] })
+  @ChunkedArray()
+  getEmbeddings(assetIds: string[]) {
+    return this.db
+      .selectFrom('smart_search')
+      .select(['assetId', 'embedding'])
+      .where('assetId', '=', anyUuid(assetIds))
       .execute();
   }
 

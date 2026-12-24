@@ -100,6 +100,12 @@ describe('utils', () => {
       expect(birthday({ year: 2026 }, '2027-01-04T00:00:00.000Z')).toBe("Alex's birthday");
     });
 
+    it('should use the title the server wrote for a collection', () => {
+      const memory = { type: MemoryType.Collection, data: { kind: 'trip', title: 'Six days in Porto' } };
+
+      expect(get(memoryLaneTitle)(memory as MemoryResponseDto)).toBe('Six days in Porto');
+    });
+
     it('should fall back when the person has no name', () => {
       expect(birthday({ personName: undefined })).toBe('Unknown');
     });

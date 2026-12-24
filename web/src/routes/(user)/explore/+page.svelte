@@ -14,6 +14,7 @@
   import { getExploreDataQuery } from '#lib/queries/search.query.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetMediaUrl, getPeopleThumbnailUrl, memoryLaneTitle } from '#lib/utils.ts';
+  import { getMemoryCover } from '#lib/utils/memory-utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import { AssetMediaSize } from '@immich/sdk';
@@ -47,9 +48,10 @@
     data.memories.map((memory) => ({
       id: memory.id,
       title: $memoryLaneTitle(memory),
+      subtitle: memory.data.subtitle,
       href: Route.viewMemory({ id: memory.id, assetId: memory.assets[0].id }),
-      alt: $t('memory_lane_title', { values: { title: $getAltText(toTimelineAsset(memory.assets[0])) } }),
-      src: getAssetMediaUrl({ id: memory.assets[0].id }),
+      alt: $t('memory_lane_title', { values: { title: $getAltText(toTimelineAsset(getMemoryCover(memory))) } }),
+      src: getAssetMediaUrl({ id: getMemoryCover(memory).id }),
       type: memory.type,
     })),
   );

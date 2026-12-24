@@ -2030,12 +2030,22 @@ export type MapReverseGeocodeResponseDto = {
     state: string | null;
 };
 export type MemoryDataDto = {
+    /** Asset to show on the card (collection memories) */
+    coverAssetId?: string;
+    /** What the card is about (collection memories) */
+    kind?: string;
     /** Person ID (birthday memories) */
     personId?: string;
     /** Name of the person when the memory was created (birthday memories) */
     personName?: string;
-    /** Year of the memory */
-    year: number;
+    /** Position in the memory lane, lowest first (collection memories) */
+    rank?: number;
+    /** Second line under the title (collection memories) */
+    subtitle?: string;
+    /** Title, written by the server (collection memories) */
+    title?: string;
+    /** Year of the memory (on this day and birthday memories) */
+    year?: number;
 };
 export type MemoryResponseDto = {
     assets: AssetResponseDto[];
@@ -9046,7 +9056,8 @@ export enum MemorySearchOrder {
 }
 export enum MemoryType {
     OnThisDay = "on_this_day",
-    Birthday = "birthday"
+    Birthday = "birthday",
+    Collection = "collection"
 }
 export enum PartnerDirection {
     SharedBy = "shared-by",

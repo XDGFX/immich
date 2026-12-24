@@ -9,7 +9,7 @@
     class?: string;
   };
 
-  type MemoryCardItem = CarouselImageItem & { isSaved?: boolean; type?: MemoryType };
+  type MemoryCardItem = CarouselImageItem & { isSaved?: boolean; type?: MemoryType; subtitle?: string };
 
   const { item, class: className = '' }: Props = $props();
 
@@ -66,7 +66,12 @@
       </span>
       <span class="min-w-0 wrap-break-word">{item.title}</span>
     {:else}
-      {item.title}
+      <span class="min-w-0 wrap-break-word">
+        {item.title}
+        {#if item.subtitle}
+          <span class="block text-sm text-white/80 max-md:text-xs">{item.subtitle}</span>
+        {/if}
+      </span>
     {/if}
   </p>
 </a>

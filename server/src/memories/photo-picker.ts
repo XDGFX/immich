@@ -1,0 +1,205 @@
+import { groupBy, sortBy } from 'lodash-es';
+import type { MemoryPhoto } from 'src/memories/memory-kind.js';
+
+const DEFAULT_LIMIT = 20;
+const MOMENT_MS = 15 * 60 * 1000;
+const BURST_MS = 10 * 1000;
+/** without an embedding to compare, photos this close together count as the same */
+const UNSEEN_DUPLICATE_MS = 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** cosine distances, chosen by eye on ViT-B-32__openai; a change of model needs new ones */
+const SAME_VIEW_DISTANCE = 0.12;
+const SAME_PICTURE_DISTANCE = 0.05;
+const PHOTOS_PER_VIDEO = 4;
+/** photos compared by embedding, for each place on the card */
+const SHORTLIST_FACTOR = 4;
+
+export type PickOptions = {
+  limit?: number;
+  /** picks are shared out evenly between groups; a group is a quarter-hour moment unless given */
+  groupBy?: (photo: MemoryPhoto) => string;
+  /** extra weight for a photo; being a favourite is worth 3 */
+  prefer?: (photo: MemoryPhoto) => number;
+};
+
+export type PickedPhotos = {
+  /** oldest first */
+  assetIds: string[];
+  coverAssetId: string;
+  photos: MemoryPhoto[];
+};
+
+export type PhotoPicker = {
+  /** undefined when there is no photo fit for a cover */
+  pick(photos: MemoryPhoto[], options?: PickOptions): Promise<PickedPhotos | undefined>;
+  /** one photo for each distinct moment, near-duplicates removed */
+  moments(photos: MemoryPhoto[]): Promise<MemoryPhoto[]>;
+};
+
+type Embeddings = Map<string, number[]>;
+
+export const newPhotoPicker = (loadEmbeddings: (assetIds: string[]) => Promise<Embeddings>): PhotoPicker => ({
+  async pick(photos, options = {}) {
+    const limit = options.limit ?? DEFAULT_LIMIT;
+    const ordered = sortBy(photos, ({ takenAt }) => takenAt.getTime());
+    const shortlist = choose(ordered, { ...options, limit: limit * SHORTLIST_FACTOR }, new Map());
+    const embeddings = await loadEmbeddings(shortlist.map(({ id }) => id));
+    const picked = trimVideos(choose(shortlist, { ...options, limit }, embeddings), options);
+
+    const cover = best(
+      picked.filter(({ isVideo }) => !isVideo),
+      options,
+    );
+    if (!cover) {
+      return;
+    }
+
+    return { assetIds: picked.map(({ id }) => id), coverAssetId: cover.id, photos: picked };
+  },
+
+  async moments(photos) {
+    const ordered = sortBy(photos, ({ takenAt }) => takenAt.getTime());
+    const moments = momentsOf(ordered);
+    const shots = Object.values(groupBy(ordered, ({ id }) => moments.get(id))).map((group) => best(group, {})!);
+    const embeddings = shots.length > 1 ? await loadEmbeddings(shots.map(({ id }) => id)) : new Map();
+
+    const distinct: MemoryPhoto[] = [];
+    for (const shot of shots) {
+      if (distinct.every((other) => !isNearDuplicate(shot, other, embeddings))) {
+        distinct.push(shot);
+      }
+    }
+    return distinct;
+  },
+});
+
+const quality = (photo: MemoryPhoto, { prefer }: PickOptions) =>
+  (photo.isFavorite ? 3 : 0) +
+  Math.max(0, (photo.rating ?? 0) - 3) +
+  (photo.people.length > 0 ? 0.5 : 0) -
+  (photo.isVideo ? 0.25 : 0) +
+  (prefer?.(photo) ?? 0);
+
+const best = (photos: MemoryPhoto[], options: PickOptions) => {
+  let winner: MemoryPhoto | undefined;
+  for (const photo of photos) {
+    if (!winner || quality(photo, options) > quality(winner, options)) {
+      winner = photo;
+    }
+  }
+  return winner;
+};
+
+/** Labels photos, oldest first, with the quarter-hour they start or fall in. */
+const momentsOf = (ordered: MemoryPhoto[]) => {
+  const moments = new Map<string, string>();
+  let start = -Infinity;
+  for (const { id, takenAt } of ordered) {
+    if (takenAt.getTime() - start >= MOMENT_MS) {
+      start = takenAt.getTime();
+    }
+    moments.set(id, String(start));
+  }
+  return moments;
+};
+
+const cosineDistance = (a: number[], b: number[]) => {
+  let dot = 0;
+  let lengthA = 0;
+  let lengthB = 0;
+  for (const [index, value] of a.entries()) {
+    dot += value * b[index];
+    lengthA += value * value;
+    lengthB += b[index] * b[index];
+  }
+  return 1 - dot / Math.sqrt(lengthA * lengthB);
+};
+
+const isNearDuplicate = (a: MemoryPhoto, b: MemoryPhoto, embeddings: Embeddings) => {
+  if (a.duplicateId && a.duplicateId === b.duplicateId) {
+    return true;
+  }
+
+  const apart = Math.abs(a.takenAt.getTime() - b.takenAt.getTime());
+  if (apart <= BURST_MS) {
+    return true;
+  }
+
+  const [viewA, viewB] = [embeddings.get(a.id), embeddings.get(b.id)];
+  if (!viewA || !viewB) {
+    return apart <= UNSEEN_DUPLICATE_MS;
+  }
+
+  return cosineDistance(viewA, viewB) < (apart <= HOUR_MS ? SAME_VIEW_DISTANCE : SAME_PICTURE_DISTANCE);
+};
+
+/** Splits the groups into `count` even runs and takes the best photo of each. */
+const spread = (photos: MemoryPhoto[], count: number, options: PickOptions) =>
+  Array.from({ length: count }, (_, index) =>
+    best(
+      photos.slice(Math.floor((index * photos.length) / count), Math.floor(((index + 1) * photos.length) / count)),
+      options,
+    )!,
+  );
+
+const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }, embeddings: Embeddings) => {
+  const { limit } = options;
+  const moments = options.groupBy ? undefined : momentsOf(ordered);
+  const groupOf = (photo: MemoryPhoto) => (options.groupBy ? options.groupBy(photo) : moments!.get(photo.id)!);
+  const maxVideos = Math.floor(limit / (PHOTOS_PER_VIDEO + 1));
+
+  const chosen: MemoryPhoto[] = [];
+  const chosenPerGroup = new Map<string, number>();
+  let videos = 0;
+
+  const favourites = ordered.filter(({ isFavorite }) => isFavorite);
+  const others = ordered.filter(({ isFavorite }) => !isFavorite);
+  for (const tier of [favourites, others]) {
+    let remaining = tier;
+    while (chosen.length < limit) {
+      remaining = remaining.filter(
+        (photo) =>
+          !(photo.isVideo && videos >= maxVideos) &&
+          chosen.every((other) => other.id !== photo.id && !isNearDuplicate(photo, other, embeddings)),
+      );
+      if (remaining.length === 0) {
+        break;
+      }
+
+      const groups = new Map(Object.entries(groupBy(remaining, groupOf)));
+      const fewest = Math.min(...groups.keys().map((group) => chosenPerGroup.get(group) ?? 0));
+      const next = [...groups]
+        .filter(([group]) => (chosenPerGroup.get(group) ?? 0) === fewest)
+        .map(([, group]) => best(group, options)!);
+      const slots = limit - chosen.length;
+      const round = next.length > slots ? spread(sortByTime(next), slots, options) : next;
+
+      for (const photo of round) {
+        if (photo.isVideo && videos >= maxVideos) {
+          continue;
+        }
+        if (chosen.some((other) => isNearDuplicate(photo, other, embeddings))) {
+          continue;
+        }
+        chosen.push(photo);
+        videos += photo.isVideo ? 1 : 0;
+        chosenPerGroup.set(groupOf(photo), (chosenPerGroup.get(groupOf(photo)) ?? 0) + 1);
+      }
+    }
+  }
+
+  return sortByTime(chosen);
+};
+
+const sortByTime = (photos: MemoryPhoto[]) => sortBy(photos, ({ takenAt }) => takenAt.getTime());
+
+const trimVideos = (picked: MemoryPhoto[], options: PickOptions) => {
+  const videos = picked.filter(({ isVideo }) => isVideo);
+  const allowed = Math.floor((picked.length - videos.length) / PHOTOS_PER_VIDEO);
+  const kept = new Set(
+    sortBy(videos, (video) => -quality(video, options))
+      .slice(0, allowed)
+      .map(({ id }) => id),
+  );
+  return picked.filter(({ id, isVideo }) => !isVideo || kept.has(id));
+};

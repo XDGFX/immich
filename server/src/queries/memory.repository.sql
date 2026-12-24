@@ -203,6 +203,95 @@ order by
   "showAt" desc nulls last,
   "memoryAt" desc
 
+-- MemoryRepository.getLibraryAssets
+select
+  "asset"."id",
+  "asset"."type",
+  "asset"."localDateTime",
+  "asset"."createdAt",
+  "asset"."originalFileName",
+  "asset"."isFavorite",
+  "asset"."duplicateId",
+  "asset"."stackId",
+  "stack"."primaryAssetId",
+  "asset_exif"."make",
+  "asset_exif"."model",
+  "asset_exif"."rating",
+  "asset_exif"."latitude",
+  "asset_exif"."longitude",
+  "asset_exif"."city",
+  "asset_exif"."state",
+  "asset_exif"."country"
+from
+  "asset"
+  left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
+  left join "stack" on "stack"."id" = "asset"."stackId"
+where
+  "asset"."ownerId" = $1
+  and "asset"."visibility" = $2
+  and "asset"."deletedAt" is null
+  and exists (
+    select
+    from
+      "asset_file"
+    where
+      "asset_file"."assetId" = "asset"."id"
+      and "asset_file"."type" = $3
+  )
+order by
+  "asset"."localDateTime",
+  "asset"."id"
+
+-- MemoryRepository.getLibraryPeople
+select
+  "asset_face"."assetId",
+  "person"."personGroupId",
+  "person"."name",
+  "person"."isHidden",
+  coalesce(
+    ("boundingBoxX2" - "boundingBoxX1")::float8 * ("boundingBoxY2" - "boundingBoxY1") / nullif("imageWidth"::float8 * "imageHeight", 0),
+    0
+  ) as "faceArea"
+from
+  "asset_face"
+  inner join "asset" on "asset"."id" = "asset_face"."assetId"
+  inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+  and "person"."ownerId" = "asset"."ownerId"
+where
+  "asset"."ownerId" = $1
+  and "asset"."visibility" = $2
+  and "asset"."deletedAt" is null
+  and "asset_face"."deletedAt" is null
+  and "asset_face"."isVisible" is true
+  and (
+    "person"."name" != $3
+    or "person"."isHidden" = $4
+  )
+
+-- MemoryRepository.getActive
+select
+  "memory"."id",
+  array_agg("memory_asset"."assetId") as "assetIds"
+from
+  "memory"
+  inner join "memory_asset" on "memory_asset"."memoriesId" = "memory"."id"
+where
+  "memory"."ownerId" = $1
+  and "memory"."deletedAt" is null
+  and "memory"."showAt" <= $2
+  and "memory"."hideAt" >= $3
+group by
+  "memory"."id"
+
+-- MemoryRepository.getEmbeddings
+select
+  "assetId",
+  "embedding"
+from
+  "smart_search"
+where
+  "assetId" = any ($1::uuid[])
+
 -- MemoryRepository.getPersonBirthdayYears
 select distinct
   date_part(

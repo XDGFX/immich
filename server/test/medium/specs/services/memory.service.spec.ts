@@ -1,7 +1,7 @@
 import { Kysely } from 'kysely';
 import { DateTime } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
-import { AssetFileType, MemoryType } from 'src/enum.js';
+import { AssetFileType, AssetOrderWithRandom, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AssetRepository } from 'src/repositories/asset.repository.js';
 import { DatabaseRepository } from 'src/repositories/database.repository.js';
@@ -10,10 +10,14 @@ import { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { PartnerRepository } from 'src/repositories/partner.repository.js';
 import { PersonRepository } from 'src/repositories/person.repository.js';
 import { ResourceRepository } from 'src/repositories/resource.repository.js';
+import { SearchRepository } from 'src/repositories/search.repository.js';
+import { StackRepository } from 'src/repositories/stack.repository.js';
 import { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 import { UserRepository } from 'src/repositories/user.repository.js';
 import { DB } from 'src/schema/index.js';
 import { MemoryService } from 'src/services/memory.service.js';
+import { memoryDay } from 'test/factories/memory-context.factory.js';
+import { places } from 'test/factories/memory-photo.factory.js';
 import { newMediumService } from 'test/medium.factory.js';
 import { factory } from 'test/small.factory.js';
 import { getKyselyDB } from 'test/utils.js';
@@ -22,7 +26,7 @@ let defaultDatabase: Kysely<DB>;
 
 // eslint-disable-next-line unicorn/no-unnecessary-parameters
 const setup = (db?: Kysely<DB>) => {
-  return newMediumService(MemoryService, {
+  const context = newMediumService(MemoryService, {
     database: db || defaultDatabase,
     real: [
       AccessRepository,
@@ -34,10 +38,51 @@ const setup = (db?: Kysely<DB>) => {
       UserRepository,
       PartnerRepository,
       PersonRepository,
+      SearchRepository,
+      StackRepository,
     ],
-    mock: [ResourceRepository, LoggingRepository],
+    mock: [LoggingRepository, ResourceRepository],
   });
+  return context;
 };
+
+const newCameraAsset = async (
+  ctx: ReturnType<typeof setup>['ctx'],
+  asset: Parameters<typeof ctx.newAsset>[0],
+  exif: Partial<Parameters<typeof ctx.newExif>[0]> = {},
+) => {
+  const { asset: created } = await ctx.newAsset(asset);
+  await Promise.all([
+    ctx.newExif({ assetId: created.id, make: 'Canon', ...exif }),
+    ctx
+      .get(AssetRepository)
+      .upsertFiles([{ assetId: created.id, type: AssetFileType.Preview, path: '/path/to/preview.jpg' }]),
+  ]);
+  return created;
+};
+
+const unitVector = (index: number) => JSON.stringify(Array.from({ length: 512 }, (_, i) => (i === index ? 1 : 0)));
+
+/** Hourly photos from 09:00 for a number of days, `perDay` each. */
+const newCameraAssets = async (
+  ctx: ReturnType<typeof setup>['ctx'],
+  { ownerId, from, days, perDay }: { ownerId: string; from: string; days: number; perDay: number },
+  exif: Partial<Parameters<typeof ctx.newExif>[0]> = {},
+) => {
+  const assets = [];
+  for (let day = 0; day < days; day++) {
+    for (let index = 0; index < perDay; index++) {
+      const localDateTime = memoryDay(from)
+        .plus({ days: day, hours: 9 + index })
+        .toISO();
+      assets.push(await newCameraAsset(ctx, { ownerId, localDateTime, fileCreatedAt: localDateTime }, exif));
+    }
+  }
+  return assets;
+};
+
+const collections = (ctx: ReturnType<typeof setup>['ctx'], ownerId: string) =>
+  ctx.get(MemoryRepository).search(ownerId, { type: MemoryType.Collection, order: AssetOrderWithRandom.Asc });
 
 const create = async (ctx: ReturnType<typeof setup>['ctx']) => {
   const { user } = await ctx.newUser();
@@ -344,127 +389,141 @@ describe(MemoryService.name, () => {
       await expect(sut.onMemoriesCreate()).resolves.not.toThrow();
     });
 
-    it('should create a memory from an asset', async () => {
+    it('should create a card for a past year, showing on that day only', async () => {
       const { sut, ctx } = setup();
-      const assetRepo = ctx.get(AssetRepository);
-      const memoryRepo = ctx.get(MemoryRepository);
-      const now = DateTime.fromObject({ year: 2025, month: 2, day: 25 }, { zone: 'utc' }) as DateTime<true>;
       const { user } = await ctx.newUser();
-      const { asset } = await ctx.newAsset({ ownerId: user.id, localDateTime: now.minus({ years: 1 }).toISO() });
-      await Promise.all([
-        ctx.newExif({ assetId: asset.id, make: 'Canon' }),
-        ctx.newJobStatus({ assetId: asset.id }),
-        assetRepo.upsertFiles([
-          { assetId: asset.id, type: AssetFileType.Preview, path: '/path/to/preview.jpg' },
-          { assetId: asset.id, type: AssetFileType.Thumbnail, path: '/path/to/thumbnail.jpg' },
-        ]),
-      ]);
+      const assets = await newCameraAssets(
+        ctx,
+        { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4 },
+        places.oslo,
+      );
 
-      vi.setSystemTime(now.toJSDate());
+      vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
       await sut.onMemoriesCreate();
 
-      const memories = await memoryRepo.search(user.id, {});
-      expect(memories.length).toBe(1);
-      expect(memories[0]).toEqual(
+      const [card, ...others] = await collections(ctx, user.id);
+      expect(others).toEqual([]);
+      expect(card).toEqual(
         expect.objectContaining({
-          id: expect.any(String),
-          createdAt: expect.any(Date),
-          memoryAt: expect.any(Date),
-          updatedAt: expect.any(Date),
-          deletedAt: null,
-          ownerId: user.id,
-          assets: expect.arrayContaining([expect.objectContaining({ id: asset.id })]),
-          isSaved: false,
-          showAt: now.startOf('day').toJSDate(),
-          hideAt: now.endOf('day').toJSDate(),
-          seenAt: null,
-          type: 'on_this_day',
-          data: { year: 2024 },
+          type: MemoryType.Collection,
+          data: {
+            kind: 'on_this_day',
+            title: 'A day in Oslo',
+            subtitle: '25 February 2019',
+            rank: expect.any(Number),
+            coverAssetId: expect.toBeOneOf(assets.map(({ id }) => id)),
+          },
+          memoryAt: memoryDay('2019-02-25').toJSDate(),
+          showAt: memoryDay('2025-02-25').toJSDate(),
+          hideAt: memoryDay('2025-02-25').endOf('day').toJSDate(),
         }),
       );
+      expect(card.assets.map(({ id }) => id)).toEqual(assets.map(({ id }) => id));
     });
 
-    it('should create a memory from an asset - in advance', async () => {
+    it('should go by the day where a photo was taken, not the UTC day', async () => {
       const { sut, ctx } = setup();
-      const assetRepo = ctx.get(AssetRepository);
-      const memoryRepo = ctx.get(MemoryRepository);
-      const now = DateTime.fromObject({ year: 2035, month: 2, day: 26 }, { zone: 'utc' }) as DateTime<true>;
       const { user } = await ctx.newUser();
-      const { asset } = await ctx.newAsset({ ownerId: user.id, localDateTime: now.minus({ years: 1 }).toISO() });
-      await Promise.all([
-        ctx.newExif({ assetId: asset.id, make: 'Canon' }),
-        ctx.newJobStatus({ assetId: asset.id }),
-        assetRepo.upsertFiles([
-          { assetId: asset.id, type: AssetFileType.Preview, path: '/path/to/preview.jpg' },
-          { assetId: asset.id, type: AssetFileType.Thumbnail, path: '/path/to/thumbnail.jpg' },
-        ]),
-      ]);
+      await newCameraAsset(ctx, {
+        ownerId: user.id,
+        isFavorite: true,
+        localDateTime: '2019-02-25T08:00:00.000Z',
+        fileCreatedAt: '2019-02-24T21:00:00.000Z',
+      });
 
-      vi.setSystemTime(now.toJSDate());
+      vi.setSystemTime(memoryDay('2025-02-22').toJSDate());
       await sut.onMemoriesCreate();
 
-      const memories = await memoryRepo.search(user.id, {});
-      expect(memories.length).toBe(1);
-      expect(memories[0]).toEqual(
-        expect.objectContaining({
-          id: expect.any(String),
-          createdAt: expect.any(Date),
-          memoryAt: expect.any(Date),
-          updatedAt: expect.any(Date),
-          deletedAt: null,
-          ownerId: user.id,
-          assets: expect.arrayContaining([expect.objectContaining({ id: asset.id })]),
-          isSaved: false,
-          showAt: now.startOf('day').toJSDate(),
-          hideAt: now.endOf('day').toJSDate(),
-          seenAt: null,
-          type: 'on_this_day',
-          data: { year: 2034 },
-        }),
-      );
+      expect(await collections(ctx, user.id)).toEqual([
+        expect.objectContaining({ showAt: memoryDay('2025-02-25').toJSDate() }),
+      ]);
     });
 
-    it('should not generate a memory twice for the same day', async () => {
+    it('should show one photo for a stack', async () => {
       const { sut, ctx } = setup();
-      const assetRepo = ctx.get(AssetRepository);
-      const memoryRepo = ctx.get(MemoryRepository);
-      const now = DateTime.fromObject({ year: 2025, month: 2, day: 20 }, { zone: 'utc' }) as DateTime<true>;
       const { user } = await ctx.newUser();
-      for (const dto of [
-        {
-          ownerId: user.id,
-          localDateTime: now.minus({ year: 1 }).plus({ days: 3 }).toISO(),
-        },
-        {
-          ownerId: user.id,
-          localDateTime: now.minus({ year: 1 }).plus({ days: 4 }).toISO(),
-        },
-        {
-          ownerId: user.id,
-          localDateTime: now.minus({ year: 1 }).plus({ days: 5 }).toISO(),
-        },
-      ]) {
-        const { asset } = await ctx.newAsset(dto);
-        await Promise.all([
-          ctx.newExif({ assetId: asset.id, make: 'Canon' }),
-          ctx.newJobStatus({ assetId: asset.id }),
-          assetRepo.upsertFiles([
-            { assetId: asset.id, type: AssetFileType.Preview, path: '/path/to/preview.jpg' },
-            { assetId: asset.id, type: AssetFileType.Thumbnail, path: '/path/to/thumbnail.jpg' },
-          ]),
-        ]);
+      const at = (hour: number) => ({
+        ownerId: user.id,
+        localDateTime: memoryDay('2019-02-25').set({ hour }).toISO()!,
+      });
+      const shown = await newCameraAsset(ctx, at(9));
+      const raw = await newCameraAsset(ctx, { ...at(12), isFavorite: true });
+      await ctx.newStack({ ownerId: user.id }, [shown.id, raw.id]);
+
+      vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
+      await sut.onMemoriesCreate();
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ assets }) => assets.map(({ id }) => id))).toEqual([[shown.id]]);
+    });
+
+    it('should show a trip once, in place of a card for each of its days', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      for (let week = 0; week < 20; week++) {
+        const localDateTime = memoryDay('2019-03-01').plus({ weeks: week, hours: 12 }).toISO();
+        await newCameraAsset(ctx, { ownerId: user.id, localDateTime }, places.oslo);
+      }
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-06-08', days: 5, perDay: 4 }, places.porto);
+
+      for (const day of ['2025-06-07', '2025-06-08', '2025-06-09', '2025-06-10']) {
+        vi.setSystemTime(memoryDay(day).toJSDate());
+        await sut.onMemoriesCreate();
       }
 
-      vi.setSystemTime(now.toJSDate());
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ data }) => data.kind)).toEqual(['trip']);
+      expect(cards[0]).toEqual(
+        expect.objectContaining({
+          data: expect.objectContaining({ title: 'Five days in Porto', subtitle: 'June 2019' }),
+          showAt: memoryDay('2025-06-08').toJSDate(),
+          hideAt: memoryDay('2025-06-10').endOf('day').toJSDate(),
+        }),
+      );
+    });
+
+    it('should not bring back a card that was deleted', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4 });
+      vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
+      await sut.onMemoriesCreate();
+      const [card] = await collections(ctx, user.id);
+      await sut.remove(factory.auth({ user }), card.id);
+
       await sut.onMemoriesCreate();
 
-      const memories = await memoryRepo.search(user.id, {});
-      expect(memories.length).toBe(1);
+      expect(await collections(ctx, user.id)).toEqual([]);
+    });
+
+    it('should pick up photos that arrive after the first run for a day', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
+      await sut.onMemoriesCreate();
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4 });
 
       await sut.onMemoriesCreate();
 
-      const memoriesAfter = await memoryRepo.search(user.id, {});
-      expect(memoriesAfter.length).toBe(1);
+      expect(await collections(ctx, user.id)).toHaveLength(1);
+    });
+
+    it('should drop photos that look alike', async () => {
+      const { sut, ctx } = setup();
+      const { user } = await ctx.newUser();
+      const assets = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 5 });
+      for (const [index, { id }] of assets.entries()) {
+        await defaultDatabase
+          .insertInto('smart_search')
+          .values({ assetId: id, embedding: unitVector(index === 4 ? 0 : index) })
+          .execute();
+      }
+
+      vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
+      await sut.onMemoriesCreate();
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ assets }) => assets.length)).toEqual([4]);
     });
   });
 
