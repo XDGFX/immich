@@ -213,7 +213,7 @@ describe('activity', () => {
     expect(others).toEqual([]);
     expect(card.title).toBe(workshop.activity!.weekend);
     expect(card.covers).toEqual([{ from: saturday, to: sunday }]);
-    expect(card.pick).toMatchObject({ isMatched: true });
+    expect(card.pick).toMatchObject({ isMatched: true, about: [workshop.prompt] });
     expect(card.photos.map(({ id }) => id).toSorted()).toEqual([...matches, ...alike].map(({ id }) => id).toSorted());
   });
 

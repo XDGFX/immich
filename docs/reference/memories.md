@@ -59,7 +59,9 @@ years, favourites first, and the best of each goes in. Best means a favourite, a
   there is no card. Favourites, videos and photos with no embedding are never left out for this. Nor are those of a theme or
   an activity, which were already matched to its subject: "In the workshop" would lose nearly all of its photos.
 - **What the card is about.** Christmas and New Year's Eve pass texts for what the day looks like (`about`), and photos closer to those than
-  to six neutral ones gain up to about half a point. Others lose as much. Place names were tried for trips and made no difference.
+  to six neutral ones gain up to about half a point. Others lose as much. An activity passes its theme's prompt, since its card also holds
+  the day's looser photos and would otherwise take the prettiest as its cover, such as dinner on a day of DIY. Place names were tried for
+  trips and made no difference.
 
 The weights were fitted to 362 photos from one library, marked good, ordinary or poor by eye, with the sign of each text fixed first. On 118 others:
 
@@ -73,7 +75,7 @@ The old and new choices were then compared unlabelled on 51 cards kept out of th
 Poor photos went from 100 of 683 to 22 of 644, and named people kept their share. One person did all the marking, and those cards could choose only
 from part of their photos. Videos were not in the test.
 
-**Cost.** The 24 texts are encoded once per run, and 12 more for an annual card, one after another and only once a card is due. A card compares
+**Cost.** The 24 texts are encoded once per run, and 12 more for an annual card or 7 for an activity, one after another and only once a card is due. A card compares
 up to 1,000 photos by embedding, about 9 KB each; from a longer list it takes every favourite and an even spread of the rest. If encoding
 fails or takes over a minute, the job logs a warning and chooses without appeal. Another model than `MEMORY_MODEL` does the same.
 

@@ -62,7 +62,7 @@ export const activity: MemoryKind = {
         title: titleOf(theme.activity!, days),
         subtitle: formatDay(days[0]),
         photos,
-        pick: { isMatched: true },
+        pick: { isMatched: true, about: [theme.prompt] },
         showDays: RANDOM_PICK_DAYS,
         memoryAt: dateOf(days[0]),
         covers: toRanges(days),
