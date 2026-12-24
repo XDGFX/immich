@@ -13,7 +13,7 @@ import { getForMemory } from 'test/mappers.js';
 import { factory, newUuid, newUuids } from 'test/small.factory.js';
 import { ServiceMocks, expectResourceEvents, newTestService } from 'test/utils.js';
 
-/** a photo every day for years, the last a favourite from a year ago, with a different run matching each theme */
+/** a photo every day for years, the last day with four and a favourite from a year ago, with a different run matching each theme */
 const setupThemes = (
   mocks: ServiceMocks,
   machineLearning: { enabled?: boolean; clip?: { enabled?: boolean; modelName?: string } },
@@ -23,7 +23,11 @@ const setupThemes = (
   mocks.systemMetadata.set.mockImplementation((key, value) => Promise.resolve(void stored.set(key, value)));
 
   const assets = Array.from({ length: 3000 }, (_, index) => {
-    const localDateTime = DateTime.utc().startOf('day').minus({ years: 1, days: index }).toJSDate();
+    const localDateTime = DateTime.utc()
+      .startOf('day')
+      .minus({ years: 1, days: Math.max(0, index - 3) })
+      .plus({ hours: index < 4 ? index : 0 })
+      .toJSDate();
     return {
       id: newUuid(),
       type: AssetType.Image,
@@ -34,6 +38,8 @@ const setupThemes = (
       duplicateId: null,
       stackId: null,
       primaryAssetId: null,
+      thumbhash: null,
+      exposureTime: null,
       make: 'Canon',
       model: null,
       rating: null,
@@ -83,6 +89,21 @@ describe(MemoryService.name, () => {
       await sut.onMemoriesCleanup();
       expect(mocks.memory.cleanup).toHaveBeenCalled();
     });
+  });
+
+  it('should tidy the spaces in the name on a birthday card', async () => {
+    mocks.systemMetadata.get.mockResolvedValue(null);
+    mocks.user.getList.mockResolvedValue([UserFactory.create()]);
+    mocks.person.forBirthdayMemories.mockResolvedValue([
+      { personGroupId: newUuid(), name: 'Alice  Berg ', birthDate: { year: 1990, month: 5, day: 4 } },
+    ] as never);
+    mocks.memory.getPersonBirthdayYears.mockResolvedValue([2020]);
+    mocks.memory.getPersonAssetsByDate.mockResolvedValue([{ id: newUuid() }]);
+    mocks.memory.create.mockResolvedValue(undefined as never);
+
+    await sut.onMemoriesCreate();
+
+    expect(mocks.memory.create.mock.calls[0][0].data).toMatchObject({ personName: 'Alice Berg' });
   });
 
   describe('onMemoriesCreate (themes)', () => {

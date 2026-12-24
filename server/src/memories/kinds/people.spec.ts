@@ -59,6 +59,8 @@ const rawAndJpeg = (count: number) => {
       duplicateId: null,
       stackId: null,
       primaryAssetId: null,
+      thumbhash: null,
+      exposureTime: null,
       make: 'Canon',
       model: null,
       rating: null,

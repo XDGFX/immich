@@ -9,13 +9,14 @@ import {
   type Point,
 } from 'src/memories/familiar-places.js';
 import {
+  MIN_PHOTOS,
   MemoryLane,
   YEARLY_REPEAT_DAYS,
   type MemoryKind,
   type MemoryLibrary,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
-import type { PhotoPicker } from 'src/memories/photo-picker.js';
+import type { PhotoPicker, PickOptions } from 'src/memories/photo-picker.js';
 import { formatDay, formatMonths, mainPlace } from 'src/memories/titles.js';
 import { withUnlocated } from 'src/memories/unlocated.js';
 
@@ -63,7 +64,14 @@ const visitsOf = (photos: MemoryPhoto[], familiarPlaces: FamiliarPlaces) => {
   return visits;
 };
 
+const pickOptionsFor = (visit: MemoryPhoto[]): PickOptions =>
+  daysOf(visit).length > 1 ? { groupBy: ({ day }) => day } : {};
+
 const isWorthShowing = async (visit: MemoryPhoto[], picker: PhotoPicker) => {
+  const picked = await picker.pick(visit, pickOptionsFor(visit));
+  if (!picked || picked.photos.length < MIN_PHOTOS) {
+    return false;
+  }
   if (visit.some(({ isFavorite }) => isFavorite)) {
     return true;
   }
@@ -131,7 +139,7 @@ export const backHere: MemoryKind = {
         subtitle: livedHere ? `Before you left, ${when}` : when,
         photos: visit,
         place: here,
-        pick: days > 1 ? { groupBy: ({ day }: MemoryPhoto) => day } : undefined,
+        pick: pickOptionsFor(visit),
         showFrom: target.minus({ days: 1 }),
         showDays: SHOW_DAYS,
         memoryAt: dateOf(from),

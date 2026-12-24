@@ -7,12 +7,13 @@ import {
   type MemoryLibrary,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
+import { countShowable } from 'src/memories/photo-picker.js';
 import { stillsOf } from 'src/memories/stills.js';
 import { formatYears } from 'src/memories/titles.js';
 
 const SHOW_DAYS = 3;
 const MIN_YEARS = 3;
-const MIN_STILLS = 6;
+const MIN_PHOTOS = 6;
 
 type Annual = {
   key: string;
@@ -63,10 +64,8 @@ const occasionYear = (photo: MemoryPhoto) => yearOf(occasionDay(photo));
 const photosBefore = ({ photos }: MemoryLibrary, annual: Annual, year: number) =>
   photos.filter((photo) => isPart(annual, photo) && occasionYear(photo) < year);
 
-const isEnough = (photos: MemoryPhoto[]) => {
-  const stills = stillsOf(photos);
-  return stills.length >= MIN_STILLS && uniq(stills.map((photo) => occasionYear(photo))).length >= MIN_YEARS;
-};
+const isEnough = (photos: MemoryPhoto[]) =>
+  countShowable(photos) >= MIN_PHOTOS && uniq(stillsOf(photos).map((photo) => occasionYear(photo))).length >= MIN_YEARS;
 
 /** Whether an album name means a day that has a card of its own in `year`. */
 export const hasAnnualCard = (library: MemoryLibrary, name: string, year: number) =>
@@ -76,6 +75,7 @@ export const annual: MemoryKind = {
   name: 'annual',
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: YEARLY_REPEAT_DAYS,
+  minPhotos: MIN_PHOTOS,
 
   generate({ library, target }) {
     return ANNUALS.filter(({ shows }) => shows === target.toFormat('MM-dd')).flatMap((annual) => {

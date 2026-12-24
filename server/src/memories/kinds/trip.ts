@@ -11,6 +11,7 @@ import {
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
 import { perLibrary } from 'src/memories/per-library.js';
+import { countShowable } from 'src/memories/photo-picker.js';
 import { formatDuration, formatMonths, mainPlace, type PlaceLevel } from 'src/memories/titles.js';
 import { withUnlocated } from 'src/memories/unlocated.js';
 
@@ -23,7 +24,7 @@ const MAX_GAP_DAYS = 4;
 const PLACE_LEVELS: PlaceLevel[] = ['country', 'state', 'city'];
 
 const lengthOf = (photos: MemoryPhoto[]) => daysBetween(photos[0].day, photos.at(-1)!.day) + 1;
-const isTrip = (photos: MemoryPhoto[]) => photos.length >= MIN_PHOTOS && daysOf(photos).length >= MIN_DAYS;
+const isTrip = (photos: MemoryPhoto[]) => countShowable(photos) >= MIN_PHOTOS && daysOf(photos).length >= MIN_DAYS;
 
 /** Every unbroken stay away from home. */
 const findStays = ({ photos, familiarPlaces }: MemoryLibrary) => {
@@ -107,6 +108,7 @@ export const trip: MemoryKind = {
   name: 'trip',
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: YEARLY_REPEAT_DAYS,
+  minPhotos: MIN_PHOTOS,
 
   generate({ library, target }) {
     return findTrips(library)

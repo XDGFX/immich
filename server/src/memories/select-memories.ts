@@ -10,6 +10,7 @@ import {
   type MemoryHistoryEntry,
 } from 'src/memories/history.js';
 import {
+  MIN_PHOTOS,
   MemoryLane,
   RANDOM_PICK_REPEAT_DAYS,
   type MemoryCandidate,
@@ -17,7 +18,7 @@ import {
   type MemoryKind,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
-import type { PickedPhotos } from 'src/memories/photo-picker.js';
+import { countShowable, type PickedPhotos } from 'src/memories/photo-picker.js';
 
 /** share of a card's own photos that, when another card has them, makes it a repeat of that card */
 const OVERLAP = 0.5;
@@ -153,6 +154,13 @@ const isPaced = (day: string, cardCount: number, randomPicks: MemoryHistoryEntry
 const drawOrder = ({ ownerId }: MemoryContext, day: string, key: string) =>
   createHash('sha1').update(`${ownerId}:${day}:${key}`).digest('hex');
 
+/** Whether a card is worth picking photos for. */
+export const meetsBar = async (
+  { minPhotos = MIN_PHOTOS, passes }: MemoryKind,
+  candidate: MemoryCandidate,
+  context: MemoryContext,
+) => countShowable(candidate.photos) >= minPhotos && (!passes || (await passes(candidate, context)));
+
 /** The cards to start showing on `context.target`, in lane order, and the first day to ask the random kinds again. */
 export const selectMemories = async ({ context, kinds, history, active, nextDrawOn, onError }: SelectOptions) => {
   const day = context.target.toISODate();
@@ -170,12 +178,12 @@ export const selectMemories = async ({ context, kinds, history, active, nextDraw
     }
   };
 
-  const meetsBar = async ({ passes }: MemoryKind, candidate: MemoryCandidate) =>
-    !passes || (await passes(candidate, context));
-
   const pickPhotos = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
     const picked = await context.picker.pick(candidate.photos, candidate.pick);
-    return picked && { kind, candidate, picked, rank: rankOf(kind, candidate, picked.photos) };
+    if (!picked || picked.photos.length < (kind.minPhotos ?? MIN_PHOTOS)) {
+      return;
+    }
+    return { kind, candidate, picked, rank: rankOf(kind, candidate, picked.photos) };
   };
 
   const selected: SelectedMemory[] = [];
@@ -210,7 +218,7 @@ export const selectMemories = async ({ context, kinds, history, active, nextDraw
   for (const kind of datedKinds) {
     for (const candidate of await candidatesOf(kind)) {
       try {
-        const card = (await meetsBar(kind, candidate)) && (await pickPhotos(kind, candidate));
+        const card = (await meetsBar(kind, candidate, context)) && (await pickPhotos(kind, candidate));
         if (card) {
           ready.push(card);
         }
@@ -232,7 +240,7 @@ export const selectMemories = async ({ context, kinds, history, active, nextDraw
         const candidates = await kind.generate(context);
         const offered = new Set(candidates.map(({ key }) => key));
         for (const candidate of candidates) {
-          if (await meetsBar(kind, candidate)) {
+          if (await meetsBar(kind, candidate, context)) {
             cards.push({ kind, candidate, offered });
           }
         }

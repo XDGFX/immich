@@ -30,6 +30,8 @@ export const memoryPhoto = (takenAt: string, overrides: Partial<MemoryPhoto> = {
     country: null,
     duplicateId: null,
     people: [],
+    look: null,
+    exposureSeconds: null,
     ...overrides,
   };
 };

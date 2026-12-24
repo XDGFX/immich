@@ -23,6 +23,9 @@ const NUMBERS = [
 ];
 const WITH_ARTICLE = /^(United |Netherlands$|Philippines$|Bahamas$|Maldives$|Gambia$|Czech Republic$)/;
 
+/** People type names with stray spaces, and a title shows them. */
+export const tidyName = (name: string) => name.replaceAll(/\s+/g, ' ').trim();
+
 export type PlaceLevel = 'city' | 'state' | 'country';
 
 const parse = (day: string) => DateTime.fromISO(day, { zone: 'utc', locale: 'en-GB' });

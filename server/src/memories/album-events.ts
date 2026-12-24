@@ -10,8 +10,8 @@ import { stillsOf } from 'src/memories/stills.js';
 const MIN_SHARE = 0.8;
 const MAX_DAYS = 5;
 /** counted by the minute, so that one press of the shutter isn't an event */
-const MIN_STILLS = 10;
-/** quarter-hours with a photo in them, so that a batch taken at a desk isn't one either */
+const MIN_STILLS = 5;
+/** quarter-hours with a photo in them, so that a batch taken at a desk, such as scans, isn't one either */
 const MIN_MOMENTS = 4;
 
 /** One time an event was held, as photographed and named by the user. */
@@ -25,11 +25,13 @@ export type Edition = AlbumName & {
 
 const MINUTE_MS = 60 * 1000;
 
-const isOccasion = (photos: MemoryPhoto[]) => {
-  const stills = stillsOf(photos).filter(({ isCamera }) => isCamera);
-  const minutes = uniq(stills.map(({ takenAt }) => Math.floor(takenAt.getTime() / MINUTE_MS)));
-  return minutes.length >= MIN_STILLS && countMoments(stills) >= MIN_MOMENTS;
-};
+const cameraStillsOf = (photos: MemoryPhoto[]) => stillsOf(photos).filter(({ isCamera }) => isCamera);
+
+const hasEnoughStills = (photos: MemoryPhoto[]) =>
+  uniq(cameraStillsOf(photos).map(({ takenAt }) => Math.floor(takenAt.getTime() / MINUTE_MS))).length >= MIN_STILLS;
+
+/** Whether the photos alone show that this was more than a batch taken at a desk. */
+const isOccasion = ({ photos }: Edition) => countMoments(cameraStillsOf(photos)) >= MIN_MOMENTS;
 
 /** The most photos on days in a row, if that is most of the album and only a few days. */
 const findBurst = (photos: MemoryPhoto[]) => {
@@ -50,7 +52,7 @@ const findBurst = (photos: MemoryPhoto[]) => {
     burst &&
     burst.photos.length >= MIN_SHARE * photos.length &&
     daysBetween(burst.from, burst.to) < MAX_DAYS &&
-    isOccasion(burst.photos)
+    hasEnoughStills(burst.photos)
   ) {
     return burst;
   }
@@ -73,7 +75,10 @@ const shareDays = (a: Edition, b: Edition) => a.photos.some((photo) => b.photos.
 
 const findEditions = (library: MemoryLibrary) => {
   const editions: Edition[] = [];
-  const found = library.albums.map((album) => readEdition(library, album)).filter((edition) => !!edition);
+  const possible = library.albums.map((album) => readEdition(library, album)).filter((edition) => !!edition);
+  const occasions = new Set(possible.filter((edition) => isOccasion(edition)).map(({ key }) => key));
+  // a short visit looks like a batch of scans, unless another year shows that the name is an event's
+  const found = possible.filter(({ key }) => occasions.has(key));
   for (const edition of sortBy(found, ({ photos }) => -photos.length)) {
     const same = editions.find((other) => other.key === edition.key && shareDays(other, edition));
     if (same) {

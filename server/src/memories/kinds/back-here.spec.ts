@@ -9,6 +9,13 @@ const home = livingAt(places.oslo, '2018-01-01', '2025-06-01');
 const cards = (photos: MemoryPhoto[]) => backHere.generate(memoryContext(today, photos));
 const ids = (photos: MemoryPhoto[]) => photos.map(({ id }) => id);
 
+const withFavourites = (count: number) => [
+  ...home,
+  ...memoryPhotos('2019-08-03', 4, places.porto),
+  ...memoryPhotos('2022-04-01', count, { ...places.porto, isFavorite: true }, { minutes: 2 }),
+  memoryPhoto(`${today}T08:00`, places.porto),
+];
+
 describe('back here', () => {
   it('should show the earlier visit on a return', async () => {
     const earlier = [...memoryPhotos('2019-08-03', 4, places.porto), ...memoryPhotos('2019-08-05', 4, places.porto)];
@@ -260,14 +267,9 @@ describe('back here', () => {
       expect(await cards(photos)).toEqual([]);
     });
 
-    it('should accept a favourite as enough', async () => {
-      const photos = [
-        ...home,
-        ...memoryPhotos('2019-08-03', 1, { ...places.porto, isFavorite: true }),
-        memoryPhoto(`${today}T08:00`, places.porto),
-      ];
-
-      expect(await cards(photos)).toHaveLength(1);
+    it('should accept one busy moment with a favourite, if it can fill a card', async () => {
+      expect(await cards(withFavourites(4))).toEqual([expect.objectContaining({ key: 'back_here:2022-04-01' })]);
+      expect(await cards(withFavourites(3))).toEqual([expect.objectContaining({ key: 'back_here:2019-08-03' })]);
     });
   });
 

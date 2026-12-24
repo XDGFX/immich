@@ -15,6 +15,8 @@ const row = (id: string, overrides: Partial<Rows[0][number]> = {}): Rows[0][numb
   duplicateId: null,
   stackId: null,
   primaryAssetId: null,
+  thumbhash: null,
+  exposureTime: null,
   make: 'Canon',
   model: null,
   rating: null,
@@ -98,9 +100,34 @@ describe('buildPhotos', () => {
 
     expect(photo.people).toEqual([{ id: 'alice', name: 'Alice', faceArea: 0.4 }]);
   });
+
+  it.each([
+    ['1/60', 1 / 60],
+    ['0.5', 0.5],
+    ['2', 2],
+    ['0', null],
+    ['unknown', null],
+    [null, null],
+  ])('should read an exposure time of %s', (exposureTime, seconds) => {
+    expect(buildPhotos([row('a', { exposureTime })], [])[0].exposureSeconds).toBe(seconds);
+  });
+
+  it('should tidy the spaces in names of people and places', () => {
+    const [photo] = buildPhotos(
+      [row('a', { ...places.bergen, city: ' Bergen ', state: 'West  land', country: ' ' })],
+      [face('a', { name: ' Alice  Berg ' }), face('a', { personGroupId: 'nobody', name: ' ' })],
+    );
+
+    expect(photo).toMatchObject({ city: 'Bergen', state: 'West land', country: null });
+    expect(photo.people.map(({ name }) => name)).toEqual(['Alice Berg']);
+  });
 });
 
 describe('buildAlbums', () => {
+  it('should tidy the spaces in a name', () => {
+    expect(buildAlbums([{ id: 'album', albumName: ' Lantern  Fair ', assetIds: [] }], [])[0].name).toBe('Lantern Fair');
+  });
+
   it('should find a shot by any of its files, and count it once', () => {
     const stack = { stackId: 'stack', primaryAssetId: 'edit' };
     const photos = buildPhotos([row('raw', stack), row('edit', stack), row('other')], []);

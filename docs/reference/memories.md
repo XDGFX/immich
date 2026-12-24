@@ -11,12 +11,25 @@ The nightly `MemoryGenerate` job (`server/src/services/memory.service.ts`) runs 
 3. For each day from three days ago to three days ahead, ask every kind in `memories/kinds/index.ts` for
    cards that would start on that day. A kind with `daysAhead` is not asked earlier than that.
    Days that have gone are caught up on by dated cards only: a random pick made for one would never be seen.
-4. `selectMemories` drops cards that repeat too soon, fail their kind's bar, or use photos already on show.
+4. `selectMemories` drops cards that repeat too soon, have too little to show, fail their kind's bar, or use photos
+   already on show.
 5. Save the rest as `collection` memories, with title, lane position and cover in `data`.
 
 Before step 4, a card already made for days the user has since named takes the new title (`memories/rename-memories.ts`).
 
 Birthdays are still Immich's own memories, made by the same job.
+
+**The least a card may show.** Every card needs four photos (`MIN_PHOTOS`), and a kind can ask for more (`minPhotos`): 15 for a
+trip, a year recap or a theme, 10 for a season recap or "You two", 6 for an annual card. This counts what the card would
+really show: a burst, or photos that look the same, once, and at most one video for every four photos. It is checked twice.
+`countShowable` goes by times alone and is cheap enough for the whole library. Only cards due that day that pass it have
+their photos compared by embedding, and are then counted again. Other numbers in a kind's rules, such as the 30 photos of
+"A day in …" and the 100 of a person, are signs that something mattered, and count the photos taken.
+
+**The cover** is the best photo on the card (`memories/cover.ts`): a favourite, then a high rating, then a named person with a
+large face. A black or blown-out photo is used only when there is nothing else, even if it is a favourite. A dark one, or one
+with a shutter slower than a tenth of a second, loses some of its worth. Contrast and colour decide between photos with nothing else to choose by. Brightness,
+contrast and colour come from the stored thumbhash. Nothing stored tells a receipt or a label from a good photo.
 
 **Photos already on show.** A card is dropped when another on show at the same time has at least half of its photos. The
 share is of its own photos, so a one-photo birthday never cancels a trip. If the later card ranks better and could show
@@ -90,7 +103,7 @@ When the user is known:
   camera or location, that are in the library only because they show the user don't count as moments either.
 - A recap doesn't treat them as someone seldom seen.
 - Within any card, the picker still slightly prefers photos with a named person, the user included. This chooses
-  photos and doesn't affect the card's bar, title or rank.
+  photos and the cover, and doesn't affect the card's bar, title or rank.
 - No event, annual, trip or "Back here" card looks at people. A saved picture of the user can still be one of its photos.
 
 ## Repeats
@@ -107,9 +120,10 @@ trip is keyed by its first day, which changes when an earlier day is uploaded la
 Names come only from the user's own albums. Nothing is looked up or sent anywhere.
 
 - **Named:** an album names its days when at least 80% of its photos were taken on up to five days in a row, and they look
-  like an occasion: camera stills in at least ten different minutes and four different quarter-hours. Six scans of a
-  passport don't. Photos before 05:00 belong to the evening before. The card starts on the anniversary of the first day
-  and shows only the album's photos from those days.
+  like an occasion: camera stills in at least five different minutes and four different quarter-hours. Six scans of a
+  passport don't. A shorter visit, still with five different minutes, counts when another album of the same name, year aside,
+  is an occasion. Without one, nothing tells it from a batch of scans. Photos before 05:00 belong to the evening before.
+  The card starts on the anniversary of the first day and shows only the album's photos from those days.
 - **Not used:** albums owned by someone else, even when shared with the user; default or empty names; dates; and names made
   only of places and words such as "trip", "weekend" or "summer". Those are trips, and keep the trip card.
 - **Titles** drop a year or date if the photos were taken in that year, so "Class of 2005 reunion" keeps its year.
@@ -120,7 +134,7 @@ Names come only from the user's own albums. Nothing is looked up or sent anywher
 - **Named later:** if a card about those days was already made in the last 300 days, it is retitled and no second card is made.
 - **Two albums** of the same days: same name, one event; otherwise the one with more photos wins.
 
-**Annual** cards need photos from three earlier years and six stills. Each starts a little early and shows for three days:
+**Annual** cards need stills from three earlier years. Each starts a little early and shows for three days:
 
 | Card | Starts | Photos |
 |---|---|---|
@@ -166,7 +180,7 @@ Once made, a card doesn't change, and later uploads don't make another. A recap 
 on show; any other card is dropped for that.
 
 A recap takes at most one photo a day, five from a trip, and two a week for a year or three for a season. It is skipped
-with fewer than 15 photos left for a year, or 10 for a season.
+with too few left.
 
 The season is named for the hemisphere of the most weeks that have a located photo. With none, or a tie, the last photo
 taken at home decides. With no located photo at all, the title is only the months.

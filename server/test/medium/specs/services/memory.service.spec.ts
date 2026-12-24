@@ -526,12 +526,13 @@ describe(MemoryService.name, () => {
     it('should go by the day where a photo was taken, not the UTC day', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
-      await newCameraAsset(ctx, {
-        ownerId: user.id,
-        isFavorite: true,
-        localDateTime: '2019-02-25T08:00:00.000Z',
-        fileCreatedAt: '2019-02-24T21:00:00.000Z',
-      });
+      for (const minute of ['00', '15', '30', '45']) {
+        await newCameraAsset(ctx, {
+          ownerId: user.id,
+          localDateTime: `2019-02-25T08:${minute}:00.000Z`,
+          fileCreatedAt: `2019-02-24T21:${minute}:00.000Z`,
+        });
+      }
 
       vi.setSystemTime(memoryDay('2025-02-22').toJSDate());
       await sut.onMemoriesCreate();
@@ -551,12 +552,15 @@ describe(MemoryService.name, () => {
       const shown = await newCameraAsset(ctx, at(9));
       const raw = await newCameraAsset(ctx, { ...at(12), isFavorite: true });
       await ctx.newStack({ ownerId: user.id }, [shown.id, raw.id]);
+      const others = await Promise.all([13, 14, 15].map((hour) => newCameraAsset(ctx, at(hour))));
 
       vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
       await sut.onMemoriesCreate();
 
       const cards = await collections(ctx, user.id);
-      expect(cards.map(({ assets }) => assets.map(({ id }) => id))).toEqual([[shown.id]]);
+      expect(cards.map(({ assets }) => assets.map(({ id }) => id).toSorted())).toEqual([
+        [shown, ...others].map(({ id }) => id).toSorted(),
+      ]);
     });
 
     it('should show a trip once, in place of a card for each of its days', async () => {

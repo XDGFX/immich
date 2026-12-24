@@ -51,6 +51,7 @@ export const theme: MemoryKind = {
   name: 'theme',
   lane: MemoryLane.RandomPick,
   repeatAfterDays: RANDOM_PICK_REPEAT_DAYS,
+  minPhotos: MIN_DAYS,
 
   generate(context) {
     if (!context.clipModel || cleanModelName(context.clipModel) !== THEME_MODEL) {

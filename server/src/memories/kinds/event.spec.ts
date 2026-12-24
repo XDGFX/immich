@@ -8,6 +8,9 @@ const cards = async (day: string, albums: MemoryAlbum[], others: MemoryPhoto[] =
 
 const ids = (photos: MemoryPhoto[]) => photos.map(({ id }) => id).sort();
 
+const shortVisit = (name: string, count = 5) =>
+  memoryAlbum(name, memoryPhotos('2024-08-10', count, {}, { minutes: 4 }));
+
 describe('named events', () => {
   it('should title the anniversary of an album that is one burst of photos', async () => {
     const photos = [...memoryPhotos('2019-08-09', 12), ...memoryPhotos('2019-08-10', 12)];
@@ -27,11 +30,12 @@ describe('named events', () => {
   });
 
   it.each([
-    ['ten photos over a morning', memoryPhotos('2019-08-09', 10), 1],
-    ['nine photos over a morning', memoryPhotos('2019-08-09', 9), 0],
+    ['five photos over a morning', memoryPhotos('2019-08-09', 5), 1],
+    ['four photos over a morning', memoryPhotos('2019-08-09', 4), 0],
     ['ten photos in three quarters of an hour', memoryPhotos('2019-08-09', 10, {}, { minutes: 4.5 }), 0],
     ['bursts of the shutter', memoryPhotos('2019-08-09', 30, {}, { minutes: 0.05 }), 0],
     ['scans of a passport', memoryPhotos('2019-08-09', 6, {}, { minutes: 1 }), 0],
+    ['slow scans of a passport', memoryPhotos('2019-08-09', 6, {}, { minutes: 8 }), 0],
     ['pictures saved from elsewhere', memoryPhotos('2019-08-09', 20, { isCamera: false, ...places.oslo }), 0],
     ['videos only', memoryPhotos('2019-08-09', 20, { isVideo: true }), 0],
     ['five days', ['05', '06', '07', '08', '09'].flatMap((day) => memoryPhotos(`2019-08-${day}`, 3)), 1],
@@ -90,6 +94,26 @@ describe('named events', () => {
       ]);
       expect(await cards('2025-08-09', editions)).toEqual([]);
       expect(await cards('2025-08-12', editions)).toEqual([]);
+    });
+
+    describe('with a short visit', () => {
+      it('should count it when another year shows the event is one', async () => {
+        const [card] = await cards('2025-08-10', [...editions, shortVisit('Lantern Fair 2024')]);
+
+        expect(card).toMatchObject({ key: 'event:lantern fair', subtitle: '2019 to 2024' });
+        expect(card.photos).toHaveLength(41);
+      });
+
+      it('should not count it with too few photos, or under another name', async () => {
+        expect(await cards('2025-08-10', [...editions, shortVisit('Lantern Fair 2024', 4)])).toEqual([]);
+        expect(await cards('2025-08-10', [...editions, shortVisit('Passport scans')])).toEqual([]);
+      });
+
+      it('should not let two of them vouch for each other', async () => {
+        const earlier = memoryAlbum('Passport scans 2014', memoryPhotos('2014-08-10', 6, {}, { minutes: 4 }));
+
+        expect(await cards('2025-08-10', [earlier, shortVisit('Passport scans 2024')])).toEqual([]);
+      });
     });
 
     it('should leave out an edition from the year of the card', async () => {

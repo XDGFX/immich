@@ -3,7 +3,7 @@ import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import type { MemoryHistory } from 'src/memories/history.js';
 import type { MemoryAlbum, MemoryCandidate, MemoryContext, MemoryKind, MemoryPhoto } from 'src/memories/memory-kind.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
-import { selectMemories } from 'src/memories/select-memories.js';
+import { meetsBar, selectMemories } from 'src/memories/select-memories.js';
 
 export const memoryDay = (day: string) => DateTime.fromISO(day, { zone: 'utc' }) as DateTime<true>;
 
@@ -36,7 +36,7 @@ export const memoryContext = (
 export const memoryCards = async (kind: MemoryKind, context: MemoryContext) => {
   const cards: MemoryCandidate[] = [];
   for (const candidate of await kind.generate(context)) {
-    if (!kind.passes || (await kind.passes(candidate, context))) {
+    if (await meetsBar(kind, candidate, context)) {
       cards.push(candidate);
     }
   }
