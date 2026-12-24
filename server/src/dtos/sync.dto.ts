@@ -146,7 +146,6 @@ export class SyncAssetExifV1 extends createZodDto({
   profileDescription: z.string().nullable().describe('Profile description'),
   rating: z.int().nullable().describe('Rating'),
   fps: z.number().meta({ format: 'double' }).nullable().describe('FPS'),
-  software: z.string().nullable().describe('App that wrote the file, from EXIF Software or XMP CreatorTool'),
 }) {}
 
 @ExtraModel()

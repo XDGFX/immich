@@ -262,7 +262,6 @@ export class JobService extends BaseService {
                 profileDescription: exif.profileDescription,
                 rating: exif.rating,
                 fps: exif.fps,
-                software: exif.software,
               },
             });
           }

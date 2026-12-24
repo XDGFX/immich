@@ -187,7 +187,6 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
-  "asset_exif"."software",
   "album_asset"."updateId"
 from
   "album_asset" as "album_asset"
@@ -227,7 +226,6 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
-  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
@@ -268,8 +266,7 @@ select
   "asset_exif"."exposureTime",
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
-  "asset_exif"."fps",
-  "asset_exif"."software"
+  "asset_exif"."fps"
 from
   "album_asset" as "album_asset"
   inner join "asset_exif" on "asset_exif"."assetId" = "album_asset"."assetId"
@@ -464,7 +461,6 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
-  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
@@ -976,7 +972,6 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
-  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
@@ -1016,7 +1011,6 @@ select
   "asset_exif"."profileDescription",
   "asset_exif"."rating",
   "asset_exif"."fps",
-  "asset_exif"."software",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
