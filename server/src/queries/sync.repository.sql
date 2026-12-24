@@ -857,27 +857,80 @@ order by
 select
   "asset"."id",
   "asset"."ownerId",
-  "asset"."originalFileName",
-  "asset"."thumbhash",
-  "asset"."checksum",
-  "asset"."fileCreatedAt",
-  "asset"."fileModifiedAt",
-  "asset"."localDateTime",
-  "asset"."createdAt",
   "asset"."type",
   "asset"."deletedAt",
   "asset"."visibility",
-  "asset"."duration",
-  "asset"."livePhotoVideoId",
   "asset"."stackId",
   "asset"."libraryId",
-  "asset"."width",
-  "asset"."height",
   "asset"."isEdited",
+  case
+    when "privacy"."isLocked" then ''
+    else "asset"."originalFileName"
+  end as "originalFileName",
+  case
+    when "privacy"."isLocked" then uuid_send ("asset"."id")
+    else "asset"."checksum"
+  end as "checksum",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."thumbhash"
+  end as "thumbhash",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."fileCreatedAt"
+  end as "fileCreatedAt",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."fileModifiedAt"
+  end as "fileModifiedAt",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."localDateTime"
+  end as "localDateTime",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."createdAt"
+  end as "createdAt",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."duration"
+  end as "duration",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."livePhotoVideoId"
+  end as "livePhotoVideoId",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."width"
+  end as "width",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."height"
+  end as "height",
   false as "isFavorite",
   "asset"."updateId"
 from
   "asset" as "asset"
+  inner join lateral (
+    select
+      (
+        "asset"."visibility" = 'locked'
+        or exists (
+          select
+            1 as "found"
+          from
+            "asset" as "still"
+          where
+            "still"."livePhotoVideoId" = "asset"."id"
+            and "still"."visibility" = 'locked'
+        )
+      ) as "isLocked"
+    from
+      (
+        select
+          1
+      ) as "dummy"
+  ) as "privacy" on true
 where
   "asset"."updateId" < $1
   and "asset"."updateId" <= $2
@@ -910,27 +963,80 @@ order by
 select
   "asset"."id",
   "asset"."ownerId",
-  "asset"."originalFileName",
-  "asset"."thumbhash",
-  "asset"."checksum",
-  "asset"."fileCreatedAt",
-  "asset"."fileModifiedAt",
-  "asset"."localDateTime",
-  "asset"."createdAt",
   "asset"."type",
   "asset"."deletedAt",
   "asset"."visibility",
-  "asset"."duration",
-  "asset"."livePhotoVideoId",
   "asset"."stackId",
   "asset"."libraryId",
-  "asset"."width",
-  "asset"."height",
   "asset"."isEdited",
+  case
+    when "privacy"."isLocked" then ''
+    else "asset"."originalFileName"
+  end as "originalFileName",
+  case
+    when "privacy"."isLocked" then uuid_send ("asset"."id")
+    else "asset"."checksum"
+  end as "checksum",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."thumbhash"
+  end as "thumbhash",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."fileCreatedAt"
+  end as "fileCreatedAt",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."fileModifiedAt"
+  end as "fileModifiedAt",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."localDateTime"
+  end as "localDateTime",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."createdAt"
+  end as "createdAt",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."duration"
+  end as "duration",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."livePhotoVideoId"
+  end as "livePhotoVideoId",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."width"
+  end as "width",
+  case
+    when "privacy"."isLocked" then null
+    else "asset"."height"
+  end as "height",
   false as "isFavorite",
   "asset"."updateId"
 from
   "asset" as "asset"
+  inner join lateral (
+    select
+      (
+        "asset"."visibility" = 'locked'
+        or exists (
+          select
+            1 as "found"
+          from
+            "asset" as "still"
+          where
+            "still"."livePhotoVideoId" = "asset"."id"
+            and "still"."visibility" = 'locked'
+        )
+      ) as "isLocked"
+    from
+      (
+        select
+          1
+      ) as "dummy"
+  ) as "privacy" on true
 where
   "asset"."updateId" < $1
   and "asset"."updateId" > $2
@@ -948,34 +1054,126 @@ order by
 -- SyncRepository.partnerAssetExif.getBackfill
 select
   "asset_exif"."assetId",
-  "asset_exif"."description",
-  "asset_exif"."exifImageWidth",
-  "asset_exif"."exifImageHeight",
-  "asset_exif"."fileSizeInByte",
-  "asset_exif"."orientation",
-  "asset_exif"."dateTimeOriginal",
-  "asset_exif"."modifyDate",
-  "asset_exif"."timeZone",
-  "asset_exif"."latitude",
-  "asset_exif"."longitude",
-  "asset_exif"."projectionType",
-  "asset_exif"."city",
-  "asset_exif"."state",
-  "asset_exif"."country",
-  "asset_exif"."make",
-  "asset_exif"."model",
-  "asset_exif"."lensModel",
-  "asset_exif"."fNumber",
-  "asset_exif"."focalLength",
-  "asset_exif"."iso",
-  "asset_exif"."exposureTime",
-  "asset_exif"."profileDescription",
-  "asset_exif"."rating",
-  "asset_exif"."fps",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."description"
+  end as "description",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."exifImageWidth"
+  end as "exifImageWidth",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."exifImageHeight"
+  end as "exifImageHeight",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."fileSizeInByte"
+  end as "fileSizeInByte",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."orientation"
+  end as "orientation",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."dateTimeOriginal"
+  end as "dateTimeOriginal",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."modifyDate"
+  end as "modifyDate",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."timeZone"
+  end as "timeZone",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."latitude"
+  end as "latitude",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."longitude"
+  end as "longitude",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."projectionType"
+  end as "projectionType",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."city"
+  end as "city",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."state"
+  end as "state",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."country"
+  end as "country",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."make"
+  end as "make",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."model"
+  end as "model",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."lensModel"
+  end as "lensModel",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."fNumber"
+  end as "fNumber",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."focalLength"
+  end as "focalLength",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."iso"
+  end as "iso",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."exposureTime"
+  end as "exposureTime",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."profileDescription"
+  end as "profileDescription",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."rating"
+  end as "rating",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."fps"
+  end as "fps",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
   inner join "asset" on "asset"."id" = "asset_exif"."assetId"
+  inner join lateral (
+    select
+      (
+        "asset"."visibility" = 'locked'
+        or exists (
+          select
+            1 as "found"
+          from
+            "asset" as "still"
+          where
+            "still"."livePhotoVideoId" = "asset"."id"
+            and "still"."visibility" = 'locked'
+        )
+      ) as "isLocked"
+    from
+      (
+        select
+          1
+      ) as "dummy"
+  ) as "privacy" on true
 where
   "asset_exif"."updateId" < $1
   and "asset_exif"."updateId" <= $2
@@ -987,50 +1185,136 @@ order by
 -- SyncRepository.partnerAssetExif.getUpserts
 select
   "asset_exif"."assetId",
-  "asset_exif"."description",
-  "asset_exif"."exifImageWidth",
-  "asset_exif"."exifImageHeight",
-  "asset_exif"."fileSizeInByte",
-  "asset_exif"."orientation",
-  "asset_exif"."dateTimeOriginal",
-  "asset_exif"."modifyDate",
-  "asset_exif"."timeZone",
-  "asset_exif"."latitude",
-  "asset_exif"."longitude",
-  "asset_exif"."projectionType",
-  "asset_exif"."city",
-  "asset_exif"."state",
-  "asset_exif"."country",
-  "asset_exif"."make",
-  "asset_exif"."model",
-  "asset_exif"."lensModel",
-  "asset_exif"."fNumber",
-  "asset_exif"."focalLength",
-  "asset_exif"."iso",
-  "asset_exif"."exposureTime",
-  "asset_exif"."profileDescription",
-  "asset_exif"."rating",
-  "asset_exif"."fps",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."description"
+  end as "description",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."exifImageWidth"
+  end as "exifImageWidth",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."exifImageHeight"
+  end as "exifImageHeight",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."fileSizeInByte"
+  end as "fileSizeInByte",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."orientation"
+  end as "orientation",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."dateTimeOriginal"
+  end as "dateTimeOriginal",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."modifyDate"
+  end as "modifyDate",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."timeZone"
+  end as "timeZone",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."latitude"
+  end as "latitude",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."longitude"
+  end as "longitude",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."projectionType"
+  end as "projectionType",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."city"
+  end as "city",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."state"
+  end as "state",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."country"
+  end as "country",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."make"
+  end as "make",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."model"
+  end as "model",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."lensModel"
+  end as "lensModel",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."fNumber"
+  end as "fNumber",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."focalLength"
+  end as "focalLength",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."iso"
+  end as "iso",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."exposureTime"
+  end as "exposureTime",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."profileDescription"
+  end as "profileDescription",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."rating"
+  end as "rating",
+  case
+    when "privacy"."isLocked" then null
+    else "asset_exif"."fps"
+  end as "fps",
   "asset_exif"."updateId"
 from
   "asset_exif" as "asset_exif"
+  inner join "asset" on "asset"."id" = "asset_exif"."assetId"
+  inner join lateral (
+    select
+      (
+        "asset"."visibility" = 'locked'
+        or exists (
+          select
+            1 as "found"
+          from
+            "asset" as "still"
+          where
+            "still"."livePhotoVideoId" = "asset"."id"
+            and "still"."visibility" = 'locked'
+        )
+      ) as "isLocked"
+    from
+      (
+        select
+          1
+      ) as "dummy"
+  ) as "privacy" on true
 where
   "asset_exif"."updateId" < $1
   and "asset_exif"."updateId" > $2
-  and "assetId" in (
+  and "asset"."ownerId" in (
     select
-      "id"
+      "sharedById"
     from
-      "asset"
+      "partner"
     where
-      "ownerId" in (
-        select
-          "sharedById"
-        from
-          "partner"
-        where
-          "sharedWithId" = $3
-      )
+      "sharedWithId" = $3
   )
 order by
   "asset_exif"."updateId" asc

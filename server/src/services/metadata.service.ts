@@ -905,6 +905,7 @@ export class MetadataService extends BaseService {
       clusterGroupId: string;
       faces: { id: string; sourceType: SourceType }[];
       originalPath: string;
+      visibility: AssetVisibility;
     },
     tags: ImmichTags,
   ) {
@@ -961,7 +962,9 @@ export class MetadataService extends BaseService {
         clusterGroupId: asset.clusterGroupId,
         name: region.Name,
       });
-      missingWithFaceAsset.push({ personGroupId, ownerId: asset.ownerId, faceAssetId: face.id });
+      if (asset.visibility !== AssetVisibility.Locked) {
+        missingWithFaceAsset.push({ personGroupId, ownerId: asset.ownerId, faceAssetId: face.id });
+      }
     }
 
     if (missing.length > 0) {
@@ -973,7 +976,7 @@ export class MetadataService extends BaseService {
         missing.map(({ name, ownerId, personGroupId }) => ({ name, ownerId, personGroupId })),
       );
 
-      const jobs = missing.map(
+      const jobs = missingWithFaceAsset.map(
         ({ personGroupId, ownerId }) =>
           ({ name: JobName.PersonGenerateThumbnail, data: { personGroupId, ownerId } }) as const,
       );
