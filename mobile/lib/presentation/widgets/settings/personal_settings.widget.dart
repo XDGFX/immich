@@ -11,7 +11,17 @@ const kLightroomSettingsTitle = 'Lightroom';
 const kLightroomSettingsSubtitle = 'Editing and exports';
 
 /// Where in the settings a [PersonalSetting]'s switch sits, beside the stock settings it belongs with.
-enum PersonalSettingPlace { lightroomPage, theme, lockedFolder, people, viewerVideos, viewerInfo, timeline, backup }
+enum PersonalSettingPlace {
+  lightroomPage,
+  theme,
+  lockedFolder,
+  people,
+  notifications,
+  viewerVideos,
+  viewerInfo,
+  timeline,
+  backup,
+}
 
 extension PersonalSettingText on PersonalSetting {
   PersonalSettingPlace get place => switch (this) {
@@ -24,6 +34,7 @@ extension PersonalSettingText on PersonalSetting {
     .surfaceGrain => .theme,
     .lockedFolderTakesPhoneCopies || .returnToLockedFolder => .lockedFolder,
     .birthdaysFromContacts => .people,
+    .memoryNotifications => .notifications,
     .playMotionPhotosOnOpen => .viewerVideos,
     .viewerPhotoKind || .timesWhereTaken || .stackStripLabels => .viewerInfo,
     .fineScrubbing || .recencyScrubber || .jumpToMonth => .timeline,
@@ -49,6 +60,7 @@ extension PersonalSettingText on PersonalSetting {
     .returnToLockedFolder => 'Return to locked folder',
     .surfaceGrain => 'Grain on surfaces',
     .birthdaysFromContacts => 'Birthdays from contacts',
+    .memoryNotifications => 'Memories',
   };
 
   String get description => switch (this) {
@@ -70,6 +82,7 @@ extension PersonalSettingText on PersonalSetting {
     .returnToLockedFolder => 'Asks to unlock again after you leave the app',
     .surfaceGrain => 'Faint texture on bars, cards, chips and menus',
     .birthdaysFromContacts => "Link a person to a phone contact and follow its birthday",
+    .memoryNotifications => 'At most one a day, in the morning, for a new memory worth opening',
   };
 }
 
