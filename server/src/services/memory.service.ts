@@ -119,11 +119,12 @@ export class MemoryService extends BaseService {
           repositories: {
             memory: this.memoryRepository,
             machineLearning: this.machineLearningRepository,
+            systemMetadata: this.systemMetadataRepository,
           },
         };
         for (const target of targets) {
           const daysAway = daysBetween(DateTime.now().toISODate(), target.toISODate());
-          // a random pick suits any day, so one made for a day that has gone would only be used up
+          // random picks fill the lane, which is of no use on a day that has gone
           const due = kinds.filter(
             ({ lane, daysAhead = Infinity, todayOnly }) =>
               daysAway <= daysAhead &&
@@ -160,24 +161,28 @@ export class MemoryService extends BaseService {
 
     // a card may start the day before its target
     const active = await this.memoryRepository.getActive(ownerId, target.minus({ days: 1 }).toJSDate());
-    const nextDraws = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesNextDraw)) ?? {};
-    const { selected, nextDrawOn } = await selectMemories({
+    const selected = await selectMemories({
       context,
       kinds,
       history,
-      active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => ({
-        id,
-        assetIds,
-        isSaved,
-        rank: (data as Partial<CollectionData>).rank,
-        from: showAt.toISOString().slice(0, 10),
-        to: hideAt.toISOString().slice(0, 10),
-      })),
-      nextDrawOn: nextDraws[ownerId],
+      active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => {
+        const { rank, kind, personId, year } = data as Partial<CollectionData>;
+        return {
+          id,
+          assetIds,
+          isSaved,
+          rank,
+          kind,
+          personId,
+          year,
+          from: showAt.toISOString().slice(0, 10),
+          to: hideAt.toISOString().slice(0, 10),
+        };
+      }),
       onError,
     });
 
-    for (const { kind, candidate, picked, rank, replaces } of selected) {
+    for (const { kind, candidate, picked, rank, replaces, cutsShort } of selected) {
       const { key, title, subtitle, personId, memoryAt, showDays, showFrom = target } = candidate;
       const memoryId = crypto.randomUUID();
       history[key] = { ...historyEntry(kind, candidate, day, picked.assetIds), memoryId };
@@ -202,17 +207,16 @@ export class MemoryService extends BaseService {
             .plus({ days: showDays - 1 })
             .endOf('day')
             .toISO(),
+          // the app announces the best new card it has not seen, and a card that only fills the lane isn't news
+          seenAt: kind.lane === MemoryLane.RandomPick ? new Date() : undefined,
         },
         new Set(picked.assetIds),
       );
       await this.deleteReplaced(ownerId, replaces);
-    }
-
-    if (nextDrawOn !== nextDraws[ownerId]) {
-      await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesNextDraw, {
-        ...nextDraws,
-        [ownerId]: nextDrawOn,
-      });
+      for (const id of cutsShort) {
+        await this.memoryRepository.update(id, { hideAt: showFrom.minus({ days: 1 }).endOf('day').toISO() });
+        this.sendMemoryChange(ownerId, id);
+      }
     }
   }
 

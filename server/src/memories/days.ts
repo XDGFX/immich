@@ -5,7 +5,8 @@ import { perLibrary } from 'src/memories/per-library.js';
 
 /** Photos taken before this hour belong to the evening before. */
 const NIGHT_ENDS_HOUR = 5;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
 
 const parse = (day: string) => DateTime.fromISO(day, { zone: 'utc' }) as DateTime<true>;
 
@@ -14,13 +15,22 @@ export const yearOf = (day: string) => Number(day.slice(0, 4));
 /** Midnight UTC at the start of the day. */
 export const dateOf = (day: string) => parse(day).toJSDate();
 
-export const addDays = (day: string, days: number) => parse(day).plus({ days }).toISODate();
+export const addDays = (day: string, days: number) =>
+  new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
 
-export const yearBefore = (day: string) => parse(day).minus({ years: 1 }).toISODate();
+export const addYears = (day: string, years: number) => parse(day).plus({ years }).toISODate();
 
-export const daysBetween = (from: string, to: string) => Math.round(parse(to).diff(parse(from), 'days').days);
+export const yearBefore = (day: string) => addYears(day, -1);
+
+export const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
 
 export const daysOf = (photos: MemoryPhoto[]) => uniq(photos.map(({ day }) => day));
+
+/** The Saturday of the weekend the day is part of, if it is. */
+export const weekendOf = (day: string) => {
+  const { weekday } = parse(day);
+  return weekday >= 6 ? addDays(day, 6 - weekday) : undefined;
+};
 
 /** Counts weeks from the epoch, so they start on a Thursday. */
 export const weekOf = ({ takenAt }: Pick<MemoryPhoto, 'takenAt'>) => Math.floor(takenAt.getTime() / WEEK_MS);

@@ -3,6 +3,7 @@ import type { FamiliarPlaces, Point } from 'src/memories/familiar-places.js';
 import type { PhotoPicker, PickOptions } from 'src/memories/photo-picker.js';
 import type { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
 import type { MemoryRepository } from 'src/repositories/memory.repository.js';
+import type { SystemMetadataRepository } from 'src/repositories/system-metadata.repository.js';
 
 /** Position in the lane, first to last. Written to the card, so the clients need not know about kinds. */
 export enum MemoryLane {
@@ -77,6 +78,7 @@ export type MemoryContext = {
   repositories: {
     memory: MemoryRepository;
     machineLearning: MachineLearningRepository;
+    systemMetadata: SystemMetadataRepository;
   };
 };
 
@@ -97,7 +99,7 @@ export type MemoryCandidate = {
   minPhotos?: number;
   /** first day on show; `context.target` unless given */
   showFrom?: DateTime<true>;
-  /** days on show, counting the first */
+  /** days on show, counting the first; for a random pick, the most it may have */
   showDays: number;
   memoryAt: Date;
   /** capture days this card speaks for, so a kind with `yieldsToCover` stays quiet about them */
@@ -112,16 +114,25 @@ export type MemoryCandidate = {
 export const MIN_PHOTOS = 4;
 /** Long enough that a card comes round once a year, whichever day it lands on. */
 export const YEARLY_REPEAT_DAYS = 300;
-/** Six months from the last day of a three-day random pick to its next start. */
-export const RANDOM_PICK_REPEAT_DAYS = 186;
+/** The longest a random pick is on show. */
+export const RANDOM_PICK_DAYS = 7;
+/** Three months from the last day of a random pick to its next start, if it has other photos to show by then. */
+export const RANDOM_PICK_REPEAT_DAYS = 91 + RANDOM_PICK_DAYS;
+/** Six months: how long it rests when nothing calls for it sooner. */
+export const RANDOM_PICK_REST_DAYS = 183 + 7;
 
 export type MemoryKindName =
+  | 'activity'
   | 'annual'
   | 'back_here'
+  | 'best_of_month'
   | 'day_in'
   | 'event'
+  | 'looking_back'
   | 'on_this_day'
+  | 'person_year'
   | 'season_recap'
+  | 'spotlight'
   | 'theme'
   | 'through_the_years'
   | 'trip'

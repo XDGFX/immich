@@ -12,7 +12,7 @@ The nightly `MemoryGenerate` job (`server/src/services/memory.service.ts`) runs 
    cards that would start on that day. A kind with `daysAhead` is not asked earlier than that.
    Days that have gone are caught up on by dated cards only: a random pick made for one would never be seen.
 4. `selectMemories` drops cards that repeat too soon, have too little to show, fail their kind's bar, or use photos
-   already on show.
+   already on show. If fewer than five are then on show, it adds random picks (see "Random picks").
 5. Save the rest as `collection` memories, with title, lane position and cover in `data`.
 
 Before step 4, a card already made for days the user has since named takes the new title (`memories/rename-memories.ts`).
@@ -20,7 +20,8 @@ Before step 4, a card already made for days the user has since named takes the n
 Birthdays are still Immich's own memories, made by the same job.
 
 **The least a card may show.** Every card needs four photos (`MIN_PHOTOS`), and a kind can ask for more (`minPhotos`): 15 for a
-year recap or a theme, 10 for a season recap or "You two", 8 for a trip, 6 for an annual card. One card can set its own: an
+year recap or a theme, 10 for a season recap, "You two" or the best of a month, 8 for a trip, a spotlight or a look back, 6 for
+an annual or activity card. One card can set its own: an
 "On this day" with a favourite photo needs only that one. This counts what the card would
 really show: a burst, or photos that look the same, once, and at most one video for every four photos. It is checked twice.
 `countShowable` goes by times alone and is cheap enough for the whole library. Only cards due that day that pass it have
@@ -55,8 +56,8 @@ pairs, 0.12 catches 85% of the pairs that show the same view and drops 4% of the
 **Photos already on show.** A card is dropped when another on show at the same time has at least half of its photos. The
 share is of its own photos, so a one-photo birthday never cancels a trip. If the later card ranks better and could show
 at least half of the earlier one's photos, it takes over instead and the earlier one is deleted: a trip replaces the "On
-this day" made before the rest of it was uploaded. A card the user saved and a birthday are never replaced, and a random
-pick never takes over.
+this day" made before the rest of it was uploaded. A card the user saved and a birthday are never replaced. A random
+pick never takes over and never keeps a dated card away: one that is already on show ends the day before the dated card starts.
 
 **Photos without a location.** One rule serves trips, "Back here" and "A day in …" (`memories/unlocated.ts`): a camera photo
 without a location belongs to a stay when the nearest photos that have one, before and after it, both do. "On this day" uses
@@ -147,7 +148,8 @@ When the user is known:
 
 Memories are deleted after 30 days, so what has been shown is kept in `system_metadata` under
 `memories-history`: for each user, the card's key and the day it last started. Running the job again adds
-only cards that are new. A card the user deleted stays away until its repeat gap has passed.
+only cards that are new. A card the user deleted stays away until its repeat gap has passed. The history also holds each
+card's photos, so that a random pick can show others.
 
 A card also counts as a repeat of an earlier one of its kind when they share more than half of the days of the shorter. A
 trip is keyed by its first day, which changes when an earlier day is uploaded later.
@@ -194,6 +196,8 @@ The Android app announces at most one card a day, at 8:00 (`mobile/lib/domain/se
 - A card is new from the first morning that finds it made and on show, until the next notification. The best new card by
   lane rank wins, and the others don't get another turn. "On this day" cards never count, nor do cards already opened on
   this phone.
+- Random picks never ring. The server makes them with `seenAt` set, which the app takes as already opened, and nothing else
+  uses it.
 - The worker runs about hourly. Between 8:00 and noon it also shows today's card if its alarm has not, for a card that
   came late, such as a recap. From noon the card waits for the next morning.
 - Which morning is for which card, and which cards were opened, are rows of the app's settings table.
@@ -223,50 +227,86 @@ taken at home decides. With no located photo at all, the title is only the month
 
 ## Random picks
 
-A kind in the `RandomPick` lane offers every card it could show, and `selectMemories` draws from them all.
+These are the fillers: cards worth seeing at any time. On a day with fewer than five cards on show (`LANE_SIZE`),
+`selectMemories` starts random picks until there are five or nothing is left to show. With five dated cards it starts none.
+There is no setting.
 
-**Pace.** The cards that meet their bar, of all random kinds together, are spread evenly over the 186 days each has to
-wait (`RANDOM_PICK_REPEAT_DAYS`): one starts every 186 ÷ count days, rounded up. There is no setting.
-
-| Cards | A new one every |
+| Card | Shows |
 |---|---|
-| 1 | 186 days |
-| 5 | 38 days |
-| 30 | 7 days |
-| 60 | 4 days |
+| Trip to Porto, an event, a day in … | A trip, event or day out away from its anniversary (`looking-back.ts`) |
+| The best of June 2019 | A month of an earlier year: favourites, high ratings, days away and named people (`best-of-month.ts`) |
+| Themes and activities | See "Themes" |
+| People | See "People" |
 
-At most one starts on a day and two are on show, so nothing is shown faster than two every three days. The first run on a
-new server starts one card. Missed nights are not made up for: one card starts, and the pace goes on from there.
+Ordinary days near home are in none of them. The best of a month takes at most two photos a day and eight from a trip.
 
-**What is remembered.** Starts are counted from the history, where a random pick also stores its last day on show
-(`randomUntil`). So running the job again adds none, and a card the user deletes is not replaced early. The draw is
-shuffled by user and day, the same on every run. A card comes back at least six months after it went away.
+**Which one is next.** In this order: a card that has rested, then the kind with the fewest cards on show, then the year with the
+fewest, then the one last shown longest ago, then a shuffle by user and day that is the same on every run. Two cards about one
+person are never on show together. If a card turns out to have too little to show, the next one is tried.
 
-**Cost.** Counting the cards means loading them all: for themes, 60 texts to encode and 25 exact searches, about 64 ms
-each with 47,000 photos, plus the embeddings of the matches. So each draw also works out when the next is worth making, at
-most seven days on, and keeps it in `system_metadata` under `memories-next-draw`. Until then the nightly job asks no random
-kind for anything. That makes about one such load a week for each user, or one for each new card when they come faster. If a
-kind fails, the job asks again on its next run.
+**A little change each day.** A random pick shows for up to seven days. It ends up to four days sooner if another card on show ends
+on its last day, so cards that started together, as on the first run, don't all leave together.
 
-**When the cards change.** New or lost cards change the pace at the next draw, so within a week. If most cards go, those left
-may all have been shown lately, and nothing can start until the first has waited its six months.
+**Coming back.** A card rests for six months after it was last on show. If that leaves too few, one that has enough other photos may be back
+after three months. The picker takes photos that no card has shown lately first, then those that other cards have shown, and last those
+this card showed last time. A small card with nothing else to show comes back with the same photos, but only after the six months and when
+no other card is waiting.
+
+**Beside dated cards.** A random pick about certain days keeps 60 days from their anniversary, on both sides, and from any other card about them
+(`APART_DAYS`). So a trip shown in March still gets its card in June. A dated card is the same with random picks or without.
+
+**Missed nights and deleted cards.** What is on show is counted afresh for each day from today to three days ahead. So running the job
+again adds nothing, the first run after missed nights fills the lane, and so does the first run ever. A card the user deletes
+is replaced by another on the next run.
+
+**Is there enough?** Five a day for a year is 1,825 card-days. For one library of 42,000 photos over many years:
+
+| | Card-days a year |
+|---|---|
+| Needed | 1,825 |
+| Dated cards | about 430 |
+| Left for random picks | about 1,400 |
+
+| Random picks to choose from | Cards | Card-days, each shown twice a year for about 6½ days |
+|---|---|---|
+| Trips, events and days out | about 110 | 1,430 |
+| Themes | 24 | 310 |
+| The best of a month | 22 | 290 |
+| People | about 15 | 200 |
+| Activities | at least 4 | 50 |
+| **Total** | **about 175** | **about 2,280** |
+
+That is 1.6 times what is needed. A year simulated on that library had at least five on show every day, and still did on all but two days
+with a quarter of all cards dropped.
+
+**Smaller libraries** show what they have. `full-lane.spec.ts` runs the job every night of a year for three invented ones:
+
+| Library | Least | Median | Most |
+|---|---|---|---|
+| 10 years, 8 trips a year, 6 people, all themes | 5 | 5 | 6 |
+| 6 years, 5 trips a year, 4 people, 12 themes | 0 | 5 | 6 |
+| 1 year with one trip and 1 person | 0 | 0 | 2 |
+
+The middle one drops below three on about one day in ten, once it has shown everything and the cards are resting.
 
 ## People
 
-`memories/kinds/people.ts` has two random picks, for named, visible people with at least 100 photos. A shot counts once,
+`memories/kinds/people.ts` has four random picks, for named, visible people. A shot counts once,
 whatever files it has, and so do photos that Immich matched as duplicates. Videos don't count and aren't shown.
 
-- **Through the years** needs photos from four different years. It shows two a year, or one with more than ten years.
+- **Spotlight on …** shows anyone but the user, from any time. It needs photos from eight different days.
+- **… in 2022** shows a person in one earlier year, the user included. It needs photos from ten different days of it.
+- **Through the years** needs 100 photos, from four different years. It shows two a year, or one with more than ten years.
   The user has one too, as "You through the years": it is about the person and not the day, so their own face is the point.
 - **You two** shows the user with one other person, who has the 100 photos. It uses photos in which those two are the only
   named people, from at least ten days. There is none while the user is unknown.
 
-Both take at most one photo a day and prefer large faces, by the share of the picture they fill. Immich stores nothing
+All take at most one photo a day and prefer large faces, by the share of the picture they fill. Immich stores nothing
 about how sharp a face is.
 
 **When people change.** The key holds the person's id, so a new name doesn't bring a card back early. Merging two
-people can change the id, so a random pick also keeps its photos in the history (`randomPhotos`): if its key is no longer on
-offer and half of those photos are in another card of its kind, that card counts as a repeat. Clearing a name stops new
+people can change the id, so if the key of a random pick is no longer on
+offer and half of the photos it showed are in another card of its kind, that card counts as a repeat. Clearing a name stops new
 cards, and one already made runs its few days.
 
 **Hiding someone** changes the user's unsaved cards at once, because the phone doesn't check for hidden people. Photos that
@@ -275,6 +315,16 @@ date for a title, or is deleted if it is about them. Memories the user saved, bi
 is a title that comes from the user's own album. Showing the person again doesn't bring the photos back to these cards.
 
 ## Themes
+
+**Searching** takes 60 texts to encode and 25 exact searches, about 64 ms each with 47,000 photos. So the matches are kept for a
+week for each user in `system_metadata`, under `memories-themes`, and searched for again sooner only if the model or the list
+changes (`memories/theme-matches.ts`). New photos can be up to a week late in a theme.
+
+**Activities.** Five themes also make cards about one day or weekend: DIY, skiing, hiking, camping and snow. A weekend is titled "DIY
+weekend", and a single day "A day of DIY". The day needs matches in two different quarter-hours. Its other photos join them if they are at
+least as close to the prompt as to every confuser, and the card must show six. All 13 DIY, ski, hiking and camping days found in one
+library, and five of the snow days, were looked at: one camping day was weak and the rest were right. Beaches and boats were tried and left out,
+as too many of their days looked wrong.
 
 `memories/themes.ts` holds the built-in list. A photo belongs to a theme when it is among the photos closest to
 the theme's prompt, and is closer to it than to every "confuser" (something the theme gets mixed up with) by

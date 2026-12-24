@@ -15,6 +15,8 @@ const pickWithout = (photos: MemoryPhoto[], paperwork: MemoryPhoto[]) =>
     () => Promise.resolve(([value]) => value === 1),
   ).pick(photos);
 
+const seen = (shown: MemoryPhoto[]) => new Set(ids(shown));
+
 describe('photo picker', () => {
   it('should return photos in chronological order, whatever order they arrive in', async () => {
     const photos = memoryPhotos('2019-03-04', 5);
@@ -52,6 +54,36 @@ describe('photo picker', () => {
     const photos = memoryPhotos('2019-03-04', 2, { duplicateId: 'same' });
 
     expect((await picker().pick(photos))!.assetIds).toHaveLength(1);
+  });
+
+  describe('photos shown before', () => {
+    const photos = memoryPhotos('2019-03-04', 30, {}, { minutes: 20 });
+
+    it('should come after all others, favourites too', async () => {
+      const [favourite, ...others] = photos.map((photo, index) => ({ ...photo, isFavorite: index === 0 }));
+
+      const picked = await picker().pick([favourite, ...others], { limit: 29, seen: [seen([favourite])] });
+
+      expect(picked!.assetIds).toEqual(ids(others));
+    });
+
+    it('should fill the card when the others run out, those of the last set at the very end', async () => {
+      const elsewhere = seen(photos.slice(0, 20));
+      const lastTime = seen(photos.slice(10, 20));
+
+      const picked = await picker().pick(photos, { limit: 20, seen: [elsewhere, lastTime] });
+
+      expect(picked!.assetIds).toEqual(ids([...photos.slice(0, 10), ...photos.slice(20)]));
+    });
+
+    it('should count for photos that look the same', async () => {
+      const [shown, alike, other] = ['09:00', '09:40', '15:00'].map((time) => memoryPhoto(`2019-03-04T${time}`));
+      const embeddings = { [shown.id]: [1, 0], [alike.id]: [1, 0], [other.id]: [0, 1] };
+
+      const picked = await picker(embeddings).pick([shown, alike, other], { limit: 1, seen: [seen([shown])] });
+
+      expect(picked!.assetIds).toEqual([other.id]);
+    });
   });
 
   it('should prefer favourites', async () => {

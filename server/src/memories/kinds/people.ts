@@ -1,7 +1,8 @@
-import { uniqBy } from 'lodash-es';
+import { groupBy, uniqBy } from 'lodash-es';
 import { daysOf, yearOf } from 'src/memories/days.js';
 import {
   MemoryLane,
+  RANDOM_PICK_DAYS,
   RANDOM_PICK_REPEAT_DAYS,
   type MemoryCandidate,
   type MemoryKind,
@@ -11,10 +12,11 @@ import { perLibrary } from 'src/memories/per-library.js';
 import { stillsOf } from 'src/memories/stills.js';
 import { formatYears } from 'src/memories/titles.js';
 
-const SHOW_DAYS = 3;
 const MIN_PHOTOS = 100;
 const MIN_YEARS = 4;
 const MIN_DAYS_TOGETHER = 10;
+const MIN_SPOTLIGHT_DAYS = 8;
+const MIN_DAYS_IN_YEAR = 10;
 const MAX_PHOTOS = 20;
 const MAX_PER_YEAR = 2;
 /** share of the picture from which a face counts as large */
@@ -52,11 +54,19 @@ const preferFaces =
     return LARGE_FACE_WEIGHT * Math.min(1, Math.min(...areas) / LARGE_FACE);
   };
 
+/** The best photos of these people, one a day. */
+const portraitsOf = (...ids: string[]) => ({
+  limit: MAX_PHOTOS,
+  groupBy: dayOf,
+  atMost: [{ count: 1, groupBy: dayOf }],
+  prefer: preferFaces(ids),
+});
+
 const cardOf = (photos: MemoryPhoto[]) =>
   ({
     subtitle: formatYears(photos.map(({ day }) => yearOf(day))),
     photos,
-    showDays: SHOW_DAYS,
+    showDays: RANDOM_PICK_DAYS,
     memoryAt: photos.at(-1)!.takenAt,
     rank: { significance: 0.6, relevance: 0.5, surprise: 0.5 },
   }) satisfies Partial<MemoryCandidate>;
@@ -113,12 +123,54 @@ export const youTwo: MemoryKind = {
         key: `you_two:${id}`,
         personId: id,
         title: `You and ${name}`,
-        pick: {
-          limit: MAX_PHOTOS,
-          groupBy: dayOf,
-          atMost: [{ count: 1, groupBy: dayOf }],
-          prefer: preferFaces([id, accountHolderId]),
-        },
+        pick: portraitsOf(id, accountHolderId),
       }));
   },
+};
+
+/** Anyone the user has named, but not the user. */
+export const spotlight: MemoryKind = {
+  name: 'spotlight',
+  lane: MemoryLane.RandomPick,
+  repeatAfterDays: RANDOM_PICK_REPEAT_DAYS,
+  minPhotos: MIN_SPOTLIGHT_DAYS,
+
+  generate({ library }) {
+    return findPeople(library)
+      .filter(({ id }) => id !== library.accountHolderId)
+      .map(({ id, name, photos }) => ({
+        ...cardOf(photos),
+        key: `spotlight:${id}`,
+        personId: id,
+        title: `Spotlight on ${name}`,
+        pick: portraitsOf(id),
+      }));
+  },
+
+  passes: ({ photos }) => daysOf(photos).length >= MIN_SPOTLIGHT_DAYS,
+};
+
+/** One person in one earlier year. */
+export const personYear: MemoryKind = {
+  name: 'person_year',
+  lane: MemoryLane.RandomPick,
+  repeatAfterDays: RANDOM_PICK_REPEAT_DAYS,
+  minPhotos: MIN_DAYS_IN_YEAR,
+
+  generate({ library, target }) {
+    return findPeople(library).flatMap(({ id, name, photos }) =>
+      Object.entries(groupBy(photos, yearKey))
+        .filter(([year]) => Number(year) < target.year)
+        .map(([year, photos]) => ({
+          ...cardOf(photos),
+          key: `person_year:${id}:${year}`,
+          personId: id,
+          title: `${id === library.accountHolderId ? 'You' : name} in ${year}`,
+          subtitle: undefined,
+          pick: portraitsOf(id),
+        })),
+    );
+  },
+
+  passes: ({ photos }) => daysOf(photos).length >= MIN_DAYS_IN_YEAR,
 };

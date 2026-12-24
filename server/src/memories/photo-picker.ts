@@ -1,4 +1,4 @@
-import { groupBy, sortBy } from 'lodash-es';
+import { groupBy, partition, sortBy, uniq } from 'lodash-es';
 import { chooseCover } from 'src/memories/cover.js';
 import { cosineSimilarity } from 'src/memories/embeddings.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
@@ -27,6 +27,8 @@ export type PickOptions = {
   atMost?: { count: number; groupBy: (photo: MemoryPhoto) => string }[];
   /** extra weight for a photo; being a favourite is worth 3 */
   prefer?: (photo: MemoryPhoto) => number;
+  /** photos shown before, taken with their look-alikes only when the others don't fill the card; the last set goes last */
+  seen?: ReadonlySet<string>[];
 };
 
 export type PickedPhotos = {
@@ -57,14 +59,15 @@ export const newPhotoPicker = (
       limit: limit * SHORTLIST_FACTOR,
       atMost: options.atMost?.map((cap) => ({ ...cap, count: cap.count * SHORTLIST_FACTOR })),
     };
-    const shortlist = choose(ordered, shortlistOptions, new Map());
-    const embeddings = await loadEmbeddings(shortlist.map(({ id }) => id));
+    const seen = (options.seen ?? []).map((ids) => ordered.filter(({ id }) => ids.has(id)));
+    const shortlist = choose(ordered, shortlistOptions, new Map(), seen);
+    const embeddings = await loadEmbeddings(uniq([...shortlist, ...seen.flat()].map(({ id }) => id)));
     const isPaperwork = embeddings.size > 0 ? await loadPaperworkCheck() : () => false;
     const worthShowing = shortlist.filter(({ id, isVideo, isFavorite }) => {
       const embedding = embeddings.get(id);
       return isVideo || isFavorite || !embedding || !isPaperwork(embedding);
     });
-    const picked = trimVideos(choose(worthShowing, { ...options, limit }, embeddings), options);
+    const picked = trimVideos(choose(worthShowing, { ...options, limit }, embeddings, seen), options);
 
     const cover = chooseCover(picked, options.prefer);
     if (!cover) {
@@ -159,7 +162,12 @@ const spread = (photos: MemoryPhoto[], count: number, options: PickOptions) =>
     )!,
   );
 
-const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }, embeddings: Embeddings) => {
+const choose = (
+  ordered: MemoryPhoto[],
+  options: PickOptions & { limit: number },
+  embeddings: Embeddings,
+  seen: MemoryPhoto[][],
+) => {
   const { limit, atMost = [] } = options;
   const moments = options.groupBy ? undefined : momentsOf(ordered);
   const groupOf = (photo: MemoryPhoto) => (options.groupBy ? options.groupBy(photo) : moments!.get(photo.id)!);
@@ -175,9 +183,11 @@ const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }
       return chosen.filter((other) => groupBy(other) === group).length >= count;
     });
 
-  const favourites = ordered.filter(({ isFavorite }) => isFavorite);
-  const others = ordered.filter(({ isFavorite }) => !isFavorite);
-  for (const tier of [favourites, others]) {
+  const staleness = (photo: MemoryPhoto) =>
+    seen.findLastIndex((shown) => shown.some((other) => isNearDuplicate(photo, other, embeddings)));
+  const byStaleness = sortBy(Object.entries(groupBy(ordered, staleness)), ([level]) => Number(level));
+  const tiers = byStaleness.flatMap(([, photos]) => partition(photos, ({ isFavorite }) => isFavorite));
+  for (const tier of tiers) {
     let remaining = tier;
     while (chosen.length < limit) {
       remaining = remaining.filter(

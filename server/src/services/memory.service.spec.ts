@@ -2,9 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { AssetType, MemoryType, SystemMetadataKey } from 'src/enum.js';
 import { MEMORY_MODEL } from 'src/memories/clip-model.js';
+import { LANE_SIZE } from 'src/memories/select-memories.js';
+import { themes } from 'src/memories/themes.js';
 import { Resource } from 'src/resource-paths.js';
 import { MemoryService } from 'src/services/memory.service.js';
-import { OnThisDayData } from 'src/types.js';
+import { CollectionData, OnThisDayData } from 'src/types.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
 import { MemoryFactory } from 'test/factories/memory.factory.js';
@@ -108,20 +110,34 @@ describe(MemoryService.name, () => {
   });
 
   describe('onMemoriesCreate (themes)', () => {
-    it('should show one theme, and not search for any when run again', async () => {
+    it('should fill the lane with themes, and not search for any when run again', async () => {
       setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
 
       await sut.onMemoriesCreate();
 
-      expect(themeCards(mocks)).toHaveLength(1);
+      expect(themeCards(mocks).length).toBeGreaterThanOrEqual(LANE_SIZE);
       mocks.machineLearning.encodeText.mockClear();
       mocks.memory.getThemeMatches.mockClear();
 
       await sut.onMemoriesCreate();
 
-      expect(themeCards(mocks)).toHaveLength(1);
-      expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
       expect(mocks.memory.getThemeMatches).not.toHaveBeenCalled();
+      const themeTexts = new Set(themes.flatMap(({ prompt, confusers }) => [prompt, ...confusers]));
+      const encoded = mocks.machineLearning.encodeText.mock.calls.map(([text]) => text);
+      expect(encoded.filter((text) => themeTexts.has(text))).toEqual([]);
+    });
+
+    it('should make cards that only fill the lane as seen, so that the app does not announce them', async () => {
+      setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
+
+      await sut.onMemoriesCreate();
+
+      expect(themeCards(mocks).every(({ seenAt }) => seenAt instanceof Date)).toBe(true);
+      const dated = mocks.memory.create.mock.calls
+        .map(([memory]) => memory)
+        .filter(({ data }) => (data as CollectionData).kind === 'on_this_day');
+      expect(dated.length).toBeGreaterThan(0);
+      expect(dated.every(({ seenAt }) => !seenAt)).toBe(true);
     });
 
     it.each([

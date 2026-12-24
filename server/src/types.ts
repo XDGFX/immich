@@ -33,6 +33,7 @@ import {
   UserMetadataKey,
 } from 'src/enum.js';
 import type { MemoryHistory } from 'src/memories/history.js';
+import type { StoredThemeMatches } from 'src/memories/theme-matches.js';
 
 export type DeepPartial<T> = T extends Date
   ? T
@@ -535,8 +536,8 @@ export type MemoriesState = {
 };
 /** cards shown before, by user ID; it outlives the memories, which are deleted after 30 days */
 export type MemoriesHistory = Record<string, MemoryHistory>;
-/** the first day (yyyy-mm-dd) on which to look at the random picks again, by user ID */
-export type MemoriesNextDraw = Record<string, string | undefined>;
+/** the photos found for each theme, by user ID, so that they needn't be searched for every night */
+export type MemoriesThemes = Record<string, StoredThemeMatches>;
 export type MediaLocation = { location: string };
 
 export interface SystemMetadata extends Record<SystemMetadataKey, Record<string, any>> {
@@ -552,7 +553,7 @@ export interface SystemMetadata extends Record<SystemMetadataKey, Record<string,
   [SystemMetadataKey.VersionCheckState]: VersionCheckMetadata;
   [SystemMetadataKey.MemoriesState]: MemoriesState;
   [SystemMetadataKey.MemoriesHistory]: MemoriesHistory;
-  [SystemMetadataKey.MemoriesNextDraw]: MemoriesNextDraw;
+  [SystemMetadataKey.MemoriesThemes]: MemoriesThemes;
   [SystemMetadataKey.IntegrityChecksumCheckpoint]: { date?: string };
 }
 

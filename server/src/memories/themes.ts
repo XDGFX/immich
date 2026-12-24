@@ -1,3 +1,6 @@
+/** What a whole day of a theme is called; only for themes checked by eye on such days. */
+export type Activity = { name: string; weekend: string };
+
 export type Theme = {
   title: string;
   prompt: string;
@@ -5,6 +8,7 @@ export type Theme = {
   confusers: string[];
   /** how much closer a photo must be to the prompt than to every confuser, in cosine similarity */
   margin: number;
+  activity?: Activity;
 };
 
 /** Tuned by eye on photos embedded with `MEMORY_MODEL`; another model needs prompts, confusers and margins of its own. */
@@ -26,12 +30,14 @@ export const themes: Theme[] = [
     prompt: 'deep snow',
     confusers: ['rocks'],
     margin: 0.055,
+    activity: { name: 'snow', weekend: 'Snow weekend' },
   },
   {
     title: 'Skiing',
     prompt: 'skiing',
     confusers: ['hiking', 'green hills'],
     margin: 0.04,
+    activity: { name: 'skiing', weekend: 'Ski weekend' },
   },
   {
     title: 'Mountains',
@@ -56,6 +62,7 @@ export const themes: Theme[] = [
     prompt: 'tent',
     confusers: ['a car park'],
     margin: 0.055,
+    activity: { name: 'camping', weekend: 'Camping weekend' },
   },
   {
     title: 'Night skies',
@@ -122,6 +129,7 @@ export const themes: Theme[] = [
     prompt: 'a hiker with a backpack on a trail',
     confusers: ['a rock face'],
     margin: 0.04,
+    activity: { name: 'hiking', weekend: 'Hiking weekend' },
   },
   {
     title: 'Forest walks',
@@ -134,6 +142,7 @@ export const themes: Theme[] = [
     prompt: 'a workbench with tools',
     confusers: ['an office desk', 'a storage room'],
     margin: 0.055,
+    activity: { name: 'DIY', weekend: 'DIY weekend' },
   },
   {
     title: 'City lights',
