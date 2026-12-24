@@ -1,6 +1,6 @@
 # Memory cards
 
-How this fork makes memories. The rules for each card are in issue #117.
+How this fork makes memories. The first rules for each card are in issue #117; where this page differs, it is right.
 
 ## Flow
 
@@ -20,11 +20,12 @@ Before step 4, a card already made for days the user has since named takes the n
 Birthdays are still Immich's own memories, made by the same job.
 
 **The least a card may show.** Every card needs four photos (`MIN_PHOTOS`), and a kind can ask for more (`minPhotos`): 15 for a
-trip, a year recap or a theme, 10 for a season recap or "You two", 6 for an annual card. This counts what the card would
+year recap or a theme, 10 for a season recap or "You two", 8 for a trip, 6 for an annual card. One card can set its own: an
+"On this day" with a favourite photo needs only that one. This counts what the card would
 really show: a burst, or photos that look the same, once, and at most one video for every four photos. It is checked twice.
 `countShowable` goes by times alone and is cheap enough for the whole library. Only cards due that day that pass it have
-their photos compared by embedding, and are then counted again. Other numbers in a kind's rules, such as the 30 photos of
-"A day in …" and the 100 of a person, are signs that something mattered, and count the photos taken.
+their photos compared by embedding, and are then counted again. Other numbers in a kind's rules, such as the 15 of a trip,
+the 30 of "A day in …" and the 100 of a person, are signs that something mattered, and count the photos taken.
 
 **The cover** is the best photo on the card (`memories/cover.ts`): a favourite, then a high rating, then a named person with a
 large face. A black or blown-out photo is used only when there is nothing else, even if it is a favourite. A dark one, or one
@@ -38,7 +39,8 @@ this day" made before the rest of it was uploaded. A card the user saved and a b
 pick never takes over.
 
 **Photos without a location.** One rule serves trips, "Back here" and "A day in …" (`memories/unlocated.ts`): a camera photo
-without a location belongs to a stay when the nearest photos that have one, before and after it, both do.
+without a location belongs to a stay when the nearest photos that have one, before and after it, both do. "On this day" uses
+the same stays, however few their photos, for a day with no location at all.
 
 ## Which apps get them
 
@@ -64,6 +66,22 @@ different months. There can be several at once. A photo is away when it is more 
 them. A holiday of up to two months never becomes familiar, even if it is repeated every year. Doubt
 counts as familiar: gaps of up to a year are filled in, and with no familiar place nothing is away. All of
 this comes from each user's own photos, and there is nothing to configure.
+
+## On this day
+
+A past year gets a card for one of these:
+
+- **A favourite**, anywhere. One favourite photo is enough for a card, even alone. A favourite video still needs four photos.
+- **A named person** other than the user, with at least four photos to show.
+- **A day away**, with at least four photos to show. At least half of the day's located photos are away.
+
+A busy day near home is not enough, so a user with nobody named and no favourites gets cards only for days away. A day with
+no location counts as near home, unless it falls within a stay away of two days or more (see "Photos without a location").
+
+## Trips
+
+A trip is two or more days away, with at least 15 photos and videos taken and at least 8 that the card would show. Weekends at a
+place the user returns to are trips too. Over two weeks, it is split by place.
 
 ## Back here
 
@@ -99,8 +117,7 @@ photos decides nothing, as a partner or child can have the most.
 
 When the user is known:
 
-- "On this day" ignores their face: it doesn't pass a day, appear in a title or raise the rank. Saved pictures, with no
-  camera or location, that are in the library only because they show the user don't count as moments either.
+- "On this day" ignores their face: it doesn't pass a day, appear in a title or raise the rank.
 - A recap doesn't treat them as someone seldom seen.
 - Within any card, the picker still slightly prefers photos with a named person, the user included. This chooses
   photos and the cover, and doesn't affect the card's bar, title or rank.
@@ -138,7 +155,6 @@ Names come only from the user's own albums. Nothing is looked up or sent anywher
 
 | Card | Starts | Photos |
 |---|---|---|
-| Halloween | 29 October | 31 October from 15:00, to 05:00 |
 | Christmas | 24 December | 24 and 25 December |
 | New Year's Eve | 30 December | 31 December from 17:00, to 05:00 |
 

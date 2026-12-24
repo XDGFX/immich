@@ -59,19 +59,4 @@ describe('annual cards', () => {
     expect(card.photos).toEqual(eves);
     expect(eves.map((photo) => card.pick!.groupBy!(photo))).toEqual(['2022', '2022', '2023', '2023', '2024', '2024']);
   });
-
-  it('should take Halloween from the afternoon on', async () => {
-    const halloweens = at(
-      '2022-10-31T18:00',
-      '2022-10-31T19:00',
-      '2023-10-31T18:00',
-      '2023-11-01T00:30',
-      '2024-10-31T15:00',
-      '2024-10-31T20:00',
-    );
-
-    const [card] = await cards('2025-10-29', [...halloweens, ...at('2024-10-31T09:00', '2023-11-01T12:00')]);
-
-    expect(card.photos).toEqual(halloweens);
-  });
 });

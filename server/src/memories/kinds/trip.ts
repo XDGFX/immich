@@ -16,7 +16,9 @@ import { formatDuration, formatMonths, mainPlace, type PlaceLevel } from 'src/me
 import { withUnlocated } from 'src/memories/unlocated.js';
 
 const MIN_DAYS = 2;
-const MIN_PHOTOS = 15;
+const MIN_PHOTOS_TAKEN = 15;
+/** what is left for the card once bursts and most videos are gone */
+const MIN_PHOTOS = 8;
 const MAX_DAYS = 14;
 const SHOW_DAYS = 3;
 /** a longer silence between photos away from home ends the trip */
@@ -24,10 +26,11 @@ const MAX_GAP_DAYS = 4;
 const PLACE_LEVELS: PlaceLevel[] = ['country', 'state', 'city'];
 
 const lengthOf = (photos: MemoryPhoto[]) => daysBetween(photos[0].day, photos.at(-1)!.day) + 1;
-const isTrip = (photos: MemoryPhoto[]) => countShowable(photos) >= MIN_PHOTOS && daysOf(photos).length >= MIN_DAYS;
+const isTrip = (photos: MemoryPhoto[]) =>
+  photos.length >= MIN_PHOTOS_TAKEN && countShowable(photos) >= MIN_PHOTOS && daysOf(photos).length >= MIN_DAYS;
 
-/** Every unbroken stay away from home. */
-const findStays = ({ photos, familiarPlaces }: MemoryLibrary) => {
+/** Every unbroken stay away from home of more than a day, however few its photos. */
+export const findStays = perLibrary(({ photos, familiarPlaces }: MemoryLibrary) => {
   const stays: MemoryPhoto[][] = [];
   let current: MemoryPhoto[] | undefined;
   for (const photo of photos) {
@@ -47,7 +50,7 @@ const findStays = ({ photos, familiarPlaces }: MemoryLibrary) => {
   }
 
   return stays.filter((stay) => stay[0].day !== stay.at(-1)!.day).map((stay) => withUnlocated(stay, photos));
-};
+});
 
 const mostCommon = (names: (string | null)[]) => {
   const groups = Object.entries(groupBy(names.filter((name) => name !== null)));

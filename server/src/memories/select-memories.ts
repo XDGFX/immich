@@ -154,12 +154,13 @@ const isPaced = (day: string, cardCount: number, randomPicks: MemoryHistoryEntry
 const drawOrder = ({ ownerId }: MemoryContext, day: string, key: string) =>
   createHash('sha1').update(`${ownerId}:${day}:${key}`).digest('hex');
 
+const minPhotosOf = (kind: MemoryKind, candidate: MemoryCandidate) =>
+  candidate.minPhotos ?? kind.minPhotos ?? MIN_PHOTOS;
+
 /** Whether a card is worth picking photos for. */
-export const meetsBar = async (
-  { minPhotos = MIN_PHOTOS, passes }: MemoryKind,
-  candidate: MemoryCandidate,
-  context: MemoryContext,
-) => countShowable(candidate.photos) >= minPhotos && (!passes || (await passes(candidate, context)));
+export const meetsBar = async (kind: MemoryKind, candidate: MemoryCandidate, context: MemoryContext) =>
+  countShowable(candidate.photos) >= minPhotosOf(kind, candidate) &&
+  (!kind.passes || (await kind.passes(candidate, context)));
 
 /** The cards to start showing on `context.target`, in lane order, and the first day to ask the random kinds again. */
 export const selectMemories = async ({ context, kinds, history, active, nextDrawOn, onError }: SelectOptions) => {
@@ -180,7 +181,7 @@ export const selectMemories = async ({ context, kinds, history, active, nextDraw
 
   const pickPhotos = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
     const picked = await context.picker.pick(candidate.photos, candidate.pick);
-    if (!picked || picked.photos.length < (kind.minPhotos ?? MIN_PHOTOS)) {
+    if (!picked || picked.photos.length < minPhotosOf(kind, candidate)) {
       return;
     }
     return { kind, candidate, picked, rank: rankOf(kind, candidate, picked.photos) };

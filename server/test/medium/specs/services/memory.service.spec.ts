@@ -84,7 +84,13 @@ const vector = (values: number[]) => JSON.stringify(Array.from({ length: 512 }, 
 /** Hourly photos from 09:00 for a number of days, `perDay` each. */
 const newCameraAssets = async (
   ctx: ReturnType<typeof setup>['ctx'],
-  { ownerId, from, days, perDay }: { ownerId: string; from: string; days: number; perDay: number },
+  {
+    ownerId,
+    from,
+    days,
+    perDay,
+    isFavorite,
+  }: { ownerId: string; from: string; days: number; perDay: number; isFavorite?: boolean },
   exif: Partial<Parameters<typeof ctx.newExif>[0]> = {},
 ) => {
   const assets = [];
@@ -93,7 +99,9 @@ const newCameraAssets = async (
       const localDateTime = memoryDay(from)
         .plus({ days: day, hours: 9 + index })
         .toISO();
-      assets.push(await newCameraAsset(ctx, { ownerId, localDateTime, fileCreatedAt: localDateTime }, exif));
+      assets.push(
+        await newCameraAsset(ctx, { ownerId, isFavorite, localDateTime, fileCreatedAt: localDateTime }, exif),
+      );
     }
   }
   return assets;
@@ -495,7 +503,7 @@ describe(MemoryService.name, () => {
       const { user } = await ctx.newUser();
       const assets = await newCameraAssets(
         ctx,
-        { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4 },
+        { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4, isFavorite: true },
         places.oslo,
       );
 
@@ -529,6 +537,7 @@ describe(MemoryService.name, () => {
       for (const minute of ['00', '15', '30', '45']) {
         await newCameraAsset(ctx, {
           ownerId: user.id,
+          isFavorite: true,
           localDateTime: `2019-02-25T08:${minute}:00.000Z`,
           fileCreatedAt: `2019-02-24T21:${minute}:00.000Z`,
         });
@@ -639,7 +648,7 @@ describe(MemoryService.name, () => {
     it('should not bring back a card that was deleted', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
-      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4 });
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4, isFavorite: true });
       vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
       await sut.onMemoriesCreate();
       const [card] = await collections(ctx, user.id);
@@ -655,7 +664,7 @@ describe(MemoryService.name, () => {
       const { user } = await ctx.newUser();
       vi.setSystemTime(memoryDay('2025-02-25').toJSDate());
       await sut.onMemoriesCreate();
-      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4 });
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 4, isFavorite: true });
 
       await sut.onMemoriesCreate();
 
@@ -665,7 +674,13 @@ describe(MemoryService.name, () => {
     it('should drop photos that look alike', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
-      const assets = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 5 });
+      const assets = await newCameraAssets(ctx, {
+        ownerId: user.id,
+        from: '2019-02-25',
+        days: 1,
+        perDay: 5,
+        isFavorite: true,
+      });
       for (const [index, { id }] of assets.entries()) {
         await defaultDatabase
           .insertInto('smart_search')
@@ -686,7 +701,13 @@ describe(MemoryService.name, () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
       const { user: friend } = await ctx.newUser();
-      const mine = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 1, perDay: 12 });
+      const mine = await newCameraAssets(ctx, {
+        ownerId: user.id,
+        from: '2019-02-25',
+        days: 1,
+        perDay: 12,
+        isFavorite: true,
+      });
       const theirs = await newCameraAssets(ctx, { ownerId: friend.id, from: '2019-02-25', days: 1, perDay: 12 });
       const assetIds = [...mine, ...theirs].map(({ id }) => id);
       const { result: album } = await ctx.newAlbum({ ownerId: friend.id, albumName: 'Lantern Fair 2019' }, assetIds);
@@ -705,7 +726,13 @@ describe(MemoryService.name, () => {
     it('should rename the cards already made when an album is made later', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
-      const assets = await newCameraAssets(ctx, { ownerId: user.id, from: '2019-02-25', days: 2, perDay: 6 });
+      const assets = await newCameraAssets(ctx, {
+        ownerId: user.id,
+        from: '2019-02-25',
+        days: 2,
+        perDay: 6,
+        isFavorite: true,
+      });
       await runOn(sut, '2025-02-25');
       const before = await collections(ctx, user.id);
       expect(before.map(({ data }) => data.kind)).toEqual(['on_this_day', 'on_this_day']);
@@ -868,7 +895,7 @@ describe(MemoryService.name, () => {
     it('should not be used up on days that have gone, while dated cards catch up', async () => {
       const { sut, ctx } = setup();
       const user = await newPeople(ctx);
-      await newCameraAssets(ctx, { ownerId: user.id, from: '2018-06-08', days: 1, perDay: 4 });
+      await newCameraAssets(ctx, { ownerId: user.id, from: '2018-06-08', days: 1, perDay: 4, isFavorite: true });
 
       await runOn(sut, '2025-06-10');
 
@@ -929,7 +956,11 @@ describe(MemoryService.name, () => {
       const { sut, ctx } = setup();
       const { user } = await newReturn(ctx);
       const { user: other } = await newReturn(ctx);
-      await newCameraAssets(ctx, { ownerId: user.id, from: '2020-06-10', days: 1, perDay: 4 }, places.oslo);
+      await newCameraAssets(
+        ctx,
+        { ownerId: user.id, from: '2020-06-10', days: 1, perDay: 4, isFavorite: true },
+        places.oslo,
+      );
       vi.setSystemTime(memoryDay('2025-06-10').set({ hour: 13 }).toJSDate());
 
       await sut.onMemoryBackHere({ ownerId: user.id });

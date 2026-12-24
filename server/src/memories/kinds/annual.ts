@@ -29,14 +29,6 @@ type Annual = {
 
 const ANNUALS: Annual[] = [
   {
-    key: 'halloween',
-    title: 'Halloween',
-    names: ['halloween', 'halloween party'],
-    shows: '10-29',
-    days: ['10-31'],
-    fromHour: 15,
-  },
-  {
     key: 'christmas',
     title: 'Christmas',
     names: ['christmas', 'christmas day', 'christmas eve', 'xmas'],
