@@ -16,6 +16,7 @@ import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadat
 import { daysBetween } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import { pruneHistory } from 'src/memories/history.js';
+import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
 import { buildPhotos } from 'src/memories/library.js';
 import type { MemoryContext, MemoryKind } from 'src/memories/memory-kind.js';
@@ -24,7 +25,7 @@ import { selectMemories } from 'src/memories/select-memories.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
-import type { CollectionData } from 'src/types.js';
+import type { CollectionData, JobOf } from 'src/types.js';
 import { addAssets, removeAssets } from 'src/utils/asset.util.js';
 import { findOrFail } from 'src/utils/misc.js';
 
@@ -73,6 +74,14 @@ export class MemoryService extends BaseService {
     });
   }
 
+  /** Runs soon after an upload; the nightly job makes the same card if this one is missed. */
+  @OnJob({ name: JobName.MemoryBackHere, queue: QueueName.BackgroundTask })
+  async onMemoryBackHere({ ownerId }: JobOf<JobName.MemoryBackHere>) {
+    await this.databaseRepository.withLock(DatabaseLock.MemoryCreation, () =>
+      this.createCollections([ownerId], [DateTime.utc().startOf('day')], [backHere]),
+    );
+  }
+
   /** Adds the cards due on each day; safe to repeat. The caller holds the `MemoryCreation` lock. */
   private async createCollections(ownerIds: string[], targets: DateTime<true>[], kinds: MemoryKind[]) {
     const picker = newPhotoPicker(async (assetIds) => {
@@ -80,6 +89,7 @@ export class MemoryService extends BaseService {
       return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
     });
 
+    const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
         const [assets, faces] = await Promise.all([
@@ -99,7 +109,10 @@ export class MemoryService extends BaseService {
         };
         for (const target of targets) {
           const daysAway = daysBetween(DateTime.now().toISODate(), target.toISODate());
-          const due = kinds.filter(({ daysAhead = Infinity }) => daysAway <= daysAhead);
+          const due = kinds.filter(
+            ({ daysAhead = Infinity, todayOnly }) =>
+              daysAway <= daysAhead && (!todayOnly || target.toISODate() === today),
+          );
           await this.createCollectionsFor({ ...context, target }, due);
         }
       } catch (error) {
@@ -122,8 +135,8 @@ export class MemoryService extends BaseService {
     });
 
     for (const { kind, candidate, picked, rank } of cards) {
-      const { key, title, subtitle, covers, memoryAt, showDays } = candidate;
-      history[key] = { kind: kind.name, shownOn: day, covers };
+      const { key, title, subtitle, covers, place, memoryAt, showDays, showFrom = target } = candidate;
+      history[key] = { kind: kind.name, shownOn: day, covers, place };
       await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
       await this.memoryRepository.create(
         {
@@ -131,8 +144,8 @@ export class MemoryService extends BaseService {
           type: MemoryType.Collection,
           data: { kind: kind.name, title, subtitle, rank, coverAssetId: picked.coverAssetId } satisfies CollectionData,
           memoryAt,
-          showAt: target.toISO(),
-          hideAt: target
+          showAt: showFrom.toISO(),
+          hideAt: showFrom
             .plus({ days: showDays - 1 })
             .endOf('day')
             .toISO(),

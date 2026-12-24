@@ -1,5 +1,6 @@
 import { sortBy } from 'lodash-es';
 import { daysBetween } from 'src/memories/days.js';
+import { AWAY_KM, distanceKm, type Point } from 'src/memories/familiar-places.js';
 import type { MemoryHistory, MemoryHistoryEntry } from 'src/memories/history.js';
 import {
   MemoryLane,
@@ -35,9 +36,17 @@ type SelectOptions = {
 };
 
 const isRepeat = (candidate: MemoryCandidate, kind: MemoryKind, history: MemoryHistory, day: string) => {
+  const isRecent = ({ shownOn }: MemoryHistoryEntry) => daysBetween(shownOn, day) < kind.repeatAfterDays;
   const last = history[candidate.key];
-  return !!last && daysBetween(last.shownOn, day) < kind.repeatAfterDays;
+  return (
+    (!!last && isRecent(last)) ||
+    Object.values(history).some(
+      (entry) => entry.kind === kind.name && isSamePlace(entry.place, candidate.place) && isRecent(entry),
+    )
+  );
 };
+
+const isSamePlace = (a?: Point, b?: Point) => !!a && !!b && distanceKm(a, b) <= AWAY_KM;
 
 const isCovered = (photos: MemoryPhoto[], entries: Pick<MemoryHistoryEntry, 'shownOn' | 'covers'>[], day: string) =>
   entries.some(({ shownOn, covers }) => {
@@ -86,6 +95,9 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     const { kind, candidate, picked } = card;
     const better = selected.map(({ candidate }) => ({ shownOn: day, covers: candidate.covers }));
     if (kind.yieldsToCover && isCovered(candidate.photos, [...spokenFor, ...better], day)) {
+      continue;
+    }
+    if (selected.some((other) => other.kind === kind && isSamePlace(other.candidate.place, candidate.place))) {
       continue;
     }
     // made on its first day, a recap would otherwise lose to any small card made earlier with some of its photos

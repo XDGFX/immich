@@ -1,5 +1,5 @@
 import type { DateTime } from 'luxon';
-import type { FamiliarPlaces } from 'src/memories/familiar-places.js';
+import type { FamiliarPlaces, Point } from 'src/memories/familiar-places.js';
 import type { PhotoPicker, PickOptions } from 'src/memories/photo-picker.js';
 import type { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
 import type { MemoryRepository } from 'src/repositories/memory.repository.js';
@@ -74,11 +74,15 @@ export type MemoryCandidate = {
   /** everything the card could show; the shared picker chooses from it */
   photos: MemoryPhoto[];
   pick?: PickOptions;
+  /** first day on show; `context.target` unless given */
+  showFrom?: DateTime<true>;
   /** days on show, counting the first */
   showDays: number;
   memoryAt: Date;
   /** capture days this card speaks for, so a kind with `yieldsToCover` stays quiet about them */
   covers?: DayRange;
+  /** where the card is about; another of its kind near here counts as a repeat, whatever its key */
+  place?: Point;
   /** each from 0 to 1; beauty is worked out from the chosen photos */
   rank: { significance: number; relevance: number; surprise: number };
 };
@@ -93,6 +97,8 @@ export type MemoryKind = {
   daysAhead?: number;
   /** drop a card whose photos all come from days that a recent card covers */
   yieldsToCover?: boolean;
+  /** ask only about the current day, for a card that depends on where the user is now */
+  todayOnly?: boolean;
   /** cards that would start showing on `context.target` */
   generate(context: MemoryContext): MemoryCandidate[] | Promise<MemoryCandidate[]>;
   /** the kind's bar; a card that fails it is never made */

@@ -196,6 +196,10 @@ export interface IDelayedJob extends IBaseJob {
 }
 
 export type JobSource = 'upload' | 'sidecar-write' | 'copy' | 'edit';
+export interface IOwnerJob {
+  ownerId: string;
+}
+
 export interface IPersonJob {
   ownerId: string;
   personGroupId: string;
@@ -368,6 +372,7 @@ export type JobItem =
   | { name: JobName.AssetDetectDuplicates; data: IEntityJob }
 
   // Memories
+  | { name: JobName.MemoryBackHere; data: IOwnerJob }
   | { name: JobName.MemoryCleanup; data?: IBaseJob }
   | { name: JobName.MemoryGenerate; data?: IBaseJob }
 
