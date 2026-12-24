@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/domain/utils/photo_kind.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.provider.dart';
@@ -58,12 +59,16 @@ class ViewerKindLabels extends ConsumerWidget {
         ? ref.watch(stackChildrenNotifier(asset)).valueOrNull ?? const <BaseAsset>[]
         : const <BaseAsset>[];
     final exportTimes = ref.watch(lightroomExportTimesProvider(asset)).valueOrNull ?? const <BaseAsset, DateTime>{};
+    final software = switch (asset) {
+      LocalAsset() => asset.software,
+      RemoteAsset() => asset.software,
+    };
     final kind = photoKind(
       asset.name,
       isVideo: asset.isVideo,
       isMotionPhoto: asset.isMotionPhoto,
       isEdited: asset.isEdited,
-      isLightroomExport: exportTimes.containsKey(asset),
+      isAppEdit: exportTimes.containsKey(asset) || isAppEdit(name: asset.name, software: software),
       stackSize: stack.length,
       stackIndex: stack.indexWhere(asset.refersToSameAsset),
     );

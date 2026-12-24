@@ -32,7 +32,14 @@ describe('locked assets of a partner', () => {
       originalFileName: 'private.jpg',
       thumbhash: Buffer.from('thumbhash'),
     });
-    await ctx.newExif({ assetId: asset.id, description: 'private', city: 'Perth', latitude: -31, longitude: 115 });
+    await ctx.newExif({
+      assetId: asset.id,
+      description: 'private',
+      city: 'Perth',
+      latitude: -31,
+      longitude: 115,
+      software: 'Editor',
+    });
     const types = [SyncRequestType.PartnerAssetsV2, SyncRequestType.PartnerAssetExifsV1];
     await ctx.syncAckAll(auth, await ctx.syncStream(auth, types));
 
@@ -55,19 +62,15 @@ describe('locked assets of a partner', () => {
       }),
       expect.objectContaining({
         type: SyncEntityType.PartnerAssetExifV1,
-        data: expect.objectContaining({
-          assetId: asset.id,
-          description: null,
-          city: null,
-          latitude: null,
-          longitude: null,
-        }),
+        data: expect.objectContaining({ assetId: asset.id, software: null }),
       }),
       expect.objectContaining({ type: SyncEntityType.SyncCompleteV1 }),
     ]);
     expect((locked[0] as { data: { checksum: string } }).data.checksum).not.toBe(
       Buffer.from(asset.checksum as Buffer).toString('base64'),
     );
+    const exif = Object.entries((locked[1] as { data: Record<string, unknown> }).data);
+    expect(exif.filter(([key, value]) => key !== 'assetId' && value !== null)).toEqual([]);
     await ctx.syncAckAll(auth, locked);
 
     await setVisibility(ctx, asset.id, AssetVisibility.Timeline);

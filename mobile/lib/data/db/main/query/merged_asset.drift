@@ -122,7 +122,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 				WHERE e.created_at BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', tile.created_at, '-1 second')
 					AND strftime('%Y-%m-%dT%H:%M:%fZ', tile.created_at, '+1 second')
 				AND strftime('%s', e.created_at) = strftime('%s', tile.created_at)
-				AND e.software GLOB 'Adobe Lightroom*'
+				AND (e.software GLOB 'Adobe Lightroom*' OR e.software GLOB 'Adobe Photoshop Lightroom*')
 				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 					NOT IN :raw_extensions
 				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
@@ -141,7 +141,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 			AND EXISTS (
 				SELECT 1 FROM local_asset_entity e
 				WHERE e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
-				AND e.software GLOB 'Adobe Lightroom*'
+				AND (e.software GLOB 'Adobe Lightroom*' OR e.software GLOB 'Adobe Photoshop Lightroom*')
 				AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 					NOT IN :raw_extensions
 				AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
@@ -167,10 +167,10 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 		OR EXISTS (
 			SELECT 1 FROM local_asset_entity own, local_asset_entity e
 			WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum)
-			AND own.software GLOB 'Adobe Lightroom*'
+			AND (own.software GLOB 'Adobe Lightroom*' OR own.software GLOB 'Adobe Photoshop Lightroom*')
 			AND e.group_date BETWEEN date(tile.created_at, '-2 days') AND date(tile.created_at, '+2 days')
 			AND e.id <> own.id
-			AND e.software GLOB 'Adobe Lightroom*'
+			AND (e.software GLOB 'Adobe Lightroom*' OR e.software GLOB 'Adobe Photoshop Lightroom*')
 			AND substr(lower(e.name), length(rtrim(lower(e.name), 'abcdefghijklmnopqrstuvwxyz0123456789')) + 1)
 				NOT IN :raw_extensions
 			AND NOT EXISTS (SELECT 1 FROM remote_asset_entity r WHERE r.checksum = e.checksum AND r.owner_id IN :user_ids)
@@ -185,7 +185,7 @@ WHERE CASE WHEN :shot IS NULL THEN NOT ((
 		:stack_exports
 		AND EXISTS (
 			SELECT 1 FROM local_asset_entity own
-			WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND own.software GLOB 'Adobe Lightroom*'
+			WHERE own.id IN (SELECT tile.local_id UNION ALL SELECT x.id FROM local_asset_entity x WHERE x.checksum = tile.checksum) AND (own.software GLOB 'Adobe Lightroom*' OR own.software GLOB 'Adobe Photoshop Lightroom*')
 		)
 		AND strftime('%s', tile.created_at) IN (
 			SELECT strftime('%s', c.created_at) FROM local_asset_entity c WHERE c.name GLOB :shot || '.RAW-*'
@@ -224,7 +224,7 @@ SELECT
 	rae.is_edited,
 	0 as playback_style,
 	rae.uploaded_at,
-	(SELECT lae.software FROM local_asset_entity lae WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1) as software
+	COALESCE(rae.software, (SELECT lae.software FROM local_asset_entity lae WHERE lae.checksum = rae.checksum AND lae.software IS NOT NULL LIMIT 1)) as software
 FROM
 	remote_asset_entity rae
 WHERE

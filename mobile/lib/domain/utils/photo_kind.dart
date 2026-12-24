@@ -39,14 +39,14 @@ const _traitsByCameraMode = {
   CameraMode.longExposure: PhotoTrait.longExposure,
 };
 
-/// The kind of the file [name]. [isEdited] is an edit made in Immich, [isLightroomExport] a file Lightroom wrote, and
+/// The kind of the file [name]. [isEdited] is an edit made in Immich, [isAppEdit] one made in another app, and
 /// [stackIndex] its place among the [stackSize] files of its stack.
 PhotoKind photoKind(
   String name, {
   required bool isVideo,
   required bool isMotionPhoto,
   required bool isEdited,
-  required bool isLightroomExport,
+  required bool isAppEdit,
   int stackSize = 0,
   int stackIndex = -1,
 }) {
@@ -68,7 +68,7 @@ PhotoKind photoKind(
   return (
     format: format,
     formatName: formatName,
-    traits: [if (isEdited || isLightroomExport) PhotoTrait.edited, if (isMotionPhoto) PhotoTrait.motion, ?cameraTrait],
+    traits: [if (isEdited || isAppEdit) PhotoTrait.edited, if (isMotionPhoto) PhotoTrait.motion, ?cameraTrait],
     stackPlace: stackPlace,
   );
 }

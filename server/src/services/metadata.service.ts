@@ -127,6 +127,9 @@ const getLensModel = (exifTags: ImmichTags): string | null => {
   return lensModel || null;
 };
 
+const getSoftware = (exifTags: ImmichTags): string | null =>
+  String(exifTags.Software ?? '').trim() || String(exifTags.CreatorTool ?? '').trim() || null;
+
 type ImmichTagsWithFaces = ImmichTags & { RegionInfo: NonNullable<ImmichTags['RegionInfo']> };
 
 type Dates = {
@@ -243,7 +246,7 @@ export class MetadataService extends BaseService {
       // The EXIF dimensions of RAW files are unreliable as they can hold the size of a preview or padding
       isRaw ? this.mediaRepository.getImageMetadata(asset.originalPath).catch(() => null) : null,
     ]);
-    const { tags: exifTags, audio, video, packets, format } = exifResult;
+    const { tags: exifTags, software, audio, video, packets, format } = exifResult;
     this.logger.verbose('Exif Tags', exifTags);
 
     const dates = this.getDates(asset, exifTags, stats);
@@ -306,6 +309,7 @@ export class MetadataService extends BaseService {
       lensModel: getLensModel(exifTags),
       fNumber: validate(exifTags.FNumber),
       focalLength: validate(exifTags.FocalLength),
+      software,
 
       // comments
       description: String(exifTags.ImageDescription || exifTags.Description || '').trim(),
@@ -610,6 +614,8 @@ export class MetadataService extends BaseService {
 
     return {
       tags: { ...mediaTags, ...videoResult?.tags, ...sidecarTags },
+      // a sidecar names the app that wrote the sidecar, not the photo
+      software: getSoftware(mediaTags),
       audio: videoResult?.audio,
       video: videoResult?.video,
       packets: videoResult?.packets,

@@ -163,8 +163,14 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     return own == null ? const [] : [own, ...stack.where((asset) => !identical(asset, own))];
   }
 
-  /// When Lightroom saved each of [assets] that its phone copy says Lightroom wrote, other than its RAW copies.
+  /// When Lightroom saved each of [assets] that it wrote, other than its RAW copies: by the phone's copy, or by when
+  /// the file was uploaded for one no longer on the phone.
   Future<Map<BaseAsset, DateTime>> lightroomSavedTimes(List<BaseAsset> assets) async {
+    final uploads = {
+      for (final asset in assets)
+        if (asset is RemoteAsset && isLightroomExport(name: asset.name, software: asset.software))
+          asset: asset.uploadedAt ?? asset.updatedAt,
+    };
     final localIds = assets.map((asset) => asset.localId).nonNulls.toSet();
     final checksums = assets.map((asset) => asset.checksum).nonNulls.toSet();
     if (localIds.isEmpty && checksums.isEmpty) {
@@ -183,7 +189,7 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
           ?row.checksum: row.updatedAt,
         },
     };
-    return {for (final asset in assets) asset: ?(savedAt[asset.localId] ?? savedAt[asset.checksum])};
+    return {for (final asset in assets) asset: ?(savedAt[asset.localId] ?? savedAt[asset.checksum] ?? uploads[asset])};
   }
 
   static bool _sameSecond(DateTime a, DateTime b) =>
