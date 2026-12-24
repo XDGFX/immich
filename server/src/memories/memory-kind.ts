@@ -1,0 +1,98 @@
+import type { DateTime } from 'luxon';
+import type { FamiliarPlaces } from 'src/memories/familiar-places.js';
+import type { PhotoPicker, PickOptions } from 'src/memories/photo-picker.js';
+import type { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
+import type { MemoryRepository } from 'src/repositories/memory.repository.js';
+import type { SearchRepository } from 'src/repositories/search.repository.js';
+
+/** Position in the lane, first to last. Written to the card, so the clients need not know about kinds. */
+export enum MemoryLane {
+  Recap = 0,
+  Birthday = 1,
+  EventOrTrip = 2,
+  BackHere = 3,
+  OnThisDay = 4,
+  RandomPick = 5,
+}
+
+/** A named, visible person in a photo. */
+export type MemoryPerson = {
+  id: string;
+  name: string;
+  /** share of the picture the face fills, 0 to 1 */
+  faceArea: number;
+};
+
+/** One photo or video, standing for its whole stack. */
+export type MemoryPhoto = {
+  id: string;
+  /** wall-clock time where it was taken, held as UTC */
+  takenAt: Date;
+  /** `takenAt` as yyyy-mm-dd */
+  day: string;
+  uploadedAt: Date;
+  isVideo: boolean;
+  isCamera: boolean;
+  isFavorite: boolean;
+  rating: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  duplicateId: string | null;
+  people: MemoryPerson[];
+};
+
+export type MemoryLibrary = {
+  /** oldest first */
+  photos: MemoryPhoto[];
+  familiarPlaces: FamiliarPlaces;
+};
+
+export type MemoryContext = {
+  ownerId: string;
+  /** the local calendar day the cards would first show on, as midnight UTC */
+  target: DateTime<true>;
+  library: MemoryLibrary;
+  picker: PhotoPicker;
+  repositories: {
+    memory: MemoryRepository;
+    search: SearchRepository;
+    machineLearning: MachineLearningRepository;
+  };
+};
+
+/** First and last capture day, inclusive, as yyyy-mm-dd. */
+export type DayRange = { from: string; to: string };
+
+export type MemoryCandidate = {
+  /** what the card is about, the same each time it comes round, e.g. `trip:2019-03-04` */
+  key: string;
+  title: string;
+  subtitle?: string;
+  /** everything the card could show; the shared picker chooses from it */
+  photos: MemoryPhoto[];
+  pick?: PickOptions;
+  /** days on show, counting the first */
+  showDays: number;
+  memoryAt: Date;
+  /** capture days this card speaks for, so a kind with `yieldsToCover` stays quiet about them */
+  covers?: DayRange;
+  /** each from 0 to 1; beauty is worked out from the chosen photos */
+  rank: { significance: number; relevance: number; surprise: number };
+};
+
+export type MemoryKind = {
+  /** stored in the memory's `data.kind` */
+  name: string;
+  lane: MemoryLane;
+  /** the same key is not shown again until this many days after it last appeared */
+  repeatAfterDays: number;
+  /** drop a card whose photos all come from days that a recent card covers */
+  yieldsToCover?: boolean;
+  /** cards that would start showing on `context.target` */
+  generate(context: MemoryContext): MemoryCandidate[] | Promise<MemoryCandidate[]>;
+  /** the kind's bar; a card that fails it is never made */
+  passes(candidate: MemoryCandidate, context: MemoryContext): boolean | Promise<boolean>;
+};

@@ -65,7 +65,8 @@ struct MemoryResult: Codable {
   let type: String
 
   struct MemoryData: Codable {
-    let year: Int
+    let year: Int?
+    let title: String?
   }
 
   let data: MemoryData

@@ -38,9 +38,7 @@ describe(MemoryController.name, () => {
 
       expect(status).toBe(400);
       expect(body).toEqual(
-        errorDto.validationError([
-          { path: ['data', 'year'], message: 'Invalid input: expected number, received undefined' },
-        ]),
+        errorDto.validationError([{ path: ['data', 'year'], message: 'Required for on_this_day memories' }]),
       );
     });
 

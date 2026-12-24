@@ -80,7 +80,7 @@
   let currentTimelineAssets = $derived(current?.memory.assets ?? []);
 
   const birthdayAge = $derived.by(() => {
-    if (current?.memory.type !== MemoryType.Birthday) {
+    if (current?.memory.type !== MemoryType.Birthday || current.memory.data.year === undefined) {
       return;
     }
 
@@ -361,7 +361,12 @@
             {#if current.memory.type === MemoryType.Birthday}
               <Icon icon={mdiCakeVariant} size="1.25em" />
             {/if}
-            {$memoryLaneTitle(current.memory)}
+            <span>
+              {$memoryLaneTitle(current.memory)}
+              {#if current.memory.data.subtitle}
+                <span class="block text-sm text-gray-300">{current.memory.data.subtitle}</span>
+              {/if}
+            </span>
           </p>
         </div>
       {/if}

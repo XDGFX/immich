@@ -13,9 +13,17 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
+import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
+import { pruneHistory } from 'src/memories/history.js';
+import { memoryKinds } from 'src/memories/kinds/index.js';
+import { buildPhotos } from 'src/memories/library.js';
+import type { MemoryContext, MemoryKind } from 'src/memories/memory-kind.js';
+import { newPhotoPicker } from 'src/memories/photo-picker.js';
+import { selectMemories } from 'src/memories/select-memories.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
+import type { CollectionData } from 'src/types.js';
 import { addAssets, removeAssets } from 'src/utils/asset.util.js';
 import { findOrFail } from 'src/utils/misc.js';
 
@@ -42,16 +50,9 @@ export class MemoryService extends BaseService {
           continue;
         }
 
-        this.logger.log(`Creating memories for ${target.toISO()}`);
+        this.logger.log(`Creating birthday memories for ${target.toISO()}`);
         try {
-          await Promise.all(
-            users.map((owner) =>
-              Promise.all([
-                this.createOnThisDayMemories(owner.id, target),
-                this.createBirthdayMemories(owner.id, target),
-              ]),
-            ),
-          );
+          await Promise.all(users.map((owner) => this.createBirthdayMemories(owner.id, target)));
         } catch (error) {
           this.logger.error(`Failed to create memories for ${target.toISO()}: ${error}`);
         }
@@ -61,28 +62,81 @@ export class MemoryService extends BaseService {
           lastOnThisDayDate: target.toISO(),
         });
       }
+
+      const targets = Array.from({ length: DAYS * 2 + 1 }, (_, day) => start.plus({ days: day }));
+      await this.createCollections(
+        users.map(({ id }) => id),
+        targets,
+        memoryKinds,
+      );
     });
   }
 
-  private async createOnThisDayMemories(ownerId: string, target: DateTime) {
-    const showAt = target.startOf('day').toISO();
-    const hideAt = target.endOf('day').toISO();
-    const memories = await this.assetRepository.getByDayOfYear([ownerId], target);
-    await Promise.all(
-      memories.map(({ year, assets }) =>
-        this.memoryRepository.create(
-          {
-            ownerId,
-            type: MemoryType.OnThisDay,
-            data: { year },
-            memoryAt: target.set({ year }).toISO()!,
-            showAt,
-            hideAt,
+  /** Adds the cards due on each day; safe to repeat. The caller holds the `MemoryCreation` lock. */
+  private async createCollections(ownerIds: string[], targets: DateTime<true>[], kinds: MemoryKind[]) {
+    const picker = newPhotoPicker(async (assetIds) => {
+      const rows = await this.memoryRepository.getEmbeddings(assetIds);
+      return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
+    });
+
+    for (const ownerId of ownerIds) {
+      try {
+        const [assets, faces] = await Promise.all([
+          this.memoryRepository.getLibraryAssets(ownerId),
+          this.memoryRepository.getLibraryPeople(ownerId),
+        ]);
+        const photos = buildPhotos(assets, faces);
+        const context = {
+          ownerId,
+          library: { photos, familiarPlaces: findFamiliarPlaces(photos) },
+          picker,
+          repositories: {
+            memory: this.memoryRepository,
+            search: this.searchRepository,
+            machineLearning: this.machineLearningRepository,
           },
-          new Set(assets.map(({ id }) => id)),
-        ),
-      ),
-    );
+        };
+        for (const target of targets) {
+          await this.createCollectionsFor({ ...context, target }, kinds);
+        }
+      } catch (error) {
+        this.logger.error(`Failed to create memory cards for user ${ownerId}: ${error}`);
+      }
+    }
+  }
+
+  private async createCollectionsFor(context: MemoryContext, kinds: MemoryKind[]) {
+    const { ownerId, target } = context;
+    const day = target.toISODate();
+    const histories = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesHistory)) ?? {};
+    const history = pruneHistory(histories[ownerId] ?? {}, target);
+    const cards = await selectMemories({
+      context,
+      kinds,
+      history,
+      active: await this.memoryRepository.getActive(ownerId, target.toJSDate()),
+      onError: (kind, error) => this.logger.error(`Failed to create ${kind.name} memories for ${day}: ${error}`),
+    });
+
+    for (const { kind, candidate, picked, rank } of cards) {
+      const { key, title, subtitle, covers, memoryAt, showDays } = candidate;
+      history[key] = { kind: kind.name, shownOn: day, covers };
+      await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesHistory, { ...histories, [ownerId]: history });
+      await this.memoryRepository.create(
+        {
+          ownerId,
+          type: MemoryType.Collection,
+          data: { kind: kind.name, title, subtitle, rank, coverAssetId: picked.coverAssetId } satisfies CollectionData,
+          memoryAt,
+          showAt: target.toISO(),
+          hideAt: target
+            .plus({ days: showDays - 1 })
+            .endOf('day')
+            .toISO(),
+        },
+        new Set(picked.assetIds),
+      );
+    }
   }
 
   private async createBirthdayMemories(ownerId: string, target: DateTime) {
