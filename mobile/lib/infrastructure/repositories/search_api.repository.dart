@@ -12,6 +12,9 @@ import 'package:openapi/api.dart' as api show SearchFilter;
 class SearchApiRepository extends ApiRepository {
   static const smartPageSize = 100;
 
+  /// The most values to send in a filter, well under the 65,535 the server's database takes.
+  static const _maxValues = 20000;
+
   final SearchApi _api;
   final SystemConfigApi _systemConfigApi;
 
@@ -117,7 +120,10 @@ class SearchApiRepository extends ApiRepository {
     final picked = filter.date.span;
     final dates = picked == null ? narrowing?.dates ?? const <WallSpan>[] : [picked];
     final personIds = narrowing?.personIds ?? const {};
-    final branches = _branches(dates.length > 1 ? dates : const [], narrowing?.place);
+    // The town list goes out once for each date, and the phone sorts out the places anyway.
+    final place = narrowing?.place;
+    final fits = place == null || dates.length * (place.cities.length + place.countries.length) <= _maxValues;
+    final branches = _branches(dates.length > 1 ? dates : const [], fits ? place : null);
     return api.SearchFilter(
       country: _equals(filter.location.country),
       state: _equals(filter.location.state),

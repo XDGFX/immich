@@ -1,5 +1,7 @@
 import 'package:immich_mobile/domain/utils/wall_dates.dart';
 
+enum _Unit { day, week, month, year, weekend }
+
 typedef TypedDate = ({int length, DateRule rule});
 
 const _months = {
@@ -18,7 +20,7 @@ const _seasons = {
 
 /// Dates that are also other words, or names. They count only alone or after one of [_dateClues].
 const _ambiguous = {'may', 'march', 'mar', 'jan', 'dec', 'sep', 'nov'};
-const _dateClues = {'in', 'during', 'every', 'each', 'since', 'before', 'after', 'until', 'between'};
+const _dateClues = {'in', 'during', 'every', 'each', 'since', 'before', 'after', 'until', 'between', 'from'};
 
 const _numbers = {
   'a': 1, 'an': 1, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, //
@@ -42,6 +44,11 @@ class DateReader {
 
   /// The longest date starting at [index], if there is one.
   TypedDate? read(int index) {
+    final months = _monthsSharingYear(index);
+    if (months != null) {
+      return months;
+    }
+
     final word = _wordAt(index);
     final between = word == 'between';
     final from = between || word == 'from' ? _span(index + 1) : _span(index);
@@ -65,7 +72,7 @@ class DateReader {
       _ => null,
     };
     if (bounded != null) {
-      final span = _span(index + 1);
+      final span = _span(index + 1) ?? _latestMonth(index + 1);
       return span == null ? null : (length: span.length + 1, rule: DateRule.span(bounded(span.span)));
     }
 
@@ -73,6 +80,40 @@ class DateReader {
       return null;
     }
     return from == null ? _repeating(index) : (length: from.length, rule: DateRule.span(from.span));
+  }
+
+  /// "June to August" and "June and July", with the year that may follow both.
+  TypedDate? _monthsSharingYear(int index) {
+    final clue = const {'between', 'from'}.contains(_wordAt(index)) ? 1 : 0;
+    final first = _months[_wordAt(index + clue)];
+    final link = _wordAt(index + clue + 1);
+    final last = _months[_wordAt(index + clue + 2)];
+    final isRange = const {'to', 'until', 'till', '-'}.contains(link) || (_wordAt(index) == 'between' && link == 'and');
+    if (first == null || last == null || !(isRange || link == 'and' || link == 'or')) {
+      return null;
+    }
+
+    final count = isRange ? (last - first) % 12 + 1 : 1;
+    final year = _yearAt(index + clue + 3);
+    if (year == null) {
+      return (
+        length: clue + 3,
+        rule: DateRule.everyMonthOf({for (var i = 0; i < count; i++) (first + i - 1) % 12 + 1, last}),
+      );
+    }
+    final start = first > last && isRange ? year - 1 : year;
+    return (
+      length: clue + 4,
+      rule: DateRule.spans([WallSpan.months(start, first, count), if (!isRange) WallSpan.months(year, last)]),
+    );
+  }
+
+  /// The latest of a month named without a year to have begun.
+  ({int length, WallSpan span})? _latestMonth(int index) {
+    final month = _months[_wordAt(index)];
+    return month == null
+        ? null
+        : (length: 1, span: WallSpan.months(month <= _today.month ? _today.year : _today.year - 1, month));
   }
 
   String? _wordAt(int index) => index >= 0 && index < _words.length ? _words[index] : null;
@@ -149,7 +190,7 @@ class DateReader {
         length: 2,
         span: switch (word) {
           'this' => _unitSpan(unit, 0),
-          'past' when unit != 'weekend' => _trailing(unit, 1),
+          'past' when unit != _Unit.weekend => _trailing(unit, 1),
           _ => _unitSpan(unit, -1),
         },
       );
@@ -163,30 +204,30 @@ class DateReader {
     return (length: 2, span: WallSpan.months(begun ? _today.year : _today.year - 1, month));
   }
 
-  String? _unitAt(int index) => switch (_wordAt(index)) {
-    'day' || 'days' => 'day',
-    'week' || 'weeks' => 'week',
-    'month' || 'months' => 'month',
-    'year' || 'years' => 'year',
-    'weekend' => 'weekend',
+  _Unit? _unitAt(int index) => switch (_wordAt(index)) {
+    'day' || 'days' => _Unit.day,
+    'week' || 'weeks' => _Unit.week,
+    'month' || 'months' => _Unit.month,
+    'year' || 'years' => _Unit.year,
+    'weekend' => _Unit.weekend,
     _ => null,
   };
 
   WallSpan _days(int offset, [int count = 1]) => WallSpan.days(_today.year, _today.month, _today.day + offset, count);
 
-  WallSpan _unitSpan(String unit, int offset) => switch (unit) {
-    'day' => _days(offset),
-    'week' => _days(1 - _today.weekday + 7 * offset, 7),
-    'month' => WallSpan.months(_today.year, _today.month + offset),
-    'weekend' => _days(DateTime.saturday - _today.weekday + 7 * offset, 2),
-    _ => WallSpan.months(_today.year + offset, 1, 12),
+  WallSpan _unitSpan(_Unit unit, int offset) => switch (unit) {
+    _Unit.day => _days(offset),
+    _Unit.week => _days(1 - _today.weekday + 7 * offset, 7),
+    _Unit.month => WallSpan.months(_today.year, _today.month + offset),
+    _Unit.weekend => _days(DateTime.saturday - _today.weekday + 7 * offset, 2),
+    _Unit.year => WallSpan.months(_today.year + offset, 1, 12),
   };
 
-  WallSpan _trailing(String unit, int count) {
+  WallSpan _trailing(_Unit unit, int count) {
     final start = switch (unit) {
-      'day' => DateTime.utc(_today.year, _today.month, _today.day - count),
-      'week' => DateTime.utc(_today.year, _today.month, _today.day - 7 * count),
-      'month' => DateTime.utc(_today.year, _today.month - count, _today.day),
+      _Unit.day => DateTime.utc(_today.year, _today.month, _today.day - count),
+      _Unit.week => DateTime.utc(_today.year, _today.month, _today.day - 7 * count),
+      _Unit.month => DateTime.utc(_today.year, _today.month - count, _today.day),
       _ => DateTime.utc(_today.year - count, _today.month, _today.day),
     };
     return WallSpan(start, _days(0).end);

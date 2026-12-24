@@ -29,6 +29,20 @@ class WallSpan {
 
   bool contains(DateTime local) => !local.isBefore(start) && local.isBefore(end);
 
+  /// [spans] in order, with any that touch joined into one.
+  static List<WallSpan> joined(Iterable<WallSpan> spans) {
+    final joined = <WallSpan>[];
+    for (final span in spans.toList()..sort((a, b) => a.start.compareTo(b.start))) {
+      final last = joined.lastOrNull;
+      if (last == null || span.start.isAfter(last.end)) {
+        joined.add(span);
+      } else if (span.end.isAfter(last.end)) {
+        joined.last = WallSpan(last.start, span.end);
+      }
+    }
+    return joined;
+  }
+
   /// The span in UTC, wherever in the world its clock is. No zone is a day away from UTC.
   WallSpan get anywhere => WallSpan(start.subtract(const Duration(days: 1)), end.add(const Duration(days: 1)));
 }
@@ -61,7 +75,11 @@ class DateRule {
 
   const DateRule._(this._northern, this._southern, this._northernMonths, this._southernMonths, this._day);
 
-  DateRule.span(WallSpan span) : this._([span], [span], const {}, const {}, null);
+  DateRule.span(WallSpan span) : this.spans([span]);
+
+  DateRule.spans(List<WallSpan> spans) : this._(spans, spans, const {}, const {}, null);
+
+  DateRule.everyMonthOf(Set<int> months) : this._(const [], const [], months, months, null);
 
   DateRule.everyYear(int month, {int? day}) : this._(const [], const [], {month}, {month}, day);
 
@@ -95,7 +113,7 @@ class DateRule {
       : (southern ? _southern : _northern).any((span) => span.contains(local));
 
   /// Every span this covers in either hemisphere from [firstYear] to [lastYear].
-  List<WallSpan> spans({required int firstYear, required int lastYear}) => isEveryYear
+  List<WallSpan> spansWithin({required int firstYear, required int lastYear}) => isEveryYear
       ? [
           for (var year = firstYear; year <= lastYear; year++)
             for (final month in {..._northernMonths, ..._southernMonths})

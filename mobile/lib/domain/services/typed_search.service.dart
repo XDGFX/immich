@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart';
+import 'package:immich_mobile/data/db/main/dao/search_library.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/photo_library.model.dart';
 import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
@@ -9,7 +10,7 @@ import 'package:immich_mobile/domain/services/search_session.dart';
 import 'package:immich_mobile/domain/utils/regions.dart';
 import 'package:immich_mobile/domain/utils/search_names.dart';
 import 'package:immich_mobile/domain/utils/typed_words.dart';
-import 'package:immich_mobile/infrastructure/repositories/search_library.repository.dart';
+import 'package:immich_mobile/domain/utils/wall_dates.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:logging/logging.dart';
 
@@ -20,8 +21,11 @@ typedef StartedSearch = ({SearchSession session, List<SearchTerm> terms});
 class TypedSearchService {
   static const _fullTextSize = 1000;
 
+  /// Enough to rank several thousand photos with no location.
+  static const _fullTextPages = 5;
+
   final SearchService _searchService;
-  final SearchLibraryRepository _library;
+  final SearchLibraryDao _library;
   final Future<List<Region>> Function() _loadRegions;
   final DateTime Function() _now;
   final _log = Logger('TypedSearchService');
@@ -101,7 +105,7 @@ bool _ranks(SearchTerm term) => term is PlaceTerm || term is PersonTerm;
 
 class _TypedSearch {
   final SearchService _service;
-  final SearchLibraryRepository _repository;
+  final SearchLibraryDao _repository;
   final PhotoLibrary _library;
 
   /// As set by hand, with the text as typed.
@@ -157,7 +161,7 @@ class _TypedSearch {
     final shown = _filter.copyWith(context: leftover);
     final (hasPlace, hasPeople) = (_places.isNotEmpty, _people.isNotEmpty);
     final best = _strong(shown, described, inPlace: hasPlace, ofPeople: hasPeople, areBest: true);
-    if (!await best.canStart) {
+    if (!await best.isDivisible) {
       return null;
     }
     return ChainedSession([
@@ -187,10 +191,10 @@ class _TypedSearch {
 
   late final _wantedSpans = () {
     final once = _dates.where((date) => !date.rule.isEveryYear);
-    return [
+    return WallSpan.joined([
       for (final date in once.isEmpty ? _dates : once)
-        ...date.rule.spans(firstYear: _library.firstYear, lastYear: _library.lastYear),
-    ];
+        ...date.rule.spansWithin(firstYear: _library.firstYear, lastYear: _library.lastYear),
+    ]);
   }();
 
   Set<String> _photosThere() {
@@ -253,14 +257,27 @@ class _TypedSearch {
 
   /// Photos that say nothing of where they are, those that look most like the place first.
   Future<List<BaseAsset>> _byFullText(List<BaseAsset> assets, SearchFilter described) async {
-    final result = await _service.search(
-      described,
-      null,
-      narrowing: _narrowing.to(place: (cities: const {}, countries: const {})),
-      size: TypedSearchService._fullTextSize,
-    );
-    final order = {for (final (i, asset) in (result?.assets ?? const <BaseAsset>[]).indexed) asset.id: i};
-    return assets.sorted((a, b) => (order[a.id] ?? order.length).compareTo(order[b.id] ?? order.length));
+    final order = <String, int>{};
+    String? page;
+    for (var i = 0; i < TypedSearchService._fullTextPages; i++) {
+      final result = await _service.search(
+        described,
+        page,
+        narrowing: _narrowing.to(place: (cities: const {}, countries: const {})),
+        size: TypedSearchService._fullTextSize,
+      );
+      for (final asset in result?.assets ?? const <BaseAsset>[]) {
+        order[asset.id] = order.length;
+      }
+      page = result?.nextPage;
+      if (page == null || assets.every((asset) => order.containsKey(asset.id))) {
+        break;
+      }
+    }
+    int rankOf(BaseAsset asset) => order[asset.id] ?? order.length;
+    final ranked = [...assets];
+    mergeSort(ranked, compare: (a, b) => rankOf(a).compareTo(rankOf(b)));
+    return ranked;
   }
 
   /// Every town with a photo in the place, and the country of any photo there that has no town.

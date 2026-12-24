@@ -9,7 +9,7 @@ import 'package:immich_mobile/domain/models/photo_library.model.dart';
 import 'package:immich_mobile/domain/models/search_term.model.dart';
 
 /// What the phone's database says of the photos a search covers.
-class SearchLibraryRepository {
+class SearchLibraryDao {
   /// Rows to read before letting the app draw a frame.
   static const _rowsPerTurn = 2000;
 
@@ -21,7 +21,7 @@ class SearchLibraryRepository {
   late final StreamSubscription<Object?> _changes;
 
   /// [_userIds] are those whose photos are in the timeline.
-  SearchLibraryRepository(this._db, this._userIds) {
+  SearchLibraryDao(this._db, this._userIds) {
     _changes = _db
         .tableUpdates(TableUpdateQuery.onAllTables([_db.remoteAssetEntity, _db.remoteExifEntity, _db.stackEntity]))
         .listen((_) {

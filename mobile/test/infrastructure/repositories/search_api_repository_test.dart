@@ -132,6 +132,21 @@ void main() {
     });
   });
 
+  test('a town list too long to repeat for every date is left out, and the dates still go', () async {
+    await sut.search(
+      _beach,
+      null,
+      narrowing: SearchNarrowing(
+        dates: [for (var year = 2000; year < 2025; year++) WallSpan.months(year, 6)],
+        place: (cities: {for (var i = 0; i < 2000; i++) 'Town $i'}, countries: const {}),
+      ),
+    );
+
+    final branches = ((sent()! as Map)['filter'] as Map)['or'] as List;
+    expect(branches, hasLength(25));
+    expect(branches.first, {'takenAt': isA<Map<String, dynamic>>()});
+  });
+
   // From server/src/utils/search-cursor.ts at v4.0.0: base64url, unpadded, of {"distance":0.907}.
   const cursor = 'eyJkaXN0YW5jZSI6MC45MDd9';
 

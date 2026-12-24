@@ -26,6 +26,7 @@ import 'package:immich_mobile/presentation/widgets/surface/focus_edge.widget.dar
 import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/providers/infrastructure/speech.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/search/search_input_focus.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
@@ -519,6 +520,15 @@ class SearchPage extends HookConsumerWidget {
       TextSearchType.ocr => filter.value.copyWith(filename: '', context: '', description: '', ocr: value),
     });
 
+    Future<void> listen() async {
+      final heard = await ref.read(speechApiProvider).listen();
+      if (!context.mounted || heard == null || heard.isEmpty) {
+        return;
+      }
+      textSearchController.text = heard;
+      handleTextSubmitted(heard);
+    }
+
     IconData getSearchPrefixIcon() => switch (textSearchType) {
       TextSearchType.context => Icons.image_search_rounded,
       TextSearchType.filename => Icons.abc_rounded,
@@ -556,6 +566,12 @@ class SearchPage extends HookConsumerWidget {
                       outlined: false,
                     ),
                   ),
+                  if (ref.watch(canListenProvider).valueOrNull ?? false)
+                    IconButton(
+                      onPressed: () => unawaited(listen()),
+                      icon: const Icon(Icons.mic_none_rounded),
+                      tooltip: context.t.search_by_voice,
+                    ),
                   MenuAnchor(
                     style: MenuStyle(
                       elevation: const WidgetStatePropertyAll(1),

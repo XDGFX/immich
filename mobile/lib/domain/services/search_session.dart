@@ -2,7 +2,6 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/search_cutoff.model.dart';
 import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
-import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 
 /// The next photos of a search. The first [strong] of them are best matches.
@@ -66,6 +65,8 @@ class ServerSession implements SearchSession {
 
 /// Photos already known by id, a page at a time from the phone's database.
 class ListedSession implements SearchSession {
+  static const _pageSize = 100;
+
   final Future<List<BaseAsset>> Function(List<String> ids) _getAssets;
   final List<String> _ids;
   final bool _areStrong;
@@ -81,7 +82,7 @@ class ListedSession implements SearchSession {
 
   @override
   Future<SearchBatch?> next() async {
-    final ids = _ids.skip(_start).take(SearchApiRepository.smartPageSize).toList();
+    final ids = _ids.skip(_start).take(_pageSize).toList();
     final assets = await _getAssets(ids);
     _start += ids.length;
     return (assets: assets, strong: _areStrong ? assets.length : 0);
@@ -90,10 +91,9 @@ class ListedSession implements SearchSession {
 
 /// Every photo closer than the cut-off, put in order by what the phone knows of them.
 class StrongMatchSession implements SearchSession {
-  static const _pageSize = 250;
-
-  /// A stop for words that fit most of the library. Photos past it still come later, with the rest.
-  static const _maxPages = 12;
+  /// How many photos to ask for each time, the first small as most searches need no more. It ends as a stop for words
+  /// that fit most of the library.
+  static const _pageSizes = [250, 1000, 1000, 1000];
 
   final SearchService _service;
   final SearchFilter _filter;
@@ -106,6 +106,7 @@ class StrongMatchSession implements SearchSession {
 
   Future<List<BaseAsset>?>? _strong;
   List<BaseAsset>? _rest;
+  bool _lacksCutoff = false;
 
   StrongMatchSession(
     this._service,
@@ -122,8 +123,11 @@ class StrongMatchSession implements SearchSession {
   @override
   bool hasMore = true;
 
-  /// Whether the photos and the cut-off are both there to be had.
-  Future<bool> get canStart async => await (_strong ??= _load()) != null;
+  /// Whether the server can say where strong matches end. True if it can't be reached, as that may not last.
+  Future<bool> get isDivisible async {
+    await (_strong ??= _load());
+    return !_lacksCutoff;
+  }
 
   @override
   Future<SearchBatch?> next() async {
@@ -149,12 +153,13 @@ class StrongMatchSession implements SearchSession {
     final strong = <BaseAsset>[];
     SearchCutoff? cutoff;
     String? page;
-    for (var i = 0; i < _maxPages; i++) {
+    for (final size in _pageSizes) {
       final (result, found) = await (
-        _service.search(_filter, page, narrowing: _narrowing, size: _pageSize),
+        _service.search(_filter, page, narrowing: _narrowing, size: size),
         cutoff == null ? _service.findCutoff(_filter, narrowing: _narrowing) : Future.value(cutoff),
       ).wait;
       if (result == null || found == null) {
+        _lacksCutoff = result != null;
         return null;
       }
       cutoff = found;

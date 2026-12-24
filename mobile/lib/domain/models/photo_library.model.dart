@@ -46,8 +46,8 @@ enum Whereabouts { there, probablyThere, unknown, elsewhere }
 
 /// Every photo in the timeline and the archive, with where those without a location were probably taken.
 class PhotoLibrary {
-  /// The longest time between the photos either side of one without a location for them to say where it was taken.
-  /// Beyond it there are too few to check the guess against: docs/research/2026-12-24-typed-search.md.
+  /// The longest time between the photos either side of one without a location for them to say where it was taken:
+  /// docs/research/2026-12-24-typed-search.md.
   static const maxGuessGap = Duration(days: 7);
 
   /// Newest first, and a stack's cover before the rest of it.

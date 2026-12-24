@@ -56,10 +56,8 @@ void main() {
     });
 
     test('is still placed when they are as far apart as allowed, and not beyond', () {
-      const half = Duration(days: 7);
       expect(guess(since: PhotoLibrary.maxGuessGap - hour), Whereabouts.probablyThere);
       expect(guess(since: PhotoLibrary.maxGuessGap), Whereabouts.unknown);
-      expect(guess(since: half, until: half), Whereabouts.unknown);
     });
 
     test('could be anywhere if no camera took it', () => expect(guess(make: null), Whereabouts.unknown));

@@ -220,6 +220,9 @@
       <action android:name="android.intent.action.VIEW" />
       <data android:scheme="geo" />
     </intent>
+    <intent>
+      <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+    </intent>
     <package android:name="com.adobe.lrmobile" />
   </queries>
 </manifest>

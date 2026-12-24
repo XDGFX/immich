@@ -1,21 +1,21 @@
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/dao/search_library.dart';
 import 'package:immich_mobile/data/db/main/table/remote/exif.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
-import 'package:immich_mobile/infrastructure/repositories/search_library.repository.dart';
 
 import '../repository_context.dart';
 
 void main() {
   late MediumRepositoryContext ctx;
-  late SearchLibraryRepository sut;
+  late SearchLibraryDao sut;
   late String ownerId;
   final noon = DateTime.utc(2026, 3, 14, 12);
 
   setUp(() async {
     ctx = MediumRepositoryContext();
     ownerId = (await ctx.newUser()).id;
-    sut = SearchLibraryRepository(ctx.db, [ownerId]);
+    sut = SearchLibraryDao(ctx.db, [ownerId]);
   });
 
   tearDown(() async {

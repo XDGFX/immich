@@ -49,7 +49,8 @@ void main() {
     final parsed = parser.parse(text, now: now, dismissed: dismissed);
     final spans = [
       for (final term in parsed.terms.whereType<DateTerm>())
-        for (final span in term.rule.spans(firstYear: 2023, lastYear: 2023)) '${day(span.start)}..${day(span.end)}',
+        for (final span in term.rule.spansWithin(firstYear: 2023, lastYear: 2023))
+          '${day(span.start)}..${day(span.end)}',
     ]..sort();
     final media = parsed.terms.whereType<MediaTerm>().firstOrNull;
     return {

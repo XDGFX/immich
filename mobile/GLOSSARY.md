@@ -21,7 +21,7 @@ How far a photo can be from the typed text and still be a strong match. It only 
 _Avoid_: Threshold, limit
 
 **Strong match**:
-A smart search result closer than the cut-off. Its tile goes under Best matches, and the others under Less relevant.
+A smart search result closer than the cut-off. It goes under Best matches, unless a term ranks it lower.
 _Avoid_: Good match, hit
 
 **Term**:

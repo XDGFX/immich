@@ -192,14 +192,9 @@ class SearchParser {
   static String _without(String text, List<TypedWord> words, List<_Found> removed) {
     final ordered = removed.toList()..sort((a, b) => a.start - b.start);
     final parts = <String>[];
-    var start = 0;
-    for (final (:start, :end)
-        in [for (final f in ordered) (start: f.start, end: f.end), (start: words.length, end: words.length)].map((gap) {
-          final part = (start: start, end: gap.start);
-          start = gap.end;
-          return part;
-        }).toList()) {
-      var (from, to) = (start, end);
+    for (var i = 0; i <= ordered.length; i++) {
+      var from = i == 0 ? 0 : ordered[i - 1].end;
+      var to = i == ordered.length ? words.length : ordered[i].start;
       if (to < words.length) {
         while (to > from && _joinsBefore.contains(words[to - 1].plain)) {
           to--;

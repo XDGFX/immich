@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/dao/search_library.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/photo_library.model.dart';
@@ -11,7 +12,6 @@ import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
 import 'package:immich_mobile/domain/services/typed_search.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
-import 'package:immich_mobile/infrastructure/repositories/search_library.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
 import 'package:mocktail/mocktail.dart';
@@ -29,7 +29,7 @@ class _MockMachineLearning extends Mock implements api.AdminConfigMachineLearnin
 
 class _MockClip extends Mock implements api.AdminConfigClipDto {}
 
-class _MockLibrary extends Mock implements SearchLibraryRepository {}
+class _MockLibrary extends Mock implements SearchLibraryDao {}
 
 const _empty = SearchFilter(
   people: {},
@@ -322,6 +322,20 @@ void main() {
     expect(shown().toSet(), {'dog', 'clip', 'midnight-2024'});
     expect(sut.state.terms.single, isA<DateTerm>());
     expect(sut.state.sections, isEmpty);
+  });
+
+  test('a place is still ranked when the first request fails and the next works', () async {
+    when(() => searchApi.searchSmart(any())).thenThrow(api.ApiException(503, 'Unavailable'));
+    await sut.search(_empty.copyWith(context: 'church in France'));
+    expect(shown(), isEmpty);
+
+    when(
+      () => searchApi.searchSmart(any()),
+    ).thenAnswer((call) async => answer(jsonDecode(jsonEncode(call.positionalArguments.single)) as _Json));
+    await search(_empty.copyWith(context: 'church in France'));
+
+    expect(shown().take(bestCount()), ['fr-church-near', 'fr-church-far', 'probable-church']);
+    expect(sut.state.terms.single, isA<PlaceTerm>());
   });
 
   test('a term removed by hand is searched for as words', () async {
