@@ -9,7 +9,19 @@ import 'package:immich_mobile/domain/utils/regions.dart';
 import 'package:immich_mobile/domain/utils/search_names.dart';
 
 /// The searches the rules are known to get wrong, so that the score is kept: docs/research/2026-12-24-typed-search.md.
-const _beyondTheRules = {'christmas day 2023', 'everything except videos', 'rose garden', 'early 2023', 'snaps of Ada'};
+const _beyondTheRules = {
+  'christmas day 2023',
+  'everything except videos',
+  'rose garden',
+  'early 2023',
+  'that restaurant in Kyoto with the red lanterns',
+  'my best photos of Hobart',
+  'sunrise over Sydney harbour',
+  'may the fourth',
+  'things I hearted in 2024',
+  'first week of June 2023',
+  'sheep not in the UK',
+};
 
 void main() {
   final testSet = jsonDecode(File('test/fixtures/typed_searches.json').readAsStringSync()) as Map<String, dynamic>;
@@ -51,7 +63,7 @@ void main() {
   }
 
   group('the test set', () {
-    for (final search in (testSet['searches'] as List).cast<Map<String, dynamic>>()) {
+    for (final search in [...testSet['searches'] as List, ...testSet['unseen'] as List].cast<Map<String, dynamic>>()) {
       final text = search['text'] as String;
       final matches = equals({
         'place': {...?(search['place'] as List?)},

@@ -31,7 +31,7 @@ class SearchParser {
   static const _personClues = {'with', 'and', 'of'};
 
   /// Words that join a term to what comes after it, or to what came before it.
-  static const _joinsAfter = {'of', 'with', 'and', 'from', 'in', 'at', 'during', 'or', 'taken', 'showing'};
+  static const _joinsAfter = {'of', 'with', 'and', 'from', 'during', 'or', 'taken', 'showing'};
   static const _joinsBefore = {
     ..._placeClues, ..._personClues, 'on', 'during', 'by', 'the', 'my', 'or', 'taken', 'for', 'all', //
   };
@@ -39,10 +39,13 @@ class SearchParser {
   /// Words that say nothing of what a photo shows once a place or date is known.
   static const _filler = {
     ..._joinsBefore, 'a', 'our', 'trip', 'trips', 'holiday', 'holidays', 'vacation', 'visit', 'travel', 'travels', //
-    'when', 'we', 'i', 'was', 'were', 'went', 'that', 'time', //
+    'snaps', 'shots', 'when', 'we', 'i', 'was', 'were', 'went', 'that', 'time', //
   };
 
-  static const _favourites = {'favourite', 'favourites', 'favorite', 'favorites', 'faves', 'favs'};
+  static const _favourites = {'favourite', 'favourites', 'favorite', 'favorites', 'faves', 'favs', 'hearted'};
+
+  /// Words that rule out what follows, which no term can do.
+  static const _exclusions = {'not', 'except', 'without', 'no'};
   static const _photos = {'photos', 'pictures', 'pics', 'images'};
   static const _photo = {'photo', 'picture', 'pic', 'image'};
   static const _videos = {'videos', 'clips'};
@@ -60,7 +63,7 @@ class SearchParser {
     final found = <_Found>[];
     for (var i = 0; i < words.length;) {
       final next = _termAt(text, words, i, dates);
-      if (next == null || [for (var j = i; j < next.end; j++) j].any(kept.contains)) {
+      if (next == null || _isRuledOut(words, i) || [for (var j = i; j < next.end; j++) j].any(kept.contains)) {
         i++;
         continue;
       }
@@ -126,12 +129,21 @@ class SearchParser {
     if (_favourites.contains(word)) {
       return found(start + 1, (typed) => FavouriteTerm(words: typed, label: typed));
     }
-    final endsOrJoins = start == words.length - 1 || _joinsAfter.contains(words[start + 1].plain);
+    final next = start == words.length - 1 ? null : words[start + 1].plain;
+    final endsOrJoins = next == null || _joinsAfter.contains(next) || _placeClues.contains(next);
     final isVideo = _videos.contains(word) || (_video.contains(word) && endsOrJoins);
     final isPhoto = _photos.contains(word) || (_photo.contains(word) && endsOrJoins);
     return isVideo || isPhoto
         ? found(start + 1, (typed) => MediaTerm(words: typed, label: typed, isVideo: isVideo))
         : null;
+  }
+
+  static bool _isRuledOut(List<TypedWord> words, int index) {
+    var before = index - 1;
+    while (before >= 0 && _joinsBefore.contains(words[before].plain)) {
+      before--;
+    }
+    return before >= 0 && _exclusions.contains(words[before].plain);
   }
 
   static bool _follows(List<TypedWord> words, int index, Set<String> clues) =>
@@ -144,13 +156,16 @@ class SearchParser {
       return null;
     }
 
-    final typed = text.substring(words[start].start, words[end - 1].end);
+    final typed = withoutPossessive(text.substring(words[start].start, words[end - 1].end));
     final (place, person) = (meanings.placeTerm(typed), meanings.personTerm(typed));
     final placeClue = _follows(words, start, _placeClues);
-    final personClue = _follows(words, start, _personClues);
+    final personClue =
+        _follows(words, start, _personClues) ||
+        words[end - 1].isPossessive ||
+        (words.length > end && words[end].plain == 'and' && _nameStartsAt(words, end + 1, (name) => name.people));
     if (plainWords.contains(key) || isMonthOrSeason(key)) {
       final isAlone = words.length == end - start;
-      return place != null && (isAlone || placeClue || _placeStartsAt(words, end))
+      return place != null && (isAlone || placeClue || _nameStartsAt(words, end, (name) => [?name.placeTerm('')]))
           ? place
           : person != null && (isAlone || personClue)
           ? person
@@ -161,11 +176,12 @@ class SearchParser {
     return personFirst ? person ?? place : place ?? person;
   }
 
-  /// Whether a place follows, as in "Nice, France".
-  bool _placeStartsAt(List<TypedWord> words, int start) {
+  /// Whether a name with any [meanings] follows, as in "Nice, France" or "Will and Rose".
+  bool _nameStartsAt(List<TypedWord> words, int start, List<Object> Function(NameMeanings name) meanings) {
     for (var end = math.min(words.length, start + _names.longest); end > start; end--) {
       final key = _join(words, start, end);
-      if (!plainWords.contains(key) && _names[key]?.placeTerm(key) != null) {
+      final name = _names[key];
+      if (!plainWords.contains(key) && name != null && meanings(name).isNotEmpty) {
         return true;
       }
     }

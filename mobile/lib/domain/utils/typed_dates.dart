@@ -17,7 +17,7 @@ const _seasons = {
 };
 
 /// Dates that are also other words, or names. They count only alone or after one of [_dateClues].
-const _ambiguous = {'may', 'march', 'mar', 'spring', 'fall', 'jan', 'dec', 'sep', 'nov'};
+const _ambiguous = {'may', 'march', 'mar', 'jan', 'dec', 'sep', 'nov'};
 const _dateClues = {'in', 'during', 'every', 'each', 'since', 'before', 'after', 'until', 'between'};
 
 const _numbers = {
@@ -91,6 +91,9 @@ class DateReader {
           ? null
           : (length: 1, span: day == null ? WallSpan.months(year, month) : WallSpan.days(year, month, day));
     }
+    if (word == 'day' && _wordAt(index + 1) == 'before' && _wordAt(index + 2) == 'yesterday') {
+      return (length: 3, span: _days(-2));
+    }
     if (word == 'today' || word == 'yesterday') {
       return (length: 1, span: _days(word == 'today' ? 0 : -1));
     }
@@ -146,7 +149,7 @@ class DateReader {
         length: 2,
         span: switch (word) {
           'this' => _unitSpan(unit, 0),
-          'past' => _trailing(unit, 1),
+          'past' when unit != 'weekend' => _trailing(unit, 1),
           _ => _unitSpan(unit, -1),
         },
       );
@@ -165,6 +168,7 @@ class DateReader {
     'week' || 'weeks' => 'week',
     'month' || 'months' => 'month',
     'year' || 'years' => 'year',
+    'weekend' => 'weekend',
     _ => null,
   };
 
@@ -174,6 +178,7 @@ class DateReader {
     'day' => _days(offset),
     'week' => _days(1 - _today.weekday + 7 * offset, 7),
     'month' => WallSpan.months(_today.year, _today.month + offset),
+    'weekend' => _days(DateTime.saturday - _today.weekday + 7 * offset, 2),
     _ => WallSpan.months(_today.year + offset, 1, 12),
   };
 
@@ -238,7 +243,7 @@ class DateReader {
       if (year != null) {
         return (length: 2 + of, rule: DateRule.seasonOf(season, year));
       }
-      return _isClear(index) ? (length: 1, rule: DateRule.everySeason(season)) : null;
+      return _isSeasonClear(index) ? (length: 1, rule: DateRule.everySeason(season)) : null;
     }
 
     final named = _monthAndDay(index);
@@ -246,6 +251,10 @@ class DateReader {
         ? null
         : (length: named.length, rule: DateRule.everyYear(named.month, day: named.day));
   }
+
+  /// "In summer", "the summer" and "beach summer" are dates, and a "summer dress" is not.
+  bool _isSeasonClear(int index) =>
+      index == _words.length - 1 || _wordAt(index - 1) == 'the' || _dateClues.contains(_wordAt(index - 1));
 
   bool _isClear(int index) =>
       !_ambiguous.contains(_wordAt(index)) ||

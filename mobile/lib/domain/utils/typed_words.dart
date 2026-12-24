@@ -11,6 +11,8 @@ class TypedWord {
 
   const TypedWord({required this.raw, required this.plain, required this.start, required this.end});
 
+  bool get isPossessive => _possessive.hasMatch(raw);
+
   bool get isCapitals => raw.toUpperCase() == raw;
 }
 
@@ -32,6 +34,9 @@ List<TypedWord> wordsOf(String text) => [
 String _plainWord(String raw) => _isoDate.hasMatch(raw) || _hyphen.hasMatch(raw)
     ? raw.trim().replaceAll('–', '-')
     : plainName(raw.replaceFirst(_possessive, ''));
+
+/// [typed] without a possessive "'s".
+String withoutPossessive(String typed) => typed.replaceFirst(_possessive, '');
 
 /// The words of [name], as text is looked up in it.
 String nameKey(String name) => wordsOf(name).map((word) => word.plain).join(' ');
