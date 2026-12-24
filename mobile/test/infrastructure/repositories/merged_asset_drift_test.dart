@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 
 import '../../medium/repository_context.dart';
@@ -21,32 +22,16 @@ void main() {
     await ctx.newRemoteAsset(id: id, ownerId: userId, createdAt: createdAt, localDateTime: localDateTime);
   }
 
-  // the timeline pairs headers to assets by running offset into one flat list
-  Future<List<(String, String)>> headerForEachAsset(GroupAssetsBy groupBy) async {
-    final buckets = await ctx.db.mergedAssetDrift
-        .mergedBucket(
-          groupBy: groupBy.index,
-          userIds: [userId],
-          stackRawWithJpg: true,
-          stackExports: true,
-          rawExtensions: const [],
-        )
-        .get();
-    final assets = await ctx.db.mergedAssetDrift
-        .mergedAsset(
-          userIds: [userId],
-          stackRawWithJpg: true,
-          stackExports: true,
-          rawExtensions: const [],
-          limit: Limit(1000, 0),
-        )
-        .get();
+  Future<List<(String, DateTime)>> headerForEachAsset(GroupAssetsBy groupBy) async {
+    final query = ctx.db.timelineRepository.main([userId], groupBy);
+    final buckets = await query.bucketSource().first;
+    final assets = await query.assetSource(0, 1000);
 
-    final pairs = <(String, String)>[];
+    final pairs = <(String, DateTime)>[];
     var offset = 0;
-    for (final bucket in buckets) {
+    for (final bucket in buckets.cast<TimeBucket>()) {
       for (final asset in assets.skip(offset).take(bucket.assetCount)) {
-        pairs.add(((asset.remoteId ?? asset.localId)!, bucket.bucketDate!));
+        pairs.add(((asset.remoteId ?? asset.localId)!, bucket.date));
       }
       offset += bucket.assetCount;
     }
@@ -59,23 +44,15 @@ void main() {
     await addRemote('ghost', createdAt: DateTime(2026, 4, 26, 11), localDateTime: DateTime.utc(2027, 3, 4, 12));
 
     expect(await headerForEachAsset(GroupAssetsBy.day), [
-      ('ghost', '2027-03-04'),
-      ('asset-b', '2026-04-26'),
-      ('asset-a', '2026-04-26'),
+      ('ghost', DateTime(2027, 3, 4)),
+      ('asset-b', DateTime(2026, 4, 26)),
+      ('asset-a', DateTime(2026, 4, 26)),
     ]);
 
     await ctx.db.remoteAssetEntity.deleteWhere((row) => row.id.equals('ghost'));
-    final buckets = await ctx.db.mergedAssetDrift
-        .mergedBucket(
-          groupBy: GroupAssetsBy.day.index,
-          userIds: [userId],
-          stackRawWithJpg: true,
-          stackExports: true,
-          rawExtensions: const [],
-        )
-        .get();
-    expect(buckets.map((b) => b.bucketDate), ['2026-04-26']);
-    expect(buckets.single.assetCount, 2);
+    expect(await ctx.db.timelineRepository.main([userId], .day).bucketSource().first, [
+      TimeBucket(date: DateTime(2026, 4, 26), assetCount: 2),
+    ]);
   });
 
   test('same-day assets order by createdAt like the web timeline', () async {
@@ -91,8 +68,8 @@ void main() {
     );
 
     expect(await headerForEachAsset(GroupAssetsBy.day), [
-      ('shot-early-upload-late', '2026-07-24'),
-      ('shot-late-upload-early', '2026-07-24'),
+      ('shot-early-upload-late', DateTime(2026, 7, 24)),
+      ('shot-late-upload-early', DateTime(2026, 7, 24)),
     ]);
   });
 
@@ -104,9 +81,9 @@ void main() {
     await addRemote('older', createdAt: DateTime.utc(2024, 4, 25, 3), localDateTime: DateTime.utc(2024, 4, 25, 10));
 
     expect(await headerForEachAsset(GroupAssetsBy.day), [
-      ('device', '2024-04-26'),
-      ('remote', '2024-04-26'),
-      ('older', '2024-04-25'),
+      ('device', DateTime(2024, 4, 26)),
+      ('remote', DateTime(2024, 4, 26)),
+      ('older', DateTime(2024, 4, 25)),
     ]);
   });
 
@@ -114,6 +91,24 @@ void main() {
     await addRemote('may', createdAt: DateTime.utc(2024, 4, 30, 23), localDateTime: DateTime.utc(2024, 5, 1, 8));
     await addRemote('april', createdAt: DateTime.utc(2024, 5, 1, 1), localDateTime: DateTime.utc(2024, 4, 30, 20));
 
-    expect(await headerForEachAsset(GroupAssetsBy.month), [('may', '2024-05'), ('april', '2024-04')]);
+    expect(await headerForEachAsset(GroupAssetsBy.month), [('may', DateTime(2024, 5)), ('april', DateTime(2024, 4))]);
+  });
+
+  test('finds any tile by its place in the order, and gives its thumbhash before it is loaded', () async {
+    for (var day = 1; day <= 9; day++) {
+      await addRemote(
+        'asset-$day',
+        createdAt: DateTime.utc(2026, 4, day, 12),
+        localDateTime: DateTime.utc(2026, 4, day, 12),
+      );
+    }
+    await (ctx.db.remoteAssetEntity.update()..where((row) => row.id.equals('asset-3'))).write(
+      const RemoteAssetEntityCompanion(thumbHash: Value('3PcNNYSFeXh/d3eld0iHZoZgVwh2')),
+    );
+    final query = ctx.db.timelineRepository.main([userId], .day);
+
+    final buckets = await query.bucketSource().first;
+    expect(buckets[6].thumbHashAt(0), '3PcNNYSFeXh/d3eld0iHZoZgVwh2');
+    expect((await query.assetSource(5, 3)).map((asset) => asset.remoteId), ['asset-4', 'asset-3', 'asset-2']);
   });
 }

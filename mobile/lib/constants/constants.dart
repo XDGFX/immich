@@ -27,7 +27,9 @@ const String kShareDownloadGroup = 'group_share';
 
 // Timeline constants
 const int kTimelineAssetLoadBatchSize = 1024;
-const int kTimelineAssetLoadOppositeSize = 64;
+
+/// How long changes to the library may wait for the main timeline to stop scrolling.
+const Duration kTimelineMaxHold = Duration(seconds: 3);
 
 // Widget keys
 const String kWidgetAuthToken = "widget_auth_token";

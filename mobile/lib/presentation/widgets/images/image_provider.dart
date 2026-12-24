@@ -9,6 +9,7 @@ import 'package:immich_mobile/infrastructure/loaders/image_request.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/presentation/widgets/images/local_image_provider.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/images/thumb_hash_provider.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:logging/logging.dart';
 
@@ -244,6 +245,21 @@ ImageProvider? getThumbnailImageProvider(
   return assetId != null
       ? RemoteImageProvider.thumbnail(assetId: assetId, thumbhash: thumbhash, edited: edited, decodeSize: remoteSize)
       : null;
+}
+
+/// What a tile of [asset] shows, first to last: [thumbHash]'s colours at once, its blurred image, then [thumbnail].
+/// The phone's own copy comes too soon to need a blur.
+({String? thumbHash, ImageProvider? blurred, ImageProvider? thumbnail}) getTileImages(
+  BaseAsset asset, {
+  Size size = kThumbnailResolution,
+  Size? remoteSize,
+}) {
+  final thumbHash = asset is RemoteAsset ? asset.thumbHash : null;
+  return (
+    thumbHash: thumbHash,
+    blurred: thumbHash == null || _shouldUseLocalAsset(asset) ? null : ThumbHashProvider(thumbHash: thumbHash),
+    thumbnail: getThumbnailImageProvider(asset, size: size, remoteSize: remoteSize),
+  );
 }
 
 bool _shouldUseLocalAsset(BaseAsset asset) =>

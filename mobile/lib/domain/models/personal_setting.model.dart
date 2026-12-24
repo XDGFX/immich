@@ -18,6 +18,7 @@ enum PersonalSetting {
   fineScrubbing,
   recencyScrubber,
   jumpToMonth,
+  storeThumbnails,
   lockedFolderTakesPhoneCopies,
   returnToLockedFolder,
   surfaceGrain,

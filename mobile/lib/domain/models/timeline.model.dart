@@ -9,6 +9,9 @@ class Bucket {
 
   const Bucket({required this.assetCount});
 
+  /// The thumbhash of the tile at [index] of this bucket, when it is known before the tile's asset is loaded.
+  String? thumbHashAt(int index) => null;
+
   @override
   bool operator ==(covariant Bucket other) {
     return assetCount == other.assetCount;
@@ -30,4 +33,36 @@ class TimeBucket extends Bucket {
 
   @override
   int get hashCode => super.hashCode ^ date.hashCode;
+}
+
+/// A bucket of the main timeline, which also knows each of its tiles before their assets are loaded.
+class TileBucket extends TimeBucket {
+  /// The tiles as mergedTiles lists them, split only when one is asked for: most buckets are never scrolled to.
+  final String _lines;
+  late final List<TileRef> tiles = [for (final line in _lines.split('\n')) TileRef.parse(line)];
+
+  TileBucket({required super.date, required super.assetCount, required this._lines});
+
+  @override
+  String? thumbHashAt(int index) => tiles[index].thumbHash;
+}
+
+/// One tile of the main timeline: a file on the server, or one only on the phone.
+class TileRef {
+  final String id;
+  final bool onServer;
+  final String? thumbHash;
+
+  const TileRef({required this.id, required this.onServer, this.thumbHash});
+
+  factory TileRef.parse(String line) {
+    final idEnd = line.lastIndexOf(':');
+    return TileRef(
+      id: line.substring(1, idEnd),
+      onServer: line.startsWith('r'),
+      thumbHash: idEnd + 1 == line.length ? null : line.substring(idEnd + 1),
+    );
+  }
+
+  bool isSameTile(TileRef other) => id == other.id && onServer == other.onServer;
 }
