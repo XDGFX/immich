@@ -86,18 +86,20 @@ describe(MemoryService.name, () => {
   });
 
   describe('onMemoriesCreate (themes)', () => {
-    it('should show themes, two at a time, and add none when run again', async () => {
+    it('should show one theme, and not search for any when run again', async () => {
       setupThemes(mocks, { clip: { modelName: THEME_MODEL } });
 
       await sut.onMemoriesCreate();
 
-      const starts = themeCards(mocks).map(({ showAt }) => showAt);
-      expect(starts).toHaveLength(4);
-      expect(new Set(starts).size).toBe(2);
+      expect(themeCards(mocks)).toHaveLength(1);
+      mocks.machineLearning.encodeText.mockClear();
+      mocks.memory.getThemeMatches.mockClear();
 
       await sut.onMemoriesCreate();
 
-      expect(themeCards(mocks)).toHaveLength(4);
+      expect(themeCards(mocks)).toHaveLength(1);
+      expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
+      expect(mocks.memory.getThemeMatches).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -535,6 +535,8 @@ export type MemoriesState = {
 };
 /** cards shown before, by user ID; it outlives the memories, which are deleted after 30 days */
 export type MemoriesHistory = Record<string, MemoryHistory>;
+/** the first day (yyyy-mm-dd) on which to look at the random picks again, by user ID */
+export type MemoriesNextDraw = Record<string, string | undefined>;
 export type MediaLocation = { location: string };
 
 export interface SystemMetadata extends Record<SystemMetadataKey, Record<string, any>> {
@@ -550,6 +552,7 @@ export interface SystemMetadata extends Record<SystemMetadataKey, Record<string,
   [SystemMetadataKey.VersionCheckState]: VersionCheckMetadata;
   [SystemMetadataKey.MemoriesState]: MemoriesState;
   [SystemMetadataKey.MemoriesHistory]: MemoriesHistory;
+  [SystemMetadataKey.MemoriesNextDraw]: MemoriesNextDraw;
   [SystemMetadataKey.IntegrityChecksumCheckpoint]: { date?: string };
 }
 

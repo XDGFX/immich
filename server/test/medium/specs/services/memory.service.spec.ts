@@ -2,7 +2,14 @@ import { Kysely } from 'kysely';
 import { sortBy } from 'lodash-es';
 import { DateTime, Settings } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
-import { AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility, MemoryType } from 'src/enum.js';
+import {
+  AssetFileType,
+  AssetOrderWithRandom,
+  AssetType,
+  AssetVisibility,
+  MemoryType,
+  SystemMetadataKey,
+} from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AlbumUserRepository } from 'src/repositories/album-user.repository.js';
 import { AlbumRepository } from 'src/repositories/album.repository.js';
@@ -829,13 +836,29 @@ describe(MemoryService.name, () => {
       const { sut, ctx } = setup();
       const user = await newPeople(ctx);
 
-      for (const day of ['2025-06-10', '2025-06-17']) {
-        vi.setSystemTime(memoryDay(day).toJSDate());
-        await sut.onMemoriesCreate();
+      // three cards, so two months apart
+      for (const day of ['2025-06-10', '2025-08-11', '2025-10-12']) {
+        await runOn(sut, day);
       }
 
       const made = await kinds(ctx, user.id);
       expect(sortBy(made)).toEqual(['through_the_years', 'through_the_years', 'you_two']);
+    });
+
+    it('should remember between runs when to look at them again', async () => {
+      const { sut, ctx } = setup();
+      const user = await newPeople(ctx);
+      const nextDraws = () => ctx.get(SystemMetadataRepository).get(SystemMetadataKey.MemoriesNextDraw);
+
+      await runOn(sut, '2025-06-10');
+      await expect(nextDraws()).resolves.toMatchObject({ [user.id]: '2025-06-17' });
+
+      await runOn(sut, '2025-06-13');
+      await expect(nextDraws()).resolves.toMatchObject({ [user.id]: '2025-06-17' });
+
+      await runOn(sut, '2025-06-14');
+      await expect(nextDraws()).resolves.toMatchObject({ [user.id]: '2025-06-24' });
+      await expect(kinds(ctx, user.id)).resolves.toHaveLength(1);
     });
 
     it('should not be used up on days that have gone, while dated cards catch up', async () => {

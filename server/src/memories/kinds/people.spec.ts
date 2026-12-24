@@ -29,9 +29,13 @@ const keys = async (...args: Parameters<typeof select>) => {
   return cards.map(({ candidate }) => candidate.key);
 };
 
+/** without `randomUntil`, so that only the repeat rule can hold a card back, and not the pace of random picks */
 const remember = (cards: Awaited<ReturnType<typeof select>>): MemoryHistory =>
   Object.fromEntries(
-    cards.map(({ kind, candidate, picked }) => [candidate.key, historyEntry(kind, candidate, TODAY, picked.assetIds)]),
+    cards.map(({ kind, candidate, picked }) => [
+      candidate.key,
+      { ...historyEntry(kind, candidate, TODAY, picked.assetIds), randomUntil: undefined },
+    ]),
   );
 
 const renamed = (photos: MemoryPhoto[], from: MemoryPerson, to: Partial<MemoryPerson>) =>

@@ -174,11 +174,32 @@ taken at home decides. With no located photo at all, the title is only the month
 ## Random picks
 
 A kind in the `RandomPick` lane offers every card it could show, and `selectMemories` draws from them all.
-At most two are on show on any day, however many kinds there are. They are counted from the history, where a
-random pick also stores its last day on show (`randomUntil`), so running the job again adds none and a card the
-user deletes is not replaced until its days are over. The draw is shuffled by user and day, the same on every
-run. A card comes back 186 days after it started (`RANDOM_PICK_REPEAT_DAYS`), which is at least six months
-after a three-day card went away. When every card is waiting, there is no random pick.
+
+**Pace.** The cards that meet their bar, of all random kinds together, are spread evenly over the 186 days each has to
+wait (`RANDOM_PICK_REPEAT_DAYS`): one starts every 186 ÷ count days, rounded up. There is no setting.
+
+| Cards | A new one every |
+|---|---|
+| 1 | 186 days |
+| 5 | 38 days |
+| 30 | 7 days |
+| 60 | 4 days |
+
+At most one starts on a day and two are on show, so nothing is shown faster than two every three days. The first run on a
+new server starts one card. Missed nights are not made up for: one card starts, and the pace goes on from there.
+
+**What is remembered.** Starts are counted from the history, where a random pick also stores its last day on show
+(`randomUntil`). So running the job again adds none, and a card the user deletes is not replaced early. The draw is
+shuffled by user and day, the same on every run. A card comes back at least six months after it went away.
+
+**Cost.** Counting the cards means loading them all: for themes, 111 texts to encode and 26 exact searches, about 64 ms
+each with 47,000 photos, plus the embeddings of the matches. So each draw also works out when the next is worth making, at
+most seven days on, and keeps it in `system_metadata` under `memories-next-draw`. Until then the nightly job asks no random
+kind for anything. That makes about one such load a week for each user, or one for each new card when they come faster. If a
+kind fails, the job asks again on its next run.
+
+**When the cards change.** New or lost cards change the pace at the next draw, so within a week. If most cards go, those left
+may all have been shown lately, and nothing can start until the first has waited its six months.
 
 ## People
 
