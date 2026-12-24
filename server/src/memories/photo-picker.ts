@@ -1,5 +1,6 @@
-import { groupBy, sortBy } from 'lodash-es';
-import { chooseCover } from 'src/memories/cover.js';
+import { groupBy, partition, sortBy } from 'lodash-es';
+import type { Appeal } from 'src/memories/appeal.js';
+import { chooseCover, darknessOf, glareOf } from 'src/memories/cover.js';
 import { cosineSimilarity } from 'src/memories/embeddings.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
 import type { PaperworkCheck } from 'src/memories/paperwork.js';
@@ -16,8 +17,17 @@ const HOUR_MS = 60 * 60 * 1000;
 const SAME_VIEW_DISTANCE = 0.12;
 const SAME_PICTURE_DISTANCE = 0.05;
 const PHOTOS_PER_VIDEO = 4;
-/** photos compared by embedding, for each place on the card */
-const SHORTLIST_FACTOR = 4;
+/** the most photos looked at by embedding for one card, favourites aside */
+const MAX_COMPARED = 1000;
+/** a favourite is worth 3, and photos score from about 0 to 2 */
+const APPEAL_WEIGHT = 1.5;
+/** what a photo without an embedding is taken to be worth, about the middle of a library */
+const UNKNOWN_APPEAL = 1.2;
+/** little enough that a night sky still gets in */
+const HARD_TO_SEE_PENALTY = 0.5;
+/** the least a photo needs to be on a card, and to be there beside another of its group */
+export const MIN_APPEAL = 0.7;
+export const MIN_APPEAL_BESIDE = 1;
 
 export type PickOptions = {
   limit?: number;
@@ -27,6 +37,10 @@ export type PickOptions = {
   atMost?: { count: number; groupBy: (photo: MemoryPhoto) => string }[];
   /** extra weight for a photo; being a favourite is worth 3 */
   prefer?: (photo: MemoryPhoto) => number;
+  /** texts about the card's subject, to prefer photos that look like it */
+  about?: string[];
+  /** the photos were already matched to the subject, so none is left out for its looks */
+  isMatched?: boolean;
 };
 
 export type PickedPhotos = {
@@ -48,25 +62,38 @@ type Embeddings = Map<string, number[]>;
 export const newPhotoPicker = (
   loadEmbeddings: (assetIds: string[]) => Promise<Embeddings>,
   loadPaperworkCheck: () => Promise<PaperworkCheck> = () => Promise.resolve(() => false),
+  loadAppeal: () => Promise<Appeal | undefined> = () => Promise.resolve(undefined),
 ): PhotoPicker => ({
   async pick(photos, options = {}) {
     const limit = options.limit ?? DEFAULT_LIMIT;
-    const ordered = sortBy(photos, ({ takenAt }) => takenAt.getTime());
-    const shortlistOptions = {
-      ...options,
-      limit: limit * SHORTLIST_FACTOR,
-      atMost: options.atMost?.map((cap) => ({ ...cap, count: cap.count * SHORTLIST_FACTOR })),
-    };
-    const shortlist = choose(ordered, shortlistOptions, new Map());
+    const shortlist = shortlistOf(sortByTime(photos));
     const embeddings = await loadEmbeddings(shortlist.map(({ id }) => id));
     const isPaperwork = embeddings.size > 0 ? await loadPaperworkCheck() : () => false;
-    const worthShowing = shortlist.filter(({ id, isVideo, isFavorite }) => {
-      const embedding = embeddings.get(id);
-      return isVideo || isFavorite || !embedding || !isPaperwork(embedding);
-    });
-    const picked = trimVideos(choose(worthShowing, { ...options, limit }, embeddings), options);
+    const appeal = embeddings.size > 0 ? await loadAppeal() : undefined;
+    const scoreOf = await appeal?.scorerFor(options.about);
+    const appeals = new Map(scoreOf && [...embeddings].map(([id, embedding]) => [id, scoreOf(embedding)]));
+    const appealOf = ({ id, look }: MemoryPhoto) => {
+      const appeal = appeals.get(id);
+      return appeal !== undefined && look
+        ? appeal - HARD_TO_SEE_PENALTY * (darknessOf(look) + glareOf(look))
+        : (appeal ?? UNKNOWN_APPEAL);
+    };
 
-    const cover = chooseCover(picked, options.prefer);
+    const worthShowing = shortlist.filter((photo) => {
+      const embedding = embeddings.get(photo.id);
+      return photo.isVideo || photo.isFavorite || !embedding || !isPaperwork(embedding);
+    });
+    const isGoodEnough = (photo: MemoryPhoto, isFirst: boolean) =>
+      photo.isVideo ||
+      photo.isFavorite ||
+      !!options.isMatched ||
+      !appeals.has(photo.id) ||
+      appealOf(photo) >= (isFirst ? MIN_APPEAL : MIN_APPEAL_BESIDE);
+    const prefer = (photo: MemoryPhoto) => (options.prefer?.(photo) ?? 0) + APPEAL_WEIGHT * appealOf(photo);
+    const choice = { ...options, limit, prefer };
+    const picked = trimVideos(choose(worthShowing, choice, embeddings, isGoodEnough), choice);
+
+    const cover = chooseCover(picked, prefer);
     if (!cover) {
       return;
     }
@@ -150,6 +177,15 @@ const isNearDuplicate = (a: MemoryPhoto, b: MemoryPhoto, embeddings: Embeddings)
   return 1 - cosineSimilarity(viewA, viewB) < (apart <= HOUR_MS ? SAME_VIEW_DISTANCE : SAME_PICTURE_DISTANCE);
 };
 
+/** All the photos, oldest first, or the favourites and an even spread of the others when there are too many. */
+const shortlistOf = (ordered: MemoryPhoto[]) => {
+  if (ordered.length <= MAX_COMPARED) {
+    return ordered;
+  }
+  const [favourites, others] = partition(ordered, ({ isFavorite }) => isFavorite);
+  return sortByTime([...favourites, ...spread(others, Math.min(others.length, MAX_COMPARED), {})]);
+};
+
 /** Splits the groups into `count` even runs and takes the best photo of each. */
 const spread = (photos: MemoryPhoto[], count: number, options: PickOptions) =>
   Array.from({ length: count }, (_, index) =>
@@ -159,7 +195,12 @@ const spread = (photos: MemoryPhoto[], count: number, options: PickOptions) =>
     )!,
   );
 
-const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }, embeddings: Embeddings) => {
+const choose = (
+  ordered: MemoryPhoto[],
+  options: PickOptions & { limit: number },
+  embeddings: Embeddings,
+  isGoodEnough: (photo: MemoryPhoto, isFirst: boolean) => boolean,
+) => {
   const { limit, atMost = [] } = options;
   const moments = options.groupBy ? undefined : momentsOf(ordered);
   const groupOf = (photo: MemoryPhoto) => (options.groupBy ? options.groupBy(photo) : moments!.get(photo.id)!);
@@ -183,6 +224,7 @@ const choose = (ordered: MemoryPhoto[], options: PickOptions & { limit: number }
       remaining = remaining.filter(
         (photo) =>
           !isFull(photo) &&
+          isGoodEnough(photo, !chosenPerGroup.has(groupOf(photo))) &&
           chosen.every((other) => other.id !== photo.id && !isNearDuplicate(photo, other, embeddings)),
       );
       if (remaining.length === 0) {

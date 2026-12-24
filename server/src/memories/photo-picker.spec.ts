@@ -1,5 +1,5 @@
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
-import { newPhotoPicker } from 'src/memories/photo-picker.js';
+import { MIN_APPEAL, MIN_APPEAL_BESIDE, newPhotoPicker, type PickOptions } from 'src/memories/photo-picker.js';
 import { memoryPhoto, memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
 const picker = (embeddings: Record<string, number[]> = {}) =>
@@ -14,6 +14,24 @@ const pickWithout = (photos: MemoryPhoto[], paperwork: MemoryPhoto[]) =>
     () => Promise.resolve(new Map(paperwork.map(({ id }) => [id, [1, 0]]))),
     () => Promise.resolve(([value]) => value === 1),
   ).pick(photos);
+
+const GOOD = 2;
+const POOR = 0.1;
+
+/** picks where each photo looks unlike the others and has the given appeal, or `GOOD` */
+const pickByAppeal = (photos: MemoryPhoto[], appeals: Map<MemoryPhoto, number>, options?: PickOptions) => {
+  const embeddings = photos.map((photo, index): [string, number[]] => [
+    photo.id,
+    photos.map((_, other) => (other === index ? (appeals.get(photo) ?? GOOD) : 0)),
+  ]);
+  const scorerFor = vi.fn(() => Promise.resolve((embedding: number[]) => Math.max(...embedding)));
+  const picker = newPhotoPicker(
+    () => Promise.resolve(new Map(embeddings)),
+    undefined,
+    () => Promise.resolve({ scorerFor }),
+  );
+  return { card: picker.pick(photos, options), scorerFor };
+};
 
 describe('photo picker', () => {
   it('should return photos in chronological order, whatever order they arrive in', async () => {
@@ -145,6 +163,115 @@ describe('photo picker', () => {
       const photos = memoryPhotos('2019-03-04', 6, {}, { minutes: 20 });
 
       expect(await pickWithout(photos, photos)).toBeUndefined();
+    });
+  });
+
+  describe('appeal', () => {
+    const black = { brightness: 0, contrast: 0, colour: 0 };
+
+    it('should show the most appealing photo of each moment', async () => {
+      const photos = memoryPhotos('2019-03-04', 3, {}, { minutes: 2 });
+
+      const { card } = pickByAppeal(
+        photos,
+        new Map([
+          [photos[0], 1.2],
+          [photos[2], 1.3],
+        ]),
+        { limit: 1 },
+      );
+
+      expect((await card)!.assetIds).toEqual([photos[1].id]);
+    });
+
+    it('should leave a place empty rather than show a poor photo', async () => {
+      const photos = memoryPhotos('2019-03-04', 6, {}, { minutes: 20 });
+
+      const { card } = pickByAppeal(
+        photos,
+        new Map([
+          [photos[1], POOR],
+          [photos[4], POOR],
+        ]),
+      );
+
+      expect((await card)!.assetIds).toEqual(ids([photos[0], photos[2], photos[3], photos[5]]));
+    });
+
+    it('should make nothing of only poor photos', async () => {
+      const photos = memoryPhotos('2019-03-04', 6, {}, { minutes: 20 });
+
+      expect(await pickByAppeal(photos, new Map(photos.map((photo) => [photo, POOR]))).card).toBeUndefined();
+    });
+
+    it('should ask more of a photo when its moment already has one', async () => {
+      const middling = (MIN_APPEAL + MIN_APPEAL_BESIDE) / 2;
+      const [first, beside] = memoryPhotos('2019-03-04', 2, {}, { minutes: 2 });
+      const alone = memoryPhoto('2019-03-04T15:00');
+
+      const { card } = pickByAppeal(
+        [first, beside, alone],
+        new Map([
+          [beside, middling],
+          [alone, middling],
+        ]),
+      );
+
+      expect((await card)!.assetIds).toEqual(ids([first, alone]));
+    });
+
+    it.each([
+      ['a favourite', { isFavorite: true }, {}],
+      ['a photo matched to the subject', {}, { isMatched: true }],
+    ])('should keep %s, however poor', async (_, overrides, options) => {
+      const photos = [...memoryPhotos('2019-03-04', 4), memoryPhoto('2019-03-05T09:00', overrides)];
+
+      const { card } = pickByAppeal(photos, new Map([[photos[4], POOR]]), options);
+
+      expect((await card)!.assetIds).toEqual(ids(photos));
+    });
+
+    it('should keep a video, however poor', async () => {
+      const photos = [...memoryPhotos('2019-03-04', 4), memoryPhoto('2019-03-05T09:00', { isVideo: true })];
+
+      const { card } = pickByAppeal(photos, new Map([[photos[4], POOR]]));
+
+      expect((await card)!.assetIds).toContain(photos[4].id);
+    });
+
+    it('should count being too dark to see against a photo', async () => {
+      const photos = memoryPhotos('2019-03-04', 3);
+      photos[1].look = black;
+
+      const { card } = pickByAppeal(photos, new Map([[photos[1], MIN_APPEAL + 0.1]]));
+
+      expect((await card)!.assetIds).toEqual(ids([photos[0], photos[2]]));
+    });
+
+    it('should leave out no photo that could not be judged, even a dark one', async () => {
+      const photos = memoryPhotos('2019-03-04', 4, {}, { minutes: 5 });
+      photos[1].look = black;
+
+      expect((await picker().pick(photos))!.assetIds).toEqual(ids(photos));
+    });
+
+    it('should judge photos by what the card is about', async () => {
+      const { card, scorerFor } = pickByAppeal(memoryPhotos('2019-03-04', 2), new Map(), { about: ['a boat'] });
+      await card;
+
+      expect(scorerFor).toHaveBeenCalledWith(['a boat']);
+    });
+
+    it('should compare a bounded number of photos, with every favourite among them', async () => {
+      const photos = memoryPhotos('2019-03-04', 3000);
+      photos[1501].isFavorite = true;
+      const loadEmbeddings = vi.fn((_: string[]) => Promise.resolve(new Map<string, number[]>()));
+
+      await newPhotoPicker(loadEmbeddings).pick(photos);
+
+      const [compared] = loadEmbeddings.mock.calls[0];
+      expect(compared.length).toBeLessThan(photos.length / 2);
+      expect(compared).toContain(photos[1501].id);
     });
   });
 

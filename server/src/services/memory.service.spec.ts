@@ -169,6 +169,25 @@ describe(MemoryService.name, () => {
     });
   });
 
+  describe('onMemoriesCreate (appeal)', () => {
+    it.each([
+      { clip: { modelName: MEMORY_MODEL }, isShown: false },
+      { clip: { modelName: 'ViT-B-32__openai' }, isShown: true },
+    ])('should have a poor photo on a card: $isShown, with $clip', async ({ clip, isShown }) => {
+      const [, poor] = setupThemes(mocks, { clip });
+      mocks.memory.getEmbeddings.mockResolvedValue([{ assetId: poor.id, embedding: '[1,0]' }]);
+      mocks.machineLearning.encodeText.mockImplementation((text) =>
+        Promise.resolve(text === 'a blurry photo' ? '[1,0]' : '[0,1]'),
+      );
+
+      await sut.onMemoriesCreate();
+
+      const shown = mocks.memory.create.mock.calls.flatMap(([, assetIds]) => [...assetIds]);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.includes(poor.id)).toBe(isShown);
+    });
+  });
+
   describe('search', () => {
     it('should search memories with assets', async () => {
       const [userId] = newUuids();

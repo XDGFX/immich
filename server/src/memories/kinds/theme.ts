@@ -38,7 +38,7 @@ const findCards = perLibrary(async (library, { ownerId, picker, repositories }: 
       key: `theme:${title}`,
       title,
       photos,
-      pick: { groupBy: ({ day }) => day },
+      pick: { groupBy: ({ day }) => day, isMatched: true },
       showDays: 3,
       memoryAt: photos.at(-1)!.takenAt,
       rank: { significance: 0.4, relevance: 0.5, surprise: 0.5 },

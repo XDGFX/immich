@@ -45,6 +45,7 @@ describe('theme', () => {
 
     expect(others).toEqual([]);
     expect(card.title).toBe(beach.title);
+    expect(card.pick?.isMatched).toBe(true);
     expect(card.photos.map(({ id }) => id)).toEqual(matches.map(({ id }) => id));
   });
 

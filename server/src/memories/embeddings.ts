@@ -9,3 +9,6 @@ export const cosineSimilarity = (a: number[], b: number[]) => {
   }
   return dot / Math.sqrt(lengthA * lengthB);
 };
+
+export const closest = (embedding: number[], others: number[][]) =>
+  Math.max(...others.map((other) => cosineSimilarity(embedding, other)));
