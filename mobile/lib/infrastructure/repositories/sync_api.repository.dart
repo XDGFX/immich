@@ -67,6 +67,7 @@ class SyncApiRepository {
           SyncRequestType.assetOcrV1,
           if (serverVersion.supportsSyncPendingReset) SyncRequestType.pendingResetV1,
         ],
+        collectionMemories: const Optional.present(true),
       ).toJson(),
     );
 

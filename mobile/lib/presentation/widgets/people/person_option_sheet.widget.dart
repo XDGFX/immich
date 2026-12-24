@@ -2,12 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 
 class PersonOptionSheet extends StatelessWidget {
-  const PersonOptionSheet({super.key, this.onEditName, this.onEditBirthday, this.onMerge, this.birthdayExists = false});
+  const PersonOptionSheet({
+    super.key,
+    this.onEditName,
+    this.onEditBirthday,
+    this.onMerge,
+    this.onLinkContact,
+    this.onUnlinkContact,
+    this.birthdayExists = false,
+    this.linkedContact,
+  });
 
   final VoidCallback? onEditName;
   final VoidCallback? onEditBirthday;
   final VoidCallback? onMerge;
+
+  /// Null hides the entry.
+  final VoidCallback? onLinkContact;
+  final VoidCallback? onUnlinkContact;
   final bool birthdayExists;
+
+  /// The name of the contact the person is linked to.
+  final String? linkedContact;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +45,19 @@ class PersonOptionSheet extends StatelessWidget {
               title: Text(birthdayExists ? context.t.edit_birthday : context.t.add_birthday, style: textStyle),
               onTap: onEditBirthday,
             ),
+            if (linkedContact != null)
+              ListTile(
+                leading: const Icon(Icons.link_off_rounded),
+                title: Text('Unlink contact', style: textStyle),
+                subtitle: Text(linkedContact!),
+                onTap: onUnlinkContact,
+              )
+            else if (onLinkContact != null)
+              ListTile(
+                leading: const Icon(Icons.contacts_outlined),
+                title: Text('Link contact', style: textStyle),
+                onTap: onLinkContact,
+              ),
             ListTile(
               leading: const Icon(Icons.merge),
               title: Text(context.t.merge_people, style: textStyle),

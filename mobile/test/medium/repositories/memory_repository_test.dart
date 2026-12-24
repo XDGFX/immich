@@ -17,6 +17,15 @@ void main() {
     await ctx.dispose();
   });
 
+  test('get finds a memory whose photos are all gone', () async {
+    final user = await ctx.newUser();
+    final memory = await ctx.newMemory(ownerId: user.id);
+    final trashed = await ctx.newRemoteAsset(ownerId: user.id, deletedAt: DateTime.now());
+    await ctx.newMemoryAsset(memoryId: memory.id, assetId: trashed.id);
+
+    expect((await sut.get(memory.id))!.assets, isEmpty);
+  });
+
   group('getAll', () {
     // #24745: memories created via the API have no showAt/hideAt. before the fix
     // the window filter (show_at <= now AND hide_at >= now) drops them because a

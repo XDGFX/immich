@@ -24909,6 +24909,7 @@
           "LibrarySyncFiles",
           "LibraryScanQueueAll",
           "HlsSessionCleanup",
+          "MemoryBackHere",
           "MemoryCleanup",
           "MemoryGenerate",
           "NotificationsCleanup",
@@ -25531,6 +25532,16 @@
       },
       "MemoryDataDto": {
         "properties": {
+          "coverAssetId": {
+            "description": "Asset to show on the card (collection memories)",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the card is about (collection memories)",
+            "type": "string"
+          },
           "personId": {
             "description": "Person ID (birthday memories)",
             "format": "uuid",
@@ -25541,16 +25552,26 @@
             "description": "Name of the person when the memory was created (birthday memories)",
             "type": "string"
           },
+          "rank": {
+            "description": "Position in the memory lane, lowest first (collection memories)",
+            "format": "double",
+            "type": "number"
+          },
+          "subtitle": {
+            "description": "Second line under the title (collection memories)",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title, written by the server (collection memories)",
+            "type": "string"
+          },
           "year": {
-            "description": "Year of the memory",
+            "description": "Year of the memory (on this day and birthday memories)",
             "maximum": 9999,
             "minimum": 1000,
             "type": "integer"
           }
         },
-        "required": [
-          "year"
-        ],
         "type": "object"
       },
       "MemoryResponseDto": {
@@ -25673,7 +25694,8 @@
         "description": "Memory type",
         "enum": [
           "on_this_day",
-          "birthday"
+          "birthday",
+          "collection"
         ],
         "type": "string"
       },
@@ -34938,6 +34960,10 @@
       },
       "SyncStreamDto": {
         "properties": {
+          "collectionMemories": {
+            "description": "The client can read memories of type collection; they are left out unless it says so",
+            "type": "boolean"
+          },
           "reset": {
             "description": "Reset sync state",
             "type": "boolean"

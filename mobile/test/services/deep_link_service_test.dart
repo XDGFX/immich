@@ -158,10 +158,8 @@ void main() {
 
   test('memory scheme link without an id opens the memory lane', () async {
     when(() => memoryService.getMemoryLane(_userId)).thenAnswer((_) async => [_memory]);
-    final deepLink = MockPlatformDeepLink();
-    when(() => deepLink.uri).thenReturn(Uri.parse('immich://memory'));
 
-    final route = await sut.handleScheme(deepLink, ref);
+    final route = await sut.handleScheme(Uri.parse('immich://memory'), ref);
 
     expect(route, isA<MemoryRoute>());
     expect((route!.args! as MemoryRouteArgs).memories, [_memory]);
@@ -171,10 +169,8 @@ void main() {
 
   test('memory scheme link with an id opens only the specified memory', () async {
     when(() => memoryService.get(_memoryId)).thenAnswer((_) async => _memory);
-    final deepLink = MockPlatformDeepLink();
-    when(() => deepLink.uri).thenReturn(Uri.parse('immich://memory?id=$_memoryId'));
 
-    final route = await sut.handleScheme(deepLink, ref);
+    final route = await sut.handleScheme(Uri.parse('immich://memory?id=$_memoryId'), ref);
 
     expect(route, isA<MemoryRoute>());
     expect((route!.args! as MemoryRouteArgs).memories, [_memory]);

@@ -100,6 +100,9 @@ export enum MemoryType {
 
   /** pictures of a person, shown leading up to their birthday */
   Birthday = 'birthday',
+
+  /** a card whose title, kind and lane position the server wrote */
+  Collection = 'collection',
 }
 
 export const MemoryTypeSchema = z.enum(MemoryType).describe('Memory type').meta({ id: 'MemoryType' });
@@ -400,6 +403,8 @@ export enum SystemMetadataKey {
   ReverseGeocodingState = 'reverse-geocoding-state',
   FacialRecognitionState = 'facial-recognition-state',
   MemoriesState = 'memories-state',
+  MemoriesHistory = 'memories-history',
+  MemoriesNextDraw = 'memories-next-draw',
   AdminOnboarding = 'admin-onboarding',
   MaintenanceMode = 'maintenance-mode',
   Setup = 'setup',
@@ -955,6 +960,7 @@ export enum JobName {
 
   HlsSessionCleanup = 'HlsSessionCleanup',
 
+  MemoryBackHere = 'MemoryBackHere',
   MemoryCleanup = 'MemoryCleanup',
   MemoryGenerate = 'MemoryGenerate',
 
