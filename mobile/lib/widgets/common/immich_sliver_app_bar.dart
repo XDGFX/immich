@@ -20,7 +20,7 @@ const double _kToolbarHeight = 52;
 // How much of the page's colour a pinned bar lays over the status bar, fading to nothing at the bar's foot.
 const double _kPinnedScrimOpacity = 0.9;
 const double _kDiscSize = 44;
-const double _kAvatarSize = 32;
+const double _kPlaceholderIconSize = 32;
 const double _kDiscGap = 8;
 // How far a badge sits out from the corner of the avatar's disc.
 const double _kBadgeOverhang = 3;
@@ -160,11 +160,11 @@ class _ProfileDisc extends ConsumerWidget {
     }
 
     final avatar = user == null
-        ? const Icon(Icons.face_outlined, size: _kAvatarSize)
+        ? const Icon(Icons.face_outlined, size: _kPlaceholderIconSize)
         : Semantics(
             label: context.t.logged_in_as(user: user.name),
             child: AbsorbPointer(
-              child: UserCircleAvatar(size: _kAvatarSize, user: user, hasBorder: true),
+              child: UserCircleAvatar(size: _kDiscSize, user: user),
             ),
           );
 

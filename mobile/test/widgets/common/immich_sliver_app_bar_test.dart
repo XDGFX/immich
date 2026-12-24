@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/presentation/widgets/backup/backup_badge.widget.dart';
 import 'package:immich_mobile/presentation/widgets/backup/backup_phase_text.dart';
+import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_phase.provider.dart';
@@ -160,6 +161,14 @@ void main() {
       expect(taps, 1);
     });
   }
+
+  testWidgets('the avatar fills its disc', (tester) async {
+    await pumpBar(tester);
+    final avatar = find.byType(UserCircleAvatar);
+    final disc = find.ancestor(of: avatar, matching: find.byType(FloatingSurface));
+
+    expect(tester.getRect(avatar), tester.getRect(disc));
+  });
 
   testWidgets('the cast control shows only while casting', (tester) async {
     await pumpBar(tester);
