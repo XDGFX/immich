@@ -420,6 +420,19 @@ describe('selectMemories', () => {
       expect(await select([random([], { generate: () => about })])).toHaveLength(3);
     });
 
+    it('should show two cards of one title together only when there is nothing else', async () => {
+      const porto = manyKeys(6).map((key, index) => randomPick(key, index, { title: 'Porto' }));
+      const active = [filler(memoryPhotos('2001-01-01', 4), { title: 'Porto', kind: 'random' })];
+      const others = manyKeys(3).map((key, index) => randomPick(`other ${key}`, index + 10));
+      // the kind with the fewest on show would otherwise go first
+      const picks = [random([], { name: 'trip', generate: () => porto }), random([], { generate: () => others })];
+
+      const cards = await select(picks, { active });
+
+      expect(cards).toHaveLength(LANE_SIZE - 1);
+      expect(keys(cards)).toEqual(expect.arrayContaining(others.map(({ key }) => key)));
+    });
+
     it('should turn to the next card when one shows too little', async () => {
       const poor = manyKeys(10).map((key, index) => randomPick(key, index, { photos: memoryPhotos('2001-01-01', 1) }));
       const good = manyKeys(5).map((key, index) => randomPick(`good ${key}`, index));
@@ -537,6 +550,25 @@ describe('selectMemories', () => {
             card.key,
           );
         });
+      });
+
+      it('should give way to other cards while most of its photos were lately on another one', async () => {
+        const [repeat, ...others] = manyKeys(LANE_SIZE + 1).map((key, index) =>
+          randomPick(key, index, { photos: memoryPhotos(`${1950 + index}-03-04`, 10) }),
+        );
+        const shownOnTrip = (count: number): MemoryHistory => ({
+          trip: { kind: 'trip', shownOn: '2025-03-04', photos: repeat.photos.slice(0, count).map(({ id }) => id) },
+        });
+        const few = random([], { name: 'few' as MemoryKindName, generate: () => [repeat] });
+        const isShown = async (history: MemoryHistory, count: number, day = after(70)) => {
+          const kinds = [few, random([], { generate: () => others.slice(0, count) })];
+          return keys(await select(kinds, { day, history })).includes(repeat.key);
+        };
+
+        expect(await isShown(shownOnTrip(6), LANE_SIZE)).toBe(false);
+        expect(await isShown(shownOnTrip(5), LANE_SIZE)).toBe(true);
+        expect(await isShown(shownOnTrip(6), LANE_SIZE, after(RANDOM_PICK_REPEAT_DAYS))).toBe(true);
+        expect(await isShown(shownOnTrip(6), LANE_SIZE - 1)).toBe(true);
       });
 
       it('should give way to cards that have rested, then to those with other photos', async () => {

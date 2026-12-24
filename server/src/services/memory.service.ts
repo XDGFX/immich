@@ -180,13 +180,14 @@ export class MemoryService extends BaseService {
       kinds,
       history,
       active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => {
-        const { rank, kind, personId, year } = data as Partial<CollectionData>;
+        const { rank, kind, title, personId, year } = data as Partial<CollectionData>;
         return {
           id,
           assetIds,
           isSaved,
           rank,
           kind,
+          title,
           personId,
           year,
           from: showAt.toISOString().slice(0, 10),

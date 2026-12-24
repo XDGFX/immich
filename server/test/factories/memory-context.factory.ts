@@ -128,7 +128,7 @@ export const runNights = async (
         }
         server.active = [
           ...server.active.filter(({ id }) => !replaces.includes(id)),
-          { ...card, id, isSaved: false, rank, personId, year: memoryAt.getUTCFullYear() },
+          { ...card, id, isSaved: false, rank, title, personId, year: memoryAt.getUTCFullYear() },
         ];
         shown.set(id, { ...card, key, title, lane: kind.lane });
       }

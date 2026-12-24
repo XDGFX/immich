@@ -7,6 +7,7 @@ import { isAlreadyAbout, isSameDays, type MemoryHistory, type MemoryHistoryEntry
 import {
   MIN_PHOTOS,
   MemoryLane,
+  RANDOM_PICK_REPEAT_DAYS,
   RANDOM_PICK_REST_DAYS,
   YEARLY_REPEAT_DAYS,
   type MemoryCandidate,
@@ -35,6 +36,7 @@ export type ActiveMemory = {
   /** undefined for a memory that isn't a ranked card, such as a birthday */
   rank?: number;
   kind?: string;
+  title?: string;
   personId?: string;
   /** the year it is about */
   year?: number;
@@ -103,7 +105,7 @@ enum Turn {
   Rested,
   /** back early, with other photos */
   Early,
-  /** with mostly the photos it had last time */
+  /** with mostly the photos it had last time, or that other cards had lately */
   Worn,
 }
 
@@ -123,9 +125,16 @@ const turnOf = (last: MemoryHistoryEntry | undefined, day: string, hasOthers: (s
 const likelyTurn = ({ key, photos }: MemoryCandidate, history: MemoryHistory, day: string) =>
   turnOf(history[key], day, (shown) => countShowable(photos.filter(({ id }) => !shown.has(id))) * 2 >= shown.size);
 
-/** The turn it does have: its other photos may have been too poor or too alike to be picked. */
-const turnOfPicked = ({ key }: MemoryCandidate, { assetIds }: PickedPhotos, history: MemoryHistory, day: string) =>
-  turnOf(history[key], day, (shown) => assetIds.filter((id) => !shown.has(id)).length * 2 >= assetIds.length);
+/** The turn it does have: its other photos may have been too poor or too alike to be picked, or lately on other cards. */
+const turnOfPicked = ({ key }: MemoryCandidate, { assetIds }: PickedPhotos, history: MemoryHistory, day: string) => {
+  const hasOthers = (shown: Set<string>) => assetIds.filter((id) => !shown.has(id)).length * 2 >= assetIds.length;
+  const turn = turnOf(history[key], day, hasOthers);
+  const lately = Object.values(history).filter(
+    ({ shownOn }) => Math.abs(daysBetween(shownOn, day)) < RANDOM_PICK_REPEAT_DAYS,
+  );
+  const isWorn = !hasOthers(new Set(lately.flatMap(({ photos = [] }) => photos)));
+  return turn !== undefined && isWorn ? Turn.Worn : turn;
+};
 
 const isSamePlace = (a?: Point, b?: Point) => !!a && !!b && distanceKm(a, b) <= AWAY_KM;
 
@@ -167,7 +176,7 @@ const rankOf = ({ lane }: MemoryKind, { rank }: MemoryCandidate, photos: MemoryP
   return Number((lane + 0.99 * (1 - Math.min(1, Math.max(0, score)))).toFixed(3));
 };
 
-type CardOnShow = Pick<ActiveMemory, 'kind' | 'personId' | 'year' | 'to'>;
+type CardOnShow = Pick<ActiveMemory, 'kind' | 'title' | 'personId' | 'year' | 'to'>;
 
 /** The last day for a random pick: as late as it may be, but on a day when no other card ends if there is one. */
 const lastDayOf = (day: string, showDays: number, onShow: CardOnShow[]) => {
@@ -182,6 +191,7 @@ const yearIn = ({ memoryAt }: MemoryCandidate) => memoryAt.getUTCFullYear();
 
 const asOnShow = ({ name }: MemoryKind, candidate: MemoryCandidate, day: string): CardOnShow => ({
   kind: name,
+  title: candidate.title,
   personId: candidate.personId,
   year: yearIn(candidate),
   to: addDays(candidate.showFrom?.toISODate() ?? day, candidate.showDays - 1),
@@ -312,6 +322,7 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
     while (cards.length > 0 && onShow.length < LANE_SIZE) {
       const next = sortBy(
         cards,
+        ({ candidate }) => onShow.some(({ title }) => title === candidate.title),
         ({ turn }) => turn,
         ({ kind }) => onShow.filter((other) => other.kind === kind.name).length,
         ({ candidate }) => onShow.filter(({ year }) => year === yearIn(candidate)).length,
