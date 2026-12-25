@@ -26,7 +26,6 @@ import 'package:immich_mobile/presentation/widgets/surface/focus_edge.widget.dar
 import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
-import 'package:immich_mobile/providers/infrastructure/speech.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/search/search_input_focus.provider.dart';
 import 'package:immich_mobile/providers/server_info.provider.dart';
@@ -520,21 +519,95 @@ class SearchPage extends HookConsumerWidget {
       TextSearchType.ocr => filter.value.copyWith(filename: '', context: '', description: '', ocr: value),
     });
 
-    Future<void> listen() async {
-      final heard = await ref.read(speechApiProvider).listen();
-      if (!context.mounted || heard == null || heard.isEmpty) {
-        return;
-      }
-      textSearchController.text = heard;
-      handleTextSubmitted(heard);
-    }
-
     IconData getSearchPrefixIcon() => switch (textSearchType) {
       TextSearchType.context => Icons.image_search_rounded,
       TextSearchType.filename => Icons.abc_rounded,
       TextSearchType.description => Icons.text_snippet_outlined,
       TextSearchType.ocr => Icons.document_scanner_outlined,
     };
+
+    final header = ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              // Kept in the page's storage, as the row moves between the empty page and the results.
+              key: const PageStorageKey('search_filter_chip_list'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: kFloatingSurfaceMargin),
+              children: [
+                SearchFilterChip(
+                  icon: Icons.people_alt_outlined,
+                  onTap: showPeoplePicker,
+                  label: context.t.people,
+                  currentFilter: peopleCurrentFilterWidget.value,
+                ),
+                SearchFilterChip(
+                  icon: Icons.location_on_outlined,
+                  onTap: showLocationPicker,
+                  label: context.t.search_filter_location,
+                  currentFilter: locationCurrentFilterWidget.value,
+                ),
+                if (userPreferences?.tagsEnabled ?? false)
+                  SearchFilterChip(
+                    icon: Icons.sell_outlined,
+                    onTap: showTagPicker,
+                    label: context.t.tags,
+                    currentFilter: tagCurrentFilterWidget.value,
+                  ),
+                SearchFilterChip(
+                  icon: Icons.camera_alt_outlined,
+                  onTap: showCameraPicker,
+                  label: context.t.camera,
+                  currentFilter: cameraCurrentFilterWidget.value,
+                ),
+                SearchFilterChip(
+                  icon: Icons.date_range_outlined,
+                  onTap: showQuickDatePicker,
+                  label: context.t.search_filter_date,
+                  currentFilter: dateRangeCurrentFilterWidget.value,
+                ),
+                SearchFilterChip(
+                  key: const Key('media_type_chip'),
+                  icon: Icons.video_collection_outlined,
+                  onTap: showMediaTypePicker,
+                  label: context.t.search_filter_media_type,
+                  currentFilter: mediaTypeCurrentFilterWidget.value,
+                ),
+                if (userPreferences?.ratingsEnabled ?? false)
+                  SearchFilterChip(
+                    icon: Icons.star_outline_rounded,
+                    onTap: showStarRatingPicker,
+                    label: context.t.search_filter_star_rating,
+                    currentFilter: ratingCurrentFilterWidget.value,
+                  ),
+                SearchFilterChip(
+                  icon: Icons.display_settings_outlined,
+                  onTap: showDisplayOptionPicker,
+                  label: context.t.search_filter_display_options,
+                  currentFilter: displayOptionCurrentFilterWidget.value,
+                ),
+              ],
+            ),
+          ),
+          if (terms.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SearchTermChips(
+                terms: terms,
+                onRemoved: (term) =>
+                    search(filter.value.copyWith(dismissedTerms: {...filter.value.dismissedTerms, term.words})),
+              ),
+            ),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -566,12 +639,6 @@ class SearchPage extends HookConsumerWidget {
                       outlined: false,
                     ),
                   ),
-                  if (ref.watch(canListenProvider).valueOrNull ?? false)
-                    IconButton(
-                      onPressed: () => unawaited(listen()),
-                      icon: const Icon(Icons.mic_none_rounded),
-                      tooltip: context.t.search_by_voice,
-                    ),
                   MenuAnchor(
                     style: MenuStyle(
                       elevation: const WidgetStatePropertyAll(1),
@@ -679,98 +746,25 @@ class SearchPage extends HookConsumerWidget {
           ),
         ),
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.only(top: 12.0, bottom: 4.0),
-            sliver: SliverToBoxAdapter(
-              child: SizedBox(
-                height: 50,
-                child: ListView(
-                  key: const Key('search_filter_chip_list'),
-                  shrinkWrap: true,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    SearchFilterChip(
-                      icon: Icons.people_alt_outlined,
-                      onTap: showPeoplePicker,
-                      label: context.t.people,
-                      currentFilter: peopleCurrentFilterWidget.value,
-                    ),
-                    SearchFilterChip(
-                      icon: Icons.location_on_outlined,
-                      onTap: showLocationPicker,
-                      label: context.t.search_filter_location,
-                      currentFilter: locationCurrentFilterWidget.value,
-                    ),
-                    if (userPreferences?.tagsEnabled ?? false)
-                      SearchFilterChip(
-                        icon: Icons.sell_outlined,
-                        onTap: showTagPicker,
-                        label: context.t.tags,
-                        currentFilter: tagCurrentFilterWidget.value,
-                      ),
-                    SearchFilterChip(
-                      icon: Icons.camera_alt_outlined,
-                      onTap: showCameraPicker,
-                      label: context.t.camera,
-                      currentFilter: cameraCurrentFilterWidget.value,
-                    ),
-                    SearchFilterChip(
-                      icon: Icons.date_range_outlined,
-                      onTap: showQuickDatePicker,
-                      label: context.t.search_filter_date,
-                      currentFilter: dateRangeCurrentFilterWidget.value,
-                    ),
-                    SearchFilterChip(
-                      key: const Key('media_type_chip'),
-                      icon: Icons.video_collection_outlined,
-                      onTap: showMediaTypePicker,
-                      label: context.t.search_filter_media_type,
-                      currentFilter: mediaTypeCurrentFilterWidget.value,
-                    ),
-                    if (userPreferences?.ratingsEnabled ?? false)
-                      SearchFilterChip(
-                        icon: Icons.star_outline_rounded,
-                        onTap: showStarRatingPicker,
-                        label: context.t.search_filter_star_rating,
-                        currentFilter: ratingCurrentFilterWidget.value,
-                      ),
-                    SearchFilterChip(
-                      icon: Icons.display_settings_outlined,
-                      onTap: showDisplayOptionPicker,
-                      label: context.t.search_filter_display_options,
-                      currentFilter: displayOptionCurrentFilterWidget.value,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (terms.isNotEmpty)
-            SliverToBoxAdapter(
-              child: SearchTermChips(
-                terms: terms,
-                onRemoved: (term) =>
-                    search(filter.value.copyWith(dismissedTerms: {...filter.value.dismissedTerms, term.words})),
-              ),
-            ),
-          if (filter.value.isEmpty)
-            const _SearchSuggestions()
-          else
-            _SearchResultGrid(onScrollEnd: () => loadMoreSearchResults()),
-          if (filter.value.isEmpty) const SliverBottomPadding(),
-        ],
-      ),
+      body: filter.value.isEmpty
+          ? CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: header),
+                const _SearchSuggestions(),
+                const SliverBottomPadding(),
+              ],
+            )
+          : _SearchResultGrid(header: header, onScrollEnd: loadMoreSearchResults),
     );
   }
 }
 
 class _SearchResultGrid extends ConsumerWidget {
+  /// Scrolls away with the photos, and comes back on the way up.
+  final Widget header;
   final VoidCallback onScrollEnd;
 
-  const _SearchResultGrid({required this.onScrollEnd});
+  const _SearchResultGrid({required this.header, required this.onScrollEnd});
 
   bool _onScrollUpdateNotification(ScrollNotification notification) {
     final metrics = notification.metrics;
@@ -850,41 +844,45 @@ class _SearchResultGrid extends ConsumerWidget {
     final hasMore = ref.watch(paginatedSearchProvider.select((s) => s.hasMore));
 
     if (!hasAssets && !isLoading) {
-      return const _SearchNoResults();
+      return CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          const _SearchNoResults(),
+        ],
+      );
     }
 
     return NotificationListener<ScrollUpdateNotification>(
       onNotification: _onScrollUpdateNotification,
-      child: SliverFillRemaining(
-        child: ProviderScope(
-          overrides: [
-            timelineServiceProvider.overrideWith((ref) {
-              return _timelineOf(
-                ref,
-                (groups) => groups.covers,
-                (state) => state.sections.isEmpty
-                    ? _undivided(state.groups.covers.length)
-                    : [
-                        for (final (:heading, :tileCount) in state.sections)
-                          TitledBucket(title: titles[heading]!, assetCount: tileCount),
-                      ],
-              );
-            }),
-            groupedTimelineProvider.overrideWith((ref) {
-              return (
-                everyPhoto: _timelineOf(ref, (groups) => groups.all, (state) => _undivided(state.groups.all.length)),
-                groups: () => ref.read(paginatedSearchProvider).groups,
-              );
-            }),
-          ],
-          child: Timeline(
-            groupBy: GroupAssetsBy.none,
-            appBar: null,
-            bottomSheet: const GeneralBottomSheet(minChildSize: 0.20),
-            snapToMonth: false,
-            loadingWidget: const SizedBox.shrink(),
-            bottomSliverWidget: _bottomWidget(context, isLoading: isLoading, hasMore: hasMore),
-          ),
+      child: ProviderScope(
+        overrides: [
+          timelineServiceProvider.overrideWith((ref) {
+            return _timelineOf(
+              ref,
+              (groups) => groups.covers,
+              (state) => state.sections.isEmpty
+                  ? _undivided(state.groups.covers.length)
+                  : [
+                      for (final (:heading, :tileCount) in state.sections)
+                        TitledBucket(title: titles[heading]!, assetCount: tileCount),
+                    ],
+            );
+          }),
+          groupedTimelineProvider.overrideWith((ref) {
+            return (
+              everyPhoto: _timelineOf(ref, (groups) => groups.all, (state) => _undivided(state.groups.all.length)),
+              groups: () => ref.read(paginatedSearchProvider).groups,
+            );
+          }),
+        ],
+        child: Timeline(
+          groupBy: GroupAssetsBy.none,
+          appBar: null,
+          bottomSheet: const GeneralBottomSheet(minChildSize: 0.20),
+          snapToMonth: false,
+          loadingWidget: Align(alignment: Alignment.topCenter, child: header),
+          topSliverWidget: SliverFloatingHeader(child: header),
+          bottomSliverWidget: _bottomWidget(context, isLoading: isLoading, hasMore: hasMore),
         ),
       ),
     );

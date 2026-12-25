@@ -10,6 +10,7 @@ import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
@@ -59,7 +60,7 @@ class TimelineHeader extends HookWidget {
       return Container(
         height: height,
         alignment: AlignmentDirectional.bottomStart,
-        padding: const EdgeInsets.symmetric(horizontal: _kHeaderPaddingLeft, vertical: _kTitleGap),
+        padding: const EdgeInsets.symmetric(horizontal: kFloatingSurfaceMargin, vertical: _kTitleGap),
         child: Text(
           bucket.title,
           maxLines: 1,

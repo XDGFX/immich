@@ -16,6 +16,7 @@ class SearchFilterChip extends StatelessWidget {
       return GestureDetector(
         onTap: onTap,
         child: Card(
+          margin: const EdgeInsetsDirectional.only(end: 8),
           elevation: 0,
           color: context.colorScheme.secondaryContainer,
           shape: context.grained(StadiumBorder(side: BorderSide(color: context.colorScheme.secondaryContainer))),
@@ -29,6 +30,7 @@ class SearchFilterChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Card(
+        margin: const EdgeInsetsDirectional.only(end: 8),
         elevation: 0,
         shape: context.grained(StadiumBorder(side: BorderSide(color: context.colorScheme.outline.withAlpha(15)))),
         child: Padding(
