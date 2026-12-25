@@ -9,9 +9,12 @@ import 'package:intl/intl.dart';
 /// What was understood in the typed text, each to be tapped away if it was meant as words.
 class SearchTermChips extends StatelessWidget {
   final List<SearchTerm> terms;
+
+  /// Those of [terms] that no photo matches.
+  final Set<SearchTerm> unmatched;
   final void Function(SearchTerm term) onRemoved;
 
-  const SearchTermChips({super.key, required this.terms, required this.onRemoved});
+  const SearchTermChips({super.key, required this.terms, this.unmatched = const {}, required this.onRemoved});
 
   static IconData _iconOf(SearchTerm term) => switch (term) {
     PlaceTerm() => Icons.location_on_outlined,
@@ -32,19 +35,32 @@ class SearchTermChips extends StatelessWidget {
         for (final term in terms)
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: InputChip(
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              avatar: Icon(_iconOf(term), size: 18, color: context.colorScheme.onSecondaryContainer),
-              label: Text(toBeginningOfSentenceCase(term.label)),
-              labelStyle: context.textTheme.labelLarge?.copyWith(color: context.colorScheme.onSecondaryContainer),
-              backgroundColor: context.colorScheme.secondaryContainer,
-              shape: context.grained(StadiumBorder(side: BorderSide(color: context.colorScheme.secondaryContainer))),
-              deleteIcon: const Icon(Icons.close_rounded, size: 18),
-              deleteButtonTooltipMessage: context.t.remove,
-              onDeleted: () => onRemoved(term),
-            ),
+            child: _chip(context, term, isUnmatched: unmatched.contains(term)),
           ),
       ],
     ),
   );
+
+  Widget _chip(BuildContext context, SearchTerm term, {required bool isUnmatched}) {
+    final colors = context.colorScheme;
+    final color = isUnmatched ? colors.onSurfaceVariant : colors.onSecondaryContainer;
+    final chip = InputChip(
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      avatar: Icon(_iconOf(term), size: 18, color: color),
+      label: Text(toBeginningOfSentenceCase(term.label)),
+      labelStyle: context.textTheme.labelLarge?.copyWith(
+        color: color,
+        decoration: isUnmatched ? TextDecoration.lineThrough : null,
+      ),
+      backgroundColor: isUnmatched ? colors.surface : colors.secondaryContainer,
+      shape: context.grained(
+        StadiumBorder(side: BorderSide(color: isUnmatched ? colors.outlineVariant : colors.secondaryContainer)),
+      ),
+      deleteIcon: const Icon(Icons.close_rounded, size: 18),
+      deleteButtonTooltipMessage: context.t.remove,
+      onDeleted: () => onRemoved(term),
+    );
+    // An InputChip shows its own tooltip only when it can be tapped.
+    return isUnmatched ? Tooltip(message: context.t.search_term_no_match, child: chip) : chip;
+  }
 }

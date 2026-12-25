@@ -51,7 +51,8 @@ void main() {
     when(() => repository.getStackIds(any())).thenAnswer((_) async => const {});
     when(() => service.findCutoff(any())).thenAnswer((_) async => null);
     sut = PaginatedSearchNotifier(
-      (filter) async => (session: ServerSession(service, filter), terms: const <SearchTerm>[]),
+      (filter) async =>
+          (session: ServerSession(service, filter), terms: const <SearchTerm>[], unmatched: const <SearchTerm>{}),
       repository,
     );
     addTearDown(sut.dispose);

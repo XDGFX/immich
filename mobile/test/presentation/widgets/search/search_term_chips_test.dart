@@ -30,4 +30,20 @@ void main() {
 
     expect(removed, [videos]);
   });
+
+  testWidgets('a term that no photo matches is crossed out and says so', (tester) async {
+    const videos = MediaTerm(words: 'videos', label: 'videos', isVideo: true);
+    const hearted = FavouriteTerm(words: 'hearted', label: 'hearted');
+    await tester.pumpTestWidget(
+      context,
+      Scaffold(
+        body: SearchTermChips(terms: const [videos, hearted], unmatched: const {hearted}, onRemoved: (_) {}),
+      ),
+    );
+
+    InputChip chipOf(String label) => tester.widget(find.widgetWithText(InputChip, label));
+    expect(chipOf('Hearted').labelStyle?.decoration, TextDecoration.lineThrough);
+    expect(chipOf('Videos').labelStyle?.decoration, isNot(TextDecoration.lineThrough));
+    expect(find.byTooltip('No photos match'), findsOneWidget);
+  });
 }

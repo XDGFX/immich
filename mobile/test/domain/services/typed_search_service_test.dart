@@ -391,6 +391,64 @@ void main() {
     expect(shown(), hasLength(photos.length));
   });
 
+  group('a term that no photo matches is reported', () {
+    List<String> unmatched() => [for (final term in sut.state.unmatchedTerms) term.words];
+
+    test('when it is a date', () async {
+      await search(_empty.copyWith(context: 'beach 1995'));
+
+      expect([for (final term in sut.state.terms) term.words], ['1995']);
+      expect(unmatched(), ['1995']);
+      expect(shown(), hasLength(photos.length));
+    });
+
+    test('and the other terms still apply', () async {
+      await search(_empty.copyWith(context: 'videos 1995'));
+
+      expect(unmatched(), ['1995']);
+      expect(shown(), ['clip']);
+    });
+
+    test('when it is a place with no photo from the date', () async {
+      await search(_empty.copyWith(context: 'France 2024'));
+
+      expect(unmatched(), ['France']);
+      expect(shown().toSet(), {'dog', 'clip', 'midnight-2024'});
+    });
+
+    test('when it is a person with no photo from the date', () async {
+      await search(_empty.copyWith(context: 'Rose 2024'));
+
+      expect(unmatched(), ['Rose']);
+      expect(shown().toSet(), {'dog', 'clip', 'midnight-2024'});
+    });
+
+    test('with every filter, when they only have photos apart', () async {
+      await search(_empty.copyWith(context: 'videos 2023'));
+
+      expect(unmatched(), ['videos', '2023']);
+      expect(shown(), hasLength(photos.length));
+    });
+
+    test('but not when a photo was probably taken there', () async {
+      await search(
+        _empty.copyWith(
+          context: 'France',
+          date: SearchDateFilter(takenAfter: DateTime(2023, 5, 4), takenBefore: DateTime(2023, 5, 4, 23, 59, 59)),
+        ),
+      );
+
+      expect(unmatched(), isEmpty);
+    });
+
+    test('and none is when each has photos', () async {
+      await search(_empty.copyWith(context: 'church in France 2023'));
+
+      expect(sut.state.terms, hasLength(2));
+      expect(unmatched(), isEmpty);
+    });
+  });
+
   test('a date alone lists its photos newest first, with no headings', () async {
     await search(_empty.copyWith(context: 'July 2023'));
 

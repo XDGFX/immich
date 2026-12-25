@@ -603,6 +603,7 @@ class SearchPage extends HookConsumerWidget {
               padding: const EdgeInsets.only(top: 8),
               child: SearchTermChips(
                 terms: terms,
+                unmatched: ref.watch(paginatedSearchProvider.select((state) => state.unmatchedTerms)),
                 onRemoved: (term) =>
                     search(filter.value.copyWith(dismissedTerms: {...filter.value.dismissedTerms, term.words})),
               ),

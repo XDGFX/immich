@@ -69,7 +69,8 @@ void main() {
     serveModel(SearchService.cutoffModel);
     final service = SearchService(SearchApiRepository(searchApi, configApi));
     sut = PaginatedSearchNotifier(
-      (filter) async => (session: ServerSession(service, filter), terms: const <SearchTerm>[]),
+      (filter) async =>
+          (session: ServerSession(service, filter), terms: const <SearchTerm>[], unmatched: const <SearchTerm>{}),
       repository,
     );
     addTearDown(sut.dispose);

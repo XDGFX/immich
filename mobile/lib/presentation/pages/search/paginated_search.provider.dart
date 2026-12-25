@@ -42,6 +42,9 @@ class SearchState {
 
   /// What was understood in the typed text.
   final List<SearchTerm> terms;
+
+  /// Those of [terms] that no photo matches.
+  final Set<SearchTerm> unmatchedTerms;
   final bool hasMore;
   final bool isLoading;
 
@@ -49,6 +52,7 @@ class SearchState {
     this.groups = AssetGroups.empty,
     this.sections = const [],
     this.terms = const [],
+    this.unmatchedTerms = const {},
     this.hasMore = true,
     this.isLoading = false,
   });
@@ -57,6 +61,7 @@ class SearchState {
     groups: groups,
     sections: sections,
     terms: terms,
+    unmatchedTerms: unmatchedTerms,
     hasMore: hasMore ?? this.hasMore,
     isLoading: isLoading ?? this.isLoading,
   );
@@ -83,6 +88,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
   AssetGroups _groups = AssetGroups.empty;
   SearchSession? _session;
   List<SearchTerm> _terms = const [];
+  Set<SearchTerm> _unmatchedTerms = const {};
   bool _hasMore = true;
   bool _isLoading = false;
 
@@ -117,6 +123,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
       }
       session = _session = started.session;
       _terms = started.terms;
+      _unmatchedTerms = started.unmatched;
     }
 
     final enoughTiles = state.groups.covers.length + _tilesPerLoad;
@@ -161,6 +168,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
     _groups = AssetGroups.empty;
     _session = null;
     _terms = const [];
+    _unmatchedTerms = const {};
     _hasMore = true;
     _strongCount = null;
     _isLoading = false;
@@ -186,6 +194,7 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
       groups: groups,
       sections: _sectionsOf(groups),
       terms: _terms,
+      unmatchedTerms: _unmatchedTerms,
       hasMore: _hasMore,
       isLoading: _isLoading,
     );
