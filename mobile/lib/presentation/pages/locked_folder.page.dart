@@ -142,11 +142,18 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
               child: Timeline(
                 appBar: MesmerizingSliverAppBar(
                   title: context.t.locked_folder,
-                  action: (
-                    icon: Icons.search_rounded,
-                    tooltip: context.t.search_locked_folder,
-                    onPressed: () => context.pushRoute(LockedSearchRoute()),
-                  ),
+                  actions: [
+                    (
+                      icon: Icons.folder_outlined,
+                      tooltip: context.t.folders,
+                      onPressed: () => context.pushRoute(LockedFoldersRoute()),
+                    ),
+                    (
+                      icon: Icons.search_rounded,
+                      tooltip: context.t.search_locked_folder,
+                      onPressed: () => context.pushRoute(LockedSearchRoute()),
+                    ),
+                  ],
                 ),
                 topSliverWidget: const LockedViewBar(),
                 bottomSheet: const LockedFolderBottomSheet(),

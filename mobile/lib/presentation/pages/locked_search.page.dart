@@ -7,11 +7,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/locked_search.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/domain/utils/folder_paths.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/locked_folder_bottom_sheet.widget.dart';
+import 'package:immich_mobile/presentation/widgets/locked_folder/locked_subfolders.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/locked_folders.provider.dart';
 import 'package:immich_mobile/providers/locked_search.provider.dart';
 
 @RoutePage()
@@ -66,6 +69,13 @@ class _LockedSearchPageState extends ConsumerState<LockedSearchPage> {
     );
   }
 
+  /// The folders to pick from: the first level of them, or those named like what is typed.
+  List<Subfolder> _folders() {
+    final paths = _byName ? ref.watch(lockedFolderPathsProvider).valueOrNull ?? const <String>[] : const <String>[];
+    final text = _text.text.trim();
+    return text.isEmpty ? subfoldersOf(deepestSharedFolder(paths), paths) : foldersNamed(text, paths);
+  }
+
   void _searchBy({required bool name}) {
     setState(() => _byName = name);
     if (_text.text.trim().isNotEmpty) {
@@ -77,6 +87,7 @@ class _LockedSearchPageState extends ConsumerState<LockedSearchPage> {
   Widget build(BuildContext context) {
     // Watched here so that the search lasts as long as the page
     final (:assets, :status) = ref.watch(_provider);
+    final folders = LockedSubfolders(_folders());
 
     return Scaffold(
       appBar: AppBar(
@@ -88,6 +99,7 @@ class _LockedSearchPageState extends ConsumerState<LockedSearchPage> {
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
           textInputAction: TextInputAction.search,
+          onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _searchText(),
           decoration: InputDecoration(
             border: InputBorder.none,
@@ -120,13 +132,23 @@ class _LockedSearchPageState extends ConsumerState<LockedSearchPage> {
         ),
       ),
       body: assets.isEmpty
-          ? switch (status) {
-              LockedSearchStatus.idle => const SizedBox.shrink(),
-              LockedSearchStatus.loading => const Center(child: CircularProgressIndicator()),
-              LockedSearchStatus.done => _Message(context.t.search_no_result),
-              LockedSearchStatus.failed => _Message(context.t.locked_search_failed),
-            }
-          : _Results(provider: _provider, status: status),
+          ? CustomScrollView(
+              slivers: [
+                folders,
+                SliverToBoxAdapter(
+                  child: switch (status) {
+                    LockedSearchStatus.idle => const SizedBox.shrink(),
+                    LockedSearchStatus.loading => const Padding(
+                      padding: EdgeInsets.all(48),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    LockedSearchStatus.done => _Message(context.t.search_no_result),
+                    LockedSearchStatus.failed => _Message(context.t.locked_search_failed),
+                  },
+                ),
+              ],
+            )
+          : _Results(provider: _provider, status: status, folders: folders),
     );
   }
 }
@@ -148,8 +170,9 @@ class _Message extends StatelessWidget {
 class _Results extends ConsumerWidget {
   final AutoDisposeStateNotifierProvider<LockedSearchNotifier, LockedSearchState> provider;
   final LockedSearchStatus status;
+  final Widget folders;
 
-  const _Results({required this.provider, required this.status});
+  const _Results({required this.provider, required this.status, required this.folders});
 
   bool _loadNearEnd(WidgetRef ref, ScrollUpdateNotification notification) {
     final metrics = notification.metrics;
@@ -180,6 +203,7 @@ class _Results extends ConsumerWidget {
       child: Timeline(
         groupBy: GroupAssetsBy.none,
         appBar: null,
+        topSliverWidget: folders,
         bottomSheet: const LockedFolderBottomSheet(),
         snapToMonth: false,
         bottomSliverWidget: SliverToBoxAdapter(

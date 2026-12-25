@@ -1212,6 +1212,7 @@
   "fix_incorrect_match": "Fix incorrect match",
   "focal_length": "Focal Length",
   "folder": "Folder",
+  "folder_count": "{count, plural, one {# folder} other {# folders}}",
   "folder_not_found": "Folder not found",
   "folders": "Folders",
   "folders_feature_description": "Browsing the folder view for the photos and videos on the file system",

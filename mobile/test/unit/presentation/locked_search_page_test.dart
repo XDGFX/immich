@@ -7,6 +7,7 @@ import 'package:immich_mobile/data/server/locked_search.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/locked_search.model.dart';
 import 'package:immich_mobile/presentation/pages/locked_search.page.dart';
+import 'package:immich_mobile/providers/locked_folders.provider.dart';
 import 'package:immich_mobile/providers/locked_search.provider.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -118,6 +119,7 @@ void main() {
       context,
       page,
       overrides: [
+        lockedFolderPathsProvider.overrideWith((_) => const ['/files/clips/long', '/files/clips/short', '/files/trip']),
         lockedSearchProvider.overrideWith((_, _) => LockedSearchNotifier(api, context.repository.remoteAsset.repo)),
       ],
       expectSettle: false,
@@ -150,5 +152,22 @@ void main() {
       isA<LockedContentSearch>().having((search) => search.text, 'text', 'trip'),
       isA<LockedNameSearch>().having((search) => search.text, 'text', 'trip'),
     ]);
+  });
+
+  testWidgets('searching by name offers the folders to pick, and typing narrows them', (tester) async {
+    List<String> offered() => [
+      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) (tile.title! as Text).data!,
+    ];
+    await pumpPage(tester, const LockedSearchPage());
+    expect(offered(), isEmpty);
+
+    await tester.tap(find.byType(Text).last);
+    await tester.pumpAndSettle();
+    expect(offered(), ['clips', 'trip']);
+
+    await tester.enterText(find.byType(TextField), 'LONG');
+    await tester.pump();
+    expect(offered(), ['long']);
+    expect(api.asked, isEmpty);
   });
 }
