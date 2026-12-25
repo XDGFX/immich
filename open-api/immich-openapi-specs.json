@@ -19221,11 +19221,21 @@
         "operationId": "getAssetsByOriginalPath",
         "parameters": [
           {
+            "description": "Folder path",
             "in": "query",
             "name": "path",
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetVisibility",
+              "default": "timeline"
             }
           }
         ],
@@ -19281,7 +19291,17 @@
       "get": {
         "description": "Retrieve a list of unique folder paths from asset original paths.",
         "operationId": "getUniqueOriginalPaths",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "visibility",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetVisibility",
+              "default": "timeline"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

@@ -1046,6 +1046,26 @@ where
     where
       set_config('pg_trgm.word_similarity_threshold', '0.5', true) is not null
   )
+  and (
+    not exists (
+      select
+      from
+        "asset_face"
+      where
+        "asset_face"."personGroupId" = "person"."personGroupId"
+        and "asset_face"."deletedAt" is null
+        and "asset_face"."assetVisibility" = 'locked'
+    )
+    or exists (
+      select
+      from
+        "asset_face"
+      where
+        "asset_face"."personGroupId" = "person"."personGroupId"
+        and "asset_face"."deletedAt" is null
+        and "asset_face"."assetVisibility" != 'locked'
+    )
+  )
 order by
   f_unaccent ("person"."name") <->>> f_unaccent ($6)
 limit

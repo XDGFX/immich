@@ -166,6 +166,17 @@ const visibleFaces = selectFrom('asset_face')
   .where('asset_face.assetVisibility', '=', sql.lit(AssetVisibility.Timeline))
   .where('asset_face.assetDeletedAt', 'is', null);
 
+const isNotOnlyLocked = (eb: ExpressionBuilder<DB, 'person'>) => {
+  const faces = eb
+    .selectFrom('asset_face')
+    .whereRef('asset_face.personGroupId', '=', 'person.personGroupId')
+    .where('asset_face.deletedAt', 'is', null);
+  return eb.or([
+    eb.not(eb.exists(faces.where('asset_face.assetVisibility', '=', sql.lit(AssetVisibility.Locked)))),
+    eb.exists(faces.where('asset_face.assetVisibility', '!=', sql.lit(AssetVisibility.Locked))),
+  ]);
+};
+
 const withPerson = ({ viewingUserId }: WithPersonOptions) => {
   return (eb: ExpressionBuilder<DB, 'asset_face'>) =>
     jsonObjectFrom(
@@ -641,6 +652,7 @@ export class PersonRepository {
       .select(withSharing(userId))
       .where('person.ownerId', '=', userId)
       .where(sql<SqlBool>`f_unaccent("person"."name") %> ${unaccentWithThreshold(personName)}`)
+      .where(isNotOnlyLocked)
       .orderBy(sql`f_unaccent("person"."name") <->>> f_unaccent(${personName})`)
       .limit(100)
       .$if(!withHidden, (qb) => qb.where('person.isHidden', '=', false))
