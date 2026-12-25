@@ -58,9 +58,9 @@ const coverScore = (photo: MemoryPhoto, prefer?: (photo: MemoryPhoto) => number)
 /** False for a black or blown-out frame, which is no use as a cover however much it is liked. */
 const isReadable = ({ look }: MemoryPhoto) => !look || (look.brightness > BLACK && look.brightness < WHITE);
 
-/** The photo that best stands for a card; undefined when there are only videos. */
+/** The photo that best stands for a card; undefined when there are only videos, or photos that may show someone hidden. */
 export const chooseCover = (photos: MemoryPhoto[], prefer?: (photo: MemoryPhoto) => number) => {
-  const stills = stillsOf(photos);
+  const stills = stillsOf(photos).filter(({ mayShowHidden }) => !mayShowHidden);
   const readable = stills.filter((photo) => isReadable(photo));
   return bestOf(readable.length > 0 ? readable : stills, (photo) => coverScore(photo, prefer));
 };

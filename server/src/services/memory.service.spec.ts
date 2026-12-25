@@ -57,6 +57,11 @@ const setupThemes = (
   mocks.memory.getLibraryAssets.mockResolvedValue(assets);
   mocks.memory.getLibraryPeople.mockResolvedValue([]);
   mocks.memory.getLibraryAlbums.mockResolvedValue([]);
+  mocks.memory.getHiddenSightings.mockResolvedValue([]);
+  mocks.memory.getWithFaces.mockResolvedValue([]);
+  mocks.memory.getUnsaved.mockResolvedValue([]);
+  mocks.memory.deleteUnsaved.mockResolvedValue([]);
+  mocks.memory.deleteEmpty.mockResolvedValue([]);
   mocks.memory.getActive.mockResolvedValue([]);
   mocks.memory.getEmbeddings.mockResolvedValue([]);
   mocks.memory.create.mockResolvedValue(undefined as never);

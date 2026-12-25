@@ -7,6 +7,7 @@ How this fork makes memories. The first rules for each card are in issue #117; w
 The nightly `MemoryGenerate` job (`server/src/services/memory.service.ts`) runs for each user:
 
 1. Load every timeline photo as a `MemoryPhoto`, one for each stack or shot (`memories/library.ts`).
+   Photos of hidden people are left out, and others from around them are marked (see "Hidden people").
 2. Work out which places were familiar, and when (`memories/familiar-places.ts`).
 3. For each day from three days ago to three days ahead, ask every kind in `memories/kinds/index.ts` for
    cards that would start on that day. A kind with `daysAhead` is not asked earlier than that.
@@ -15,6 +16,7 @@ The nightly `MemoryGenerate` job (`server/src/services/memory.service.ts`) runs 
    already on show. If fewer than five are then on show, it adds random picks (see "Random picks").
 5. Save the rest as `collection` memories, with title, lane position and cover in `data`.
 
+Before step 3, unsaved cards already made are held to the rules about hidden people, as a face may have been recognised since.
 Before step 4, a card already made for days the user has since named takes the new title (`memories/rename-memories.ts`).
 
 Birthdays are still Immich's own memories, made by the same job.
@@ -32,6 +34,24 @@ the 30 of "A day in …" and the 100 of a person, are signs that something matte
 large face. A black or blown-out photo is used only when there is nothing else, even if it is a favourite. A dark one, or one
 with a shutter slower than a tenth of a second, loses some of its worth. Contrast and colour decide between photos with nothing else to choose by. Brightness,
 contrast and colour come from the stored thumbhash.
+
+**Hidden people** (`memories/hidden-people.ts`). A photo with a hidden person's face is never on a card. That includes a face
+of nobody named that is within 0.65 of the middle of their faces, if they are in ten photos or more; a face the user has
+matched to a named person is never taken for theirs. But a face cut off or turned away isn't found at all, so there are
+rules for the photos around theirs too:
+
+- **Covers.** A photo of people isn't a cover if it is from the same day as one of a hidden person, or within 14 days when that
+  person was seen on five days or more. A photo shows people if any face was found in it, or if it is closer to eight texts such as
+  "a person seen from behind" than to 21 others (`memories/people-finder.ts`). A card with no other cover isn't made.
+- **Cards about people**, the user included, leave those photos out altogether.
+- **Outings.** There is no card for a trip, event, day out, look back, activity or "On this day" when half of its photos were taken
+  within 12 hours of one with a hidden person. Nor is there one for a single day of such a trip or event. With a smaller share
+  the card stays, without the photos of people from those hours. Someone hidden in fewer than ten photos is taken for a
+  stranger in the background, and doesn't count.
+
+Best of the month, themes, recaps and annual cards leave out only the photos of hidden people, and choose a safe cover. If the texts
+can't be encoded, every photo from those days is taken to show people. A model other than `MEMORY_MODEL` goes by faces alone. Photos in the
+bin, the archive and the locked folder count as sightings, until they are deleted for good.
 
 **Paperwork is left out** (`memories/paperwork.ts`): receipts, labels, screenshots, documents and the like are dropped before
 the photos for a card are chosen, so they can't be the cover either. A still is paperwork when it is closer to one of four
@@ -346,8 +366,9 @@ people can change the id, so if the key of a random pick is no longer on
 offer and half of the photos it showed are in another card of its kind, that card counts as a repeat. Clearing a name stops new
 cards, and one already made runs its few days.
 
-**Hiding someone** changes the user's unsaved cards at once, because the phone doesn't check for hidden people. Photos that
-show them are taken out, and a card with none left is deleted. A card whose title names them (`data.personId`) takes its
+**Hiding someone** changes the user's unsaved cards at once, because the phone doesn't check for hidden people. They
+are held to the rules in "Hidden people": photos are taken out, a cover is changed for a safe one, and a card with none, or about
+an outing with them, is deleted. A card whose title names them (`data.personId`) takes its
 date for a title, or is deleted if it is about them. Memories the user saved, birthdays included, are left alone, and so
 is a title that comes from the user's own album. Showing the person again doesn't bring the photos back to these cards.
 

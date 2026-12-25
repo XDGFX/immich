@@ -206,7 +206,8 @@ const newPeople = async (ctx: ReturnType<typeof setup>['ctx']) => {
   for (const [index, people] of [[robin, alice], [alice], [hidden], [unnamed]].entries()) {
     for (let photo = 0; photo < 100; photo++) {
       const localDateTime = memoryDay(`${2019 + (photo % 4)}-01-01`)
-        .plus({ days: Math.floor(photo / 4) * 4 + index, hours: 12 })
+        // no photo of anyone else is from around one of the hidden person
+        .plus({ days: Math.floor(photo / 4) * 4 + (people.includes(hidden) ? 150 : index), hours: 12 })
         .toISO();
       const { id: assetId } = await newCameraAsset(ctx, { ownerId: user.id, localDateTime });
       await Promise.all(people.map((personGroupId) => ctx.newAssetFace({ assetId, personGroupId })));
@@ -873,6 +874,26 @@ describe(MemoryService.name, () => {
 
       await expect(repository.getThemeMatches(ownerId, { ...search, limit: 1 })).resolves.toHaveLength(0);
       await expect(repository.getThemeMatches(ownerId, { ...search, limit: 2 })).resolves.toHaveLength(1);
+    });
+  });
+
+  it('should take a card off show when a face on it is found to be of someone hidden', async () => {
+    const { sut, ctx } = setup();
+    const { user } = await ctx.newUser();
+    const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Carol', isHidden: true });
+    const asset = await newCameraAsset(ctx, { ownerId: user.id, localDateTime: '2019-06-10T12:00:00.000Z' });
+    const data = { kind: 'theme', title: 'Snow days', coverAssetId: asset.id };
+    const { memory } = await ctx.newMemory({ ownerId: user.id, type: MemoryType.Collection, data });
+    await ctx.newMemoryAsset({ memoryId: memory.id, assetId: asset.id });
+    await ctx.newAssetFace({ assetId: asset.id, personGroupId: person.personGroupId });
+
+    await runOn(sut, '2025-01-10');
+
+    await expect(collections(ctx, user.id)).resolves.toEqual([]);
+    expect(ctx.getMock(ResourceRepository).send).toHaveBeenCalledWith({
+      userIds: [user.id],
+      changed: [],
+      deleted: [Resource.memory({ id: memory.id })],
     });
   });
 

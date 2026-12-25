@@ -31,20 +31,8 @@ import { asLocalTime } from 'src/utils/date.js';
 const asMakeDate = (eb: ExpressionBuilder<DB, 'asset'>, { year, month, day }: YearMonthDay) =>
   eb.fn('make_date', [sql`${year}::int`, sql`${month}::int`, sql`${day}::int`]);
 
-const showsHiddenPerson = (eb: ExpressionBuilder<DB, 'asset'>) =>
-  eb.exists(
-    eb
-      .selectFrom('asset_face')
-      .innerJoin('person', (join) =>
-        join
-          .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
-          .onRef('person.ownerId', '=', 'asset.ownerId'),
-      )
-      .whereRef('asset_face.assetId', '=', 'asset.id')
-      .where('asset_face.deletedAt', 'is', null)
-      .where('asset_face.isVisible', 'is', true)
-      .where('person.isHidden', '=', true),
-  );
+const distanceToNearest = (texts: string[]) =>
+  sql`least(${sql.join(texts.map((text) => sql`smart_search.embedding <=> ${text}`))})`;
 
 const timelinePhotos = (eb: ExpressionBuilder<DB, 'memory'>) =>
   eb
@@ -258,19 +246,105 @@ export class MemoryRepository implements IBulkAsset {
       .execute();
   }
 
-  /** Takes the photos that show a hidden person out of the owner's unsaved cards. */
-  @GenerateSql({ params: [DummyValue.UUID] })
-  removeHiddenAssets(ownerId: string) {
+  /**
+  Every photo of a hidden person, wherever it is now, by the face matched to them. For anyone in enough photos, a face
+  without a named person is theirs too when it is close to the middle of their faces.
+  */
+  @GenerateSql({ params: [DummyValue.UUID, { minPhotos: 10, maxDistance: 0.65 }] })
+  getHiddenSightings(ownerId: string, { minPhotos, maxDistance }: { minPhotos: number; maxDistance: number }) {
     return this.db
-      .deleteFrom('memory_asset')
-      .using(['memory', 'asset'])
-      .whereRef('memory.id', '=', 'memory_asset.memoriesId')
-      .whereRef('asset.id', '=', 'memory_asset.assetId')
+      .with('hidden', (db) =>
+        db
+          .selectFrom('person')
+          .innerJoin('asset_face', 'asset_face.personGroupId', 'person.personGroupId')
+          .innerJoin('asset', (join) =>
+            join.onRef('asset.id', '=', 'asset_face.assetId').onRef('asset.ownerId', '=', 'person.ownerId'),
+          )
+          .leftJoin('face_search', 'face_search.faceId', 'asset_face.id')
+          .select('person.personGroupId')
+          .select(
+            sql<
+              string | null
+            >`case when count(distinct asset.id) >= ${minPhotos} then avg(face_search.embedding) end`.as('centre'),
+          )
+          .where('person.ownerId', '=', ownerId)
+          .where('person.isHidden', '=', true)
+          .where('asset_face.deletedAt', 'is', null)
+          .where('asset_face.isVisible', 'is', true)
+          .groupBy('person.personGroupId'),
+      )
+      .selectFrom('asset')
+      .innerJoin('asset_face', 'asset_face.assetId', 'asset.id')
+      .leftJoin('person', (join) =>
+        join
+          .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
+          .onRef('person.ownerId', '=', 'asset.ownerId'),
+      )
+      .leftJoin('face_search', 'face_search.faceId', 'asset_face.id')
+      .innerJoin('hidden', (join) =>
+        join.on((eb) =>
+          eb.or([
+            eb('hidden.personGroupId', '=', eb.ref('asset_face.personGroupId')),
+            eb.and([
+              eb(eb.fn.coalesce('person.name', sql.lit('')), '=', ''),
+              eb(sql<number>`face_search.embedding <=> hidden.centre`, '<', maxDistance),
+            ]),
+          ]),
+        ),
+      )
+      .select(['asset.id as assetId', 'hidden.personGroupId', 'asset.localDateTime'])
+      .distinct()
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.isVisible', 'is', true)
+      .execute();
+  }
+
+  /** The owner's photos in which any face was found. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getWithFaces(ownerId: string) {
+    return this.db
+      .selectFrom('asset_face')
+      .innerJoin('asset', 'asset.id', 'asset_face.assetId')
+      .select('asset_face.assetId')
+      .distinct()
+      .where('asset.ownerId', '=', ownerId)
+      .where('asset_face.deletedAt', 'is', null)
+      .where('asset_face.isVisible', 'is', true)
+      .execute();
+  }
+
+  /** Those of the assets that are closer to one set of texts than to another, by the margin, or have no embedding yet. */
+  @GenerateSql({
+    params: [[DummyValue.UUID], { to: [DummyValue.VECTOR], than: [DummyValue.VECTOR], margin: 0.01 }],
+  })
+  getCloserTo(assetIds: string[], { to, than, margin }: { to: string[]; than: string[]; margin: number }) {
+    return this.db
+      .selectFrom('asset')
+      .leftJoin('smart_search', 'smart_search.assetId', 'asset.id')
+      .select('asset.id')
+      .where('asset.id', '=', anyUuid(assetIds))
+      .where((eb) =>
+        eb.or([
+          eb('smart_search.assetId', 'is', null),
+          sql<boolean>`${distanceToNearest(than)} - ${distanceToNearest(to)} >= ${margin}`,
+        ]),
+      )
+      .execute();
+  }
+
+  /** The owner's unsaved cards, with the photos on each. */
+  @GenerateSql({ params: [DummyValue.UUID] })
+  getUnsaved(ownerId: string) {
+    return this.db
+      .selectFrom('memory')
+      .innerJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
+      .select(['memory.id', 'memory.data'])
+      .select((eb) => eb.fn.agg<string[]>('array_agg', ['memory_asset.assetId']).as('assetIds'))
       .where('memory.ownerId', '=', ownerId)
       .where('memory.type', '=', sql.lit(MemoryType.Collection))
       .where('memory.isSaved', '=', false)
-      .where((eb) => showsHiddenPerson(eb))
-      .returning('memory.id')
+      .groupBy('memory.id')
       .execute();
   }
 

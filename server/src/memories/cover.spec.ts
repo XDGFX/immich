@@ -88,6 +88,13 @@ describe('chooseCover', () => {
     expect(winner({ look: plain, exposureSeconds: 0.5 }, { look: plain, exposureSeconds: 0.01 })).toBe(1);
   });
 
+  it('should never be a photo that may show someone hidden', () => {
+    const doubtful = { look: plain, isFavorite: true, mayShowHidden: true };
+
+    expect(winner(doubtful, { look: black })).toBe(1);
+    expect(chooseCover([memoryPhoto('2019-03-04T12:00', doubtful)])).toBeUndefined();
+  });
+
   it('should never be a video', () => {
     expect(chooseCover([memoryPhoto('2019-03-04T12:00', { isVideo: true, isFavorite: true })])).toBeUndefined();
   });

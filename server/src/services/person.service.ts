@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Insertable } from 'kysely';
-import { isUndefined, omitBy } from 'lodash-es';
+import { groupBy, isUndefined, omitBy } from 'lodash-es';
 import { Chunked, OnEvent, OnJob } from 'src/decorators.js';
 import { BulkIdErrorReason, BulkIdResponseDto } from 'src/dtos/asset-ids.response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
@@ -44,7 +44,9 @@ import {
   SystemMetadataKey,
   VectorIndex,
 } from 'src/enum.js';
-import { withoutPerson } from 'src/memories/hide-person.js';
+import { isMemoryModel } from 'src/memories/clip-model.js';
+import { hideFromCards, withoutPerson } from 'src/memories/hide-person.js';
+import { loadLibrary } from 'src/memories/library.js';
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { PersonId } from 'src/repositories/person.repository.js';
 import { Resource } from 'src/resource-paths.js';
@@ -58,7 +60,13 @@ import { getDimensions, getMyPartnerIds } from 'src/utils/asset.util.js';
 import { ImmichFileResponse } from 'src/utils/file.js';
 import { isHttpException } from 'src/utils/logger.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
-import { batched, findOrFail, hasSomeDefined, isFacialRecognitionEnabled } from 'src/utils/misc.js';
+import {
+  batched,
+  findOrFail,
+  hasSomeDefined,
+  isFacialRecognitionEnabled,
+  isSmartSearchEnabled,
+} from 'src/utils/misc.js';
 import { FaceBoundingBox, getOutputDimensions, inverseTransformFaceBoundingBox } from 'src/utils/transform.js';
 
 const personKey = ({ ownerId, personGroupId }: PersonId) => `${ownerId}/${personGroupId}`;
@@ -297,6 +305,9 @@ export class PersonService extends BaseService {
 
   async update(auth: AuthDto, personGroupId: string, dto: PersonUpdateDto): Promise<PersonResponseDto> {
     const { person, userIds } = await this.updatePerson(auth, personGroupId, dto);
+    if (dto.isHidden) {
+      await this.updateCards(person.ownerId, [personGroupId]);
+    }
     this.resourceRepository.send({
       userIds,
       changed: [Resource.person({ id: personGroupId }), Resource.searchPerson()],
@@ -312,6 +323,7 @@ export class PersonService extends BaseService {
   async updateAll(auth: AuthDto, dto: PeopleUpdateDto): Promise<BulkIdResponseDto[]> {
     const results: BulkIdResponseDto[] = [];
     const userIds = new Set<string>();
+    const hidden: PersonId[] = [];
     for (const person of dto.people) {
       try {
         const updated = await this.updatePerson(auth, person.id, {
@@ -325,6 +337,9 @@ export class PersonService extends BaseService {
         for (const userId of updated.userIds) {
           userIds.add(userId);
         }
+        if (person.isHidden) {
+          hidden.push({ ownerId: updated.person.ownerId, personGroupId: person.id });
+        }
         results.push({ id: person.id, success: true });
       } catch (error: Error | any) {
         if (!isHttpException(error)) {
@@ -336,6 +351,13 @@ export class PersonService extends BaseService {
 
     if (userIds.size > 0) {
       this.resourceRepository.send({ userIds: [...userIds], changed: [Resource.people(), Resource.searchPerson()] });
+    }
+
+    for (const [ownerId, people] of Object.entries(groupBy(hidden, ({ ownerId }) => ownerId))) {
+      await this.updateCards(
+        ownerId,
+        people.map(({ personGroupId }) => personGroupId),
+      );
     }
 
     return results;
@@ -408,10 +430,6 @@ export class PersonService extends BaseService {
       color,
     });
 
-    if (isHidden) {
-      await this.hideFromCards({ ownerId: targetOwnerId, personGroupId });
-    }
-
     if (assetId) {
       await this.jobRepository.queue({
         name: JobName.PersonGenerateThumbnail,
@@ -445,26 +463,36 @@ export class PersonService extends BaseService {
     return { person, userIds };
   }
 
-  /** The phone shows whatever photos and title a card has, so a hidden person has to be taken out of the card itself. */
-  private async hideFromCards({ ownerId, personGroupId }: PersonId) {
-    const removed = await this.memoryRepository.removeHiddenAssets(ownerId);
-    const changed = new Set(removed.map(({ id }) => id));
+  /** The phone shows whatever photos and title a card has, so hidden people have to be taken out of the card itself. */
+  private async updateCards(ownerId: string, hiddenIds: string[]) {
+    const { machineLearning } = await this.getConfig({ withCache: true });
+    const { modelName } = machineLearning.clip;
+    const loaded = await loadLibrary({ memory: this.memoryRepository, user: this.userRepository }, ownerId, {
+      encode:
+        isSmartSearchEnabled(machineLearning) && isMemoryModel(modelName)
+          ? (text) => this.machineLearningRepository.encodeText(text, { modelName })
+          : undefined,
+      onFailure: (error) =>
+        this.logger.warn(`More covers than needed are avoided, as looking for people in photos failed: ${error}`),
+    });
+    const cards = await hideFromCards(this.memoryRepository, ownerId, loaded);
+    const changed = new Set(cards.changed);
 
     const aboutPerson: string[] = [];
-    for (const { id, data } of await this.memoryRepository.getNaming(ownerId, personGroupId)) {
-      const unnamed = withoutPerson(data as CollectionData);
-      if (unnamed) {
-        await this.memoryRepository.update(id, { data: unnamed });
-        changed.add(id);
-      } else {
-        aboutPerson.push(id);
+    for (const personGroupId of hiddenIds) {
+      for (const { id, data } of await this.memoryRepository.getNaming(ownerId, personGroupId)) {
+        const unnamed = withoutPerson(data as CollectionData);
+        if (unnamed) {
+          await this.memoryRepository.update(id, { data: unnamed });
+          changed.add(id);
+        } else {
+          aboutPerson.push(id);
+        }
       }
     }
 
-    const deleted = [
-      ...(await this.memoryRepository.deleteUnsaved(aboutPerson)),
-      ...(await this.memoryRepository.deleteEmpty([...changed])),
-    ].map(({ id }) => id);
+    const deletedAboutPerson = await this.memoryRepository.deleteUnsaved(aboutPerson);
+    const deleted = [...cards.deleted, ...deletedAboutPerson.map(({ id }) => id)];
     const remaining = [...changed].filter((id) => !deleted.includes(id));
     if (deleted.length > 0 || remaining.length > 0) {
       this.resourceRepository.send({

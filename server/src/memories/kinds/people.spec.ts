@@ -306,3 +306,11 @@ describe('person year', () => {
     expect(cards.map(({ title }) => title).toSorted()).toEqual(['Alice in 2022', 'You in 2022']);
   });
 });
+
+it('should leave photos that may show a hidden person out of every card about people', async () => {
+  const doubtful = over(FOUR_YEARS, 160, [me, alice]).map((photo) => ({ ...photo, mayShowHidden: true }));
+
+  for (const kind of [throughTheYears, youTwo, spotlight, personYear]) {
+    await expect(select(kind, doubtful, known)).resolves.toEqual([]);
+  }
+});

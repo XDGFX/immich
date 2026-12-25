@@ -33,10 +33,11 @@ const countYears = (photos: MemoryPhoto[]) => new Set(photos.map(({ day }) => ye
 const isOften = (photos: MemoryPhoto[]) =>
   uniqBy(photos, ({ id, duplicateId }) => duplicateId ?? id).length >= MIN_PHOTOS;
 
-/** Everyone in the library's stills. */
+/** Everyone in the library's stills, without those that may show a hidden person beside them. */
 const findPeople = perLibrary(({ photos }) => {
   const byId = new Map<string, Person>();
-  for (const photo of stillsOf(photos)) {
+  const stills = stillsOf(photos).filter(({ mayShowHidden }) => !mayShowHidden);
+  for (const photo of stills) {
     for (const { id, name } of photo.people) {
       const person = byId.get(id) ?? { id, name, photos: [] };
       person.photos.push(photo);
