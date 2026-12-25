@@ -2,9 +2,11 @@ import { BadRequestException } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { AssetType, MemoryType, SystemMetadataKey } from 'src/enum.js';
 import { MEMORY_MODEL } from 'src/memories/clip-model.js';
+import { LANE_SIZE } from 'src/memories/select-memories.js';
+import { themes } from 'src/memories/themes.js';
 import { Resource } from 'src/resource-paths.js';
 import { MemoryService } from 'src/services/memory.service.js';
-import { OnThisDayData } from 'src/types.js';
+import { CollectionData, OnThisDayData } from 'src/types.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
 import { MemoryFactory } from 'test/factories/memory.factory.js';
@@ -77,7 +79,13 @@ describe(MemoryService.name, () => {
   let mocks: ServiceMocks;
 
   beforeEach(() => {
+    // at Christmas and New Year, a card about the holiday takes the place of the one about the day
+    vi.useFakeTimers({ now: new Date('2025-06-15T08:00:00Z'), toFake: ['Date'] });
     ({ sut, mocks } = newTestService(MemoryService));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should be defined', () => {
@@ -108,20 +116,34 @@ describe(MemoryService.name, () => {
   });
 
   describe('onMemoriesCreate (themes)', () => {
-    it('should show one theme, and not search for any when run again', async () => {
+    it('should fill the lane with themes, and not search for any when run again', async () => {
       setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
 
       await sut.onMemoriesCreate();
 
-      expect(themeCards(mocks)).toHaveLength(1);
+      expect(themeCards(mocks).length).toBeGreaterThanOrEqual(LANE_SIZE);
       mocks.machineLearning.encodeText.mockClear();
       mocks.memory.getThemeMatches.mockClear();
 
       await sut.onMemoriesCreate();
 
-      expect(themeCards(mocks)).toHaveLength(1);
-      expect(mocks.machineLearning.encodeText).not.toHaveBeenCalled();
       expect(mocks.memory.getThemeMatches).not.toHaveBeenCalled();
+      const themeTexts = new Set(themes.flatMap(({ prompt, confusers }) => [prompt, ...confusers]));
+      const encoded = mocks.machineLearning.encodeText.mock.calls.map(([text]) => text);
+      expect(encoded.filter((text) => themeTexts.has(text))).toEqual([]);
+    });
+
+    it('should make cards that only fill the lane as seen, so that the app does not announce them', async () => {
+      setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
+
+      await sut.onMemoriesCreate();
+
+      expect(themeCards(mocks).every(({ seenAt }) => seenAt instanceof Date)).toBe(true);
+      const dated = mocks.memory.create.mock.calls
+        .map(([memory]) => memory)
+        .filter(({ data }) => (data as CollectionData).kind === 'on_this_day');
+      expect(dated.length).toBeGreaterThan(0);
+      expect(dated.every(({ seenAt }) => !seenAt)).toBe(true);
     });
 
     it.each([
@@ -166,6 +188,28 @@ describe(MemoryService.name, () => {
       const shown = mocks.memory.create.mock.calls.flatMap(([, assetIds]) => [...assetIds]);
       expect(shown.length).toBeGreaterThan(0);
       expect(shown.includes(receipt.id)).toBe(isShown);
+    });
+  });
+
+  describe('onMemoriesCreate (appeal)', () => {
+    it.each([
+      { clip: { modelName: MEMORY_MODEL }, isShown: false },
+      { clip: { modelName: 'ViT-B-32__openai' }, isShown: true },
+    ])('should have a poor photo on a card about its day: $isShown, with $clip', async ({ clip, isShown }) => {
+      const [, poor] = setupThemes(mocks, { clip });
+      mocks.memory.getEmbeddings.mockResolvedValue([{ assetId: poor.id, embedding: '[1,0]' }]);
+      mocks.machineLearning.encodeText.mockImplementation((text) =>
+        Promise.resolve(text === 'a blurry photo' ? '[1,0]' : '[0,1]'),
+      );
+
+      await sut.onMemoriesCreate();
+
+      // a theme keeps it, as it was matched to the subject
+      const shown = mocks.memory.create.mock.calls
+        .filter(([{ data }]) => (data as CollectionData).kind === 'on_this_day')
+        .flatMap(([, assetIds]) => [...assetIds]);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.includes(poor.id)).toBe(isShown);
     });
   });
 

@@ -404,7 +404,7 @@ export enum SystemMetadataKey {
   FacialRecognitionState = 'facial-recognition-state',
   MemoriesState = 'memories-state',
   MemoriesHistory = 'memories-history',
-  MemoriesNextDraw = 'memories-next-draw',
+  MemoriesThemes = 'memories-themes',
   AdminOnboarding = 'admin-onboarding',
   MaintenanceMode = 'maintenance-mode',
   Setup = 'setup',
