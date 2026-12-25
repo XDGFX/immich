@@ -13,34 +13,29 @@ import 'package:immich_mobile/presentation/widgets/images/thumb_hash_provider.da
 import 'package:immich_mobile/presentation/widgets/memory/memory_bottom_info.widget.dart';
 import 'package:immich_mobile/presentation/widgets/memory/memory_card.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
-import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/utils/system_ui.utils.dart';
 import 'package:immich_mobile/widgets/memories/memory_progress_indicator.dart';
 
 /// Photos past the next one whose thumbnails are loaded, so that quick taps never reach an empty page.
 const _kThumbnailsAhead = 3;
 
-/// The photos of one memory. A tap jumps to the next or previous one; a swipe follows the finger.
-class MemoryPager extends HookConsumerWidget {
+/// One memory, showing the [photo]th of its photos. A tap on the right or left half asks [onStep] for the next or previous.
+class MemoryView extends HookConsumerWidget {
   final Memory memory;
-
-  /// The photo shown first; later changes have no effect.
-  final int initialPage;
+  final int photo;
 
   /// Whether this memory, and not the one before or after it, is the one on show.
   final bool isCurrent;
 
   final Memory? previousMemory;
   final Memory? nextMemory;
-  final VoidCallback onPreviousMemory;
-  final VoidCallback onNextMemory;
+  final ValueChanged<int> onStep;
 
-  const MemoryPager({
+  const MemoryView({
     required this.memory,
+    required this.photo,
     required this.isCurrent,
-    required this.onPreviousMemory,
-    required this.onNextMemory,
-    this.initialPage = 0,
+    required this.onStep,
     this.previousMemory,
     this.nextMemory,
     super.key,
@@ -48,19 +43,17 @@ class MemoryPager extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = usePageController(initialPage: initialPage);
-    final page = useState(initialPage);
     final images = useMemoized(ImageHolder.new);
     final assets = memory.assets;
-    final asset = assets[page.value];
+    final asset = assets[photo];
     final size = context.sizeData;
 
     useEffect(() => images.dispose, [images]);
 
     useEffect(() {
-      images.hold(_imagesAround(page.value, size));
+      images.hold(_imagesAround(size));
       return null;
-    }, [page.value, size, memory, previousMemory, nextMemory]);
+    }, [photo, size, memory, previousMemory, nextMemory]);
 
     useEffect(() {
       if (isCurrent) {
@@ -73,52 +66,30 @@ class MemoryPager extends HookConsumerWidget {
       return null;
     }, [isCurrent, asset]);
 
-    void step(int delta) {
-      // The controller moves at once, so taps within one frame add up.
-      final target = controller.page!.round() + delta;
-      if (target < 0) {
-        onPreviousMemory();
-      } else if (target >= assets.length) {
-        onNextMemory();
-      } else {
-        controller.jumpToPage(target);
-      }
-    }
-
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 24.0, right: 24.0, top: 8.0, bottom: 2.0),
-          child: MemoryProgressIndicator(ticks: assets.length, value: (page.value + 1) / assets.length),
+          child: MemoryProgressIndicator(ticks: assets.length, value: (photo + 1) / assets.length),
         ),
         Expanded(
           child: Stack(
             children: [
-              PageView.builder(
-                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                controller: controller,
-                onPageChanged: (index) {
-                  ref.read(hapticFeedbackProvider.notifier).selectionClick();
-                  page.value = index;
-                },
-                itemCount: assets.length,
-                itemBuilder: (context, index) => ColoredBox(
-                  color: Colors.black,
-                  child: MemoryCard(
-                    asset: assets[index],
-                    memory: memory,
-                    showTitle: index == 0,
-                    isCurrent: isCurrent && index == page.value,
-                  ),
+              Positioned.fill(
+                child: MemoryCard(
+                  key: ValueKey(asset.id),
+                  asset: asset,
+                  memory: memory,
+                  showTitle: photo == 0,
+                  isCurrent: isCurrent,
                 ),
               ),
-              // Outside the page view, which ignores taps on its pages while a swipe settles.
               Positioned.fill(
                 child: Row(
                   children: [
                     for (final delta in const [-1, 1])
                       Expanded(
-                        child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => step(delta)),
+                        child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: () => onStep(delta)),
                       ),
                   ],
                 ),
@@ -151,17 +122,13 @@ class MemoryPager extends HookConsumerWidget {
     );
   }
 
-  /// The photo at [page] and the one either side in full, then thumbnails of what quick taps or a swipe could reach.
-  List<ImageProvider> _imagesAround(int page, Size size) {
+  /// The photo on show, those a tap or a swipe leads to, then thumbnails of what quick taps could reach.
+  List<ImageProvider> _imagesAround(Size size) {
     final assets = memory.assets;
-    final current = assets[page];
-    final next = page + 1 < assets.length ? assets[page + 1] : nextMemory?.assets.firstOrNull;
-    final previous = page > 0 ? assets[page - 1] : previousMemory?.assets.lastOrNull;
-    final further = [
-      ...assets.skip(page + 2).take(_kThumbnailsAhead),
-      ?nextMemory?.assets.firstOrNull,
-      ?previousMemory?.assets.firstOrNull,
-    ];
+    final current = assets[photo];
+    final next = photo + 1 < assets.length ? assets[photo + 1] : null;
+    final previous = photo > 0 ? assets[photo - 1] : previousMemory?.assets.lastOrNull;
+    final otherMemories = [?nextMemory?.assets.firstOrNull, ?previousMemory?.assets.firstOrNull];
 
     return [
       getFullImageProvider(current, size: size),
@@ -169,7 +136,14 @@ class MemoryPager extends HookConsumerWidget {
         ?_backdrop(asset),
         ...getPreloadImageProviders(asset, size: size),
       ],
-      for (final asset in further) ...[?_backdrop(asset), ?getThumbnailImageProvider(asset)],
+      for (final asset in otherMemories) ...[
+        ?_backdrop(asset),
+        ...getPreloadImageProviders(asset, size: size, allowOriginal: false),
+      ],
+      for (final asset in assets.skip(photo + 2).take(_kThumbnailsAhead)) ...[
+        ?_backdrop(asset),
+        ?getThumbnailImageProvider(asset),
+      ],
     ];
   }
 

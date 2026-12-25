@@ -2,19 +2,32 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/memory.model.dart';
+import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
-import 'package:immich_mobile/presentation/widgets/memory/memory_pager.widget.dart';
+import 'package:immich_mobile/presentation/widgets/memory/memory_view.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
 import 'package:immich_mobile/utils/system_ui.utils.dart';
 import 'package:immich_mobile/widgets/memories/memory_epilogue.dart';
 
+const _kChangeDuration = Duration(milliseconds: 350);
+const _kStartOverDuration = Duration(seconds: 1);
+
+/// How much of a drag past the first memory or the closing page still moves the page.
+const _kOverscrollResistance = 0.35;
+
+/// How far up the closing page is pulled to close the viewer, when it isn't flicked.
+const _kCloseDistance = 150.0;
+
+/// The memories side by side, then a closing page. A tap steps through the photos, a horizontal swipe changes memory.
+///
 /// Expects the current asset to be set via [assetViewerProvider] before navigating to this page
 @RoutePage()
 class MemoryPage extends HookConsumerWidget {
@@ -31,14 +44,22 @@ class MemoryPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentMemoryIndex = useState(memoryIndex);
-    final isChangingMemory = useState(false);
-    // The memory a tap is going back to, which opens at its last photo.
-    final openAtEnd = useRef<int?>(null);
-    const bgColor = Colors.black;
-
-    /// The main vertically scrolling page controller with each list of memories
-    final memoryPageController = usePageController(initialPage: memoryIndex);
+    // The memory on show, or the one being moved to. The closing page comes after the last.
+    final current = useState(memoryIndex);
+    // The photo each memory on screen shows; one that isn't here shows its first.
+    final photos = useState(const <int, int>{});
+    // The page in the middle of the screen, a fraction between two.
+    final position = useAnimationController(
+      initialValue: memoryIndex.toDouble(),
+      lowerBound: -1,
+      upperBound: memories.length + 1,
+    );
+    final (leftPage, rightPage) = useListenableSelector(
+      position,
+      () => (max(position.value.floor(), 0), min(position.value.ceil(), memories.length)),
+    );
+    final dragStart = useRef<double?>(null);
+    final isDragCancelled = useRef(false);
 
     useEffect(() {
       // Memories is an immersive activity
@@ -49,8 +70,7 @@ class MemoryPage extends HookConsumerWidget {
       };
     }, const []);
 
-    // The closing page comes after the last memory, which stays the one seen.
-    final seenMemoryId = memories[min(currentMemoryIndex.value, memories.length - 1)].id;
+    final seenMemoryId = memories[min(current.value, memories.length - 1)].id;
     useEffect(() {
       if (CurrentPlatform.isAndroid) {
         unawaited(ref.read(memoryNotificationServiceProvider).markSeen(seenMemoryId));
@@ -58,81 +78,150 @@ class MemoryPage extends HookConsumerWidget {
       return null;
     }, [seenMemoryId]);
 
-    void goToMemory(int index) {
-      if (isChangingMemory.value || index < 0) {
-        return;
+    void forgetOffscreen() => photos.value = {current.value: photos.value[current.value] ?? 0};
+
+    void goTo(int page, {int? photo, Duration duration = _kChangeDuration}) {
+      if (page != current.value) {
+        ref.read(hapticFeedbackProvider.notifier).mediumImpact();
       }
-      isChangingMemory.value = true;
-      openAtEnd.value = index < currentMemoryIndex.value ? index : null;
+      if (photo != null) {
+        photos.value = {...photos.value, page: photo};
+      }
+      current.value = page;
       unawaited(
-        memoryPageController
-            .animateToPage(index, duration: const Duration(milliseconds: 500), curve: Curves.easeIn)
-            .whenComplete(() {
-              if (context.mounted) {
-                isChangingMemory.value = false;
-                openAtEnd.value = null;
-              }
-            }),
+        position.animateTo(page.toDouble(), duration: duration, curve: Curves.easeOutCubic).whenComplete(() {
+          if (context.mounted) {
+            forgetOffscreen();
+          }
+        }),
       );
     }
 
-    return NotificationListener<ScrollNotification>(
-      onNotification: (ScrollNotification notification) {
-        // Calculate OverScroll manually using the number of pixels away from maxScrollExtent
-        // maxScrollExtend contains the sum of horizontal pixels of all assets for depth = 1
-        // or sum of vertical pixels of all memories for depth = 0
-        if (notification is ScrollUpdateNotification) {
-          final isEpiloguePage = (memoryPageController.page?.floor() ?? 0) >= memories.length;
+    void step(int delta) {
+      if (dragStart.value != null) {
+        return;
+      }
+      // A tap during a change of memory finishes it, then counts from the memory arrived at.
+      if (position.isAnimating) {
+        position.value = current.value.toDouble();
+        forgetOffscreen();
+      }
+      if (current.value == memories.length) {
+        return;
+      }
 
-          final offset = notification.metrics.pixels;
-          if (isEpiloguePage && (offset > notification.metrics.maxScrollExtent + 150)) {
-            unawaited(context.maybePop());
-            return true;
-          }
-        }
+      final photo = (photos.value[current.value] ?? 0) + delta;
+      if (photo >= memories[current.value].assets.length) {
+        goTo(current.value + 1);
+      } else if (photo >= 0) {
+        ref.read(hapticFeedbackProvider.notifier).selectionClick();
+        photos.value = {current.value: photo};
+      } else if (current.value > 0) {
+        goTo(current.value - 1, photo: memories[current.value - 1].assets.length - 1);
+      }
+    }
 
-        return false;
-      },
-      child: Scaffold(
-        backgroundColor: bgColor,
-        body: SafeArea(
-          child: AbsorbPointer(
-            absorbing: isChangingMemory.value,
-            child: PageView.builder(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-              scrollDirection: Axis.vertical,
-              controller: memoryPageController,
-              onPageChanged: (pageNumber) {
-                ref.read(hapticFeedbackProvider.notifier).mediumImpact();
-                currentMemoryIndex.value = pageNumber;
-              },
-              itemCount: memories.length + 1,
-              itemBuilder: (context, mIndex) {
-                // Build last page
-                if (mIndex == memories.length) {
-                  return MemoryEpilogue(
-                    onStartOver: () => memoryPageController.animateToPage(
-                      0,
-                      duration: const Duration(seconds: 1),
-                      curve: Curves.easeInOut,
+    void onDragStart(DragStartDetails _) {
+      position.stop();
+      dragStart.value = position.value;
+      isDragCancelled.value = false;
+    }
+
+    void onDragUpdate(DragUpdateDetails details) {
+      final moved = -details.primaryDelta! / context.width;
+      final isPastEnd = position.value + moved < 0 || position.value + moved > memories.length;
+      position.value += isPastEnd ? moved * _kOverscrollResistance : moved;
+    }
+
+    void onDragEnd(DragEndDetails details) {
+      final dragged = position.value - dragStart.value!;
+      dragStart.value = null;
+      if (isDragCancelled.value) {
+        goTo(current.value);
+        return;
+      }
+
+      final velocity = -details.primaryVelocity!;
+      final int page;
+      if (velocity.abs() < kMinFlingVelocity) {
+        page = position.value.round();
+      } else {
+        // A flick back against the drag stays where it was.
+        page = velocity.sign == dragged.sign ? current.value + velocity.sign.toInt() : current.value;
+      }
+      goTo(page.clamp(0, memories.length));
+    }
+
+    Widget buildPage(int index) {
+      if (index == memories.length) {
+        return _ClosingPage(onStartOver: () => goTo(0, duration: _kStartOverDuration));
+      }
+      return MemoryView(
+        memory: memories[index],
+        photo: photos.value[index] ?? 0,
+        isCurrent: index == current.value,
+        previousMemory: index > 0 ? memories[index - 1] : null,
+        nextMemory: index + 1 < memories.length ? memories[index + 1] : null,
+        onStep: step,
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        // Android cancels the touch when it becomes the back gesture. The drag then ends like any other, so note it here.
+        child: Listener(
+          onPointerCancel: (_) => isDragCancelled.value = true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: onDragStart,
+            onHorizontalDragUpdate: onDragUpdate,
+            onHorizontalDragEnd: onDragEnd,
+            child: Stack(
+              children: [
+                for (var index = leftPage; index <= rightPage; index++)
+                  Positioned.fill(
+                    key: ValueKey(index),
+                    child: AnimatedBuilder(
+                      animation: position,
+                      builder: (context, child) =>
+                          FractionalTranslation(translation: Offset(index - position.value, 0), child: child),
+                      child: RepaintBoundary(child: buildPage(index)),
                     ),
-                  );
-                }
-
-                final memory = memories[mIndex];
-                return MemoryPager(
-                  memory: memory,
-                  initialPage: openAtEnd.value == mIndex ? memory.assets.length - 1 : 0,
-                  isCurrent: mIndex == currentMemoryIndex.value,
-                  previousMemory: mIndex > 0 ? memories[mIndex - 1] : null,
-                  nextMemory: mIndex + 1 < memories.length ? memories[mIndex + 1] : null,
-                  onPreviousMemory: () => goToMemory(mIndex - 1),
-                  onNextMemory: () => goToMemory(mIndex + 1),
-                );
-              },
+                  ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The page after the last memory, which a swipe up closes along with the viewer.
+class _ClosingPage extends HookWidget {
+  final VoidCallback onStartOver;
+
+  const _ClosingPage({required this.onStartOver});
+
+  @override
+  Widget build(BuildContext context) {
+    final lift = useState(0.0);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: (details) => lift.value = max(0, lift.value - details.primaryDelta!),
+      onVerticalDragCancel: () => lift.value = 0,
+      onVerticalDragEnd: (details) {
+        if (lift.value > _kCloseDistance || (lift.value > 0 && details.primaryVelocity! < -kMinFlingVelocity)) {
+          unawaited(context.maybePop());
+        }
+        lift.value = 0;
+      },
+      child: AnimatedContainer(
+        duration: lift.value == 0 ? Durations.short4 : Duration.zero,
+        transform: Matrix4.translationValues(0, -lift.value, 0),
+        child: MemoryEpilogue(onStartOver: onStartOver),
       ),
     );
   }

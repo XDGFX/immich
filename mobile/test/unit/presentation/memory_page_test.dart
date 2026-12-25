@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi' hide Size;
 
+import 'package:auto_route/auto_route.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,12 +34,10 @@ void main() {
   late PresentationContext context;
 
   late _MockMemoryNotificationService notifications;
-  late List<String> previews;
 
   setUp(() async {
     context = await PresentationContext.create();
     notifications = _MockMemoryNotificationService();
-    previews = [];
     when(() => notifications.markSeen(any())).thenAnswer((_) async {});
 
     Future<Object?> image(int width) async => [
@@ -49,11 +48,7 @@ void main() {
         const BasicMessageChannel('$remoteApi.requestImage', RemoteImageApi.pigeonChannelCodec),
         (message) {
           final url = Uri.parse((message! as List<Object?>).first! as String);
-          if (url.queryParameters['size'] != 'preview') {
-            return image(2);
-          }
-          previews.add(url.pathSegments[url.pathSegments.length - 2]);
-          return image(previewWidth);
+          return image(url.queryParameters['size'] == 'preview' ? previewWidth : 2);
         },
       )
       ..setMockDecodedMessageHandler<Object?>(
@@ -103,6 +98,9 @@ void main() {
   Future<void> tapNext(WidgetTester tester) => tester.tapAt(const Offset(760, 400));
   Future<void> tapPrevious(WidgetTester tester) => tester.tapAt(const Offset(40, 400));
 
+  /// Flicks from the middle by [dx], negative for a finger moving left.
+  Future<void> swipe(WidgetTester tester, double dx) => tester.flingFrom(const Offset(400, 300), Offset(dx, 0), 2000);
+
   List<BaseAsset> shownAssets(WidgetTester tester) => [
     for (final card in tester.widgetList<MemoryCard>(find.byType(MemoryCard))) card.asset,
   ];
@@ -110,9 +108,9 @@ void main() {
   double barValue(WidgetTester tester) =>
       tester.widget<MemoryProgressIndicator>(find.byType(MemoryProgressIndicator)).value;
 
-  Future<void> pumpPage(WidgetTester tester, List<Memory> memories) => tester.pumpTestWidget(
+  Future<void> pumpPage(WidgetTester tester, List<Memory> memories, {int memoryIndex = 0}) => tester.pumpTestWidget(
     context,
-    MemoryPage(memories: memories, memoryIndex: 0),
+    MemoryPage(memories: memories, memoryIndex: memoryIndex),
     overrides: [memoryNotificationServiceProvider.overrideWithValue(notifications)],
     expectSettle: false,
   );
@@ -129,7 +127,7 @@ void main() {
       verify(() => notifications.markSeen(first.id)).called(1);
       verifyNever(() => notifications.markSeen(second.id));
 
-      await tester.fling(find.byType(PageView).first, const Offset(0, -500), 2000);
+      await swipe(tester, -300);
       await tester.pumpAndSettle();
       verify(() => notifications.markSeen(second.id)).called(1);
 
@@ -173,10 +171,14 @@ void main() {
       await loadImages(tester);
     });
 
-    testWidgets('only the photos either side are held full size', (tester) async {
-      final memory = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7), photos: 8);
-      watch([memory]);
-      await pumpPage(tester, [memory]);
+    testWidgets('holds the photos a tap or a swipe can reach, and no others', (tester) async {
+      final memories = [
+        for (final year in [2025, 2024, 2023])
+          newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(year, 10, 7), photos: 8),
+      ];
+      final [before, memory, after] = memories;
+      watch(memories);
+      await pumpPage(tester, memories, memoryIndex: 1);
       for (var i = 0; i < 4; i++) {
         await loadImages(tester);
         await tapNext(tester);
@@ -185,15 +187,13 @@ void main() {
       await loadImages(tester);
 
       final size = tester.view.physicalSize / tester.view.devicePixelRatio;
-      ImageCacheStatus status(ImageProvider provider) => PaintingBinding.instance.imageCache.statusForKey(provider);
-      final photos = [for (final asset in memory.assets) status(getFullImageProvider(asset, size: size))];
-      expect(photos.sublist(3, 6).every((photo) => photo.tracked), isTrue);
-      expect([...photos.sublist(0, 3), ...photos.sublist(6)].any((photo) => photo.live), isFalse);
-      expect(previews, unorderedEquals([for (final asset in memory.assets.take(6)) asset.id]));
-      expect(
-        memory.assets.sublist(3, 6).every((asset) => status(ThumbHashProvider(thumbHash: asset.thumbHash!)).live),
-        isTrue,
-      );
+      bool live(ImageProvider provider) => PaintingBinding.instance.imageCache.statusForKey(provider).live;
+      final expected = [...memory.assets.sublist(3, 6), before.assets.first, after.assets.first];
+      expect([
+        for (final asset in memories.expand((memory) => memory.assets))
+          if (live(getFullImageProvider(asset, size: size))) asset.id,
+      ], unorderedEquals([for (final asset in expected) asset.id]));
+      expect(expected.every((asset) => live(ThumbHashProvider(thumbHash: asset.thumbHash!))), isTrue);
     });
 
     testWidgets('going to another memory is a transition, both ways, and back lands on the last photo', (tester) async {
@@ -206,21 +206,36 @@ void main() {
 
       await tapNext(tester);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(shownAssets(tester), unorderedEquals([first.assets[1], second.assets[0]]));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 500));
       await loadImages(tester);
       expect(shownAssets(tester), [second.assets[0]]);
 
       await tapPrevious(tester);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(shownAssets(tester), unorderedEquals([first.assets[1], second.assets[0]]));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 500));
       await loadImages(tester);
       expect(shownAssets(tester), [first.assets[1]]);
       expect(tester.widget<MemoryCard>(find.byType(MemoryCard)).isCurrent, isTrue);
       expect(barValue(tester), 1);
+    });
+
+    testWidgets('a tap during the change of memory counts too', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7), photos: 1);
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second]);
+
+      await tapNext(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tapNext(tester);
+      await tester.pump();
+
+      expect(shownAssets(tester), [second.assets[1]]);
+      await loadImages(tester);
     });
 
     testWidgets('a tap after the last photo of the last memory opens the closing page', (tester) async {
@@ -238,21 +253,179 @@ void main() {
       await loadImages(tester);
     });
 
-    testWidgets('a finger still drags the photo along', (tester) async {
-      final memory = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
-      watch([memory]);
-      await pumpPage(tester, [memory]);
+    testWidgets('a swipe follows the finger to the first photo of the next or previous memory', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second]);
+      await tapNext(tester);
+      await tester.pump();
 
       final finger = await tester.startGesture(const Offset(700, 300));
-      await finger.moveBy(const Offset(-100, 0));
+      await finger.moveBy(const Offset(-50, 0));
+      final start = tester.getTopLeft(find.byType(MemoryCard)).dx;
       await finger.moveBy(const Offset(-200, 0));
       await tester.pump();
-      expect(shownAssets(tester), [memory.assets[0], memory.assets[1]]);
-
+      expect(shownAssets(tester), [first.assets[1], second.assets[0]]);
+      expect(tester.getTopLeft(find.byType(MemoryCard).first).dx, closeTo(start - 200, 1));
       await finger.moveBy(const Offset(-300, 0));
       await finger.up();
       await tester.pumpAndSettle();
-      expect(shownAssets(tester), [memory.assets[1]]);
+      expect(shownAssets(tester), [second.assets[0]]);
+
+      await swipe(tester, 300);
+      await tester.pumpAndSettle();
+      expect(shownAssets(tester), [first.assets[0]]);
+      await loadImages(tester);
+    });
+
+    testWidgets('a short slow drag springs back to the same photo', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second]);
+      await tapNext(tester);
+      await tester.pump();
+
+      await tester.timedDragFrom(const Offset(600, 300), const Offset(-200, 0), const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(shownAssets(tester), [first.assets[1]]);
+      verifyNever(() => notifications.markSeen(second.id));
+      await loadImages(tester);
+    });
+
+    testWidgets('a tap while a swipe settles steps from the memory swiped to', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second]);
+
+      await swipe(tester, -100);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(shownAssets(tester), [first.assets[0], second.assets[0]]);
+      await tester.tapAt(const Offset(420, 400));
+      await tester.pump();
+
+      expect(shownAssets(tester), [second.assets[1]]);
+      await tester.pumpAndSettle();
+      expect(shownAssets(tester), [second.assets[1]]);
+      await loadImages(tester);
+    });
+
+    testWidgets('two quick swipes go two memories on', (tester) async {
+      final memories = [
+        for (final year in [2025, 2024, 2023])
+          newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(year, 10, 7)),
+      ];
+      watch(memories);
+      await pumpPage(tester, memories);
+
+      await swipe(tester, -100);
+      await tester.pump(const Duration(milliseconds: 20));
+      await swipe(tester, -100);
+      await tester.pumpAndSettle();
+
+      expect(shownAssets(tester), [memories[2].assets[0]]);
+      await loadImages(tester);
+    });
+
+    testWidgets('a drag the system takes over for its back gesture changes nothing', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second]);
+
+      final finger = await tester.startGesture(const Offset(799, 300));
+      for (var i = 1; i <= 5; i++) {
+        await finger.moveBy(const Offset(-20, 0), timeStamp: Duration(milliseconds: 10 * i));
+      }
+      await finger.cancel(timeStamp: const Duration(milliseconds: 60));
+      await tester.pumpAndSettle();
+
+      expect(shownAssets(tester), [first.assets[0]]);
+      verifyNever(() => notifications.markSeen(second.id));
+      await loadImages(tester);
+    });
+
+    testWidgets('a vertical swipe leaves the memory alone', (tester) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second]);
+
+      await tester.flingFrom(const Offset(400, 400), const Offset(0, -300), 2000);
+      await tester.pumpAndSettle();
+
+      expect(shownAssets(tester), [first.assets[0]]);
+      await loadImages(tester);
+    });
+
+    testWidgets('a swipe leads to the closing page and back, and starting over returns to the first memory', (
+      tester,
+    ) async {
+      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
+      watch([first, second]);
+      await pumpPage(tester, [first, second], memoryIndex: 1);
+      Future<void> settle() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1100));
+        await tester.pump();
+      }
+
+      await swipe(tester, -300);
+      await settle();
+      expect(find.byType(MemoryEpilogue), findsOneWidget);
+      expect(find.byType(MemoryCard), findsNothing);
+
+      await swipe(tester, 300);
+      await settle();
+      expect(find.byType(MemoryEpilogue), findsNothing);
+      expect(shownAssets(tester), [second.assets[0]]);
+
+      await swipe(tester, -300);
+      await settle();
+      await tester.tap(find.byType(TextButton));
+      await settle();
+      expect(shownAssets(tester), [first.assets[0]]);
+      await loadImages(tester);
+    });
+
+    testWidgets('a swipe up on the closing page closes the viewer', (tester) async {
+      final memory = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7), photos: 1);
+      watch([memory]);
+      final router = RootStackRouter.build(
+        routes: [
+          NamedRouteDef(name: 'Home', path: '/', builder: (_, _) => const SizedBox.shrink()),
+          NamedRouteDef(
+            name: 'Memory',
+            path: '/memory',
+            builder: (_, _) => MemoryPage(memories: [memory], memoryIndex: 0),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpTestWidget(
+        context,
+        Router.withConfig(config: router.config()),
+        overrides: [memoryNotificationServiceProvider.overrideWithValue(notifications)],
+      );
+      unawaited(router.pushPath('/memory'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await swipe(tester, -300);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(MemoryEpilogue), findsOneWidget);
+
+      await tester.flingFrom(const Offset(400, 500), const Offset(0, -300), 2000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(find.byType(MemoryPage), findsNothing);
       await loadImages(tester);
     });
   });
