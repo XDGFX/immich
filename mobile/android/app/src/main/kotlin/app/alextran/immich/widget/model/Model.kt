@@ -18,7 +18,9 @@ data class SearchFilters(
   var type: AssetType = AssetType.IMAGE,
   val size: Int = 1,
   var albumIds: List<String> = listOf(),
-  var isFavorite: Boolean? = null
+  var isFavorite: Boolean? = null,
+  // Without it, a server session still unlocked by the PIN also returns locked photos.
+  val visibility: String = "timeline"
 )
 
 data class MemoryResult(
