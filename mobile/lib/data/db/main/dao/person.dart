@@ -41,7 +41,12 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
   /// All known people with a known associated face and asset
   ///
   /// If [minFaces] is provided (defaults to 3), restrict to people having at least that many unique face entries
-  Stream<List<Person>> watchAll({int minFaces = 3}) {
+  Stream<List<Person>> watchAll({int minFaces = 3}) => _all(minFaces).watch();
+
+  /// As [watchAll], once
+  Future<List<Person>> getAll({int minFaces = 3}) => _all(minFaces).get();
+
+  Selectable<Person> _all(int minFaces) {
     final people = _db.personEntity;
     final faces = _db.assetFaceEntity;
     final assets = _db.remoteAssetEntity;
@@ -67,7 +72,7 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     return query.map((row) {
       final person = row.readTable(people);
       return person.toDto();
-    }).watch();
+    });
   }
 
   Future<int> updateName(String personId, String name) {

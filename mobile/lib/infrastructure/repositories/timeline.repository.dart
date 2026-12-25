@@ -11,6 +11,7 @@ import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/map.model.dart';
+import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
@@ -264,15 +265,33 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     return names.where(isRawName).map(shotKey).nonNulls.firstOrNull;
   }
 
-  /// The thumbnails to keep on the phone for the timeline of [userIds], as ThumbnailStoreApi.want takes them, and again
-  /// [settle] after each change to the library.
+  /// The thumbnails to keep on the phone for the timeline of [userIds] and the faces of people, as
+  /// ThumbnailStoreApi.want takes them, and again [settle] after each change to the library.
   Stream<String> watchThumbnailsToStore(List<String> userIds, {required Duration settle}) => refreshOnChange(
-    changes: _db.tableUpdates(TableUpdateQuery.onAllTables([_db.remoteAssetEntity, _db.localAssetEntity])),
+    changes: _db.tableUpdates(
+      TableUpdateQuery.onAllTables([
+        _db.remoteAssetEntity,
+        _db.localAssetEntity,
+        _db.personEntity,
+        _db.assetFaceEntity,
+      ]),
+    ),
     fetch: () async {
       await Future<void>.delayed(settle);
-      return await _db.mergedAssetDrift.thumbnailsToStore(userIds: userIds).getSingle() ?? '';
+      final (photos, people) = await (
+        _db.mergedAssetDrift.thumbnailsToStore(userIds: userIds).getSingle(),
+        _db.peopleDatabaseRepository.getAll(),
+      ).wait;
+      return [
+        ?photos,
+        for (final Person(:id, :updatedAt) in people)
+          if (updatedAt != null) '$id:face-${updatedAt.millisecondsSinceEpoch}:$_afterEveryPhoto',
+      ].join('\n');
     },
   ).distinct();
+
+  /// The seconds since the epoch at the end of year 9999.
+  static const _afterEveryPhoto = 253402300799;
 
   static List<TileRef> _tilesOfShot(List<MergedTilesResult> days) => [
     for (final bucket in _tileBuckets(days, byMonth: false)) ...bucket.tiles,
