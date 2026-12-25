@@ -6,9 +6,11 @@ import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/utils/lock_move.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
+import 'package:immich_mobile/providers/infrastructure/lock_targets.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/lock_move.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
+import 'package:immich_mobile/utils/error_handler.dart';
 
 /// Whether "Move to locked folder" takes phone files too: it uploads a phone-only file first, and
 /// removes each phone copy once the server has confirmed the lock.
@@ -34,9 +36,16 @@ ActionItem? lockFromPhoneItem(BuildContext context, WidgetRef ref, ActionSource 
   return .new(
     icon: Icons.lock_rounded,
     label: context.t.move_to_locked_folder,
-    onAction: () {
-      ref.read(lockMoveProvider.notifier).start(ref.read(assetsActionProvider(source)).toList(growable: false));
-      ref.read(clearSelectionProvider(source))();
+    onAction: () async {
+      final selection = ref.read(assetsActionProvider(source)).toList(growable: false);
+      final moves = ref.read(lockMoveProvider.notifier);
+      final clearSelection = ref.read(clearSelectionProvider(source));
+      try {
+        moves.start(await ref.read(lockTargetsServiceProvider).withStacks(selection, ref.read(authUserProvider).id));
+        clearSelection();
+      } catch (error, stack) {
+        handleError(error, stack: stack, description: 'Failed to start the move to the locked folder');
+      }
     },
   );
 }

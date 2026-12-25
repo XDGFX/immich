@@ -13,6 +13,7 @@ import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/repositories/asset_api.repository.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
+import 'package:immich_mobile/services/widget.service.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart' as api_model show AssetVisibility;
 import 'package:openapi/api.dart' show AssetsApi;
@@ -172,6 +173,7 @@ class LockMoveNotifier extends Notifier<LockMoveProgress?> {
         try {
           await server.lock(toLock);
           serverLocked = true;
+          unawaited(ref.read(widgetServiceProvider).refreshAfterLock());
           await ref.read(driftProvider).remoteAssetRepository.updateAssets(toLock, visibility: const .some(.locked));
           recorded = true;
         } catch (error, stack) {
