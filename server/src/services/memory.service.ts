@@ -13,19 +13,20 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
-import { findAccountHolder } from 'src/memories/account-holder.js';
+import { loadAppeal, type Appeal, type SharedAppeal } from 'src/memories/appeal.js';
 import { isMemoryModel } from 'src/memories/clip-model.js';
 import { daysBetween } from 'src/memories/days.js';
-import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
+import { hideFromCards } from 'src/memories/hide-person.js';
 import { historyEntry, pruneHistory } from 'src/memories/history.js';
 import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
-import { buildAlbums, buildPhotos } from 'src/memories/library.js';
-import { MemoryLane, type MemoryContext, type MemoryKind } from 'src/memories/memory-kind.js';
+import { loadLibrary } from 'src/memories/library.js';
+import { MemoryLane, type MemoryContext, type MemoryKind, type MemoryPhoto } from 'src/memories/memory-kind.js';
 import { loadPaperworkCheck, type PaperworkCheck } from 'src/memories/paperwork.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { findRenames } from 'src/memories/rename-memories.js';
 import { selectMemories } from 'src/memories/select-memories.js';
+import { learnTaste } from 'src/memories/taste.js';
 import { tidyName } from 'src/memories/titles.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
@@ -92,38 +93,42 @@ export class MemoryService extends BaseService {
     const { machineLearning } = await this.getConfig({ withCache: false });
     const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
     const loadPaperwork = once(() => this.loadPaperworkCheck(clipModel));
-    const picker = newPhotoPicker(async (assetIds) => {
+    const loadSharedAppeal = once(() => this.loadAppeal(clipModel));
+    const loadEmbeddings = async (assetIds: string[]) => {
       const rows = await this.memoryRepository.getEmbeddings(assetIds);
       return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
-    }, loadPaperwork);
+    };
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
-        const [owner, assets, faces, albums] = await Promise.all([
-          this.userRepository.get(ownerId, { withDeleted: false }),
-          this.memoryRepository.getLibraryAssets(ownerId),
-          this.memoryRepository.getLibraryPeople(ownerId),
-          this.memoryRepository.getLibraryAlbums(ownerId),
-        ]);
-        const photos = buildPhotos(assets, faces);
+        const loaded = await loadLibrary({ memory: this.memoryRepository, user: this.userRepository }, ownerId, {
+          encode:
+            clipModel && isMemoryModel(clipModel)
+              ? (text) => this.machineLearningRepository.encodeText(text, { modelName: clipModel })
+              : undefined,
+          onFailure: (error) =>
+            this.logger.warn(`More covers than needed are avoided, as looking for people in photos failed: ${error}`),
+        });
+        // a face may have been recognised as a hidden person's since the cards were made
+        this.sendCardChanges(ownerId, await hideFromCards(this.memoryRepository, ownerId, loaded));
         const context = {
           ownerId,
-          library: {
-            photos,
-            albums: buildAlbums(albums, photos),
-            familiarPlaces: findFamiliarPlaces(photos),
-            accountHolderId: owner && findAccountHolder(owner.name, faces),
-          },
-          picker,
+          library: loaded.library,
+          picker: newPhotoPicker(
+            loadEmbeddings,
+            loadPaperwork,
+            once(async () => this.learnTaste(await loadSharedAppeal(), loaded.library.photos, loadEmbeddings)),
+          ),
           clipModel,
           repositories: {
             memory: this.memoryRepository,
             machineLearning: this.machineLearningRepository,
+            systemMetadata: this.systemMetadataRepository,
           },
         };
         for (const target of targets) {
           const daysAway = daysBetween(DateTime.now().toISODate(), target.toISODate());
-          // a random pick suits any day, so one made for a day that has gone would only be used up
+          // random picks fill the lane, which is of no use on a day that has gone
           const due = kinds.filter(
             ({ lane, daysAhead = Infinity, todayOnly }) =>
               daysAway <= daysAhead &&
@@ -147,6 +152,28 @@ export class MemoryService extends BaseService {
     });
   }
 
+  private async loadAppeal(modelName?: string) {
+    if (!modelName || !isMemoryModel(modelName)) {
+      return;
+    }
+    return loadAppeal((text) => this.machineLearningRepository.encodeText(text, { modelName }), {
+      onFailure: (error) => this.logger.warn(`Memory cards are made without judging photos, as that failed: ${error}`),
+    });
+  }
+
+  private async learnTaste(
+    appeal: SharedAppeal | undefined,
+    photos: MemoryPhoto[],
+    loadEmbeddings: (assetIds: string[]) => Promise<Map<string, number[]>>,
+  ): Promise<Appeal | undefined> {
+    try {
+      return appeal && (await learnTaste(appeal, photos, loadEmbeddings));
+    } catch (error) {
+      this.logger.warn(`Memory cards are made without the user's own taste, as learning it failed: ${error}`);
+      return appeal;
+    }
+  }
+
   private async createCollectionsFor(context: MemoryContext, kinds: MemoryKind[]) {
     const { ownerId, target } = context;
     const day = target.toISODate();
@@ -160,24 +187,29 @@ export class MemoryService extends BaseService {
 
     // a card may start the day before its target
     const active = await this.memoryRepository.getActive(ownerId, target.minus({ days: 1 }).toJSDate());
-    const nextDraws = (await this.systemMetadataRepository.get(SystemMetadataKey.MemoriesNextDraw)) ?? {};
-    const { selected, nextDrawOn } = await selectMemories({
+    const selected = await selectMemories({
       context,
       kinds,
       history,
-      active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => ({
-        id,
-        assetIds,
-        isSaved,
-        rank: (data as Partial<CollectionData>).rank,
-        from: showAt.toISOString().slice(0, 10),
-        to: hideAt.toISOString().slice(0, 10),
-      })),
-      nextDrawOn: nextDraws[ownerId],
+      active: active.map(({ id, assetIds, isSaved, data, showAt, hideAt }) => {
+        const { rank, kind, title, personId, year } = data as Partial<CollectionData>;
+        return {
+          id,
+          assetIds,
+          isSaved,
+          rank,
+          kind,
+          title,
+          personId,
+          year,
+          from: showAt.toISOString().slice(0, 10),
+          to: hideAt.toISOString().slice(0, 10),
+        };
+      }),
       onError,
     });
 
-    for (const { kind, candidate, picked, rank, replaces } of selected) {
+    for (const { kind, candidate, picked, rank, replaces, cutsShort } of selected) {
       const { key, title, subtitle, personId, memoryAt, showDays, showFrom = target } = candidate;
       const memoryId = crypto.randomUUID();
       history[key] = { ...historyEntry(kind, candidate, day, picked.assetIds), memoryId };
@@ -202,17 +234,16 @@ export class MemoryService extends BaseService {
             .plus({ days: showDays - 1 })
             .endOf('day')
             .toISO(),
+          // the app announces the best new card it has not seen, and a card that only fills the lane isn't news
+          seenAt: kind.lane === MemoryLane.RandomPick ? new Date() : undefined,
         },
         new Set(picked.assetIds),
       );
       await this.deleteReplaced(ownerId, replaces);
-    }
-
-    if (nextDrawOn !== nextDraws[ownerId]) {
-      await this.systemMetadataRepository.set(SystemMetadataKey.MemoriesNextDraw, {
-        ...nextDraws,
-        [ownerId]: nextDrawOn,
-      });
+      for (const id of cutsShort) {
+        await this.memoryRepository.update(id, { hideAt: showFrom.minus({ days: 1 }).endOf('day').toISO() });
+        this.sendMemoryChange(ownerId, id);
+      }
     }
   }
 
@@ -404,6 +435,16 @@ export class MemoryService extends BaseService {
     }
 
     return results;
+  }
+
+  private sendCardChanges(ownerId: string, { changed, deleted }: { changed: string[]; deleted: string[] }) {
+    if (changed.length > 0 || deleted.length > 0) {
+      this.resourceRepository.send({
+        userIds: [ownerId],
+        changed: changed.map((id) => Resource.memory({ id })),
+        deleted: deleted.map((id) => Resource.memory({ id })),
+      });
+    }
   }
 
   private sendMemoryChange(ownerId: string, id: string) {

@@ -1,21 +1,21 @@
-import { partition, range, sortBy } from 'lodash-es';
+import { countBy, minBy, partition, pickBy, range, sortBy } from 'lodash-es';
 import { createHash } from 'node:crypto';
+import { daysOutOfSeason } from 'src/memories/anniversary.js';
 import { addDays, daysBetween } from 'src/memories/days.js';
 import { AWAY_KM, distanceKm, type Point } from 'src/memories/familiar-places.js';
+import { withoutCompany } from 'src/memories/hidden-people.js';
+import { isAlreadyAbout, isSameDays, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
 import {
-  historyEntry,
-  isAlreadyAbout,
-  isSameDays,
-  type MemoryHistory,
-  type MemoryHistoryEntry,
-} from 'src/memories/history.js';
-import {
+  KINDS_ABOUT_DAYS,
   MIN_PHOTOS,
   MemoryLane,
   RANDOM_PICK_REPEAT_DAYS,
+  RANDOM_PICK_REST_DAYS,
+  YEARLY_REPEAT_DAYS,
   type MemoryCandidate,
   type MemoryContext,
   type MemoryKind,
+  type MemoryKindName,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
 import { countShowable, type PickedPhotos } from 'src/memories/photo-picker.js';
@@ -24,10 +24,12 @@ import { countShowable, type PickedPhotos } from 'src/memories/photo-picker.js';
 const OVERLAP = 0.5;
 /** how long after a card appears its covered days stay spoken for */
 const COVER_DAYS = 31;
-/** random picks on show on any one day */
-const MAX_RANDOM_PICKS = 2;
-/** the longest wait between two draws, so that the pace soon follows cards that come and go */
-const MAX_DAYS_BETWEEN_DRAWS = 7;
+/** cards on show every day, if the library has them; random picks make up for the dated cards that are missing */
+export const LANE_SIZE = 5;
+/** the shortest a random pick is on show, when several start together and must not end together */
+const MIN_RANDOM_PICK_DAYS = 3;
+/** how far a random pick keeps from the anniversary of its days, and from any other card about them */
+export const APART_DAYS = 60;
 
 /** A card made earlier that is on show now or later. */
 export type ActiveMemory = {
@@ -36,6 +38,11 @@ export type ActiveMemory = {
   isSaved: boolean;
   /** undefined for a memory that isn't a ranked card, such as a birthday */
   rank?: number;
+  kind?: string;
+  title?: string;
+  personId?: string;
+  /** the year it is about */
+  year?: number;
   /** first and last day on show */
   from: string;
   to: string;
@@ -52,6 +59,8 @@ type PreparedMemory = {
 export type SelectedMemory = PreparedMemory & {
   /** ids of the cards made earlier that this one takes the place of */
   replaces: string[];
+  /** ids of the random picks already on show that must end the day before this one starts */
+  cutsShort: string[];
 };
 
 type SelectOptions = {
@@ -59,15 +68,13 @@ type SelectOptions = {
   kinds: MemoryKind[];
   history: MemoryHistory;
   active: ActiveMemory[];
-  /** what the last call returned */
-  nextDrawOn?: string;
   onError: (kind: MemoryKind, error: unknown) => void;
 };
 
 /** Whether a card whose own key is no longer offered lives on in this one, as when two people are merged. */
-const isSuccessor = (candidate: MemoryCandidate, { randomPhotos = [] }: MemoryHistoryEntry) =>
+const isSuccessor = (candidate: MemoryCandidate, { photos = [] }: MemoryHistoryEntry) =>
   isMostlyIn(
-    randomPhotos,
+    photos,
     candidate.photos.map(({ id }) => id),
   );
 
@@ -75,23 +82,61 @@ const isRepeat = (
   candidate: MemoryCandidate,
   kind: MemoryKind,
   offered: Set<string>,
-  history: MemoryHistory,
+  recent: MemoryHistory,
   day: string,
 ) => {
-  const isRecent = ({ shownOn }: MemoryHistoryEntry) => daysBetween(shownOn, day) < kind.repeatAfterDays;
-  const last = history[candidate.key];
   return (
-    (!!last && isRecent(last)) ||
-    Object.entries(history).some(
+    candidate.key in recent ||
+    Object.entries(recent).some(
       ([key, entry]) =>
         isAlreadyAbout(entry, candidate, kind, day) ||
         (entry.kind === kind.name &&
           (isSameDays(entry.covers, candidate.covers) ||
             isSamePlace(entry.place, candidate.place) ||
-            (!offered.has(key) && isSuccessor(candidate, entry))) &&
-          isRecent(entry)),
+            (kind.lane === MemoryLane.RandomPick && !offered.has(key) && isSuccessor(candidate, entry)))),
     )
   );
+};
+
+/** Whether a random pick would come too close to a dated card about the same days, or to another random pick. */
+const isTooSoon = ({ covers }: MemoryCandidate, { target }: MemoryContext, recent: MemoryHistoryEntry[]) =>
+  !!covers &&
+  (daysOutOfSeason(covers, target) < APART_DAYS || recent.some((entry) => isSameDays(entry.covers, covers)));
+
+/** How welcome a random pick is, the lowest first; undefined while it has to rest. */
+enum Turn {
+  Rested,
+  /** back early, with other photos */
+  Early,
+  /** with mostly the photos it had last time, or that other cards had lately */
+  Worn,
+}
+
+const turnOf = (last: MemoryHistoryEntry | undefined, day: string, hasOthers: (shown: Set<string>) => boolean) => {
+  const age = last ? daysBetween(last.shownOn, day) : Infinity;
+  if (age >= YEARLY_REPEAT_DAYS) {
+    return Turn.Rested;
+  }
+  const isFresh = hasOthers(new Set(last!.photos));
+  if (age >= RANDOM_PICK_REST_DAYS) {
+    return isFresh ? Turn.Rested : Turn.Worn;
+  }
+  return isFresh ? Turn.Early : undefined;
+};
+
+/** The turn a card may have, going by all it could show. */
+const likelyTurn = ({ key, photos }: MemoryCandidate, history: MemoryHistory, day: string) =>
+  turnOf(history[key], day, (shown) => countShowable(photos.filter(({ id }) => !shown.has(id))) * 2 >= shown.size);
+
+/** The turn it does have: its other photos may have been too poor or too alike to be picked, or lately on other cards. */
+const turnOfPicked = ({ key }: MemoryCandidate, { assetIds }: PickedPhotos, history: MemoryHistory, day: string) => {
+  const hasOthers = (shown: Set<string>) => assetIds.filter((id) => !shown.has(id)).length * 2 >= assetIds.length;
+  const turn = turnOf(history[key], day, hasOthers);
+  const lately = Object.values(history).filter(
+    ({ shownOn }) => Math.abs(daysBetween(shownOn, day)) < RANDOM_PICK_REPEAT_DAYS,
+  );
+  const isWorn = !hasOthers(new Set(lately.flatMap(({ photos = [] }) => photos)));
+  return turn !== undefined && isWorn ? Turn.Worn : turn;
 };
 
 const isSamePlace = (a?: Point, b?: Point) => !!a && !!b && distanceKm(a, b) <= AWAY_KM;
@@ -124,6 +169,8 @@ const isReplacedBy = (other: ActiveMemory, { kind, candidate, rank }: PreparedMe
     candidate.photos.map(({ id }) => id),
   );
 
+const isRandomPick = ({ rank }: ActiveMemory) => rank !== undefined && Math.floor(rank) === MemoryLane.RandomPick;
+
 const beauty = (photos: MemoryPhoto[]) =>
   photos.filter(({ isFavorite, rating }) => isFavorite || (rating ?? 0) >= 4).length / photos.length;
 
@@ -132,23 +179,34 @@ const rankOf = ({ lane }: MemoryKind, { rank }: MemoryCandidate, photos: MemoryP
   return Number((lane + 0.99 * (1 - Math.min(1, Math.max(0, score)))).toFixed(3));
 };
 
-/** Counted from the history, so a card the user deleted still holds its place. */
-const randomPicksOf = (history: MemoryHistory) => Object.values(history).filter(({ randomUntil }) => randomUntil);
+type CardOnShow = Pick<ActiveMemory, 'kind' | 'title' | 'personId' | 'year' | 'to'>;
 
-const hasRoom = (day: string, showDays: number, randomPicks: MemoryHistoryEntry[]) =>
-  range(showDays)
-    .map((offset) => addDays(day, offset))
-    .every(
-      (day) =>
-        randomPicks.filter(({ shownOn, randomUntil }) => shownOn <= day && day <= randomUntil!).length <
-        MAX_RANDOM_PICKS,
-    );
-
-/** Spreads the cards over the time each has to rest; rounding up keeps one always ready. */
-const isPaced = (day: string, cardCount: number, randomPicks: MemoryHistoryEntry[]) => {
-  const interval = Math.ceil(RANDOM_PICK_REPEAT_DAYS / cardCount);
-  return randomPicks.every(({ shownOn }) => Math.abs(daysBetween(shownOn, day)) >= interval);
+/** The last day for a random pick: as late as it may be, but on a day when no other card ends if there is one. */
+const lastDayOf = (day: string, showDays: number, onShow: CardOnShow[]) => {
+  const ending = countBy(onShow, ({ to }) => to);
+  const days = range(showDays, Math.min(showDays, MIN_RANDOM_PICK_DAYS) - 1, -1).map((count) =>
+    addDays(day, count - 1),
+  );
+  return minBy(days, (day) => ending[day] ?? 0)!;
 };
+
+const yearIn = ({ memoryAt }: MemoryCandidate) => memoryAt.getUTCFullYear();
+
+const asOnShow = ({ name }: MemoryKind, candidate: MemoryCandidate, day: string): CardOnShow => ({
+  kind: name,
+  title: candidate.title,
+  personId: candidate.personId,
+  year: yearIn(candidate),
+  to: addDays(candidate.showFrom?.toISODate() ?? day, candidate.showDays - 1),
+});
+
+/** Kinds that look much the same in the lane. One in neither list is a family of its own. */
+const FAMILIES: MemoryKindName[][] = [
+  ['trip', 'event', 'day_in', 'back_here', 'looking_back'],
+  ['spotlight', 'person_year', 'through_the_years', 'you_two'],
+];
+
+export const familyOf = (kind?: string) => FAMILIES.find((names) => names.some((name) => name === kind))?.[0] ?? kind;
 
 /** A shuffle that differs by user and day but not between runs. */
 const drawOrder = ({ ownerId }: MemoryContext, day: string, key: string) =>
@@ -162,25 +220,39 @@ export const meetsBar = async (kind: MemoryKind, candidate: MemoryCandidate, con
   countShowable(candidate.photos) >= minPhotosOf(kind, candidate) &&
   (!kind.passes || (await kind.passes(candidate, context)));
 
-/** The cards to start showing on `context.target`, in lane order, and the first day to ask the random kinds again. */
-export const selectMemories = async ({ context, kinds, history, active, nextDrawOn, onError }: SelectOptions) => {
+/** Drops cards about an outing with a hidden person. */
+const withoutOutings = ({ name }: MemoryKind, candidates: MemoryCandidate[]) =>
+  KINDS_ABOUT_DAYS.has(name)
+    ? candidates.flatMap((candidate) => {
+        const photos = withoutCompany(candidate.photos);
+        return photos ? { ...candidate, photos } : [];
+      })
+    : candidates;
+
+/** The cards to start showing on `context.target`, in lane order. */
+export const selectMemories = async ({ context, kinds, history, active, onError }: SelectOptions) => {
   const day = context.target.toISODate();
 
   const [randomKinds, datedKinds] = partition(kinds, ({ lane }) => lane === MemoryLane.RandomPick);
 
   const candidatesOf = async (kind: MemoryKind) => {
     try {
-      const candidates = await kind.generate(context);
+      const candidates = withoutOutings(kind, await kind.generate(context));
       const offered = new Set(candidates.map(({ key }) => key));
-      return candidates.filter((candidate) => !isRepeat(candidate, kind, offered, history, day));
+      const recent = pickBy(history, ({ shownOn }) => daysBetween(shownOn, day) < kind.repeatAfterDays);
+      return candidates.filter((candidate) => !isRepeat(candidate, kind, offered, recent, day));
     } catch (error) {
       onError(kind, error);
       return [];
     }
   };
 
-  const pickPhotos = async (kind: MemoryKind, candidate: MemoryCandidate): Promise<PreparedMemory | undefined> => {
-    const picked = await context.picker.pick(candidate.photos, candidate.pick);
+  const pickPhotos = async (
+    kind: MemoryKind,
+    candidate: MemoryCandidate,
+    seen?: ReadonlySet<string>[],
+  ): Promise<PreparedMemory | undefined> => {
+    const picked = await context.picker.pick(candidate.photos, { ...candidate.pick, seen });
     if (!picked || picked.photos.length < minPhotosOf(kind, candidate)) {
       return;
     }
@@ -204,14 +276,24 @@ export const selectMemories = async ({ context, kinds, history, active, nextDraw
     const to = addDays(from, candidate.showDays - 1);
     // a recap is about a time and not its photos, so it neither yields to the cards on show nor replaces them
     const onShow = kind.lane === MemoryLane.Recap ? [] : active.filter((other) => other.from <= to && other.to >= from);
-    const [replaced, others] = partition(onShow, (other) => isReplacedBy(other, card));
+    const [replaced, kept] = partition(onShow, (other) => isReplacedBy(other, card));
+    const isFiller = kind.lane === MemoryLane.RandomPick;
+    // a random pick only fills a gap, so it never keeps a dated card away
+    const others = [
+      ...kept.filter((other) => isFiller || !isRandomPick(other)),
+      ...selected.map(({ picked }) => picked),
+    ];
     if (
-      [...others, ...selected.map(({ picked }) => picked)].some((other) => isMostlyIn(picked.assetIds, other.assetIds))
+      others.some(
+        ({ assetIds }) => isMostlyIn(picked.assetIds, assetIds) || (isFiller && isMostlyIn(assetIds, picked.assetIds)),
+      )
     ) {
       return false;
     }
 
-    selected.push({ ...card, replaces: replaced.map(({ id }) => id) });
+    // deleting a random pick would also empty its place on the days before
+    const [cutShort, removed] = partition(replaced, (other) => isRandomPick(other) && other.from < from);
+    selected.push({ ...card, replaces: removed.map(({ id }) => id), cutsShort: cutShort.map(({ id }) => id) });
     return true;
   };
 
@@ -232,59 +314,76 @@ export const selectMemories = async ({ context, kinds, history, active, nextDraw
     trySelect(card);
   }
 
-  /** Starts one random pick at most, and returns the next day worth asking on; undefined if a kind failed. */
-  const drawRandomPick = async () => {
-    const cards: { kind: MemoryKind; candidate: MemoryCandidate; offered: Set<string> }[] = [];
-    let hasFailed = false;
+  /** Starts random picks until enough cards are on show, varying kinds, people and years. */
+  const fillLane = async () => {
+    const gone = new Set(selected.flatMap(({ replaces, cutsShort }) => [...replaces, ...cutsShort]));
+    const onShow: CardOnShow[] = [
+      ...active.filter(({ id, from, to }) => from <= day && day <= to && !gone.has(id)),
+      ...selected.map(({ kind, candidate }) => asOnShow(kind, candidate, day)),
+    ];
+    if (randomKinds.length === 0 || onShow.length >= LANE_SIZE) {
+      return;
+    }
+
+    const recent = Object.values(history).filter(
+      ({ shownOn, covers }) => covers && Math.abs(daysBetween(shownOn, day)) < APART_DAYS,
+    );
+    let cards: { kind: MemoryKind; candidate: MemoryCandidate; turn: Turn; draw: string }[] = [];
     for (const kind of randomKinds) {
+      for (const candidate of await candidatesOf(kind)) {
+        const turn = likelyTurn(candidate, history, day);
+        if (turn !== undefined && !isTooSoon(candidate, context, recent)) {
+          cards.push({ kind, candidate, turn, draw: drawOrder(context, day, candidate.key) });
+        }
+      }
+    }
+    const seen = new Set(Object.values(history).flatMap(({ photos = [] }) => photos));
+
+    while (cards.length > 0 && onShow.length < LANE_SIZE) {
+      const next = sortBy(
+        cards,
+        ({ candidate }) => onShow.some(({ title }) => title === candidate.title),
+        ({ turn }) => turn === Turn.Worn,
+        ({ kind }) => onShow.filter((other) => familyOf(other.kind) === familyOf(kind.name)).length,
+        ({ turn }) => turn,
+        ({ candidate }) => onShow.filter(({ year }) => year === yearIn(candidate)).length,
+        ({ candidate }) => history[candidate.key]?.shownOn ?? '',
+        ({ draw }) => draw,
+      )[0];
+      const { kind, candidate } = next;
+      cards = cards.filter((card) => card !== next);
+      if (candidate.personId && onShow.some(({ personId }) => personId === candidate.personId)) {
+        continue;
+      }
       try {
-        const candidates = await kind.generate(context);
-        const offered = new Set(candidates.map(({ key }) => key));
-        for (const candidate of candidates) {
-          if (await meetsBar(kind, candidate, context)) {
-            cards.push({ kind, candidate, offered });
+        const card =
+          (await meetsBar(kind, candidate, context)) &&
+          (await pickPhotos(kind, candidate, [seen, new Set(history[candidate.key]?.photos)]));
+        if (!card) {
+          continue;
+        }
+        const turn = turnOfPicked(candidate, card.picked, history, day);
+        if (turn === undefined) {
+          continue;
+        }
+        if (turn > next.turn) {
+          cards.push({ ...next, turn });
+          continue;
+        }
+        const showDays = daysBetween(day, lastDayOf(day, candidate.showDays, onShow)) + 1;
+        const shortened = { ...candidate, showDays };
+        if (trySelect({ ...card, candidate: shortened })) {
+          onShow.push(asOnShow(kind, shortened, day));
+          for (const id of card.picked.assetIds) {
+            seen.add(id);
           }
         }
       } catch (error) {
-        hasFailed = true;
         onError(kind, error);
       }
     }
-
-    const remembered = { ...history };
-    const cardsDue = (on: string) => {
-      const randomPicks = randomPicksOf(remembered);
-      return isPaced(on, cards.length, randomPicks)
-        ? cards.filter(
-            ({ kind, candidate, offered }) =>
-              hasRoom(on, candidate.showDays, randomPicks) && !isRepeat(candidate, kind, offered, remembered, on),
-          )
-        : [];
-    };
-
-    for (const { kind, candidate } of sortBy(cardsDue(day), ({ candidate }) =>
-      drawOrder(context, day, candidate.key),
-    )) {
-      try {
-        const card = await pickPhotos(kind, candidate);
-        if (card && trySelect(card)) {
-          remembered[candidate.key] = historyEntry(kind, candidate, day, card.picked.assetIds);
-          break;
-        }
-      } catch (error) {
-        onError(kind, error);
-      }
-    }
-
-    if (hasFailed) {
-      return;
-    }
-    const waits = range(1, MAX_DAYS_BETWEEN_DRAWS).map((days) => addDays(day, days));
-    return waits.find((on) => cardsDue(on).length > 0) ?? addDays(day, MAX_DAYS_BETWEEN_DRAWS);
   };
+  await fillLane();
 
-  const isDrawDue = randomKinds.length > 0 && (!nextDrawOn || nextDrawOn <= day);
-  const next = isDrawDue ? await drawRandomPick() : nextDrawOn;
-
-  return { selected: sortBy(selected, ({ rank }) => rank), nextDrawOn: next };
+  return sortBy(selected, ({ rank }) => rank);
 };

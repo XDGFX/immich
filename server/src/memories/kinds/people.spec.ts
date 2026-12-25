@@ -1,9 +1,10 @@
 import { AssetType } from 'src/enum.js';
 import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
-import { throughTheYears, youTwo } from 'src/memories/kinds/people.js';
+import { personYear, spotlight, throughTheYears, youTwo } from 'src/memories/kinds/people.js';
 import { buildPhotos } from 'src/memories/library.js';
-import type { MemoryKind, MemoryPerson, MemoryPhoto } from 'src/memories/memory-kind.js';
-import { memoryContext, memoryDay, selectedMemories } from 'test/factories/memory-context.factory.js';
+import { RANDOM_PICK_DAYS, type MemoryKind, type MemoryPerson, type MemoryPhoto } from 'src/memories/memory-kind.js';
+import { newPhotoPicker } from 'src/memories/photo-picker.js';
+import { memoryCards, memoryContext, memoryDay, selectedMemories } from 'test/factories/memory-context.factory.js';
 import { memoryPhoto, memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
 const person = (name: string, faceArea = 0.02): MemoryPerson => ({ id: name.toLowerCase(), name, faceArea });
@@ -29,13 +30,9 @@ const keys = async (...args: Parameters<typeof select>) => {
   return cards.map(({ candidate }) => candidate.key);
 };
 
-/** without `randomUntil`, so that only the repeat rule can hold a card back, and not the pace of random picks */
 const remember = (cards: Awaited<ReturnType<typeof select>>): MemoryHistory =>
   Object.fromEntries(
-    cards.map(({ kind, candidate, picked }) => [
-      candidate.key,
-      { ...historyEntry(kind, candidate, TODAY, picked.assetIds), randomUntil: undefined },
-    ]),
+    cards.map(({ kind, candidate, picked }) => [candidate.key, historyEntry(kind, candidate, TODAY, picked.assetIds)]),
   );
 
 const renamed = (photos: MemoryPhoto[], from: MemoryPerson, to: Partial<MemoryPerson>) =>
@@ -55,6 +52,7 @@ const rawAndJpeg = (count: number) => {
       localDateTime: takenAt,
       createdAt: takenAt,
       isFavorite: false,
+      software: null,
       originalFileName: `${id}.${extension}`,
       duplicateId: null,
       stackId: null,
@@ -90,7 +88,7 @@ describe('through the years', () => {
         key: 'through_the_years:alice',
         personId: 'alice',
         title: 'Alice through the years',
-        showDays: 3,
+        showDays: RANDOM_PICK_DAYS,
       }),
     );
     expect(candidate.subtitle).toBe('2019 to 2024');
@@ -174,7 +172,7 @@ describe('you two', () => {
         personId: 'alice',
         title: 'You and Alice',
         subtitle: '2019 to 2024',
-        showDays: 3,
+        showDays: RANDOM_PICK_DAYS,
       }),
     );
     expect(picked.photos).toHaveLength(20);
@@ -258,4 +256,62 @@ describe('a card already shown', () => {
     expect(await keys(youTwo, photos)).toEqual([]);
     expect(await keys(youTwo, renamed(photos, twin, { id: me.id }), known)).toEqual(['you_two:alice']);
   });
+});
+
+describe('spotlight', () => {
+  it('should be for anyone with a name, but not for the user', async () => {
+    const photos = [...over(FOUR_YEARS, 8, [alice, me]), ...over([2024], 7, [bob])];
+
+    const cards = await select(spotlight, photos, known);
+
+    expect(cards.map(({ candidate }) => candidate.title)).toEqual(['Spotlight on Alice']);
+    expect(cards[0].picked.photos).toHaveLength(8);
+  });
+
+  it('should count days and not photos', async () => {
+    const party = memoryPhotos('2022-08-08', 30, { people: [alice] });
+
+    expect(await keys(spotlight, [...over(FOUR_YEARS, 6, [alice]), ...party])).toEqual([]);
+    expect(await keys(spotlight, [...over(FOUR_YEARS, 7, [alice]), ...party])).toHaveLength(1);
+  });
+});
+
+it('should show the person large rather than small in a finer picture', async () => {
+  const portraits = over([2020], 10, [person('Alice', 0.2)]);
+  const views = portraits.map((photo) =>
+    memoryPhoto(new Date(photo.takenAt.getTime() + 60 * 60 * 1000).toISOString().slice(0, 16), {
+      people: [person('Alice', 0.002)],
+    }),
+  );
+  const isView = new Set(views.map(({ id }) => id));
+  const picker = newPhotoPicker(
+    (ids) =>
+      Promise.resolve(
+        new Map(ids.map((id, index) => [id, [isView.has(id) ? 2 : 1, ...ids.map((_, at) => (at === index ? 9 : 0))]])),
+      ),
+    undefined,
+    () => Promise.resolve({ scorerFor: () => Promise.resolve(([appeal]) => appeal) }),
+  );
+
+  const [{ picked }] = await selectedMemories(spotlight, memoryContext(TODAY, [...portraits, ...views], { picker }));
+
+  expect(picked.assetIds).toEqual(portraits.map(({ id }) => id));
+});
+
+describe('person year', () => {
+  it('should be about one earlier year with ten days or more', async () => {
+    const photos = [...over([2021], 9, [alice]), ...over([2022], 10, [alice, me]), ...over([2025], 15, [alice])];
+
+    const cards = await memoryCards(personYear, memoryContext(TODAY, photos, known));
+
+    expect(cards.map(({ title }) => title).toSorted()).toEqual(['Alice in 2022', 'You in 2022']);
+  });
+});
+
+it('should leave photos that may show a hidden person out of every card about people', async () => {
+  const doubtful = over(FOUR_YEARS, 160, [me, alice]).map((photo) => ({ ...photo, mayShowHidden: true }));
+
+  for (const kind of [throughTheYears, youTwo, spotlight, personYear]) {
+    await expect(select(kind, doubtful, known)).resolves.toEqual([]);
+  }
 });

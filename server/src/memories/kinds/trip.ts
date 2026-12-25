@@ -6,6 +6,8 @@ import { locationOf } from 'src/memories/familiar-places.js';
 import {
   MemoryLane,
   YEARLY_REPEAT_DAYS,
+  type MemoryCandidate,
+  type MemoryContext,
   type MemoryKind,
   type MemoryLibrary,
   type MemoryPhoto,
@@ -107,30 +109,32 @@ const isNamedEvent = (library: MemoryLibrary, photos: MemoryPhoto[]) => {
   );
 };
 
+/** A card for each trip that `isDue`, going by its first day. */
+export const tripCards = ({ library, target }: MemoryContext, isDue: (day: string) => boolean): MemoryCandidate[] =>
+  findTrips(library)
+    .filter((photos) => isDue(photos[0].day) && !isNamedEvent(library, photos))
+    .map((photos) => {
+      const [from, to] = [photos[0].day, photos.at(-1)!.day];
+      const place = mainPlace(photos);
+      const duration = formatDuration(from, to);
+      return {
+        key: `trip:${from}`,
+        title: place ? `${duration} in ${place}` : `${duration} away`,
+        subtitle: formatMonths(from, to),
+        photos,
+        pick: { groupBy: ({ day }) => day },
+        showDays: SHOW_DAYS,
+        memoryAt: dateOf(from),
+        covers: [{ from, to }],
+        rank: anniversaryRank(from, target, Math.min(1, 0.5 + lengthOf(photos) / (2 * MAX_DAYS))),
+      };
+    });
+
 export const trip: MemoryKind = {
   name: 'trip',
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: YEARLY_REPEAT_DAYS,
   minPhotos: MIN_PHOTOS,
 
-  generate({ library, target }) {
-    return findTrips(library)
-      .filter((photos) => isAnniversary(photos[0].day, target) && !isNamedEvent(library, photos))
-      .map((photos) => {
-        const [from, to] = [photos[0].day, photos.at(-1)!.day];
-        const place = mainPlace(photos);
-        const duration = formatDuration(from, to);
-        return {
-          key: `trip:${from}`,
-          title: place ? `${duration} in ${place}` : `${duration} away`,
-          subtitle: formatMonths(from, to),
-          photos,
-          pick: { groupBy: ({ day }) => day },
-          showDays: SHOW_DAYS,
-          memoryAt: dateOf(from),
-          covers: [{ from, to }],
-          rank: anniversaryRank(from, target, Math.min(1, 0.5 + lengthOf(photos) / (2 * MAX_DAYS))),
-        };
-      });
-  },
+  generate: (context) => tripCards(context, (day) => isAnniversary(day, context.target)),
 };

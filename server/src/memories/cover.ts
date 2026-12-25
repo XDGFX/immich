@@ -35,10 +35,15 @@ export const readLook = (thumbhash: Uint8Array | null): PhotoLook | null => {
   };
 };
 
-const lookScore = ({ brightness, contrast, colour }: PhotoLook) =>
-  INTEREST_WEIGHT * (Math.min(1, contrast / FULL_INTEREST) + Math.min(1, colour / FULL_INTEREST)) -
-  DARK_PENALTY * clamp((DIM - brightness) / (DIM - BLACK), 0, 1) -
-  BRIGHT_PENALTY * clamp((brightness - BRIGHT) / (WHITE - BRIGHT), 0, 1);
+/** From 0 for a picture that is easy to see to 1 for a black one. */
+export const darknessOf = ({ brightness }: PhotoLook) => clamp((DIM - brightness) / (DIM - BLACK), 0, 1);
+/** From 0 for a picture that is easy to see to 1 for a blown-out one. */
+export const glareOf = ({ brightness }: PhotoLook) => clamp((brightness - BRIGHT) / (WHITE - BRIGHT), 0, 1);
+
+const lookScore = (look: PhotoLook) =>
+  INTEREST_WEIGHT * (Math.min(1, look.contrast / FULL_INTEREST) + Math.min(1, look.colour / FULL_INTEREST)) -
+  DARK_PENALTY * darknessOf(look) -
+  BRIGHT_PENALTY * glareOf(look);
 
 const coverScore = (photo: MemoryPhoto, prefer?: (photo: MemoryPhoto) => number) => {
   const largestFace = Math.max(0, ...photo.people.map(({ faceArea }) => faceArea));
@@ -53,9 +58,9 @@ const coverScore = (photo: MemoryPhoto, prefer?: (photo: MemoryPhoto) => number)
 /** False for a black or blown-out frame, which is no use as a cover however much it is liked. */
 const isReadable = ({ look }: MemoryPhoto) => !look || (look.brightness > BLACK && look.brightness < WHITE);
 
-/** The photo that best stands for a card; undefined when there are only videos. */
+/** The photo that best stands for a card; undefined when there are only videos, or photos that may show someone hidden. */
 export const chooseCover = (photos: MemoryPhoto[], prefer?: (photo: MemoryPhoto) => number) => {
-  const stills = stillsOf(photos);
+  const stills = stillsOf(photos).filter(({ mayShowHidden }) => !mayShowHidden);
   const readable = stills.filter((photo) => isReadable(photo));
   return bestOf(readable.length > 0 ? readable : stills, (photo) => coverScore(photo, prefer));
 };

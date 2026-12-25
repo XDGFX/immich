@@ -1,15 +1,7 @@
 import { Kysely } from 'kysely';
-import { sortBy } from 'lodash-es';
 import { DateTime, Settings } from 'luxon';
 import { BulkIdErrorReason } from 'src/dtos/asset-ids.response.dto.js';
-import {
-  AssetFileType,
-  AssetOrderWithRandom,
-  AssetType,
-  AssetVisibility,
-  MemoryType,
-  SystemMetadataKey,
-} from 'src/enum.js';
+import { AssetFileType, AssetOrderWithRandom, AssetType, AssetVisibility, MemoryType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
 import { AlbumUserRepository } from 'src/repositories/album-user.repository.js';
 import { AlbumRepository } from 'src/repositories/album.repository.js';
@@ -214,7 +206,8 @@ const newPeople = async (ctx: ReturnType<typeof setup>['ctx']) => {
   for (const [index, people] of [[robin, alice], [alice], [hidden], [unnamed]].entries()) {
     for (let photo = 0; photo < 100; photo++) {
       const localDateTime = memoryDay(`${2019 + (photo % 4)}-01-01`)
-        .plus({ days: Math.floor(photo / 4) * 4 + index, hours: 12 })
+        // no photo of anyone else is from around one of the hidden person
+        .plus({ days: Math.floor(photo / 4) * 4 + (people.includes(hidden) ? 150 : index), hours: 12 })
         .toISO();
       const { id: assetId } = await newCameraAsset(ctx, { ownerId: user.id, localDateTime });
       await Promise.all(people.map((personGroupId) => ctx.newAssetFace({ assetId, personGroupId })));
@@ -645,6 +638,28 @@ describe(MemoryService.name, () => {
       });
     });
 
+    it('should end a random pick early when the dated card about its photos is due', async () => {
+      const { sut, ctx } = setup();
+      const { user, upload } = await newTraveller(ctx);
+      const assets = await upload('2019-06-14', 2);
+      const { memory } = await ctx.newMemory({
+        ownerId: user.id,
+        type: MemoryType.Collection,
+        data: { kind: 'looking_back', rank: 5.5, year: 2019 } as never,
+        showAt: memoryDay('2025-06-10').toJSDate(),
+        hideAt: memoryDay('2025-06-16').endOf('day').toJSDate(),
+      });
+      await Promise.all(assets.map(({ id }) => ctx.newMemoryAsset({ memoryId: memory.id, assetId: id })));
+
+      await runOn(sut, '2025-06-11');
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.map(({ data, showAt, hideAt }) => [data.kind, showAt, hideAt])).toEqual([
+        ['looking_back', memory.showAt, memoryDay('2025-06-13').endOf('day').toJSDate()],
+        ['trip', memoryDay('2025-06-14').toJSDate(), memoryDay('2025-06-16').endOf('day').toJSDate()],
+      ]);
+    });
+
     it('should not bring back a card that was deleted', async () => {
       const { sut, ctx } = setup();
       const { user } = await ctx.newUser();
@@ -862,34 +877,62 @@ describe(MemoryService.name, () => {
     });
   });
 
+  it('should take a card off show when a face on it is found to be of someone hidden', async () => {
+    const { sut, ctx } = setup();
+    const { user } = await ctx.newUser();
+    const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Carol', isHidden: true });
+    const asset = await newCameraAsset(ctx, { ownerId: user.id, localDateTime: '2019-06-10T12:00:00.000Z' });
+    const data = { kind: 'theme', title: 'Snow days', coverAssetId: asset.id };
+    const { memory } = await ctx.newMemory({ ownerId: user.id, type: MemoryType.Collection, data });
+    await ctx.newMemoryAsset({ memoryId: memory.id, assetId: asset.id });
+    await ctx.newAssetFace({ assetId: asset.id, personGroupId: person.personGroupId });
+
+    await runOn(sut, '2025-01-10');
+
+    await expect(collections(ctx, user.id)).resolves.toEqual([]);
+    expect(ctx.getMock(ResourceRepository).send).toHaveBeenCalledWith({
+      userIds: [user.id],
+      changed: [],
+      deleted: [Resource.memory({ id: memory.id })],
+    });
+  });
+
   describe('people cards', () => {
     it('should be made from the account name, and never for hidden or unnamed people', async () => {
       const { sut, ctx } = setup();
       const user = await newPeople(ctx);
 
-      // three cards, so two months apart
-      for (const day of ['2025-06-10', '2025-08-11', '2025-10-12']) {
-        await runOn(sut, day);
-      }
+      await runOn(sut, '2025-06-10');
+      await runOn(sut, '2025-06-20');
 
-      const made = await kinds(ctx, user.id);
-      expect(sortBy(made)).toEqual(['through_the_years', 'through_the_years', 'you_two']);
+      // which of their cards come first depends on the user's id
+      const made = await titles(ctx, user.id);
+      expect(made).toContainEqual(expect.stringMatching(/^You /));
+      expect(made).toContainEqual(expect.stringContaining('Alice'));
+      expect(made.filter((title) => title.includes('Carol'))).toEqual([]);
     });
 
-    it('should remember between runs when to look at them again', async () => {
+    it('should add nothing when the job runs again', async () => {
       const { sut, ctx } = setup();
       const user = await newPeople(ctx);
-      const nextDraws = () => ctx.get(SystemMetadataRepository).get(SystemMetadataKey.MemoriesNextDraw);
+      await runOn(sut, '2025-06-10');
+      const once = await collections(ctx, user.id);
+      expect(once.length).toBeGreaterThan(0);
 
       await runOn(sut, '2025-06-10');
-      await expect(nextDraws()).resolves.toMatchObject({ [user.id]: '2025-06-17' });
 
-      await runOn(sut, '2025-06-13');
-      await expect(nextDraws()).resolves.toMatchObject({ [user.id]: '2025-06-17' });
+      expect(await collections(ctx, user.id)).toEqual(once);
+    });
 
-      await runOn(sut, '2025-06-14');
-      await expect(nextDraws()).resolves.toMatchObject({ [user.id]: '2025-06-24' });
-      await expect(kinds(ctx, user.id)).resolves.toHaveLength(1);
+    it('should count as seen, so that the app does not announce them', async () => {
+      const { sut, ctx } = setup();
+      const user = await newPeople(ctx);
+
+      await runOn(sut, '2025-06-10');
+
+      const cards = await collections(ctx, user.id);
+      expect(cards.length).toBeGreaterThan(0);
+      expect(cards.map(({ seenAt }) => seenAt)).not.toContain(null);
     });
 
     it('should not be used up on days that have gone, while dated cards catch up', async () => {

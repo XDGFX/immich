@@ -47,6 +47,19 @@ const newPersonShare = (dto: { personId: string; sharedById: string; sharedWithI
   sharedWith: getDehydrated(UserFactory.create({ id: dto.sharedWithId })),
 });
 
+/** hiding someone looks for them on the user's memory cards */
+const mockNoCards = ({ memory }: ServiceMocks) => {
+  memory.getLibraryAssets.mockResolvedValue([]);
+  memory.getLibraryPeople.mockResolvedValue([]);
+  memory.getLibraryAlbums.mockResolvedValue([]);
+  memory.getHiddenSightings.mockResolvedValue([]);
+  memory.getWithFaces.mockResolvedValue([]);
+  memory.getUnsaved.mockResolvedValue([]);
+  memory.getNaming.mockResolvedValue([]);
+  memory.deleteUnsaved.mockResolvedValue([]);
+  memory.deleteEmpty.mockResolvedValue([]);
+};
+
 describe(PersonService.name, () => {
   let sut: PersonService;
   let mocks: ServiceMocks;
@@ -413,10 +426,7 @@ describe(PersonService.name, () => {
       const person = PersonFactory.create({ ownerId: auth.user.id, isHidden: true });
       const ids = [{ personGroupId: person.personGroupId, ownerId: auth.user.id }];
 
-      mocks.memory.removeHiddenAssets.mockResolvedValue([]);
-      mocks.memory.getNaming.mockResolvedValue([]);
-      mocks.memory.deleteUnsaved.mockResolvedValue([]);
-      mocks.memory.deleteEmpty.mockResolvedValue([]);
+      mockNoCards(mocks);
       mocks.person.update.mockResolvedValue(person);
       mocks.access.person.checkAccess.mockResolvedValue(new Set(ids));
 
@@ -538,10 +548,7 @@ describe(PersonService.name, () => {
       mocks.access.person.checkAccess.mockResolvedValue(
         new Set([{ personGroupId: person.personGroupId, ownerId: auth.user.id }]),
       );
-      mocks.memory.removeHiddenAssets.mockResolvedValue([]);
-      mocks.memory.getNaming.mockResolvedValue([]);
-      mocks.memory.deleteUnsaved.mockResolvedValue([]);
-      mocks.memory.deleteEmpty.mockResolvedValue([]);
+      mockNoCards(mocks);
       mocks.person.update.mockResolvedValue(person);
 
       await sut.update(auth, person.personGroupId, { isHidden: true });
@@ -629,6 +636,7 @@ describe(PersonService.name, () => {
         mocks.access.person.checkAccess.mockResolvedValueOnce(new Set([{ personGroupId, ownerId: auth.user.id }]));
       }
       mocks.person.updateForWritableOwners.mockResolvedValue();
+      mockNoCards(mocks);
       mocks.person.update.mockResolvedValueOnce(person1).mockResolvedValueOnce(person2);
 
       await sut.updateAll(auth, {

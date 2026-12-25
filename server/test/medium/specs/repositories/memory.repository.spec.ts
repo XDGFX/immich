@@ -1,5 +1,6 @@
 import { Kysely } from 'kysely';
-import { AssetFileType, AssetVisibility } from 'src/enum.js';
+import { AssetFileType, AssetMetadataKey, AssetVisibility } from 'src/enum.js';
+import { MAX_HIDDEN_FACE_DISTANCE, MIN_HIDDEN_PHOTOS } from 'src/memories/hidden-people.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { DB } from 'src/schema/index.js';
@@ -41,9 +42,53 @@ const newBirthdayPerson = async (ctx: ReturnType<typeof setup>['ctx']) => {
   return { user, person };
 };
 
+/** a unit vector at a cosine distance from the first axis */
+const awayBy = (distance: number) => {
+  const along = 1 - distance;
+  return JSON.stringify([along, Math.sqrt(1 - along ** 2), ...Array.from({ length: 510 }, () => 0)]);
+};
+
+const newFace = async (
+  ctx: ReturnType<typeof setup>['ctx'],
+  { ownerId, personGroupId, distance }: { ownerId: string; personGroupId?: string; distance: number },
+) => {
+  const { asset } = await ctx.newAsset({ ownerId });
+  const { assetFace } = await ctx.newAssetFace({ assetId: asset.id, personGroupId });
+  await ctx.database
+    .insertInto('face_search')
+    .values({ faceId: assetFace.id, embedding: awayBy(distance) })
+    .execute();
+  return asset.id;
+};
+
 describe(MemoryRepository.name, () => {
   const birthDate = { year: 1990, month: 6, day: 13 };
   const until = { year: 2025, month: 6, day: 13 };
+
+  describe('getLibraryAssets', () => {
+    it('should say what wrote each file, and return it once whatever else is known about it', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const newPhoto = async () => {
+        const { asset } = await ctx.newAsset({ ownerId: user.id });
+        await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: `/preview/${asset.id}.jpg` });
+        return asset;
+      };
+      const [edited, plain] = [await newPhoto(), await newPhoto()];
+      await ctx.newMetadata({ assetId: edited.id, key: AssetMetadataKey.Software, value: { name: 'Snapseed' } });
+      await ctx.newMetadata({ assetId: edited.id, key: AssetMetadataKey.MobileApp, value: {} });
+
+      const rows = await sut.getLibraryAssets(user.id);
+
+      expect(new Map(rows.map(({ id, software }) => [id, software]))).toEqual(
+        new Map([
+          [edited.id, 'Snapseed'],
+          [plain.id, null],
+        ]),
+      );
+      expect(rows).toHaveLength(2);
+    });
+  });
 
   describe('getPersonBirthdayYears', () => {
     it('should return the distinct years with assets on the birthday, newest first', async () => {
@@ -231,6 +276,86 @@ describe(MemoryRepository.name, () => {
       );
 
       expect(assets.map(({ id }) => id)).toEqual([newest2024.id]);
+    });
+  });
+
+  describe('getHiddenSightings', () => {
+    const options = { minPhotos: MIN_HIDDEN_PHOTOS, maxDistance: MAX_HIDDEN_FACE_DISTANCE };
+    const near = MAX_HIDDEN_FACE_DISTANCE - 0.05;
+
+    const newLibrary = async (photos: number) => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const ownerId = user.id;
+      const newPerson = async (name: string, isHidden = false) => {
+        const { person } = await ctx.newPerson({ ownerId, name, isHidden });
+        return person.personGroupId;
+      };
+      const [hidden, named, unnamed] = [await newPerson('Carol', true), await newPerson('Alice'), await newPerson('')];
+      const theirs: string[] = [];
+      for (let index = 0; index < photos; index++) {
+        theirs.push(await newFace(ctx, { ownerId, personGroupId: hidden, distance: 0 }));
+      }
+      const others = {
+        unmatched: await newFace(ctx, { ownerId, distance: near }),
+        unnamed: await newFace(ctx, { ownerId, personGroupId: unnamed, distance: near }),
+        named: await newFace(ctx, { ownerId, personGroupId: named, distance: 0 }),
+        far: await newFace(ctx, { ownerId, distance: MAX_HIDDEN_FACE_DISTANCE + 0.05 }),
+      };
+      const rows = await sut.getHiddenSightings(ownerId, options);
+      return { theirs, others, found: rows.map(({ assetId }) => assetId).sort() };
+    };
+
+    it('should add faces close to theirs, unless they belong to a named person', async () => {
+      const { theirs, others, found } = await newLibrary(MIN_HIDDEN_PHOTOS);
+
+      expect(found).toEqual([...theirs, others.unmatched, others.unnamed].sort());
+    });
+
+    it('should go only by matched faces for someone in few photos', async () => {
+      const { theirs, found } = await newLibrary(MIN_HIDDEN_PHOTOS - 1);
+
+      expect(found).toEqual(theirs.sort());
+    });
+  });
+
+  it('should say which camera dated a sighting, and find it all the same without one', async () => {
+    const { ctx, sut } = setup();
+    const { user } = await ctx.newUser();
+    const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Carol', isHidden: true });
+    const newSighting = () => newFace(ctx, { ownerId: user.id, personGroupId: person.personGroupId, distance: 0 });
+    const [taken, saved] = [await newSighting(), await newSighting()];
+    await ctx.newExif({ assetId: taken, make: 'Google' });
+
+    const rows = await sut.getHiddenSightings(user.id, { minPhotos: 10, maxDistance: MAX_HIDDEN_FACE_DISTANCE });
+
+    expect(new Map(rows.map(({ assetId, make }) => [assetId, make]))).toEqual(
+      new Map([
+        [taken, 'Google'],
+        [saved, null],
+      ]),
+    );
+  });
+
+  describe('getCloserTo', () => {
+    it('should find the pictures closer to some texts than to others, and those without an embedding yet', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const newPicture = async (distance?: number) => {
+        const { asset } = await ctx.newAsset({ ownerId: user.id });
+        if (distance !== undefined) {
+          await ctx.database
+            .insertInto('smart_search')
+            .values({ assetId: asset.id, embedding: awayBy(distance) })
+            .execute();
+        }
+        return asset.id;
+      };
+      const [close, far, unknown] = [await newPicture(0.1), await newPicture(0.9), await newPicture()];
+
+      const rows = await sut.getCloserTo([close, far, unknown], { to: [awayBy(0)], than: [awayBy(1)], margin: 0 });
+
+      expect(rows.map(({ id }) => id).sort()).toEqual([close, unknown].sort());
     });
   });
 });

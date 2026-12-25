@@ -1,8 +1,8 @@
 import { max, min, pickBy, sumBy } from 'lodash-es';
 import type { DateTime } from 'luxon';
-import { addDays, daysBetween } from 'src/memories/days.js';
+import { daysBetween } from 'src/memories/days.js';
 import type { Point } from 'src/memories/familiar-places.js';
-import { MemoryLane, type DayRange, type MemoryCandidate, type MemoryKind } from 'src/memories/memory-kind.js';
+import type { DayRange, MemoryCandidate, MemoryKind } from 'src/memories/memory-kind.js';
 
 /** Longer than any kind's repeat gap, so that yearly cards are remembered. */
 const KEEP_DAYS = 800;
@@ -14,18 +14,16 @@ export type MemoryHistoryEntry = {
   place?: Point;
   /** the card made then, which the user may have deleted since */
   memoryId?: string;
-  /** last day on show; only random picks have it, for their daily limit */
-  randomUntil?: string;
-  /** the photos shown; only random picks have them, to know a card again when its key has changed */
-  randomPhotos?: string[];
+  /** the photos shown, so that random picks can show others */
+  photos?: string[];
 };
 
 /** When each card last appeared, by its key. */
 export type MemoryHistory = Record<string, MemoryHistoryEntry>;
 
 export const historyEntry = (
-  { name, lane }: MemoryKind,
-  { covers, place, showDays }: MemoryCandidate,
+  { name }: MemoryKind,
+  { covers, place }: MemoryCandidate,
   shownOn: string,
   assetIds: string[],
 ): MemoryHistoryEntry => ({
@@ -33,7 +31,7 @@ export const historyEntry = (
   shownOn,
   covers,
   place,
-  ...(lane === MemoryLane.RandomPick && { randomUntil: addDays(shownOn, showDays - 1), randomPhotos: assetIds }),
+  photos: assetIds,
 });
 
 export const pruneHistory = (history: MemoryHistory, target: DateTime<true>): MemoryHistory =>
@@ -58,13 +56,8 @@ export const isAlreadyAbout = (
   { covers = [] }: MemoryCandidate,
   { renames, repeatAfterDays }: MemoryKind,
   day: string,
-) => {
-  if (
-    !entry.covers ||
-    !renames?.some((name) => name === entry.kind) ||
-    daysBetween(entry.shownOn, day) >= repeatAfterDays
-  ) {
-    return false;
-  }
-  return countShared(entry.covers, covers) * 2 > countDays(entry.covers);
-};
+) =>
+  !!entry.covers &&
+  !!renames?.some((name) => name === entry.kind) &&
+  daysBetween(entry.shownOn, day) < repeatAfterDays &&
+  countShared(entry.covers, covers) * 2 > countDays(entry.covers);

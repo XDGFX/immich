@@ -7,6 +7,8 @@ import { findTrips } from 'src/memories/kinds/trip.js';
 import {
   MemoryLane,
   YEARLY_REPEAT_DAYS,
+  type MemoryCandidate,
+  type MemoryContext,
   type MemoryKind,
   type MemoryLibrary,
   type MemoryPhoto,
@@ -76,29 +78,31 @@ const findUnnamedBursts = perLibrary((library) => {
   );
 });
 
+/** A card for each such day that `isDue`. */
+export const dayInCards = ({ library, target }: MemoryContext, isDue: (day: string) => boolean): MemoryCandidate[] =>
+  findUnnamedBursts(library)
+    .filter(({ day }) => isDue(day))
+    .flatMap(({ day, photos }) => {
+      const place = mainPlace(photos);
+      if (!place) {
+        return [];
+      }
+      return {
+        key: `day_in:${day}`,
+        title: `A day in ${place}`,
+        subtitle: formatDay(day),
+        photos,
+        showDays: SHOW_DAYS,
+        memoryAt: dateOf(day),
+        covers: toRanges(claimedDays(library, photos)),
+        rank: anniversaryRank(day, target, 0.7),
+      };
+    });
+
 export const dayIn: MemoryKind = {
   name: 'day_in',
   lane: MemoryLane.EventOrTrip,
   repeatAfterDays: YEARLY_REPEAT_DAYS,
 
-  generate({ library, target }) {
-    return findUnnamedBursts(library)
-      .filter(({ day }) => isAnniversary(day, target))
-      .flatMap(({ day, photos }) => {
-        const place = mainPlace(photos);
-        if (!place) {
-          return [];
-        }
-        return {
-          key: `day_in:${day}`,
-          title: `A day in ${place}`,
-          subtitle: formatDay(day),
-          photos,
-          showDays: SHOW_DAYS,
-          memoryAt: dateOf(day),
-          covers: toRanges(claimedDays(library, photos)),
-          rank: anniversaryRank(day, target, 0.7),
-        };
-      });
-  },
+  generate: (context) => dayInCards(context, (day) => isAnniversary(day, context.target)),
 };

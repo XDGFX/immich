@@ -30,7 +30,7 @@ Stock can't read `collection` memories and refuses to start on migrations it doe
    ```sql
    BEGIN;
    DELETE FROM memory WHERE type = 'collection';
-   DELETE FROM system_metadata WHERE key IN ('memories-history', 'memories-next-draw');
+   DELETE FROM system_metadata WHERE key IN ('memories-history', 'memories-themes');
    DELETE FROM memory WHERE type = 'on_this_day' AND NOT "isSaved"
      AND "showAt" >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
    DELETE FROM memory WHERE type = 'birthday' AND NOT "isSaved"

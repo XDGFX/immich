@@ -1,9 +1,18 @@
 import { DateTime } from 'luxon';
+import { addDays } from 'src/memories/days.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
-import type { MemoryHistory } from 'src/memories/history.js';
-import type { MemoryAlbum, MemoryCandidate, MemoryContext, MemoryKind, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { historyEntry, type MemoryHistory } from 'src/memories/history.js';
+import type {
+  MemoryAlbum,
+  MemoryCandidate,
+  MemoryContext,
+  MemoryKind,
+  MemoryLane,
+  MemoryPhoto,
+} from 'src/memories/memory-kind.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
-import { meetsBar, selectMemories } from 'src/memories/select-memories.js';
+import { meetsBar, selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
+import { newUuid } from 'test/small.factory.js';
 
 export const memoryDay = (day: string) => DateTime.fromISO(day, { zone: 'utc' }) as DateTime<true>;
 
@@ -44,8 +53,8 @@ export const memoryCards = async (kind: MemoryKind, context: MemoryContext) => {
 };
 
 /** the cards of one kind that would start showing, with their photos picked */
-export const selectedMemories = async (kind: MemoryKind, context: MemoryContext, history: MemoryHistory = {}) => {
-  const { selected } = await selectMemories({
+export const selectedMemories = (kind: MemoryKind, context: MemoryContext, history: MemoryHistory = {}) =>
+  selectMemories({
     context,
     kinds: [kind],
     history,
@@ -54,5 +63,80 @@ export const selectedMemories = async (kind: MemoryKind, context: MemoryContext,
       throw error;
     },
   });
-  return selected;
+
+export type ShownMemory = {
+  key: string;
+  kind: string;
+  lane: MemoryLane;
+  title: string;
+  assetIds: string[];
+  from: string;
+  to: string;
 };
+
+type Server = { history: MemoryHistory; active: ActiveMemory[] };
+
+export const newServer = (): Server => ({ history: {}, active: [] });
+
+/** Runs the job each night for the day and the three after it, and returns every card in the order they were made. */
+export const runNights = async (
+  nights: string[],
+  kindsOn: (night: string) => MemoryKind[],
+  {
+    server = newServer(),
+    context = memoryContext(nights[0], []),
+    once = false,
+    onError = (_, error) => {
+      throw error;
+    },
+  }: {
+    server?: Server;
+    context?: MemoryContext;
+    /** asks for each day only once, which is quicker and the same while no card is lost */
+    once?: boolean;
+    onError?: (kind: MemoryKind, error: unknown) => void;
+  } = {},
+) => {
+  const shown = new Map<string, ShownMemory>();
+  for (const [index, night] of nights.entries()) {
+    const isAsked = (daysAway: number, daysAhead: number) =>
+      !once || index === 0 || daysAway === Math.min(daysAhead, 3);
+    for (const [daysAway, day] of daysFrom(night, 4).entries()) {
+      const kinds = kindsOn(night).filter(
+        ({ daysAhead = Infinity, todayOnly }) =>
+          daysAway <= daysAhead && (todayOnly ? daysAway === 0 : isAsked(daysAway, daysAhead)),
+      );
+      server.active = server.active.filter(({ to }) => to >= night);
+      const selected = await selectMemories({
+        ...server,
+        context: { ...context, target: memoryDay(day) },
+        kinds,
+        onError,
+      });
+      for (const { kind, candidate, picked, rank, replaces, cutsShort } of selected) {
+        const id = newUuid();
+        const from = candidate.showFrom?.toISODate() ?? day;
+        const card = { assetIds: picked.assetIds, kind: kind.name, from, to: addDays(from, candidate.showDays - 1) };
+        const { key, title, personId, memoryAt } = candidate;
+        server.history[key] = historyEntry(kind, candidate, day, picked.assetIds);
+        for (const id of replaces) {
+          shown.delete(id);
+        }
+        for (const id of cutsShort) {
+          shown.get(id)!.to = addDays(from, -1);
+          server.active.find((other) => other.id === id)!.to = addDays(from, -1);
+        }
+        server.active = [
+          ...server.active.filter(({ id }) => !replaces.includes(id)),
+          { ...card, id, isSaved: false, rank, title, personId, year: memoryAt.getUTCFullYear() },
+        ];
+        shown.set(id, { ...card, key, title, lane: kind.lane });
+      }
+    }
+  }
+  return shown.values().toArray();
+};
+
+/** how many of the cards are on show on each day */
+export const countOnShow = (shown: ShownMemory[], days: string[]) =>
+  days.map((day) => shown.filter(({ from, to }) => from <= day && day <= to).length);
