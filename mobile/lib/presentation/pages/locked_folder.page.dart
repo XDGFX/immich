@@ -1,16 +1,19 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/models/locked_folder_place.model.dart';
+import 'package:immich_mobile/domain/models/locked_view.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
+import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/event_stream.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_viewer.page.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/locked_folder_bottom_sheet.widget.dart';
+import 'package:immich_mobile/presentation/widgets/locked_folder/locked_view_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
@@ -18,6 +21,7 @@ import 'package:immich_mobile/providers/infrastructure/personal_settings.provide
 import 'package:immich_mobile/providers/infrastructure/screen_privacy.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/locked_folder_place.provider.dart';
+import 'package:immich_mobile/providers/locked_view.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/common/mesmerizing_sliver_app_bar.dart';
@@ -115,6 +119,7 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
 
   @override
   Widget build(BuildContext context) {
+    final groupedByDate = ref.watch(lockedViewProvider.select((view) => view.group == LockedGroup.date));
     return ProviderScope(
       overrides: [
         timelineServiceProvider.overrideWith((ref) {
@@ -123,7 +128,9 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
             throw Exception('User must be logged in to access locked folder');
           }
 
-          final timelineService = ref.watch(timelineFactoryProvider).lockedFolder(user.id);
+          final timelineService = ref
+              .watch(timelineFactoryProvider)
+              .lockedFolder(user.id, ref.watch(lockedViewProvider));
           ref.onDispose(timelineService.dispose);
           return _timelineService = timelineService;
         }),
@@ -133,8 +140,24 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
           : PopScope(
               onPopInvokedWithResult: (didPop, _) => didPop ? ref.read(authProvider.notifier).lockPinCode() : null,
               child: Timeline(
-                appBar: MesmerizingSliverAppBar(title: context.t.locked_folder),
+                appBar: MesmerizingSliverAppBar(
+                  title: context.t.locked_folder,
+                  actions: [
+                    (
+                      icon: Icons.folder_outlined,
+                      tooltip: context.t.folders,
+                      onPressed: () => context.pushRoute(LockedFoldersRoute()),
+                    ),
+                    (
+                      icon: Icons.search_rounded,
+                      tooltip: context.t.search_locked_folder,
+                      onPressed: () => context.pushRoute(LockedSearchRoute()),
+                    ),
+                  ],
+                ),
+                topSliverWidget: const LockedViewBar(),
                 bottomSheet: const LockedFolderBottomSheet(),
+                groupBy: groupedByDate ? null : GroupAssetsBy.none,
                 initialScrollOffset: _scrollOffset,
                 onScrolled: (offset) => _scrollOffset = offset,
               ),
