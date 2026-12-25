@@ -13,7 +13,7 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
-import { loadAppeal } from 'src/memories/appeal.js';
+import { loadAppeal, type Appeal, type SharedAppeal } from 'src/memories/appeal.js';
 import { isMemoryModel } from 'src/memories/clip-model.js';
 import { daysBetween } from 'src/memories/days.js';
 import { hideFromCards } from 'src/memories/hide-person.js';
@@ -21,11 +21,12 @@ import { historyEntry, pruneHistory } from 'src/memories/history.js';
 import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
 import { loadLibrary } from 'src/memories/library.js';
-import { MemoryLane, type MemoryContext, type MemoryKind } from 'src/memories/memory-kind.js';
+import { MemoryLane, type MemoryContext, type MemoryKind, type MemoryPhoto } from 'src/memories/memory-kind.js';
 import { loadPaperworkCheck, type PaperworkCheck } from 'src/memories/paperwork.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
 import { findRenames } from 'src/memories/rename-memories.js';
 import { selectMemories } from 'src/memories/select-memories.js';
+import { learnTaste } from 'src/memories/taste.js';
 import { tidyName } from 'src/memories/titles.js';
 import { type YearMonthDay } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
@@ -92,14 +93,11 @@ export class MemoryService extends BaseService {
     const { machineLearning } = await this.getConfig({ withCache: false });
     const clipModel = isSmartSearchEnabled(machineLearning) ? machineLearning.clip.modelName : undefined;
     const loadPaperwork = once(() => this.loadPaperworkCheck(clipModel));
-    const picker = newPhotoPicker(
-      async (assetIds) => {
-        const rows = await this.memoryRepository.getEmbeddings(assetIds);
-        return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
-      },
-      loadPaperwork,
-      once(() => this.loadAppeal(clipModel)),
-    );
+    const loadSharedAppeal = once(() => this.loadAppeal(clipModel));
+    const loadEmbeddings = async (assetIds: string[]) => {
+      const rows = await this.memoryRepository.getEmbeddings(assetIds);
+      return new Map(rows.map(({ assetId, embedding }) => [assetId, JSON.parse(embedding) as number[]]));
+    };
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
@@ -116,7 +114,11 @@ export class MemoryService extends BaseService {
         const context = {
           ownerId,
           library: loaded.library,
-          picker,
+          picker: newPhotoPicker(
+            loadEmbeddings,
+            loadPaperwork,
+            once(async () => this.learnTaste(await loadSharedAppeal(), loaded.library.photos, loadEmbeddings)),
+          ),
           clipModel,
           repositories: {
             memory: this.memoryRepository,
@@ -157,6 +159,19 @@ export class MemoryService extends BaseService {
     return loadAppeal((text) => this.machineLearningRepository.encodeText(text, { modelName }), {
       onFailure: (error) => this.logger.warn(`Memory cards are made without judging photos, as that failed: ${error}`),
     });
+  }
+
+  private async learnTaste(
+    appeal: SharedAppeal | undefined,
+    photos: MemoryPhoto[],
+    loadEmbeddings: (assetIds: string[]) => Promise<Map<string, number[]>>,
+  ): Promise<Appeal | undefined> {
+    try {
+      return appeal && (await learnTaste(appeal, photos, loadEmbeddings));
+    } catch (error) {
+      this.logger.warn(`Memory cards are made without the user's own taste, as learning it failed: ${error}`);
+      return appeal;
+    }
   }
 
   private async createCollectionsFor(context: MemoryContext, kinds: MemoryKind[]) {

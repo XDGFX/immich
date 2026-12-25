@@ -3,6 +3,7 @@ import { AssetType } from 'src/enum.js';
 import { findAccountHolder } from 'src/memories/account-holder.js';
 import { findAlbumEvents } from 'src/memories/album-events.js';
 import { readLook } from 'src/memories/cover.js';
+import { isAppEdit } from 'src/memories/edit-apps.js';
 import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
 import {
   MAX_HIDDEN_FACE_DISTANCE,
@@ -82,6 +83,7 @@ export const buildPhotos = (rows: AssetRow[], faces: PersonRow[]): MemoryPhoto[]
       isVideo: shown.type === AssetType.Video,
       isCamera,
       isFavorite,
+      isEdited: members.some((member) => isAppEdit(member)),
       rating: shown.rating,
       latitude: place?.latitude ?? null,
       longitude: place?.longitude ?? null,

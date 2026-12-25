@@ -49,6 +49,9 @@ rules for the photos around theirs too:
   the card stays, without the photos of people from those hours. Someone hidden in fewer than ten photos is taken for a
   stranger in the background, and doesn't count.
 
+Only photos with a camera make in their EXIF tell when someone was there. Messages, screenshots and saved pictures often carry the
+date of an import instead, so nothing near them is marked, but they are still left out themselves.
+
 Best of the month, themes, recaps and annual cards leave out only the photos of hidden people, and choose a safe cover. If the texts
 can't be encoded, every photo from those days is taken to show people. A model other than `MEMORY_MODEL` goes by faces alone. Photos in the
 bin, the archive and the locked folder count as sightings, until they are deleted for good.
@@ -73,30 +76,39 @@ logs a warning and makes the cards with nothing left out. A model other than `ME
 years, favourites first, and the best of each goes in. Best means a favourite, a rating, a named person, and appeal: how good the photo looks.
 
 - **Appeal** comes from the embedding smart search already holds, so no image is read and no score is stored. It is the photo's
-  similarity to 24 texts, each with a weight: "a portrait of a person", "a stunning view" and "a cat" count for it, "a damaged surface",
-  "a shop shelf" and "a blurry photo" against. Most photos score from 0 to 2. A very dark or blown-out one loses up to 0.5.
+  similarity to 34 texts, each with a weight: "an adventure outdoors", "a person smiling" and "a dog" count for it, "a printed document",
+  "a blurry photo" and "dull undergrowth" against. Most photos score from 0 to 2. A very dark or blown-out one loses up to 0.5. The weights
+  were fitted together, so one of them says little on its own: judge a change by where photos end up, not by the number.
+- **Taste** (`memories/taste.ts`) bends appeal towards what each user has hearted or edited, compared with other photos of the same day.
+  Photos that may show a hidden person teach it nothing. It is learned again on each run that has a card due, for each user, and nothing is stored. Edited means a photo app wrote one of the
+  shot's files (`memories/edit-apps.ts`, the same list as the app's `made_by.dart`). It needs 50 liked photos from days that also hold at least three
+  others taken over a minute from them; with fewer, appeal is used as it is. It changes only the order within people, within pets and within
+  everything else, because people and pets are seldom edited and would otherwise lose out to scenery. It counts half as much as appeal: at full
+  strength it began to favour dim, empty pictures.
 - **There need not be 20.** A photo needs 0.7 to be the first of its moment, day or year, and 1 to be there beside another. With too few left,
-  there is no card. Favourites, videos and photos with no embedding are never left out for this. Nor are those of a theme or
-  an activity, which were already matched to its subject: "In the workshop" would lose nearly all of its photos.
+  there is no card. Favourites and photos with no embedding are never left out for this. Nor are those of a theme or
+  an activity, which were already matched to its subject: "In the workshop" would lose nearly all of its photos. A video is judged like a
+  photo, by the one frame its embedding was made from.
 - **What the card is about.** Christmas and New Year's Eve pass texts for what the day looks like (`about`), and photos closer to those than
   to six neutral ones gain up to about half a point. Others lose as much. An activity passes its theme's prompt, since its card also holds
   the day's looser photos and would otherwise take the prettiest as its cover, such as dinner on a day of DIY. Place names were tried for
   trips and made no difference.
 
-The weights were fitted to 362 photos from one library, marked good, ordinary or poor by eye, with the sign of each text fixed first. On 118 others:
+The texts and weights were fitted on one library, with rules for where clear photos of each subject should land. Two checks, on the same library:
 
-| Pair, one photo of each | Better one scores higher |
-|---|---|
-| Good and poor | 98.6% |
-| Good and ordinary | 88.2% |
+| Chance that the better of two photos scores higher | Appeal before | Appeal now | With taste |
+|---|---|---|---|
+| Liked and not liked, same day | 60.5% | 58.6% | 65.8% |
+| Marked good and poor by eye | 99.7% | 96.4% | 96.9% |
 
-On all 480, a limit of 0.7 leaves out 81% of the poor, 13% of the ordinary and none of the good; a limit of 1 leaves out 95%, 40% and 2%.
-The old and new choices were then compared unlabelled on 51 cards kept out of the fitting: the new one was better on 43, the old on 2, with 6 level.
-Poor photos went from 100 of 683 to 22 of 644, and named people kept their share. One person did all the marking, and those cards could choose only
-from part of their photos. Videos were not in the test.
+The first row leaves out whole months in turn, and scores each with weights and taste learned from the rest. The marked photos of the second row
+were used in the fitting. Appeal alone does slightly worse than before on both: it gave that up to rank trees higher and
+documents, labels and receipts lower. An earlier blind comparison of whole cards (43 better, 2 worse, 6 level) was made before this change
+and has not been repeated.
 
-**Cost.** The 24 texts are encoded once per run, and 12 more for an annual card or 7 for an activity, one after another and only once a card is due. A card compares
-up to 1,000 photos by embedding, about 9 KB each; from a longer list it takes every favourite and an even spread of the rest. If encoding
+**Cost.** The 34 texts are encoded once per run, and 12 more for an annual card or 7 for an activity, one after another and only once a card is due. A card compares
+up to 1,000 photos by embedding, about 9 KB each; from a longer list it takes every favourite and an even spread of the rest. Learning a user's taste reads up to
+about 7,000 more embeddings and takes around a second; if it fails, the job logs a warning and uses appeal alone. If encoding
 fails or takes over a minute, the job logs a warning and chooses without appeal. Another model than `MEMORY_MODEL` does the same.
 
 **Photos that look the same** are compared by cosine distance between embeddings: under 0.12 within an hour, or under 0.05 at any

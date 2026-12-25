@@ -1,5 +1,5 @@
 import { Kysely } from 'kysely';
-import { AssetFileType, AssetVisibility } from 'src/enum.js';
+import { AssetFileType, AssetMetadataKey, AssetVisibility } from 'src/enum.js';
 import { MAX_HIDDEN_FACE_DISTANCE, MIN_HIDDEN_PHOTOS } from 'src/memories/hidden-people.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MemoryRepository } from 'src/repositories/memory.repository.js';
@@ -64,6 +64,31 @@ const newFace = async (
 describe(MemoryRepository.name, () => {
   const birthDate = { year: 1990, month: 6, day: 13 };
   const until = { year: 2025, month: 6, day: 13 };
+
+  describe('getLibraryAssets', () => {
+    it('should say what wrote each file, and return it once whatever else is known about it', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const newPhoto = async () => {
+        const { asset } = await ctx.newAsset({ ownerId: user.id });
+        await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: `/preview/${asset.id}.jpg` });
+        return asset;
+      };
+      const [edited, plain] = [await newPhoto(), await newPhoto()];
+      await ctx.newMetadata({ assetId: edited.id, key: AssetMetadataKey.Software, value: { name: 'Snapseed' } });
+      await ctx.newMetadata({ assetId: edited.id, key: AssetMetadataKey.MobileApp, value: {} });
+
+      const rows = await sut.getLibraryAssets(user.id);
+
+      expect(new Map(rows.map(({ id, software }) => [id, software]))).toEqual(
+        new Map([
+          [edited.id, 'Snapseed'],
+          [plain.id, null],
+        ]),
+      );
+      expect(rows).toHaveLength(2);
+    });
+  });
 
   describe('getPersonBirthdayYears', () => {
     it('should return the distinct years with assets on the birthday, newest first', async () => {
@@ -292,6 +317,24 @@ describe(MemoryRepository.name, () => {
 
       expect(found).toEqual(theirs.sort());
     });
+  });
+
+  it('should say which camera dated a sighting, and find it all the same without one', async () => {
+    const { ctx, sut } = setup();
+    const { user } = await ctx.newUser();
+    const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Carol', isHidden: true });
+    const newSighting = () => newFace(ctx, { ownerId: user.id, personGroupId: person.personGroupId, distance: 0 });
+    const [taken, saved] = [await newSighting(), await newSighting()];
+    await ctx.newExif({ assetId: taken, make: 'Google' });
+
+    const rows = await sut.getHiddenSightings(user.id, { minPhotos: 10, maxDistance: MAX_HIDDEN_FACE_DISTANCE });
+
+    expect(new Map(rows.map(({ assetId, make }) => [assetId, make]))).toEqual(
+      new Map([
+        [taken, 'Google'],
+        [saved, null],
+      ]),
+    );
   });
 
   describe('getCloserTo', () => {

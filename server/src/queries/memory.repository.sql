@@ -205,6 +205,7 @@ order by
 
 -- MemoryRepository.getLibraryAssets
 select
+  "asset_metadata"."value" ->> 'name' as "software",
   "asset"."id",
   "asset"."type",
   "asset"."localDateTime",
@@ -228,6 +229,8 @@ from
   "asset"
   left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
   left join "stack" on "stack"."id" = "asset"."stackId"
+  left join "asset_metadata" on "asset_metadata"."assetId" = "asset"."id"
+  and "asset_metadata"."key" = 'software'
 where
   "asset"."ownerId" = $1
   and "asset"."visibility" = $2
@@ -317,10 +320,12 @@ with
 select distinct
   "asset"."id" as "assetId",
   "hidden"."personGroupId",
-  "asset"."localDateTime"
+  "asset"."localDateTime",
+  "asset_exif"."make"
 from
   "asset"
   inner join "asset_face" on "asset_face"."assetId" = "asset"."id"
+  left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
   left join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
   and "person"."ownerId" = "asset"."ownerId"
   left join "face_search" on "face_search"."faceId" = "asset_face"."id"

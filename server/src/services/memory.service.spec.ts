@@ -37,6 +37,7 @@ const setupThemes = (
       createdAt: localDateTime,
       originalFileName: 'photo.jpg',
       isFavorite: index === 0,
+      software: null,
       duplicateId: null,
       stackId: null,
       primaryAssetId: null,
@@ -215,6 +216,34 @@ describe(MemoryService.name, () => {
         .flatMap(([, assetIds]) => [...assetIds]);
       expect(shown.length).toBeGreaterThan(0);
       expect(shown.includes(poor.id)).toBe(isShown);
+    });
+  });
+
+  describe('onMemoriesCreate (taste)', () => {
+    it('should learn from what the user liked, and still make cards when that fails', async () => {
+      const assets = setupThemes(mocks, { clip: { modelName: MEMORY_MODEL } });
+      const start = assets[0].localDateTime.getTime();
+      mocks.memory.getLibraryAssets.mockResolvedValue(
+        assets.map((asset, index) => ({
+          ...asset,
+          localDateTime: new Date(start - Math.floor(index / 10) * 24 * 3600 * 1000 + (index % 10) * 3600 * 1000),
+          software: index % 10 === 0 ? 'Adobe Lightroom 10.0.1 (Android)' : null,
+        })),
+      );
+      mocks.machineLearning.encodeText.mockResolvedValue('[1,0]');
+      let learning = 0;
+      mocks.memory.getEmbeddings.mockImplementation((ids) => {
+        if (ids.length > 500) {
+          learning++;
+          return Promise.reject(new Error('gone'));
+        }
+        return Promise.resolve(ids.map((assetId) => ({ assetId, embedding: '[0,1]' })));
+      });
+
+      await sut.onMemoriesCreate();
+
+      expect(learning).toBe(1);
+      expect(mocks.memory.create).toHaveBeenCalled();
     });
   });
 

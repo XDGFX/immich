@@ -16,6 +16,7 @@ import { MemorySearchDto } from 'src/dtos/memory.dto.js';
 import {
   AlbumUserRole,
   AssetFileType,
+  AssetMetadataKey,
   AssetOrderWithRandom,
   AssetType,
   AssetVisibility,
@@ -160,6 +161,12 @@ export class MemoryRepository implements IBulkAsset {
       .selectFrom('asset')
       .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
       .leftJoin('stack', 'stack.id', 'asset.stackId')
+      .leftJoin('asset_metadata', (join) =>
+        join
+          .onRef('asset_metadata.assetId', '=', 'asset.id')
+          .on('asset_metadata.key', '=', sql.lit(AssetMetadataKey.Software)),
+      )
+      .select(sql<string | null>`"asset_metadata"."value"->>'name'`.as('software'))
       .select([
         'asset.id',
         'asset.type',
@@ -275,6 +282,7 @@ export class MemoryRepository implements IBulkAsset {
       )
       .selectFrom('asset')
       .innerJoin('asset_face', 'asset_face.assetId', 'asset.id')
+      .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
       .leftJoin('person', (join) =>
         join
           .onRef('person.personGroupId', '=', 'asset_face.personGroupId')
@@ -292,7 +300,7 @@ export class MemoryRepository implements IBulkAsset {
           ]),
         ),
       )
-      .select(['asset.id as assetId', 'hidden.personGroupId', 'asset.localDateTime'])
+      .select(['asset.id as assetId', 'hidden.personGroupId', 'asset.localDateTime', 'asset_exif.make'])
       .distinct()
       .where('asset.ownerId', '=', ownerId)
       .where('asset_face.deletedAt', 'is', null)
