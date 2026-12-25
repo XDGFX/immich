@@ -47,6 +47,7 @@ void main() {
       yield* deletedIds.stream;
     });
     when(() => repository.getStackIds(any())).thenAnswer((_) async => const {});
+    when(() => service.findCutoff(any())).thenAnswer((_) async => null);
     sut = PaginatedSearchNotifier(service, repository);
     addTearDown(sut.dispose);
   });
@@ -64,8 +65,8 @@ void main() {
 
   void servePages(List<List<RemoteAsset>> pages) {
     when(() => service.search(any(), any())).thenAnswer((call) async {
-      final page = call.positionalArguments[1] as int;
-      return SearchResult(assets: pages[page - 1], nextPage: page < pages.length ? page + 1 : null);
+      final page = int.parse(call.positionalArguments[1] as String? ?? '1');
+      return SearchResult(assets: pages[page - 1], nextPage: page < pages.length ? '${page + 1}' : null);
     });
   }
 
@@ -120,30 +121,32 @@ void main() {
     await search(_smart);
 
     expect(sut.state.groups.covers, hasLength(pageSize + 1));
-    expect(sut.state.nextPage, 3);
+    expect(sut.state.hasMore, isTrue);
     expect(sut.state.isLoading, isFalse);
   });
 
   test('a page that fails ends the load and keeps what came before, to try again', () async {
-    when(() => service.search(any(), 1)).thenAnswer((_) async => SearchResult(assets: [photo('a')], nextPage: 2));
-    when(() => service.search(any(), 2)).thenAnswer((_) async => null);
+    when(
+      () => service.search(any(), null),
+    ).thenAnswer((_) async => SearchResult(assets: [photo('a')], nextPage: '2'));
+    when(() => service.search(any(), '2')).thenAnswer((_) async => null);
 
     await search(_smart);
 
     expect(ids(sut.state.groups.covers), ['a']);
-    expect(sut.state.nextPage, 2);
+    expect(sut.state.hasMore, isTrue);
     expect(sut.state.isLoading, isFalse);
   });
 
   test('a page still on its way when a new search starts is dropped', () async {
     final slow = Completer<SearchResult?>();
-    when(() => service.search(_smart, 1)).thenAnswer((_) => slow.future);
-    when(() => service.search(_filename, 1)).thenAnswer((_) async => SearchResult(assets: [photo('new')]));
+    when(() => service.search(_smart, null)).thenAnswer((_) => slow.future);
+    when(() => service.search(_filename, null)).thenAnswer((_) async => SearchResult(assets: [photo('new')]));
 
     unawaited(sut.search(_smart));
     sut.clear();
     await search(_filename);
-    slow.complete(SearchResult(assets: [photo('old')], nextPage: 2));
+    slow.complete(SearchResult(assets: [photo('old')], nextPage: '2'));
     await pumpEventQueue();
 
     expect(ids(sut.state.groups.all), ['new']);

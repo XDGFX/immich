@@ -1,6 +1,6 @@
 enum GroupAssetsBy { day, month, auto, none }
 
-enum HeaderType { none, month, day, monthAndDay }
+enum HeaderType { none, month, day, monthAndDay, title }
 
 enum SortAssetsBy { taken, uploaded }
 
@@ -19,6 +19,19 @@ class Bucket {
 
   @override
   int get hashCode => assetCount.hashCode;
+}
+
+/// A bucket under a heading of its own rather than a date.
+class TitledBucket extends Bucket {
+  final String title;
+
+  const TitledBucket({required this.title, required super.assetCount});
+
+  @override
+  bool operator ==(covariant Bucket other) => other is TitledBucket && super == other && title == other.title;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, title);
 }
 
 class TimeBucket extends Bucket {

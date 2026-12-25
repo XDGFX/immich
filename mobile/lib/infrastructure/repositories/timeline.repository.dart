@@ -512,18 +512,22 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     origin: origin,
   );
 
-  TimelineQuery fromAssetStream(List<BaseAsset> Function() getAssets, Stream<int> assetCount, TimelineOrigin origin) =>
-      (
-        bucketSource: () async* {
-          yield _generateBuckets(getAssets().length);
-          yield* assetCount.map(_generateBuckets);
-        },
-        assetSource: (offset, count) {
-          final assets = getAssets();
-          return Future.value(assets.skip(offset).take(count).toList(growable: false));
-        },
-        origin: origin,
-      );
+  TimelineQuery fromAssetStream(
+    List<BaseAsset> Function() getAssets,
+    List<Bucket> Function() getBuckets,
+    Stream<void> changes,
+    TimelineOrigin origin,
+  ) => (
+    bucketSource: () async* {
+      yield getBuckets();
+      yield* changes.map((_) => getBuckets());
+    },
+    assetSource: (offset, count) {
+      final assets = getAssets();
+      return Future.value(assets.skip(offset).take(count).toList(growable: false));
+    },
+    origin: origin,
+  );
 
   TimelineQuery fromAssetsWithBuckets(List<BaseAsset> assets, TimelineOrigin origin) {
     // Sort assets by date descending and group by day
