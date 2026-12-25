@@ -1,12 +1,10 @@
 <script lang="ts">
   import DelayedLoadingSpinner from '#lib/components/DelayedLoadingSpinner.svelte';
-  import { assetViewerFadeDuration } from '#lib/constants.ts';
   import type { TimelineAsset } from '#lib/managers/timeline-manager/types.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { getAltText } from '#lib/utils/thumbnail-util.ts';
   import { AssetMediaSize } from '@immich/sdk';
   import { onMount } from 'svelte';
-  import { fade } from 'svelte/transition';
 
   interface Props {
     asset: TimelineAsset;
@@ -48,11 +46,12 @@
 {#if !imageLoaded}
   <DelayedLoadingSpinner />
 {:else if imageLoaded}
-  <div transition:fade={{ duration: assetViewerFadeDuration }} class="size-full">
+  <div class="size-full">
     <img
       class="size-full rounded-2xl object-contain transition-all"
       src={assetFileUrl}
       alt={$getAltText(asset)}
+      decoding="sync"
       draggable="false"
     />
   </div>

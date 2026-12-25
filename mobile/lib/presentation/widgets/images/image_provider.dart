@@ -227,6 +227,26 @@ ImageProvider getFullImageProvider(
   return provider;
 }
 
+/// What to load before [asset] comes on show: its full image or, when its original is too large to hold, its preview.
+/// [allowOriginal] false holds the preview whatever the size.
+List<ImageProvider> getPreloadImageProviders(
+  BaseAsset asset, {
+  required Size size,
+  Size? remoteThumbnailSize,
+  bool allowOriginal = true,
+}) {
+  final decodedBytes = (asset.width ?? 0) * (asset.height ?? 0) * 4;
+  final previewOnly =
+      SettingsRepository.instance.appConfig.image.loadOriginal &&
+      asset.isImage &&
+      !asset.isAnimatedImage &&
+      (!allowOriginal || decodedBytes > kLargeDecodedImageBytes);
+  return [
+    if (previewOnly) ?getThumbnailImageProvider(asset, remoteSize: remoteThumbnailSize),
+    getFullImageProvider(asset, size: size, remoteThumbnailSize: remoteThumbnailSize, previewOnly: previewOnly),
+  ];
+}
+
 ImageProvider? getThumbnailImageProvider(
   BaseAsset asset, {
   Size size = kThumbnailResolution,

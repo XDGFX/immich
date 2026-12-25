@@ -1,24 +1,34 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/memory.model.dart';
+import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
-import 'package:immich_mobile/presentation/widgets/images/image_provider.dart';
-import 'package:immich_mobile/presentation/widgets/memory/memory_bottom_info.widget.dart';
-import 'package:immich_mobile/presentation/widgets/memory/memory_card.widget.dart';
+import 'package:immich_mobile/presentation/widgets/memory/memory_view.widget.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/memory_notification.provider.dart';
 import 'package:immich_mobile/utils/system_ui.utils.dart';
 import 'package:immich_mobile/widgets/memories/memory_epilogue.dart';
-import 'package:immich_mobile/widgets/memories/memory_progress_indicator.dart';
 
+const _kChangeDuration = Duration(milliseconds: 350);
+const _kStartOverDuration = Duration(seconds: 1);
+
+/// How much of a drag past the first memory or the closing page still moves the page.
+const _kOverscrollResistance = 0.35;
+
+/// How far up or down the viewer is pulled to close it, when it isn't flicked.
+const _kCloseDistance = 150.0;
+
+/// The memories side by side, then a closing page. A tap steps through the photos, a horizontal swipe changes memory,
+/// and a swipe up or down closes the viewer.
+///
 /// Expects the current asset to be set via [assetViewerProvider] before navigating to this page
 @RoutePage()
 class MemoryPage extends HookConsumerWidget {
@@ -35,22 +45,24 @@ class MemoryPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentMemory = useState(memories[memoryIndex]);
-    final currentAssetPage = useState(0);
-    final currentMemoryIndex = useState(memoryIndex);
-    final assetProgress = useState("${currentAssetPage.value + 1}|${currentMemory.value.assets.length}");
-    const bgColor = Colors.black;
-    final currentAsset = useState<RemoteAsset?>(null);
-    final isTapScrolling = useState(false);
-
-    const nextPageDelta = 1;
-    const previousPageDelta = -1;
-
-    /// The list of all of the asset page controllers
-    final memoryAssetPageControllers = List.generate(memories.length, (i) => usePageController());
-
-    /// The main vertically scrolling page controller with each list of memories
-    final memoryPageController = usePageController(initialPage: memoryIndex);
+    // The memory on show, or the one being moved to. The closing page comes after the last.
+    final current = useState(memoryIndex);
+    // The photo each memory on screen shows; one that isn't here shows its first.
+    final photos = useState(const <int, int>{});
+    // The page in the middle of the screen, a fraction between two.
+    final position = useAnimationController(
+      initialValue: memoryIndex.toDouble(),
+      lowerBound: -1,
+      upperBound: memories.length + 1,
+    );
+    final (leftPage, rightPage) = useListenableSelector(
+      position,
+      () => (max(position.value.floor(), 0), min(position.value.ceil(), memories.length)),
+    );
+    final dragStart = useRef<double?>(null);
+    final isDragCancelled = useRef(false);
+    // How far down the viewer is pulled to close it, negative for up.
+    final pull = useState(0.0);
 
     useEffect(() {
       // Memories is an immersive activity
@@ -61,344 +73,148 @@ class MemoryPage extends HookConsumerWidget {
       };
     }, const []);
 
+    final seenMemoryId = memories[min(current.value, memories.length - 1)].id;
     useEffect(() {
       if (CurrentPlatform.isAndroid) {
-        unawaited(ref.read(memoryNotificationServiceProvider).markSeen(currentMemory.value.id));
+        unawaited(ref.read(memoryNotificationServiceProvider).markSeen(seenMemoryId));
       }
       return null;
-    }, [currentMemory.value.id]);
+    }, [seenMemoryId]);
 
-    void unlockTapScrollingFlag() {
-      if (context.mounted) {
-        isTapScrolling.value = false;
-      }
-    }
+    void forgetOffscreen() => photos.value = {current.value: photos.value[current.value] ?? 0};
 
-    bool animateToPage(PageController controller, int pageDelta, Curve curve) {
-      if (isTapScrolling.value) {
-        return false;
+    void goTo(int page, {int? photo, Duration duration = _kChangeDuration}) {
+      if (page != current.value) {
+        ref.read(hapticFeedbackProvider.notifier).mediumImpact();
       }
-      // Lock only when clicking to trigger page flipping, gesture sliding does not lock
-      isTapScrolling.value = true;
+      if (photo != null) {
+        photos.value = {...photos.value, page: photo};
+      }
+      current.value = page;
       unawaited(
-        controller
-            .animateToPage(
-              controller.page!.round() + pageDelta,
-              duration: const Duration(milliseconds: 500),
-              curve: curve,
-            )
-            .whenComplete(unlockTapScrollingFlag),
+        position.animateTo(page.toDouble(), duration: duration, curve: Curves.easeOutCubic).whenComplete(() {
+          if (context.mounted) {
+            forgetOffscreen();
+          }
+        }),
       );
-      return true;
     }
 
-    void toNextMemory() {
-      animateToPage(memoryPageController, nextPageDelta, Curves.easeIn);
-    }
+    void step(int delta) {
+      if (dragStart.value != null) {
+        return;
+      }
+      // A tap during a change of memory finishes it, then counts from the memory arrived at.
+      if (position.isAnimating) {
+        position.value = current.value.toDouble();
+        forgetOffscreen();
+      }
+      if (current.value == memories.length) {
+        return;
+      }
 
-    void toPreviousMemory() {
-      if (currentMemoryIndex.value > 0) {
-        // Move to the previous memory page
-        if (!animateToPage(memoryPageController, previousPageDelta, Curves.easeIn)) {
-          return;
-        }
-
-        // Wait for the next frame to ensure the page is built
-        SchedulerBinding.instance.addPostFrameCallback((_) {
-          final previousIndex = currentMemoryIndex.value - 1;
-          final previousMemoryController = memoryAssetPageControllers[previousIndex];
-
-          // Ensure the controller is attached
-          if (previousMemoryController.hasClients) {
-            previousMemoryController.jumpToPage(memories[previousIndex].assets.length - 1);
-          } else {
-            // Wait for the next frame until it is attached
-            SchedulerBinding.instance.addPostFrameCallback((_) {
-              if (previousMemoryController.hasClients) {
-                previousMemoryController.jumpToPage(memories[previousIndex].assets.length - 1);
-              }
-            });
-          }
-        });
+      final photo = (photos.value[current.value] ?? 0) + delta;
+      if (photo >= memories[current.value].assets.length) {
+        goTo(current.value + 1);
+      } else if (photo >= 0) {
+        ref.read(hapticFeedbackProvider.notifier).selectionClick();
+        photos.value = {current.value: photo};
+      } else if (current.value > 0) {
+        goTo(current.value - 1, photo: memories[current.value - 1].assets.length - 1);
       }
     }
 
-    void toNextAsset(int currentAssetIndex) {
-      if (currentAssetIndex + 1 < currentMemory.value.assets.length) {
-        // Go to the next asset
-        final PageController controller = memoryAssetPageControllers[currentMemoryIndex.value];
+    void onDragStart(DragStartDetails _) {
+      position.stop();
+      dragStart.value = position.value;
+      isDragCancelled.value = false;
+    }
 
-        animateToPage(controller, nextPageDelta, Curves.easeInOut);
+    void onDragUpdate(DragUpdateDetails details) {
+      final moved = -details.primaryDelta! / context.width;
+      final isPastEnd = position.value + moved < 0 || position.value + moved > memories.length;
+      position.value += isPastEnd ? moved * _kOverscrollResistance : moved;
+    }
+
+    void onDragEnd(DragEndDetails details) {
+      final dragged = position.value - dragStart.value!;
+      dragStart.value = null;
+      if (isDragCancelled.value) {
+        goTo(current.value);
+        return;
+      }
+
+      final velocity = -details.primaryVelocity!;
+      final int page;
+      if (velocity.abs() < kMinFlingVelocity) {
+        page = position.value.round();
       } else {
-        // Go to the next memory since we are at the end of our assets
-        toNextMemory();
+        // A flick back against the drag stays where it was.
+        page = velocity.sign == dragged.sign ? current.value + velocity.sign.toInt() : current.value;
       }
+      goTo(page.clamp(0, memories.length));
     }
 
-    void toPreviousAsset(int currentAssetIndex) {
-      if (currentAssetIndex > 0) {
-        // Go to the previous asset
-        final PageController controller = memoryAssetPageControllers[currentMemoryIndex.value];
+    void onPullStart(DragStartDetails _) => isDragCancelled.value = false;
 
-        animateToPage(controller, previousPageDelta, Curves.easeInOut);
+    void onPullUpdate(DragUpdateDetails details) => pull.value += details.primaryDelta!;
+
+    void onPullEnd(DragEndDetails details) {
+      final velocity = details.primaryVelocity!;
+      final isFlick = velocity.abs() >= kMinFlingVelocity;
+      final isClosing = isFlick ? velocity.sign == pull.value.sign : pull.value.abs() > _kCloseDistance;
+      if (isClosing && !isDragCancelled.value) {
+        unawaited(context.maybePop());
       } else {
-        // Go to the previous memory since we are at the end of our assets
-        toPreviousMemory();
+        pull.value = 0;
       }
     }
 
-    void updateProgressText() {
-      assetProgress.value = "${currentAssetPage.value + 1}|${currentMemory.value.assets.length}";
+    Widget buildPage(int index) {
+      if (index == memories.length) {
+        return MemoryEpilogue(onStartOver: () => goTo(0, duration: _kStartOverDuration));
+      }
+      return MemoryView(
+        memory: memories[index],
+        photo: photos.value[index] ?? 0,
+        isCurrent: index == current.value,
+        previousMemory: index > 0 ? memories[index - 1] : null,
+        nextMemory: index + 1 < memories.length ? memories[index + 1] : null,
+        onStep: step,
+      );
     }
 
-    /// Downloads and caches the image for the asset at this [currentMemory]'s index
-    Future<void> precacheAsset(int index) async {
-      // Guard index out of range
-      if (index < 0) {
-        return;
-      }
-
-      // Context might be removed due to popping out of Memory Lane during Scroll handling
-      if (!context.mounted) {
-        return;
-      }
-
-      late RemoteAsset asset;
-      if (index < currentMemory.value.assets.length) {
-        // Uses the next asset in this current memory
-        asset = currentMemory.value.assets[index];
-      } else {
-        // Precache the first asset in the next memory if available
-        final currentMemoryIndex = memories.indexOf(currentMemory.value);
-
-        // Guard no memory found
-        if (currentMemoryIndex == -1) {
-          return;
-        }
-
-        final nextMemoryIndex = currentMemoryIndex + 1;
-        // Guard no next memory
-        if (nextMemoryIndex >= memories.length) {
-          return;
-        }
-
-        // Get the first asset from the next memory
-        asset = memories[nextMemoryIndex].assets.first;
-      }
-
-      // Precache the asset
-      final size = MediaQuery.sizeOf(context);
-      await precacheImage(getFullImageProvider(asset, size: Size(size.width, size.height)), context, size: size);
-    }
-
-    // Precache the next page right away if we are on the first page
-    if (currentAssetPage.value == 0) {
-      unawaited(Future.delayed(const Duration(milliseconds: 200)).then((_) => precacheAsset(1)));
-    }
-
-    Future<void> onAssetChanged(int otherIndex) async {
-      ref.read(hapticFeedbackProvider.notifier).selectionClick();
-      currentAssetPage.value = otherIndex;
-      updateProgressText();
-
-      final activeMemory = currentMemory.value;
-
-      // Wait for page change animation to finish
-      await Future.delayed(const Duration(milliseconds: 400));
-
-      // check if memory is still the same and if context is still mounted
-      if (currentMemory.value != activeMemory || !context.mounted) {
-        return;
-      }
-
-      // And then precache the next asset
-      await precacheAsset(otherIndex + 1);
-
-      // check again as precache involves async operations
-      if (currentMemory.value != activeMemory || !context.mounted) {
-        return;
-      }
-
-      final asset = activeMemory.assets[otherIndex];
-      currentAsset.value = asset;
-      ref.read(assetViewerProvider.notifier).setAsset(asset);
-    }
-
-    /* Notification listener is used instead of OnPageChanged callback since OnPageChanged is called
-     * when the page in the **center** of the viewer changes. We want to reset currentAssetPage only when the final
-     * page during the end of scroll is different than the current page
-     */
-    return NotificationListener<ScrollNotification>(
-      onNotification: (ScrollNotification notification) {
-        // Calculate OverScroll manually using the number of pixels away from maxScrollExtent
-        // maxScrollExtend contains the sum of horizontal pixels of all assets for depth = 1
-        // or sum of vertical pixels of all memories for depth = 0
-        if (notification is ScrollUpdateNotification) {
-          final isEpiloguePage = (memoryPageController.page?.floor() ?? 0) >= memories.length;
-
-          final offset = notification.metrics.pixels;
-          if (isEpiloguePage && (offset > notification.metrics.maxScrollExtent + 150)) {
-            unawaited(context.maybePop());
-            return true;
-          }
-        }
-
-        return false;
-      },
-      child: Scaffold(
-        backgroundColor: bgColor,
-        body: SafeArea(
-          child: AbsorbPointer(
-            absorbing: isTapScrolling.value,
-            child: PageView.builder(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-              scrollDirection: Axis.vertical,
-              controller: memoryPageController,
-              onPageChanged: (pageNumber) {
-                ref.read(hapticFeedbackProvider.notifier).mediumImpact();
-                if (pageNumber < memories.length) {
-                  currentMemoryIndex.value = pageNumber;
-                  currentMemory.value = memories[pageNumber];
-
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    MemoryPage.setMemory(ref, memories[pageNumber]);
-                  });
-
-                  // Update currentAsset to the first asset of the new memory
-                  if (memories[pageNumber].assets.isNotEmpty) {
-                    currentAsset.value = memories[pageNumber].assets.first;
-                  }
-                }
-
-                currentAssetPage.value = 0;
-
-                updateProgressText();
-              },
-              itemCount: memories.length + 1,
-              itemBuilder: (context, mIndex) {
-                // Build last page
-                if (mIndex == memories.length) {
-                  return MemoryEpilogue(
-                    onStartOver: () => memoryPageController.animateToPage(
-                      0,
-                      duration: const Duration(seconds: 1),
-                      curve: Curves.easeInOut,
-                    ),
-                  );
-                }
-
-                // Build horizontal page
-                final assetController = memoryAssetPageControllers[mIndex];
-                return Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 24.0, right: 24.0, top: 8.0, bottom: 2.0),
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        // Android cancels the touch when it becomes the back gesture. The drag then ends like any other, so note it here.
+        child: Listener(
+          onPointerCancel: (_) => isDragCancelled.value = true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: onDragStart,
+            onHorizontalDragUpdate: onDragUpdate,
+            onHorizontalDragEnd: onDragEnd,
+            onVerticalDragStart: onPullStart,
+            onVerticalDragUpdate: onPullUpdate,
+            onVerticalDragEnd: onPullEnd,
+            child: AnimatedContainer(
+              duration: pull.value == 0 ? Durations.short4 : Duration.zero,
+              transform: Matrix4.translationValues(0, pull.value, 0),
+              child: Stack(
+                children: [
+                  for (var index = leftPage; index <= rightPage; index++)
+                    Positioned.fill(
+                      key: ValueKey(index),
                       child: AnimatedBuilder(
-                        animation: assetController,
-                        builder: (context, child) {
-                          double value = 0.0;
-                          if (assetController.hasClients) {
-                            // We can only access [page] if this has clients
-                            value = assetController.page ?? 0;
-                          }
-                          return MemoryProgressIndicator(
-                            ticks: memories[mIndex].assets.length,
-                            value: (value + 1) / memories[mIndex].assets.length,
-                          );
-                        },
+                        animation: position,
+                        builder: (context, child) =>
+                            FractionalTranslation(translation: Offset(index - position.value, 0), child: child),
+                        child: RepaintBoundary(child: buildPage(index)),
                       ),
                     ),
-                    Expanded(
-                      child: Stack(
-                        children: [
-                          PageView.builder(
-                            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                            controller: assetController,
-                            onPageChanged: onAssetChanged,
-                            scrollDirection: Axis.horizontal,
-                            itemCount: memories[mIndex].assets.length,
-                            itemBuilder: (context, index) {
-                              final asset = memories[mIndex].assets[index];
-                              return Stack(
-                                children: [
-                                  ColoredBox(
-                                    color: Colors.black,
-                                    child: MemoryCard(
-                                      asset: asset,
-                                      memory: memories[mIndex],
-                                      showTitle: index == 0,
-                                      isCurrent: mIndex == currentMemoryIndex.value && index == currentAssetPage.value,
-                                    ),
-                                  ),
-                                  Positioned.fill(
-                                    child: Row(
-                                      children: [
-                                        // Left side of the screen
-                                        Expanded(
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.translucent,
-                                            onTap: () {
-                                              toPreviousAsset(index);
-                                            },
-                                          ),
-                                        ),
-
-                                        // Right side of the screen
-                                        Expanded(
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.translucent,
-                                            onTap: () {
-                                              toNextAsset(index);
-                                            },
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                          Positioned(
-                            top: 8,
-                            left: 8,
-                            child: MaterialButton(
-                              minWidth: 0,
-                              onPressed: () {
-                                // auto_route doesn't invoke pop scope, so
-                                // turn off full screen mode here
-                                // https://github.com/Milad-Akarie/auto_route_library/issues/1799
-                                unawaited(context.maybePop());
-                                unawaited(restoreEdgeToEdge());
-                              },
-                              shape: const CircleBorder(),
-                              color: Colors.white.withValues(alpha: 0.2),
-                              elevation: 0,
-                              child: const Icon(Icons.close_rounded, color: Colors.white),
-                            ),
-                          ),
-                          if (currentAsset.value != null && currentAsset.value!.isVideo)
-                            Positioned(
-                              bottom: 24,
-                              right: 32,
-                              child: Icon(Icons.videocam_outlined, color: Colors.grey[200]),
-                            ),
-                        ],
-                      ),
-                    ),
-                    AnimatedBuilder(
-                      animation: assetController,
-                      builder: (context, child) {
-                        int assetIndex = 0;
-                        if (assetController.hasClients) {
-                          assetIndex = (assetController.page ?? 0).round().clamp(0, memories[mIndex].assets.length - 1);
-                        }
-                        return MemoryBottomInfo(memory: memories[mIndex], asset: memories[mIndex].assets[assetIndex]);
-                      },
-                    ),
-                  ],
-                );
-              },
+                ],
+              ),
             ),
           ),
         ),

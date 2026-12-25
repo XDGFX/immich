@@ -9,6 +9,7 @@
   import AssetSelectControlBar from '#lib/components/timeline/AssetSelectControlBar.svelte';
   import DeleteAssetsAction from '#lib/components/timeline/actions/DeleteAssetsAction.svelte';
   import DownloadAction from '#lib/components/timeline/actions/DownloadAction.svelte';
+  import { assetViewerFadeDuration } from '#lib/constants.ts';
   import { assetMultiSelectManager } from '#lib/managers/asset-multi-select-manager.svelte.ts';
   import { assetViewerManager } from '#lib/managers/asset-viewer-manager.svelte.ts';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
@@ -50,6 +51,7 @@
   import { t } from 'svelte-i18n';
   import type { Attachment } from 'svelte/attachments';
   import { Tween } from 'svelte/motion';
+  import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import MemoryPhotoViewer from './MemoryPhotoViewer.svelte';
   import MemoryVideoViewer from './MemoryVideoViewer.svelte';
@@ -452,6 +454,15 @@
         </button>
       </div>
     {/if}
+    <!-- Loads the photos either side, so that moving to one shows it at once -->
+    {#each current.neighbors as asset (asset.id)}
+      <img
+        hidden
+        data-testid="memory-preload"
+        src={getAssetMediaUrl({ id: asset.id, size: AssetMediaSize.Preview, cacheKey: asset.thumbhash })}
+        alt=""
+      />
+    {/each}
     <!-- Viewer -->
     <section class="overflow-hidden pt-6 md:pt-0" bind:clientHeight={viewerHeight}>
       <div
@@ -481,12 +492,17 @@
           class="main-view relative flex h-full w-[70vw] place-content-center place-items-center rounded-2xl bg-black"
         >
           <div class="relative size-full rounded-2xl bg-black">
-            {#key current.asset.id}
-              {#if current.asset.isVideo}
-                <MemoryVideoViewer asset={current.asset} bind:videoPlayer />
-              {:else}
-                <MemoryPhotoViewer asset={current.asset} onImageLoad={resetAndPlay} />
-              {/if}
+            <!-- Only a change of memory fades; its photos replace each other at once. -->
+            {#key current.memory.id}
+              <div class="absolute inset-0" transition:fade={{ duration: assetViewerFadeDuration }}>
+                {#key current.asset.id}
+                  {#if current.asset.isVideo}
+                    <MemoryVideoViewer asset={current.asset} bind:videoPlayer />
+                  {:else}
+                    <MemoryPhotoViewer asset={current.asset} onImageLoad={resetAndPlay} />
+                  {/if}
+                {/key}
+              </div>
             {/key}
 
             <div

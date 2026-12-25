@@ -54,7 +54,7 @@ class MemoryCard extends StatelessWidget {
               }
 
               if (asset.isImage) {
-                return FullImage(asset, fit: fit, size: context.sizeData);
+                return FullImage(asset, fit: fit, size: context.sizeData, placeholder: null);
               }
 
               return Center(
@@ -64,7 +64,7 @@ class MemoryCard extends StatelessWidget {
                     key: ValueKey(asset.id),
                     asset: asset,
                     isCurrent: isCurrent,
-                    image: FullImage(asset, size: context.sizeData, fit: BoxFit.contain),
+                    image: FullImage(asset, size: context.sizeData, fit: BoxFit.contain, placeholder: null),
                   ),
                 ),
               );
