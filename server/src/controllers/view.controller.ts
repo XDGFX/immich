@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { AssetResponseDto } from 'src/dtos/asset-response.dto.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
+import { FolderAssetsDto, FolderPathsDto } from 'src/dtos/view.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
 import { ViewService } from 'src/services/view.service.js';
@@ -19,8 +20,8 @@ export class ViewController {
     description: 'Retrieve a list of unique folder paths from asset original paths.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getUniqueOriginalPaths(@Auth() auth: AuthDto): Promise<string[]> {
-    return this.service.getUniqueOriginalPaths(auth);
+  getUniqueOriginalPaths(@Auth() auth: AuthDto, @Query() dto: FolderPathsDto): Promise<string[]> {
+    return this.service.getUniqueOriginalPaths(auth, dto);
   }
 
   @Get('folder')
@@ -30,7 +31,7 @@ export class ViewController {
     description: 'Retrieve assets that are children of a specific folder.',
     history: new HistoryBuilder().added('v1').beta('v1').stable('v2'),
   })
-  getAssetsByOriginalPath(@Auth() auth: AuthDto, @Query('path') path: string): Promise<AssetResponseDto[]> {
-    return this.service.getAssetsByOriginalPath(auth, path);
+  getAssetsByOriginalPath(@Auth() auth: AuthDto, @Query() dto: FolderAssetsDto): Promise<AssetResponseDto[]> {
+    return this.service.getAssetsByOriginalPath(auth, dto);
   }
 }

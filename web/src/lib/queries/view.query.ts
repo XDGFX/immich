@@ -12,7 +12,7 @@ const toTree = (paths: string[]) => {
 export const getUniqueOriginalPathsQuery = () =>
   queryOptions({
     queryKey: QueryKeys.folderPaths(),
-    queryFn: ({ signal }) => getUniqueOriginalPaths({ signal }),
+    queryFn: ({ signal }) => getUniqueOriginalPaths({}, { signal }),
   });
 
 export const getFolderTreeQuery = () =>

@@ -8446,14 +8446,16 @@ export function getProfileImage({ id }: {
 /**
  * Retrieve assets by original path
  */
-export function getAssetsByOriginalPath({ path }: {
+export function getAssetsByOriginalPath({ path, visibility }: {
     path: string;
+    visibility?: AssetVisibility;
 }, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: AssetResponseDto[];
     }>(`/view/folder${QS.query(QS.explode({
-        path
+        path,
+        visibility
     }))}`, {
         ...opts
     }));
@@ -8461,11 +8463,15 @@ export function getAssetsByOriginalPath({ path }: {
 /**
  * Retrieve unique paths
  */
-export function getUniqueOriginalPaths(opts?: Oazapfts.RequestOpts) {
+export function getUniqueOriginalPaths({ visibility }: {
+    visibility?: AssetVisibility;
+}, opts?: Oazapfts.RequestOpts) {
     return oazapfts.ok(oazapfts.fetchJson<{
         status: 200;
         data: string[];
-    }>("/view/folder/unique-paths", {
+    }>(`/view/folder/unique-paths${QS.query(QS.explode({
+        visibility
+    }))}`, {
         ...opts
     }));
 }
