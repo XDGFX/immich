@@ -349,19 +349,6 @@ void main() {
       await loadImages(tester);
     });
 
-    testWidgets('a vertical swipe leaves the memory alone', (tester) async {
-      final first = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
-      final second = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2024, 10, 7));
-      watch([first, second]);
-      await pumpPage(tester, [first, second]);
-
-      await tester.flingFrom(const Offset(400, 400), const Offset(0, -300), 2000);
-      await tester.pumpAndSettle();
-
-      expect(shownAssets(tester), [first.assets[0]]);
-      await loadImages(tester);
-    });
-
     testWidgets('a swipe leads to the closing page and back, and starting over returns to the first memory', (
       tester,
     ) async {
@@ -393,40 +380,121 @@ void main() {
       await loadImages(tester);
     });
 
-    testWidgets('a swipe up on the closing page closes the viewer', (tester) async {
-      final memory = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7), photos: 1);
-      watch([memory]);
-      final router = RootStackRouter.build(
-        routes: [
-          NamedRouteDef(name: 'Home', path: '/', builder: (_, _) => const SizedBox.shrink()),
-          NamedRouteDef(
-            name: 'Memory',
-            path: '/memory',
-            builder: (_, _) => MemoryPage(memories: [memory], memoryIndex: 0),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      await tester.pumpTestWidget(
-        context,
-        Router.withConfig(config: router.config()),
-        overrides: [memoryNotificationServiceProvider.overrideWithValue(notifications)],
-      );
-      unawaited(router.pushPath('/memory'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await swipe(tester, -300);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(MemoryEpilogue), findsOneWidget);
+    group('closing', () {
+      /// Opens the viewer over another page, so that it can be closed.
+      Future<Memory> open(WidgetTester tester) async {
+        final memory = newMemory(type: MemoryTypeEnum.onThisDay, memoryAt: DateTime(2025, 10, 7));
+        watch([memory]);
+        final router = RootStackRouter.build(
+          routes: [
+            NamedRouteDef(name: 'Home', path: '/', builder: (_, _) => const SizedBox.shrink()),
+            NamedRouteDef(
+              name: 'Memory',
+              path: '/memory',
+              builder: (_, _) => MemoryPage(memories: [memory], memoryIndex: 0),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpTestWidget(
+          context,
+          Router.withConfig(config: router.config()),
+          overrides: [memoryNotificationServiceProvider.overrideWithValue(notifications)],
+        );
+        unawaited(router.pushPath('/memory'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        return memory;
+      }
 
-      await tester.flingFrom(const Offset(400, 500), const Offset(0, -300), 2000);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump();
+      Future<void> settle(WidgetTester tester) async {
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+      }
 
-      expect(find.byType(MemoryPage), findsNothing);
-      await loadImages(tester);
+      for (final (name, dy) in [('up', -300.0), ('down', 300.0)]) {
+        testWidgets('a swipe $name on a photo closes the viewer', (tester) async {
+          await open(tester);
+
+          await tester.flingFrom(const Offset(400, 300), Offset(0, dy), 2000);
+          await settle(tester);
+
+          expect(find.byType(MemoryPage), findsNothing);
+          await loadImages(tester);
+        });
+
+        testWidgets('a long slow pull $name closes the viewer', (tester) async {
+          await open(tester);
+
+          await tester.timedDragFrom(const Offset(400, 300), Offset(0, dy * 0.8), const Duration(seconds: 2));
+          await settle(tester);
+
+          expect(find.byType(MemoryPage), findsNothing);
+          await loadImages(tester);
+        });
+      }
+
+      testWidgets('a short slow pull follows the finger, then springs back', (tester) async {
+        final memory = await open(tester);
+        final top = tester.getTopLeft(find.byType(MemoryCard)).dy;
+
+        final finger = await tester.startGesture(const Offset(400, 300));
+        await finger.moveBy(const Offset(0, 50));
+        final start = tester.getTopLeft(find.byType(MemoryCard)).dy;
+        await finger.moveBy(const Offset(0, 60), timeStamp: const Duration(seconds: 1));
+        await tester.pump();
+        expect(tester.getTopLeft(find.byType(MemoryCard)).dy, greaterThan(start));
+        await finger.up(timeStamp: const Duration(seconds: 2));
+        await settle(tester);
+
+        expect(shownAssets(tester), [memory.assets[0]]);
+        expect(tester.getTopLeft(find.byType(MemoryCard)).dy, top);
+        await loadImages(tester);
+      });
+
+      testWidgets('a flick back against the pull keeps the viewer open', (tester) async {
+        await open(tester);
+
+        final finger = await tester.startGesture(const Offset(400, 200));
+        await finger.moveBy(const Offset(0, 50), timeStamp: const Duration(milliseconds: 50));
+        await finger.moveBy(const Offset(0, 220), timeStamp: const Duration(milliseconds: 100));
+        for (var i = 1; i <= 5; i++) {
+          await finger.moveBy(const Offset(0, -10), timeStamp: Duration(milliseconds: 1000 + 10 * i));
+        }
+        await finger.up(timeStamp: const Duration(milliseconds: 1055));
+        await settle(tester);
+
+        expect(find.byType(MemoryPage), findsOneWidget);
+        await loadImages(tester);
+      });
+
+      testWidgets('a pull the system takes over for its own gesture keeps the viewer open', (tester) async {
+        await open(tester);
+
+        final finger = await tester.startGesture(const Offset(400, 590));
+        for (var i = 1; i <= 5; i++) {
+          await finger.moveBy(const Offset(0, -50), timeStamp: Duration(milliseconds: 10 * i));
+        }
+        await finger.cancel(timeStamp: const Duration(milliseconds: 60));
+        await settle(tester);
+
+        expect(find.byType(MemoryPage), findsOneWidget);
+        await loadImages(tester);
+      });
+
+      testWidgets('a swipe up on the closing page closes the viewer', (tester) async {
+        await open(tester);
+        await swipe(tester, -300);
+        await settle(tester);
+        expect(find.byType(MemoryEpilogue), findsOneWidget);
+
+        await tester.flingFrom(const Offset(400, 500), const Offset(0, -300), 2000);
+        await settle(tester);
+
+        expect(find.byType(MemoryPage), findsNothing);
+        await loadImages(tester);
+      });
     });
   });
 }

@@ -23,10 +23,11 @@ const _kStartOverDuration = Duration(seconds: 1);
 /// How much of a drag past the first memory or the closing page still moves the page.
 const _kOverscrollResistance = 0.35;
 
-/// How far up the closing page is pulled to close the viewer, when it isn't flicked.
+/// How far up or down the viewer is pulled to close it, when it isn't flicked.
 const _kCloseDistance = 150.0;
 
-/// The memories side by side, then a closing page. A tap steps through the photos, a horizontal swipe changes memory.
+/// The memories side by side, then a closing page. A tap steps through the photos, a horizontal swipe changes memory,
+/// and a swipe up or down closes the viewer.
 ///
 /// Expects the current asset to be set via [assetViewerProvider] before navigating to this page
 @RoutePage()
@@ -60,6 +61,8 @@ class MemoryPage extends HookConsumerWidget {
     );
     final dragStart = useRef<double?>(null);
     final isDragCancelled = useRef(false);
+    // How far down the viewer is pulled to close it, negative for up.
+    final pull = useState(0.0);
 
     useEffect(() {
       // Memories is an immersive activity
@@ -152,9 +155,24 @@ class MemoryPage extends HookConsumerWidget {
       goTo(page.clamp(0, memories.length));
     }
 
+    void onPullStart(DragStartDetails _) => isDragCancelled.value = false;
+
+    void onPullUpdate(DragUpdateDetails details) => pull.value += details.primaryDelta!;
+
+    void onPullEnd(DragEndDetails details) {
+      final velocity = details.primaryVelocity!;
+      final isFlick = velocity.abs() >= kMinFlingVelocity;
+      final isClosing = isFlick ? velocity.sign == pull.value.sign : pull.value.abs() > _kCloseDistance;
+      if (isClosing && !isDragCancelled.value) {
+        unawaited(context.maybePop());
+      } else {
+        pull.value = 0;
+      }
+    }
+
     Widget buildPage(int index) {
       if (index == memories.length) {
-        return _ClosingPage(onStartOver: () => goTo(0, duration: _kStartOverDuration));
+        return MemoryEpilogue(onStartOver: () => goTo(0, duration: _kStartOverDuration));
       }
       return MemoryView(
         memory: memories[index],
@@ -177,51 +195,29 @@ class MemoryPage extends HookConsumerWidget {
             onHorizontalDragStart: onDragStart,
             onHorizontalDragUpdate: onDragUpdate,
             onHorizontalDragEnd: onDragEnd,
-            child: Stack(
-              children: [
-                for (var index = leftPage; index <= rightPage; index++)
-                  Positioned.fill(
-                    key: ValueKey(index),
-                    child: AnimatedBuilder(
-                      animation: position,
-                      builder: (context, child) =>
-                          FractionalTranslation(translation: Offset(index - position.value, 0), child: child),
-                      child: RepaintBoundary(child: buildPage(index)),
+            onVerticalDragStart: onPullStart,
+            onVerticalDragUpdate: onPullUpdate,
+            onVerticalDragEnd: onPullEnd,
+            child: AnimatedContainer(
+              duration: pull.value == 0 ? Durations.short4 : Duration.zero,
+              transform: Matrix4.translationValues(0, pull.value, 0),
+              child: Stack(
+                children: [
+                  for (var index = leftPage; index <= rightPage; index++)
+                    Positioned.fill(
+                      key: ValueKey(index),
+                      child: AnimatedBuilder(
+                        animation: position,
+                        builder: (context, child) =>
+                            FractionalTranslation(translation: Offset(index - position.value, 0), child: child),
+                        child: RepaintBoundary(child: buildPage(index)),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The page after the last memory, which a swipe up closes along with the viewer.
-class _ClosingPage extends HookWidget {
-  final VoidCallback onStartOver;
-
-  const _ClosingPage({required this.onStartOver});
-
-  @override
-  Widget build(BuildContext context) {
-    final lift = useState(0.0);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onVerticalDragUpdate: (details) => lift.value = max(0, lift.value - details.primaryDelta!),
-      onVerticalDragCancel: () => lift.value = 0,
-      onVerticalDragEnd: (details) {
-        if (lift.value > _kCloseDistance || (lift.value > 0 && details.primaryVelocity! < -kMinFlingVelocity)) {
-          unawaited(context.maybePop());
-        }
-        lift.value = 0;
-      },
-      child: AnimatedContainer(
-        duration: lift.value == 0 ? Durations.short4 : Duration.zero,
-        transform: Matrix4.translationValues(0, -lift.value, 0),
-        child: MemoryEpilogue(onStartOver: onStartOver),
       ),
     );
   }
