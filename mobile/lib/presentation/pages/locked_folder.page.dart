@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
 import 'package:immich_mobile/domain/models/locked_folder_place.model.dart';
@@ -140,7 +140,14 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
           : PopScope(
               onPopInvokedWithResult: (didPop, _) => didPop ? ref.read(authProvider.notifier).lockPinCode() : null,
               child: Timeline(
-                appBar: MesmerizingSliverAppBar(title: context.t.locked_folder),
+                appBar: MesmerizingSliverAppBar(
+                  title: context.t.locked_folder,
+                  action: (
+                    icon: Icons.search_rounded,
+                    tooltip: context.t.search_locked_folder,
+                    onPressed: () => context.pushRoute(LockedSearchRoute()),
+                  ),
+                ),
                 topSliverWidget: const LockedViewBar(),
                 bottomSheet: const LockedFolderBottomSheet(),
                 groupBy: groupedByDate ? null : GroupAssetsBy.none,

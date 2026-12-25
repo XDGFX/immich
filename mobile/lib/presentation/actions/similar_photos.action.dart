@@ -12,7 +12,10 @@ import 'package:immich_mobile/routing/router.dart';
 class SimilarPhotosAction extends ActionBuilder {
   final String assetId;
 
-  const SimilarPhotosAction({required this.assetId});
+  /// Whether the photo is in the locked folder, which has a search of its own.
+  final bool isLocked;
+
+  const SimilarPhotosAction({required this.assetId, this.isLocked = false});
 
   @override
   ActionItem create(BuildContext context, WidgetRef ref) =>
@@ -20,6 +23,10 @@ class SimilarPhotosAction extends ActionBuilder {
 
   Future<void> _search(BuildContext context, WidgetRef ref) async {
     ref.invalidate(assetViewerProvider);
+    if (isLocked) {
+      unawaited(context.replaceRoute(LockedSearchRoute(similarTo: assetId)));
+      return;
+    }
     ref.invalidate(paginatedSearchProvider);
 
     ref.read(searchPreFilterProvider.notifier)

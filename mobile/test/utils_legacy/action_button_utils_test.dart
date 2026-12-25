@@ -4,6 +4,8 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/presentation/actions/action.widget.dart';
+import 'package:immich_mobile/presentation/actions/similar_photos.action.dart';
 import 'package:immich_mobile/utils/action_button.utils.dart';
 
 LocalAsset createLocalAsset({
@@ -391,7 +393,7 @@ void main() {
         expect(ActionButtonType.similarPhotos.shouldShow(context), isTrue);
       });
 
-      test('should not show when in locked view', () {
+      test('should search the locked folder when in locked view', () {
         final remoteAsset = createRemoteAsset();
         final context = ActionButtonContext(
           asset: remoteAsset,
@@ -404,7 +406,9 @@ void main() {
           source: ActionSource.timeline,
         );
 
-        expect(ActionButtonType.similarPhotos.shouldShow(context), isFalse);
+        expect(ActionButtonType.similarPhotos.shouldShow(context), isTrue);
+        final button = ActionButtonType.similarPhotos.buildButton(context) as ActionMenuItem;
+        expect((button.action as SimilarPhotosAction).isLocked, isTrue);
       });
     });
 
