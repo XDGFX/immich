@@ -798,16 +798,18 @@ class SearchPage extends HookConsumerWidget {
           else
             _SearchResultGrid(header: header, onScrollEnd: loadMoreSearchResults),
           if (showsSuggestions)
-            SearchFilterSuggestions(
-              text: typed,
-              applied: filter.value.exactFilters,
-              searchIcon: getSearchPrefixIcon(),
-              onTapped: applySuggestion,
-              onSearch: () {
-                searchFocus.unfocus();
-                handleTextSubmitted(typed);
-              },
-              onDismissed: searchFocus.unfocus,
+            BlockSemantics(
+              child: SearchFilterSuggestions(
+                text: typed,
+                applied: filter.value.exactFilters,
+                searchIcon: getSearchPrefixIcon(),
+                onTapped: applySuggestion,
+                onSearch: () {
+                  searchFocus.unfocus();
+                  handleTextSubmitted(typed);
+                },
+                onDismissed: searchFocus.unfocus,
+              ),
             ),
         ],
       ),

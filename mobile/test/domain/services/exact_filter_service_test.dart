@@ -256,6 +256,17 @@ void main() {
       expect(await sut.photosPassing({PlaceFilter.city('Paris', 'France')}), {'paris', 'paris-again'});
     });
 
+    test('a place by its other name only after the names that are shown', () async {
+      const beijing = PhotoPlace(city: 'Beijing', state: 'Beijing', country: 'China');
+      when(
+        () => library.getLibrary(),
+      ).thenAnswer((_) async => PhotoLibrary([...photos, photo('beijing', place: beijing)]));
+
+      final places = (await suggested('p')).whereType<PlaceFilter>().map((place) => place.name);
+
+      expect(places, ['Paris Basin', 'Paris', 'China']);
+    });
+
     test('nothing for what the text rules out', () async {
       expect(await suggested('not in fra'), isEmpty);
     });

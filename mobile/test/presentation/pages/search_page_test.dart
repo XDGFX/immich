@@ -182,6 +182,18 @@ void main() {
       expect(searched.single.exactFilters, isEmpty);
     });
 
+    testWidgets('a screen reader finds the suggestions, not the page they cover', (tester) async {
+      await pumpWithSuggestions(tester);
+      final covered = find.semantics.byLabel(StaticTranslations.instance.recently_added);
+      expect(covered, findsOne);
+
+      await tester.enterText(searchField, 'night');
+      await tester.pumpAndSettle();
+
+      expect(covered, findsNothing);
+      expect(find.semantics.byLabel(StaticTranslations.instance.search_for_text(text: 'night')), findsOne);
+    });
+
     testWidgets('removing the last filter and the text returns to the empty page', (tester) async {
       await pumpWithSuggestions(tester);
       final emptyPage = find.widgetWithText(ActionChip, StaticTranslations.instance.search_filter_night_sight);

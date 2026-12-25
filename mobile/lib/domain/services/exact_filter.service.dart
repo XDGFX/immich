@@ -24,6 +24,9 @@ class ExactFilterService {
   static const _mostPlaces = 4;
   static const _mostPeople = 3;
 
+  /// Ranks a place whose shown name doesn't explain why it is suggested after all that [_rankOf] finds.
+  static const _startOfAnotherName = 3;
+
   /// The filters that need no name, with the words for each.
   static final named = <ExactFilter, List<String>>{
     const PhotoTypeFilter(PhotoType.photo): ['photos', 'pictures', 'pics', 'images'],
@@ -120,6 +123,14 @@ class ExactFilterService {
       }
     }
 
+    void addPlace(PlaceFilter place, String key) {
+      final rank = _rankOf(key, typed);
+      if (rank != null) {
+        final fit = rank == 0 || key == nameKey(place.name) ? rank : _startOfAnotherName;
+        found[place] = math.min(fit, found[place] ?? fit);
+      }
+    }
+
     final people = <String, (int, Set<String>)>{};
     for (final (key, meanings) in shown.names.entries) {
       final rank = _rankOf(key, typed);
@@ -135,10 +146,10 @@ class ExactFilterService {
           for (final country in shown.countriesOf[(PlaceLevel.city, city)] ?? const <String?>{})
             PlaceFilter.city(city, country),
       ]) {
-        add(place, key);
+        addPlace(place, key);
       }
       if (meanings.groupName case final name?) {
-        add(PlaceFilter.countries(name, meanings.grouped), key);
+        addPlace(PlaceFilter.countries(name, meanings.grouped), key);
       }
       for (final person in meanings.people) {
         final (best, ids) = people[person.name] ?? (rank, <String>{});
@@ -150,7 +161,7 @@ class ExactFilterService {
     }
     for (final (:key, :region) in await _regionKeys()) {
       if (_rankOf(key, typed) != null && shown.isIn(region)) {
-        add(PlaceFilter.region(region), key);
+        addPlace(PlaceFilter.region(region), key);
       }
     }
     for (final MapEntry(key: filter, value: keys) in named.entries) {
