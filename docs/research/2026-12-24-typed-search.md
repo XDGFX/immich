@@ -11,8 +11,9 @@ or photo from it is named here. Every search in the test set is made up.
 
 1. **Rules read most searches.** They got 22 of 40 unseen searches exactly right at the first try,
    and the place, people, date and type right in 29. After fixes they get 33.
-2. **The on-device model has not been tried yet.** The trial app is built, but the phone was not
-   connected. The app ships with rules alone until there are numbers.
+2. **The on-device model does not beat the rules, so the app ships with rules alone.** Gemini Nano got
+   21 of the 40 unseen searches exactly right, took 0.9 s over each, and got only one right that the
+   rules miss.
 3. **A location guess holds when the photos either side are up to 7 days apart.** Beyond that there
    are too few cases to check.
 4. **Region boundaries fit in 455 KB**, from three sources that are free to redistribute.
@@ -85,9 +86,29 @@ app's licences page.
 A region only counts once a photo with coordinates lies inside it, so names nobody has been to stay
 plain words. National parks elsewhere are not covered.
 
+Parts of the world that are whole countries, such as Central Asia or the Middle East, are a list of
+countries in `mobile/lib/domain/utils/place_names.dart`. An outline would lose some coastal towns, and
+without the list "Central Asia" was read as "Asia".
+
 ## Model trial
 
-To be filled in when it has run. The plan: Gemini Nano on the Pixel 10, through ML Kit's Prompt API,
-splits each of the 157 searches into phrases, and the same rules then read those phrases. It is scored
-as above, with the time each search takes. It goes in only if it clearly beats the rules on the
-`unseen` set.
+Run 2026-12-25 on a Pixel 10 with Gemini Nano (`nano-v4-full`) through ML Kit's Prompt API. The model
+split each search into phrases, and the same rules then read those phrases. "Terms right" leaves out
+the words left over, as the prompt asked the model to drop joining words and the rules keep them.
+
+| Set | | Rules | Model, then rules |
+|---|---|---|---|
+| Written with the rules (117) | Exact | 113 | 88 |
+| | Terms right | 113 | 99 |
+| `unseen` (40) | Exact | 33 (22 at first) | 21 |
+| | Terms right | 38 (29 at first) | 33 |
+
+- **Time:** a median of 0.87 s a search, 1.0 s at the 90th percentile and 1.7 s at worst.
+- **Refusals:** 11 of the 157 had to be asked again, as Android limits how fast an app may ask.
+- **What it got wrong:** it saw a person in "will power" and "rose garden", took every known mountain
+  as a place in "mountains", and gave all six known people for one search that named two.
+- **What it got right:** one search the rules miss.
+
+The rules had been fixed from the `unseen` set by then, so 33 flatters them. Against their first score
+the model finds a few more terms (33 to 29), but by now the rules have those too. A second of waiting
+for one more search in 157 is not worth it.

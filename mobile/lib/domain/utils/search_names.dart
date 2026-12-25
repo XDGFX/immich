@@ -12,17 +12,21 @@ class NameMeanings {
   final Set<String> states = {};
   final Set<String> cities = {};
   final List<Region> regions = [];
+
+  /// Countries of the part of the world with this name.
+  final Set<String> grouped = {};
+  String? groupName;
   final List<Person> people = [];
 
   /// The country if there is one, or else every smaller place of the name.
   PlaceTerm? placeTerm(String words) {
     final stored = [...countries, ...states, ...cities];
-    if (stored.isEmpty && regions.isEmpty) {
+    if (stored.isEmpty && regions.isEmpty && grouped.isEmpty) {
       return null;
     }
     return PlaceTerm(
       words: words,
-      label: stored.firstOrNull ?? regions.first.names.first,
+      label: stored.firstOrNull ?? groupName ?? regions.first.names.first,
       contains: countries.isNotEmpty ? (place) => countries.contains(place.country) : _containsSmaller,
     );
   }
@@ -34,6 +38,7 @@ class NameMeanings {
   bool _containsSmaller(PhotoPlace place) =>
       states.contains(place.state) ||
       cities.contains(place.city) ||
+      grouped.contains(place.country) ||
       regions.any((region) => region.containsPlace(place));
 }
 
@@ -54,8 +59,21 @@ class SearchNames {
     Iterable<Person> people = const [],
     Iterable<Region> regions = const [],
   }) {
-    for (final country in places.map((place) => place.country).nonNulls.toSet()) {
+    final countries = places.map((place) => place.country).nonNulls.toSet();
+    for (final country in countries) {
       _add(_namesOf(country, _countryNames), (meanings) => meanings.countries.add(country));
+    }
+    for (final group in countryGroups) {
+      final members = group.countries.map(nameKey).toSet();
+      final stored = countries.where((country) => _namesOf(country, _countryNames).map(nameKey).any(members.contains));
+      if (stored.isNotEmpty) {
+        _add(
+          group.names,
+          (meanings) => meanings
+            ..groupName = group.names.first
+            ..grouped.addAll(stored),
+        );
+      }
     }
     for (final state in places.map((place) => place.state).nonNulls.toSet()) {
       _add(_namesOf(state, _stateNames), (meanings) => meanings.states.add(state));

@@ -40,6 +40,100 @@ const countryNames = [
   ['Vietnam', 'Viet Nam'],
 ];
 
+/// Parts of the world that are whole countries, by the names people type for them. Each country goes by any name in
+/// [countryNames].
+const countryGroups = [
+  (names: ['Central Asia'], countries: ['Kazakhstan', 'Kyrgyzstan', 'Tajikistan', 'Turkmenistan', 'Uzbekistan']),
+  (
+    names: ['Southeast Asia', 'South East Asia'],
+    countries: [
+      'Brunei', 'Myanmar', 'Cambodia', 'Timor-Leste', 'Indonesia', 'Laos', 'Malaysia', 'Philippines', 'Singapore', //
+      'Thailand', 'Vietnam',
+    ],
+  ),
+  (
+    names: ['East Asia'],
+    countries: ['China', 'Hong Kong', 'Japan', 'Macao', 'Mongolia', 'North Korea', 'South Korea', 'Taiwan'],
+  ),
+  (
+    names: ['South Asia', 'Indian Subcontinent'],
+    countries: ['Afghanistan', 'Bangladesh', 'Bhutan', 'India', 'Maldives', 'Nepal', 'Pakistan', 'Sri Lanka'],
+  ),
+  (
+    names: ['Middle East'],
+    countries: [
+      'Bahrain', 'Cyprus', 'Egypt', 'Iran', 'Iraq', 'Israel', 'Jordan', 'Kuwait', 'Lebanon', 'Oman', 'Palestine', //
+      'Qatar', 'Saudi Arabia', 'Syria', 'Turkey', 'United Arab Emirates', 'Yemen',
+    ],
+  ),
+  (names: ['Caucasus', 'South Caucasus'], countries: ['Armenia', 'Azerbaijan', 'Georgia']),
+  (
+    names: ['Eastern Europe', 'East Europe'],
+    countries: [
+      'Belarus', 'Bulgaria', 'Czechia', 'Estonia', 'Hungary', 'Latvia', 'Lithuania', 'Moldova', 'Poland', 'Romania', //
+      'Russia', 'Slovakia', 'Ukraine',
+    ],
+  ),
+  (
+    names: ['Western Europe', 'West Europe'],
+    countries: [
+      'Andorra', 'Austria', 'Belgium', 'France', 'Germany', 'Ireland', 'Liechtenstein', 'Luxembourg', 'Monaco', //
+      'Netherlands', 'Portugal', 'Spain', 'Switzerland', 'United Kingdom',
+    ],
+  ),
+  (
+    names: ['Northern Europe'],
+    countries: [
+      'Denmark', 'Estonia', 'Faroe Islands', 'Finland', 'Iceland', 'Ireland', 'Latvia', 'Lithuania', 'Norway', //
+      'Sweden', 'United Kingdom',
+    ],
+  ),
+  (
+    names: ['Southern Europe'],
+    countries: [
+      'Albania', 'Andorra', 'Bosnia and Herzegovina', 'Croatia', 'Cyprus', 'Greece', 'Italy', 'Kosovo', 'Malta', //
+      'Montenegro', 'North Macedonia', 'Portugal', 'San Marino', 'Serbia', 'Slovenia', 'Spain', 'Vatican',
+    ],
+  ),
+  (
+    names: ['Nordics', 'Nordic Countries'],
+    countries: ['Denmark', 'Faroe Islands', 'Finland', 'Greenland', 'Iceland', 'Norway', 'Sweden'],
+  ),
+  (names: ['Baltics', 'Baltic States'], countries: ['Estonia', 'Latvia', 'Lithuania']),
+  (names: ['Benelux', 'Low Countries'], countries: ['Belgium', 'Luxembourg', 'Netherlands']),
+  (names: ['Iberia'], countries: ['Andorra', 'Gibraltar', 'Portugal', 'Spain']),
+  (names: ['North Africa'], countries: ['Algeria', 'Egypt', 'Libya', 'Morocco', 'Sudan', 'Tunisia', 'Western Sahara']),
+  (
+    names: ['East Africa'],
+    countries: [
+      'Burundi',
+      'Djibouti',
+      'Eritrea',
+      'Ethiopia',
+      'Kenya',
+      'Rwanda',
+      'Somalia',
+      'South Sudan',
+      'Tanzania',
+      'Uganda',
+    ],
+  ),
+  (
+    names: ['West Africa'],
+    countries: [
+      'Benin', 'Burkina Faso', 'Cape Verde', "Cote d'Ivoire", 'Gambia', 'Ghana', 'Guinea', 'Guinea-Bissau', //
+      'Liberia', 'Mali', 'Mauritania', 'Niger', 'Nigeria', 'Senegal', 'Sierra Leone', 'Togo',
+    ],
+  ),
+  (
+    names: ['Southern Africa'],
+    countries: [
+      'Angola', 'Botswana', 'Eswatini', 'Lesotho', 'Malawi', 'Mozambique', 'Namibia', 'South Africa', 'Zambia', //
+      'Zimbabwe',
+    ],
+  ),
+];
+
 const stateNames = [
   ['New South Wales', 'NSW'],
   ['Queensland', 'QLD'],

@@ -99,6 +99,27 @@ void main() {
     expect((await sut.getPeople()).map((person) => person.name), ['Rose']);
   });
 
+  test('someone seen only in locked photos is not among the people', () async {
+    final (shown, archived, locked) = (
+      await newPhoto(),
+      await newPhoto(visibility: AssetVisibility.archive),
+      await newPhoto(visibility: AssetVisibility.locked),
+    );
+    Future<void> seen(String name, List<String> photos) async {
+      final person = await ctx.newPerson(ownerId: ownerId, name: name);
+      for (final photo in photos) {
+        await ctx.newFace(assetId: photo, personId: person.id);
+      }
+    }
+
+    await seen('Archived', [archived, locked]);
+    await seen('Both', [shown, locked]);
+    await seen('Locked', [locked]);
+    await seen('Nowhere', []);
+
+    expect((await sut.getPeople()).map((person) => person.name), ['Archived', 'Both', 'Nowhere']);
+  });
+
   test('photos come back in the order asked for, without any that have gone', () async {
     final (first, second) = (await newPhoto(), await newPhoto());
     final gone = await newPhoto(deletedAt: noon);

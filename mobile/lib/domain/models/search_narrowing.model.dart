@@ -16,7 +16,16 @@ class SearchNarrowing {
   /// Photos showing any of these people.
   final Set<String> personIds;
 
-  const SearchNarrowing({this.dates = const [], this.isWanted, this.place, this.personIds = const {}});
+  /// These photos only, if there are any. [dates] and [place] aren't sent with them.
+  final Set<String> photoIds;
+
+  const SearchNarrowing({
+    this.dates = const [],
+    this.isWanted,
+    this.place,
+    this.personIds = const {},
+    this.photoIds = const {},
+  });
 
   /// The same dates, for photos of [place] and [personIds] only.
   SearchNarrowing to({PlaceNarrowing? place, Set<String> personIds = const {}}) =>

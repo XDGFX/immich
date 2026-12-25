@@ -38,10 +38,19 @@ class SearchLibraryDao {
   /// Every photo, kept until one changes.
   Future<PhotoLibrary> getLibrary() => _library ??= _queryLibrary();
 
+  /// Everyone with a name, less anyone hidden or seen only in locked photos.
   Future<List<Person>> getPeople() {
     final person = _db.personEntity;
+    final seenLocked = _personIdsSeen((visibility) => visibility.equalsValue(AssetVisibility.locked));
+    final seenElsewhere = _personIdsSeen((visibility) => visibility.equalsValue(AssetVisibility.locked).not());
     final query = person.select()
-      ..where((row) => row.ownerId.isIn(_userIds) & row.isHidden.equals(false) & row.name.equals('').not())
+      ..where(
+        (row) =>
+            row.ownerId.isIn(_userIds) &
+            row.isHidden.equals(false) &
+            row.name.equals('').not() &
+            (row.id.isNotInQuery(seenLocked) | row.id.isInQuery(seenElsewhere)),
+      )
       ..orderBy([(row) => OrderingTerm.asc(row.name)]);
     return query.map((row) => Person(id: row.id, name: row.name)).get();
   }
@@ -65,6 +74,15 @@ class SearchLibraryDao {
     final query = _db.remoteAssetEntity.select()..where((row) => row.id.isIn(ids) & row.deletedAt.isNull());
     final byId = {for (final asset in await query.map((row) => row.toDto()).get()) asset.id: asset};
     return [for (final id in ids) ?byId[id]];
+  }
+
+  JoinedSelectStatement<HasResultSet, dynamic> _personIdsSeen(
+    Expression<bool> Function(GeneratedColumnWithTypeConverter<AssetVisibility, int> visibility) isIn,
+  ) {
+    final (face, asset) = (_db.assetFaceEntity, _db.remoteAssetEntity);
+    return face.selectOnly().join([innerJoin(asset, asset.id.equalsExp(face.assetId), useColumns: false)])
+      ..addColumns([face.personId])
+      ..where(face.personId.isNotNull() & isIn(asset.visibility));
   }
 
   Expression<bool> get _isInLibrary =>

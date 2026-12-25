@@ -19,10 +19,8 @@ typedef StartedSearch = ({SearchSession session, List<SearchTerm> terms});
 
 /// Understands the text of a search, and puts the photos that fit it best first.
 class TypedSearchService {
-  static const _fullTextSize = 1000;
-
-  /// Enough to rank several thousand photos with no location.
-  static const _fullTextPages = 5;
+  /// The most photos with no location to put in order. Any more keep the order they had.
+  static const _mostOrdered = 500;
 
   final SearchService _searchService;
   final SearchLibraryDao _library;
@@ -257,23 +255,14 @@ class _TypedSearch {
 
   /// Photos that say nothing of where they are, those that look most like the place first.
   Future<List<BaseAsset>> _byFullText(List<BaseAsset> assets, SearchFilter described) async {
-    final order = <String, int>{};
-    String? page;
-    for (var i = 0; i < TypedSearchService._fullTextPages; i++) {
-      final result = await _service.search(
-        described,
-        page,
-        narrowing: _narrowing.to(place: (cities: const {}, countries: const {})),
-        size: TypedSearchService._fullTextSize,
-      );
-      for (final asset in result?.assets ?? const <BaseAsset>[]) {
-        order[asset.id] = order.length;
-      }
-      page = result?.nextPage;
-      if (page == null || assets.every((asset) => order.containsKey(asset.id))) {
-        break;
-      }
-    }
+    final ids = assets.take(TypedSearchService._mostOrdered).map((asset) => asset.id).toSet();
+    final result = await _service.search(
+      described,
+      null,
+      narrowing: SearchNarrowing(photoIds: ids),
+      size: ids.length,
+    );
+    final order = {for (final (i, asset) in (result?.assets ?? const <BaseAsset>[]).indexed) asset.id: i};
     int rankOf(BaseAsset asset) => order[asset.id] ?? order.length;
     final ranked = [...assets];
     mergeSort(ranked, compare: (a, b) => rankOf(a).compareTo(rankOf(b)));

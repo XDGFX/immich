@@ -123,7 +123,10 @@ class SearchApiRepository extends ApiRepository {
     // The town list goes out once for each date, and the phone sorts out the places anyway.
     final place = narrowing?.place;
     final fits = place == null || dates.length * (place.cities.length + place.countries.length) <= _maxValues;
-    final branches = _branches(dates.length > 1 ? dates : const [], fits ? place : null);
+    final photoIds = narrowing?.photoIds ?? const {};
+    final branches = photoIds.isEmpty
+        ? _branches(dates.length > 1 ? dates : const [], fits ? place : null)
+        : [for (final id in photoIds) SearchFilterBranch(id: Optional.present(IdFilter(eq: Optional.present(id))))];
     return api.SearchFilter(
       country: _equals(filter.location.country),
       state: _equals(filter.location.state),

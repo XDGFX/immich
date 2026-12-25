@@ -143,6 +143,8 @@ bool _passes(_Photo photo, _Json filter) => filter.entries.every((entry) {
       final range = condition as _Json;
       return !photo.utc.isBefore(DateTime.parse(range['gte'] as String)) &&
           !photo.utc.isAfter(DateTime.parse(range['lte'] as String));
+    case 'id':
+      return (condition as _Json)['eq'] == photo.id;
     case 'or':
       return (condition as List).any((branch) => _passes(photo, branch as _Json));
     default:
@@ -287,6 +289,19 @@ void main() {
     await search(_empty.copyWith(context: 'church in France'));
 
     expect(shown().toSet(), {for (final photo in photos) photo.id});
+  });
+
+  test('photos that say nothing of where they are are put in order by one request for just those', () async {
+    await search(_empty.copyWith(context: 'church in France'));
+
+    final ordering = requests.where((request) => request['query'] == 'church in France').single;
+    final asked = [
+      for (final branch in (ordering['filter'] as _Json)['or'] as List)
+        ((branch as _Json)['id'] as _Json)['eq'] as String,
+    ];
+    expect(asked, isNotEmpty);
+    expect(asked, everyElement(isIn([for (final photo in photos.where((p) => p.place == null)) photo.id])));
+    expect(ordering['size'], asked.length);
   });
 
   test('a search with nothing to understand goes to the server as typed', () async {
