@@ -1,12 +1,17 @@
+import { AssetType } from 'src/enum.js';
 import { addDays } from 'src/memories/days.js';
 import {
+  MIN_COMPANION_DAYS,
+  MIN_COMPANION_SHARE,
   MIN_COMPANY_SHARE,
   MIN_HIDDEN_PHOTOS,
   MIN_REGULAR_DAYS,
   NEARBY_DAYS,
+  newCompanionCheck,
   newCompanyCheck,
   newNearbyCheck,
   withoutCompany,
+  type Sighting,
 } from 'src/memories/hidden-people.js';
 import { daysFrom } from 'test/factories/memory-context.factory.js';
 import { memoryPhotos } from 'test/factories/memory-photo.factory.js';
@@ -15,6 +20,7 @@ const seen = (takenAt: string, personGroupId = 'hidden', make: string | null = '
   assetId: takenAt,
   personGroupId,
   localDateTime: new Date(takenAt),
+  type: AssetType.Image,
   make,
 });
 const noon = (day: string) => `${day}T12:00:00Z`;
@@ -61,6 +67,69 @@ describe('newNearbyCheck', () => {
     expect(isNear(sightings, noon(days[0]))).toBe(false);
     expect(isNear(sightings, noon(days[1]))).toBe(true);
     expect(isNear(sightings, noon(addDays(days.at(-1)!, 1)))).toBe(false);
+  });
+});
+
+/** days of an outing of two weeks, from the first to the last */
+const spread = (days: number) => Array.from({ length: days }, (_, index) => Math.round((index * 13) / (days - 1)));
+
+describe('newCompanionCheck', () => {
+  const start = '2019-06-03';
+  /** an outing with a photo each day, on which a hidden person is seen on some days, and often long before it */
+  const isAlong = (
+    length: number,
+    daysIn: number[],
+    { others = MIN_HIDDEN_PHOTOS, ...sighting }: Partial<Sighting> & { others?: number } = {},
+  ) => {
+    const sightings = [
+      ...daysIn.map((day) => ({ ...seen(noon(addDays(start, day))), ...sighting })),
+      ...Array.from({ length: others }, () => seen(noon('2018-01-01'))),
+    ];
+    const photos = daysFrom(start, length).map((day) => ({ takenAt: new Date(noon(day)) }));
+    return newCompanionCheck(sightings)(photos);
+  };
+  it('should take someone seen now and then from start to end as having come along', () => {
+    expect(isAlong(14, spread(MIN_COMPANION_DAYS))).toBe(true);
+    expect(isAlong(14, spread(MIN_COMPANION_DAYS - 1))).toBe(false);
+  });
+
+  it('should not take someone who joined for a small part of a long outing', () => {
+    const half = Math.ceil(14 * MIN_COMPANION_SHARE);
+
+    expect(
+      isAlong(
+        14,
+        daysFrom(start, half).map((_, day) => day + 3),
+      ),
+    ).toBe(true);
+    expect(
+      isAlong(
+        14,
+        daysFrom(start, half - 1).map((_, day) => day + 3),
+      ),
+    ).toBe(false);
+  });
+
+  it('should count only the days of the outing', () => {
+    expect(isAlong(5, [-2, -1, 0, 5, 6])).toBe(false);
+  });
+
+  it('should ignore a stranger in a few photos', () => {
+    expect(isAlong(5, [0, 2, 4], { others: MIN_HIDDEN_PHOTOS - 4 })).toBe(false);
+  });
+
+  it('should go by the date of a video without a camera, but not of a picture', () => {
+    expect(isAlong(5, [0, 2, 4], { make: null, type: AssetType.Video })).toBe(true);
+    expect(isAlong(5, [0, 2, 4], { make: null })).toBe(false);
+  });
+
+  it('should not add up the days of different people', () => {
+    const people = ['one', 'two', 'three'].flatMap((id, index) => [
+      seen(noon(addDays(start, index)), id),
+      ...Array.from({ length: MIN_HIDDEN_PHOTOS }, () => seen(noon('2018-01-01'), id)),
+    ]);
+
+    expect(newCompanionCheck(people)(daysFrom(start, 3).map((day) => ({ takenAt: new Date(noon(day)) })))).toBe(false);
   });
 });
 

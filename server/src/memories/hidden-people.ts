@@ -1,5 +1,6 @@
 import { groupBy, sortedIndex, uniq } from 'lodash-es';
-import { addDays, occasionDay } from 'src/memories/days.js';
+import { AssetType } from 'src/enum.js';
+import { addDays, daysBetween, occasionDay } from 'src/memories/days.js';
 import type { MemoryPhoto } from 'src/memories/memory-kind.js';
 
 /** photos of a hidden person from which the middle of their faces is good enough to compare others with */
@@ -14,13 +15,18 @@ export const NEARBY_DAYS = 14;
 const COMPANY_MS = 12 * 60 * 60 * 1000;
 /** share of an outing's photos from which it was one with them; low, as many photos of them go unrecognised */
 export const MIN_COMPANY_SHARE = 0.5;
+/** seen on this many days of an outing, a hidden person was travelling along and not only met */
+export const MIN_COMPANION_DAYS = 3;
+/** share of an outing's days, from the first to the last on which they were seen, from which it was one with them */
+export const MIN_COMPANION_SHARE = 0.5;
 
 /** A photo with the face of a hidden person. */
 export type Sighting = {
   assetId: string;
   personGroupId: string;
   localDateTime: Date;
-  /** null for a message, screenshot or saved picture, whose date may only be when it was imported */
+  type: AssetType;
+  /** the camera's */
   make: string | null;
 };
 
@@ -34,8 +40,14 @@ const occasionsOf = (sightings: Sighting[]) =>
 
 const byPerson = (sightings: Sighting[]) => Object.values(groupBy(sightings, ({ personGroupId }) => personGroupId));
 
-/** The sightings that tell when someone was there. */
-const datedByCamera = (sightings: Sighting[]) => sightings.filter(({ make }) => make);
+/** More than strangers in the background. */
+const knownPeople = (sightings: Sighting[]) => byPerson(sightings).filter((seen) => seen.length >= MIN_HIDDEN_PHOTOS);
+
+/**
+The sightings that tell when someone was there. A message, screenshot or saved picture has no camera, and its date may only
+be when it was imported. A video keeps its date, but phones seldom write the camera into it.
+*/
+const datedByCamera = (sightings: Sighting[]) => sightings.filter(({ make, type }) => make || type === AssetType.Video);
 
 /** Tells whether a photo is from about when a hidden person was there: the same day, or weeks around it for a regular. */
 export const newNearbyCheck = (sightings: Sighting[]) => {
@@ -53,12 +65,27 @@ export const newNearbyCheck = (sightings: Sighting[]) => {
 
 /** Tells whether a photo is from within hours of a hidden person who is more than a stranger in the background. */
 export const newCompanyCheck = (sightings: Sighting[]) => {
-  const times = byPerson(sightings)
-    .filter((seen) => seen.length >= MIN_HIDDEN_PHOTOS)
+  const times = knownPeople(sightings)
     .flatMap((seen) => datedByCamera(seen).map(({ localDateTime }) => localDateTime.getTime()))
     .sort((a, b) => a - b);
   return ({ takenAt }: Taken) =>
     times[sortedIndex(times, takenAt.getTime() - COMPANY_MS)] <= takenAt.getTime() + COMPANY_MS;
+};
+
+/** Tells whether a hidden person came along on an outing, however few of its photos are from within hours of them. */
+export const newCompanionCheck = (sightings: Sighting[]) => {
+  const people = knownPeople(sightings).map((seen) => occasionsOf(datedByCamera(seen)).sort());
+  return (photos: Taken[]) => {
+    const days = photos.map((photo) => occasionDay(photo)).sort();
+    const [first, last] = [days[0], days.at(-1)!];
+    return people.some((occasions) => {
+      const seen = occasions.filter((day) => day >= first && day <= last);
+      return (
+        seen.length >= MIN_COMPANION_DAYS &&
+        daysBetween(seen[0], seen.at(-1)!) + 1 >= (daysBetween(first, last) + 1) * MIN_COMPANION_SHARE
+      );
+    });
+  };
 };
 
 /** Whether a hidden person was a real part of what the photos are about, and not only there for a day of many. */

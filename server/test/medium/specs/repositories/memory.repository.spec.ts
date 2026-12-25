@@ -1,5 +1,5 @@
 import { Kysely } from 'kysely';
-import { AssetFileType, AssetMetadataKey, AssetVisibility } from 'src/enum.js';
+import { AssetFileType, AssetMetadataKey, AssetType, AssetVisibility } from 'src/enum.js';
 import { MAX_HIDDEN_FACE_DISTANCE, MIN_HIDDEN_PHOTOS } from 'src/memories/hidden-people.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MemoryRepository } from 'src/repositories/memory.repository.js';
@@ -319,7 +319,7 @@ describe(MemoryRepository.name, () => {
     });
   });
 
-  it('should say which camera dated a sighting, and find it all the same without one', async () => {
+  it('should say what took a sighting, and find it all the same without a camera', async () => {
     const { ctx, sut } = setup();
     const { user } = await ctx.newUser();
     const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Carol', isHidden: true });
@@ -329,10 +329,10 @@ describe(MemoryRepository.name, () => {
 
     const rows = await sut.getHiddenSightings(user.id, { minPhotos: 10, maxDistance: MAX_HIDDEN_FACE_DISTANCE });
 
-    expect(new Map(rows.map(({ assetId, make }) => [assetId, make]))).toEqual(
+    expect(new Map(rows.map(({ assetId, make, type }) => [assetId, { make, type }]))).toEqual(
       new Map([
-        [taken, 'Google'],
-        [saved, null],
+        [taken, { make: 'Google', type: AssetType.Image }],
+        [saved, { make: null, type: AssetType.Image }],
       ]),
     );
   });

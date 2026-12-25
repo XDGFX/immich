@@ -1,4 +1,5 @@
 import { AssetType } from 'src/enum.js';
+import { MIN_HIDDEN_PHOTOS } from 'src/memories/hidden-people.js';
 import { buildAlbums, buildPhotos, markOutings, withoutHidden } from 'src/memories/library.js';
 import { memoryContext } from 'test/factories/memory-context.factory.js';
 import { livingAt, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
@@ -162,7 +163,7 @@ describe('buildAlbums', () => {
 
 describe('withoutHidden', () => {
   const at = (time: string) => ({ localDateTime: new Date(`2019-03-05T${time}:00.000Z`) });
-  const sighting = { assetId: 'raw', personGroupId: 'hidden', make: 'Google', ...at('12:00') };
+  const sighting = { assetId: 'raw', personGroupId: 'hidden', type: AssetType.Image, make: 'Google', ...at('12:00') };
   const stack = { stackId: 'stack', primaryAssetId: 'edit' };
   const photos = buildPhotos(
     [
@@ -201,6 +202,14 @@ describe('withoutHidden', () => {
   });
 });
 
+const seen = (day: string, assetId: string) => ({
+  assetId,
+  personGroupId: 'hidden',
+  localDateTime: new Date(`${day}T12:00:00Z`),
+  type: AssetType.Image,
+  make: 'Google',
+});
+
 describe('markOutings', () => {
   it('should mark the quiet days of a trip with a hidden person, and nothing else', () => {
     const trip = [
@@ -214,7 +223,21 @@ describe('markOutings', () => {
       ...other,
     ]);
 
-    const marked = markOutings(library).filter(({ isWithHidden }) => isWithHidden);
+    const marked = markOutings(library, []).filter(({ isWithHidden }) => isWithHidden);
+
+    expect(marked.map(({ id }) => id)).toEqual(trip.map(({ id }) => id));
+  });
+
+  it('should mark a trip on which a hidden person is seen now and then, though few of its photos are from near them', () => {
+    const days = ['2019-06-05', '2019-06-06', '2019-06-07', '2019-06-08', '2019-06-09'];
+    const trip = days.flatMap((day) => memoryPhotos(day, 14, places.porto));
+    const { library } = memoryContext('2025-06-05', [...livingAt(places.oslo, '2019-01-01', '2019-12-31'), ...trip]);
+    const sightings = [
+      ...[days[0], days[2], days[4]].map((day) => seen(day, day)),
+      ...Array.from({ length: MIN_HIDDEN_PHOTOS }, (_, index) => seen('2018-01-01', `earlier ${index}`)),
+    ];
+
+    const marked = markOutings(library, sightings).filter(({ isWithHidden }) => isWithHidden);
 
     expect(marked.map(({ id }) => id)).toEqual(trip.map(({ id }) => id));
   });
