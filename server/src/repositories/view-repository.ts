@@ -11,14 +11,14 @@ const escapeLikePattern = (value: string) => value.replaceAll(/[\\%_]/g, String.
 export class ViewRepository {
   constructor(@InjectKysely() private db: Kysely<DB>) {}
 
-  @GenerateSql({ params: [DummyValue.UUID] })
-  async getUniqueOriginalPaths(userId: string) {
+  @GenerateSql({ params: [DummyValue.UUID, AssetVisibility.Timeline] })
+  async getUniqueOriginalPaths(userId: string, visibility: AssetVisibility) {
     const results = await this.db
       .selectFrom('asset')
       .select((eb) => eb.fn<string>('substring', ['asset.originalPath', eb.val('^(.*/)[^/]*$')]).as('directoryPath'))
       .distinct()
       .where('ownerId', '=', asUuid(userId))
-      .where('visibility', '=', AssetVisibility.Timeline)
+      .where('visibility', '=', visibility)
       .where('deletedAt', 'is', null)
       .where('fileCreatedAt', 'is not', null)
       .where('fileModifiedAt', 'is not', null)
@@ -29,8 +29,8 @@ export class ViewRepository {
     return results.map((row) => row.directoryPath.replaceAll(/\/$/g, ''));
   }
 
-  @GenerateSql({ params: [DummyValue.UUID, DummyValue.STRING] })
-  async getAssetsByOriginalPath(userId: string, partialPath: string) {
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.STRING, AssetVisibility.Timeline] })
+  async getAssetsByOriginalPath(userId: string, partialPath: string, visibility: AssetVisibility) {
     const directory = trim(partialPath, '/');
     const prefix = escapeLikePattern(directory ? `/${directory}/` : '/');
 
@@ -39,7 +39,7 @@ export class ViewRepository {
       .selectAll('asset')
       .$call(withExif)
       .where('ownerId', '=', asUuid(userId))
-      .where('visibility', '=', AssetVisibility.Timeline)
+      .where('visibility', '=', visibility)
       .where('deletedAt', 'is', null)
       .where('fileCreatedAt', 'is not', null)
       .where('fileModifiedAt', 'is not', null)
