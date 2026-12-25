@@ -1,7 +1,6 @@
 package app.alextran.immich.images
 
 import android.content.Context
-import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.work.BackoffPolicy
@@ -104,8 +103,7 @@ class ThumbnailFillWorker(context: Context, params: WorkerParameters) : Coroutin
   }
 
   private fun fetch(endpoint: String, key: ThumbnailKey): Pair<ByteArray, String?> {
-    val url = "$endpoint/assets/${key.id}/thumbnail?size=thumbnail&edited=true&c=${Uri.encode(key.hash)}"
-    val request = Request.Builder().url(url).cacheControl(CacheControl.Builder().noStore().build()).build()
+    val request = Request.Builder().url(key.url(endpoint)).cacheControl(CacheControl.Builder().noStore().build()).build()
     return HttpClientManager.getClient().newCall(request).execute().use { response ->
       if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
       val body = response.body ?: throw IOException("Empty response body")

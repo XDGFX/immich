@@ -1,5 +1,7 @@
+import 'package:async/async.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_mobile/data/db/main/table/people/person.drift.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 
@@ -60,20 +62,47 @@ void main() {
     ]);
   });
 
-  test('stops keeping a photo once it is locked', () async {
+  Future<PersonEntityData> addPerson(String id, {required List<String> photos, String name = '', bool? isHidden}) async {
+    final person = await ctx.newPerson(id: id, ownerId: userId, name: name, isHidden: isHidden);
+    for (final photo in photos) {
+      await ctx.newFace(assetId: photo, personId: id);
+    }
+    return person;
+  }
+
+  test('keeps the faces of people the app lists, ahead of every photo', () async {
+    await add('a');
+    final sam = await addPerson('sam', photos: ['a'], name: 'Sam');
+    await addPerson('hidden', photos: ['a'], name: 'Alex', isHidden: true);
+
+    expect((await thumbnails().first).split('\n'), [
+      'a:hash:$seconds',
+      'sam:face-${sam.updatedAt.millisecondsSinceEpoch}:253402300799',
+    ]);
+  });
+
+  test('stops keeping the face of a person once every photo of them is locked', () async {
     await add('a');
     await add('b');
-    final seen = <String>[];
-    final subscription = thumbnails().listen(seen.add);
-    await pumpEventQueue();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await addPerson('sam', photos: ['b'], name: 'Sam');
+    expect(await thumbnails().first, contains('sam:'));
 
     await (ctx.db.remoteAssetEntity.update()..where((row) => row.id.equals('b'))).write(
       const RemoteAssetEntityCompanion(visibility: Value(.locked)),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 1300));
-    await subscription.cancel();
+    expect(await thumbnails().first, 'a:hash:$seconds');
+  });
 
-    expect(seen, ['a:hash:$seconds\nb:hash:$seconds', 'a:hash:$seconds']);
+  test('stops keeping a photo once it is locked', () async {
+    await add('a');
+    await add('b');
+    final kept = StreamQueue(thumbnails());
+    expect(await kept.next, 'a:hash:$seconds\nb:hash:$seconds');
+
+    await (ctx.db.remoteAssetEntity.update()..where((row) => row.id.equals('b'))).write(
+      const RemoteAssetEntityCompanion(visibility: Value(.locked)),
+    );
+    expect(await kept.next, 'a:hash:$seconds');
+    await kept.cancel();
   });
 }
