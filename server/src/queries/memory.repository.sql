@@ -205,6 +205,7 @@ order by
 
 -- MemoryRepository.getLibraryAssets
 select
+  "asset_metadata"."value" ->> 'name' as "software",
   "asset"."id",
   "asset"."type",
   "asset"."localDateTime",
@@ -228,6 +229,8 @@ from
   "asset"
   left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
   left join "stack" on "stack"."id" = "asset"."stackId"
+  left join "asset_metadata" on "asset_metadata"."assetId" = "asset"."id"
+  and "asset_metadata"."key" = 'software'
 where
   "asset"."ownerId" = $1
   and "asset"."visibility" = $2

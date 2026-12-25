@@ -52,6 +52,7 @@ const rawAndJpeg = (count: number) => {
       localDateTime: takenAt,
       createdAt: takenAt,
       isFavorite: false,
+      software: null,
       originalFileName: `${id}.${extension}`,
       duplicateId: null,
       stackId: null,

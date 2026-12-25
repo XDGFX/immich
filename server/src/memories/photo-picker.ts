@@ -88,7 +88,6 @@ export const newPhotoPicker = (
       return photo.isVideo || photo.isFavorite || !embedding || !isPaperwork(embedding);
     });
     const isGoodEnough = (photo: MemoryPhoto, isFirst: boolean) =>
-      photo.isVideo ||
       photo.isFavorite ||
       !!options.isMatched ||
       !appeals.has(photo.id) ||

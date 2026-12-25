@@ -271,12 +271,12 @@ describe('photo picker', () => {
       expect((await card)!.assetIds).toEqual(ids([photos[0], photos[2]]));
     });
 
-    it('should keep a video, however poor', async () => {
+    it('should judge a video like a photo', async () => {
       const photos = [...memoryPhotos('2019-03-04', 4), memoryPhoto('2019-03-05T09:00', { isVideo: true })];
 
       const { card } = pickByAppeal(photos, new Map([[photos[4], POOR]]));
 
-      expect((await card)!.assetIds).toContain(photos[4].id);
+      expect((await card)!.assetIds).toEqual(ids(photos.slice(0, 4)));
     });
 
     it('should count being too dark to see against a photo', async () => {

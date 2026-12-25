@@ -11,6 +11,7 @@ const row = (id: string, overrides: Partial<Rows[0][number]> = {}): Rows[0][numb
   localDateTime: new Date(Date.UTC(2019, 2, 4, 23, 30, second++ % 60)),
   createdAt: new Date('2019-03-05T00:00:00.000Z'),
   isFavorite: false,
+  software: null,
   originalFileName: `${id}.jpg`,
   duplicateId: null,
   stackId: null,
@@ -39,6 +40,22 @@ const face = (assetId: string, overrides: Partial<Rows[1][number]> = {}): Rows[1
 describe('buildPhotos', () => {
   it('should use the day where the photo was taken', () => {
     expect(buildPhotos([row('a')], [])).toEqual([expect.objectContaining({ id: 'a', day: '2019-03-04' })]);
+  });
+
+  it.each([
+    ['a photo app', { software: 'Adobe Lightroom 9.5.0 (Android)' }, true],
+    ['a camera', { software: 'HDR+ 1.0.540104767zd' }, false],
+    [
+      'a photo app that keeps the raw',
+      { software: 'Adobe Lightroom 9.5.0 (Android)', originalFileName: 'a.dng' },
+      false,
+    ],
+  ])('should tell by any file of a shot whether it was edited: written by %s', (_, written, isEdited) => {
+    const stack = { stackId: 'stack', primaryAssetId: 'shown' };
+
+    const [photo] = buildPhotos([row('shown', stack), row('other', { ...stack, ...written })], []);
+
+    expect(photo.isEdited).toBe(isEdited);
   });
 
   it('should stand one photo for a stack, with what is known about any of it', () => {

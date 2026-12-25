@@ -38,6 +38,8 @@ export type MemoryPhoto = {
   isVideo: boolean;
   isCamera: boolean;
   isFavorite: boolean;
+  /** a photo app wrote one of its files, such as a Lightroom export */
+  isEdited: boolean;
   rating: number | null;
   latitude: number | null;
   longitude: number | null;

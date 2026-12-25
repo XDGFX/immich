@@ -22,6 +22,7 @@ export const memoryPhoto = (takenAt: string, overrides: Partial<MemoryPhoto> = {
     isVideo: false,
     isCamera: true,
     isFavorite: false,
+    isEdited: false,
     rating: null,
     latitude: null,
     longitude: null,

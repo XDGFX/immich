@@ -1,6 +1,7 @@
 import { groupBy, sortBy, uniq, uniqBy } from 'lodash-es';
 import { AssetType } from 'src/enum.js';
 import { readLook } from 'src/memories/cover.js';
+import { isAppEdit } from 'src/memories/edit-apps.js';
 import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
 import { tidyName } from 'src/memories/titles.js';
 import type { MemoryRepository } from 'src/repositories/memory.repository.js';
@@ -67,6 +68,7 @@ export const buildPhotos = (rows: AssetRow[], faces: PersonRow[]): MemoryPhoto[]
       isVideo: shown.type === AssetType.Video,
       isCamera,
       isFavorite,
+      isEdited: members.some((member) => isAppEdit(member)),
       rating: shown.rating,
       latitude: place?.latitude ?? null,
       longitude: place?.longitude ?? null,

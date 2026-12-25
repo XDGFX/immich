@@ -16,6 +16,7 @@ import { MemorySearchDto } from 'src/dtos/memory.dto.js';
 import {
   AlbumUserRole,
   AssetFileType,
+  AssetMetadataKey,
   AssetOrderWithRandom,
   AssetType,
   AssetVisibility,
@@ -172,6 +173,12 @@ export class MemoryRepository implements IBulkAsset {
       .selectFrom('asset')
       .leftJoin('asset_exif', 'asset_exif.assetId', 'asset.id')
       .leftJoin('stack', 'stack.id', 'asset.stackId')
+      .leftJoin('asset_metadata', (join) =>
+        join
+          .onRef('asset_metadata.assetId', '=', 'asset.id')
+          .on('asset_metadata.key', '=', sql.lit(AssetMetadataKey.Software)),
+      )
+      .select(sql<string | null>`"asset_metadata"."value"->>'name'`.as('software'))
       .select([
         'asset.id',
         'asset.type',

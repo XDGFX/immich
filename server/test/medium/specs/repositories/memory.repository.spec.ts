@@ -1,5 +1,5 @@
 import { Kysely } from 'kysely';
-import { AssetFileType, AssetVisibility } from 'src/enum.js';
+import { AssetFileType, AssetMetadataKey, AssetVisibility } from 'src/enum.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MemoryRepository } from 'src/repositories/memory.repository.js';
 import { DB } from 'src/schema/index.js';
@@ -44,6 +44,31 @@ const newBirthdayPerson = async (ctx: ReturnType<typeof setup>['ctx']) => {
 describe(MemoryRepository.name, () => {
   const birthDate = { year: 1990, month: 6, day: 13 };
   const until = { year: 2025, month: 6, day: 13 };
+
+  describe('getLibraryAssets', () => {
+    it('should say what wrote each file, and return it once whatever else is known about it', async () => {
+      const { ctx, sut } = setup();
+      const { user } = await ctx.newUser();
+      const newPhoto = async () => {
+        const { asset } = await ctx.newAsset({ ownerId: user.id });
+        await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: `/preview/${asset.id}.jpg` });
+        return asset;
+      };
+      const [edited, plain] = [await newPhoto(), await newPhoto()];
+      await ctx.newMetadata({ assetId: edited.id, key: AssetMetadataKey.Software, value: { name: 'Snapseed' } });
+      await ctx.newMetadata({ assetId: edited.id, key: AssetMetadataKey.MobileApp, value: {} });
+
+      const rows = await sut.getLibraryAssets(user.id);
+
+      expect(new Map(rows.map(({ id, software }) => [id, software]))).toEqual(
+        new Map([
+          [edited.id, 'Snapseed'],
+          [plain.id, null],
+        ]),
+      );
+      expect(rows).toHaveLength(2);
+    });
+  });
 
   describe('getPersonBirthdayYears', () => {
     it('should return the distinct years with assets on the birthday, newest first', async () => {
