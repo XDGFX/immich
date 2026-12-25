@@ -652,6 +652,28 @@ describe(PersonRepository.name, () => {
       await expect(sut.getByName(user.id, 'alisty', { withHidden: true })).resolves.toEqual(match);
     });
 
+    it('should find a person by name unless all their faces are in the locked folder', async () => {
+      const { ctx, sut } = setup(await getKyselyDB());
+      const { user } = await ctx.newUser();
+      const visibilities = {
+        'Alison Locked': [AssetVisibility.Locked],
+        'Alison Both': [AssetVisibility.Locked, AssetVisibility.Timeline],
+        'Alison Archived': [AssetVisibility.Locked, AssetVisibility.Archive],
+        'Alison Faceless': [],
+      };
+      for (const [name, faces] of Object.entries(visibilities)) {
+        const { result: person } = await ctx.newPerson({ ownerId: user.id, name });
+        for (const visibility of faces) {
+          const { asset } = await ctx.newAsset({ ownerId: user.id, visibility });
+          await ctx.newAssetFace({ assetId: asset.id, personGroupId: person.personGroupId });
+        }
+      }
+
+      const found = await sut.getByName(user.id, 'Alison', { withHidden: true });
+
+      expect(found.map(({ name }) => name).toSorted()).toEqual(['Alison Archived', 'Alison Both', 'Alison Faceless']);
+    });
+
     it('should stop counting faces on an asset while it is archived or trashed', async () => {
       const { ctx, sut } = setup(await getKyselyDB());
       const { user } = await ctx.newUser();
