@@ -24,18 +24,31 @@ private const val MIN_FREE_BYTES = 5L * 1024 * 1024 * 1024
 private const val MAX_IMAGE_BYTES = 1024 * 1024
 private const val EVICTION_BATCH = 64
 
-/** The thumbnail of an asset as it looked when its thumbhash was [hash]. */
+// Not in the base64 alphabet, so no thumbhash starts with it.
+private const val FACE_PREFIX = "face-"
+
+/**
+ * The thumbnail of an asset as it looked when its thumbhash was [hash], or of a person's face as it looked at the time
+ * after [FACE_PREFIX] in [hash].
+ */
 data class ThumbnailKey(val id: String, val hash: String) {
+  fun url(endpoint: String): String =
+    if (hash.startsWith(FACE_PREFIX)) "$endpoint/people/$id/thumbnail?c=${hash.removePrefix(FACE_PREFIX)}"
+    else "$endpoint/assets/$id/thumbnail?size=thumbnail&edited=true&c=${Uri.encode(hash)}"
+
   companion object {
-    /** The key [url] asks for, or null if it is for anything but the timeline's thumbnail. */
+    /** The key [url] asks for, or null if it is for anything but the timeline's thumbnail or a face. */
     fun fromUrl(url: String): ThumbnailKey? {
       if (!url.contains("/thumbnail?")) return null
       val uri = Uri.parse(url)
       val hash = uri.getQueryParameter("c")
-      if (hash.isNullOrEmpty() || uri.getQueryParameter("size") != "thumbnail" || uri.getQueryParameter("edited") != "true") {
+      if (hash.isNullOrEmpty()) return null
+      val path = uri.pathSegments
+      val id = path.getOrNull(path.size - 2) ?: return null
+      if (path.getOrNull(path.size - 3) == "people") return ThumbnailKey(id, FACE_PREFIX + hash)
+      if (uri.getQueryParameter("size") != "thumbnail" || uri.getQueryParameter("edited") != "true") {
         return null
       }
-      val id = uri.pathSegments.let { it.getOrNull(it.size - 2) } ?: return null
       return ThumbnailKey(id, hash)
     }
   }
