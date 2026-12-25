@@ -526,8 +526,11 @@ class SearchPage extends HookConsumerWidget {
       TextSearchType.ocr => Icons.document_scanner_outlined,
     };
 
-    final header = ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
+    // The photos go up behind the search box, which the filters start below.
+    final header = SafeArea(
+      left: false,
+      right: false,
+      bottom: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -611,9 +614,11 @@ class SearchPage extends HookConsumerWidget {
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         automaticallyImplyLeading: true,
-        backgroundColor: Colors.transparent,
+        // Clear, but still the page's colour, which is what picks dark or light status bar icons.
+        backgroundColor: context.colorScheme.surface.withValues(alpha: 0),
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         titleSpacing: kFloatingSurfaceMargin,
@@ -922,8 +927,8 @@ class _SearchSuggestions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
-      child: ListView(
-        shrinkWrap: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 40),
           Center(
@@ -971,9 +976,7 @@ class _QuickLinkList extends StatelessWidget {
           end: Alignment.bottomCenter,
         ),
       ),
-      child: ListView(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
+      child: Column(
         children: [
           _QuickLink(
             title: context.t.recently_taken,

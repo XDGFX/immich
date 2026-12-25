@@ -136,6 +136,7 @@ void main() {
     expect(filters, findsNothing);
     expect(terms, findsNothing);
     expect(searchField.hitTestable(), findsOneWidget);
+    expect(tester.getRect(find.byType(Timeline)).top, 0, reason: 'photos show behind the search box');
 
     await tester.drag(find.byType(Timeline), const Offset(0, 150));
     await tester.pumpAndSettle();

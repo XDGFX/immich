@@ -95,6 +95,31 @@ void main() {
     expect(parsed.without((term) => term is DateTerm || term is MediaTerm), 'a church in France');
   });
 
+  group('a town named after what photos show', () {
+    final parser = SearchParser(
+      SearchNames(
+        places: const [
+          PhotoPlace(city: 'Sunset', state: 'Queensland', country: 'Australia'),
+          PhotoPlace(city: 'Of', state: 'Trabzon', country: 'Turkey'),
+        ],
+      ),
+    );
+    List<String> placesIn(String text) => [
+      for (final term in parser.parse(text, now: now).terms.whereType<PlaceTerm>()) term.label,
+    ];
+
+    for (final (text, places) in [
+      ('sunset', <String>[]),
+      ('beach at sunset', <String>[]),
+      ('sunset Turkey', ['Turkey']),
+      ('horses in Sunset', ['Sunset']),
+      ('photos of dogs', <String>[]),
+      ('photos of Turkey', ['Turkey']),
+    ]) {
+      test('"$text" is in ${places.isEmpty ? 'no place' : places.single}', () => expect(placesIn(text), places));
+    }
+  });
+
   test('a first name shared by two people stands for both', () {
     final term = parser.parse('ada', now: now).terms.single as PersonTerm;
 

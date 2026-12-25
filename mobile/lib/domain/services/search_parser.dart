@@ -163,6 +163,13 @@ class SearchParser {
         _follows(words, start, _personClues) ||
         words[end - 1].isPossessive ||
         (words.length > end && words[end].plain == 'and' && _nameStartsAt(words, end + 1, (name) => name.people));
+    if (pictureWords.contains(key)) {
+      return _follows(words, start, const {'in'})
+          ? place
+          : personClue
+          ? person
+          : null;
+    }
     if (plainWords.contains(key) || isMonthOrSeason(key)) {
       final isAlone = words.length == end - start;
       return place != null && (isAlone || placeClue || _nameStartsAt(words, end, (name) => [?name.placeTerm('')]))
@@ -181,7 +188,7 @@ class SearchParser {
     for (var end = math.min(words.length, start + _names.longest); end > start; end--) {
       final key = _join(words, start, end);
       final name = _names[key];
-      if (!plainWords.contains(key) && name != null && meanings(name).isNotEmpty) {
+      if (!plainWords.contains(key) && !pictureWords.contains(key) && name != null && meanings(name).isNotEmpty) {
         return true;
       }
     }

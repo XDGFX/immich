@@ -171,16 +171,45 @@ const cityNames = [
 ];
 
 /// Short names that are also words. They count only when typed in capitals.
-const capitalsOnly = {'us', 'sa', 'wa', 'nt', 'act', 'vic', 'tas'};
+const capitalsOnly = {'of', 'us', 'sa', 'wa', 'nt', 'act', 'vic', 'tas'};
 
 /// Names of places and people that are more often plain words. They count only with something to say which is meant.
 const plainWords = {
   // Places
-  'bath', 'battle', 'bar', 'bay', 'boulder', 'bright', 'corner', 'deal', 'diamond', 'eagle', 'flint', 'flora', 'hill',
-  'lake', 'light', 'male', 'march', 'mobile', 'nice', 'orange', 'park', 'phoenix', 'pink', 'police', 'reading',
-  'rugby', 'sandwich', 'ski', 'split', 'station', 'tours', 'ware', 'wells', 'beach', 'castle', 'bank', 'bridge',
+  'bath', 'battle', 'bright', 'deal', 'flint', 'flora', 'male', 'march', 'mobile', 'nice', 'orange', 'phoenix',
+  'reading', 'rugby', 'split', 'tours', 'ware', 'wells',
   // People
   'art', 'bill', 'dawn', 'grant', 'mark', 'will',
+};
+
+/// Names of places that are also what photos show. Even typed alone they mean the picture, so they count only after "in".
+const pictureWords = {
+  'bank',
+  'bar',
+  'bay',
+  'beach',
+  'boulder',
+  'bridge',
+  'castle',
+  'corner',
+  'diamond',
+  'eagle',
+  'gap',
+  'hill',
+  'hook',
+  'lake',
+  'light',
+  'park',
+  'pink',
+  'police',
+  'poplar',
+  'sandwich',
+  'scone',
+  'ski',
+  'station',
+  'stone',
+  'sunrise',
+  'sunset',
 };
 
 const _marks = {
