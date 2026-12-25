@@ -45,12 +45,15 @@ rules for the photos around theirs too:
   "a person seen from behind" than to 21 others (`memories/people-finder.ts`). A card with no other cover isn't made.
 - **Cards about people**, the user included, leave those photos out altogether.
 - **Outings.** There is no card for a trip, event, day out, look back, activity or "On this day" when half of its photos were taken
-  within 12 hours of one with a hidden person. Nor is there one for a single day of such a trip or event. With a smaller share
+  within 12 hours of one with a hidden person. A trip or album event also goes when the same hidden person is seen on three or more days of
+  it, and the time from the first of those days to the last is at least half its length: they came along, though few photos show it.
+  Someone who joined for a small part of a long trip doesn't count. Nor is there a card for a single day of such a trip or event. With a smaller share
   the card stays, without the photos of people from those hours. Someone hidden in fewer than ten photos is taken for a
   stranger in the background, and doesn't count.
 
-Only photos with a camera make in their EXIF tell when someone was there. Messages, screenshots and saved pictures often carry the
-date of an import instead, so nothing near them is marked, but they are still left out themselves.
+Only photos with a camera make in their EXIF, and videos, tell when someone was there. Messages, screenshots and saved pictures often
+carry the date of an import instead, so nothing near them is marked, but they are still left out themselves. Videos keep their date, but
+phones seldom write a make into them.
 
 Best of the month, themes, recaps and annual cards leave out only the photos of hidden people, and choose a safe cover. If the texts
 can't be encoded, every photo from those days is taken to show people. A model other than `MEMORY_MODEL` goes by faces alone. Photos in the

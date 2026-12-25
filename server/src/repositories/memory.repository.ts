@@ -300,7 +300,7 @@ export class MemoryRepository implements IBulkAsset {
           ]),
         ),
       )
-      .select(['asset.id as assetId', 'hidden.personGroupId', 'asset.localDateTime', 'asset_exif.make'])
+      .select(['asset.id as assetId', 'hidden.personGroupId', 'asset.localDateTime', 'asset.type', 'asset_exif.make'])
       .distinct()
       .where('asset.ownerId', '=', ownerId)
       .where('asset_face.deletedAt', 'is', null)

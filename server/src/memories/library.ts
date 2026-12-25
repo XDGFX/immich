@@ -9,6 +9,7 @@ import {
   MAX_HIDDEN_FACE_DISTANCE,
   MIN_HIDDEN_PHOTOS,
   isOutingWithHidden,
+  newCompanionCheck,
   newCompanyCheck,
   newNearbyCheck,
   type Sighting,
@@ -143,11 +144,12 @@ export const withoutHidden = async (
 };
 
 /** Marks all of a trip or event with a hidden person, so that a quiet day of it isn't a card of its own. */
-export const markOutings = (library: MemoryLibrary): MemoryPhoto[] => {
+export const markOutings = (library: MemoryLibrary, sightings: Sighting[]): MemoryPhoto[] => {
+  const hasCompanion = newCompanionCheck(sightings);
   const outings = [...findTrips(library), ...findAlbumEvents(library).editions.map(({ photos }) => photos)];
   const marked = new Set(
     outings
-      .filter((photos) => isOutingWithHidden(photos))
+      .filter((photos) => isOutingWithHidden(photos) || hasCompanion(photos))
       .flat()
       .map(({ id }) => id),
   );
@@ -182,7 +184,7 @@ export const loadLibrary = async (
     newPeopleFinder(memory, encode, onFailure),
   );
   const familiarPlaces = findFamiliarPlaces(known);
-  const photos = markOutings({ photos: known, albums: buildAlbums(albums, known), familiarPlaces });
+  const photos = markOutings({ photos: known, albums: buildAlbums(albums, known), familiarPlaces }, sightings);
   return {
     library: {
       photos,

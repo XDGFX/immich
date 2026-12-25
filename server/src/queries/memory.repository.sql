@@ -321,6 +321,7 @@ select distinct
   "asset"."id" as "assetId",
   "hidden"."personGroupId",
   "asset"."localDateTime",
+  "asset"."type",
   "asset_exif"."make"
 from
   "asset"
