@@ -79,7 +79,13 @@ describe(MemoryService.name, () => {
   let mocks: ServiceMocks;
 
   beforeEach(() => {
+    // at Christmas and New Year, a card about the holiday takes the place of the one about the day
+    vi.useFakeTimers({ now: new Date('2025-06-15T08:00:00Z'), toFake: ['Date'] });
     ({ sut, mocks } = newTestService(MemoryService));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('should be defined', () => {
