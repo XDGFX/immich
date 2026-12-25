@@ -1,6 +1,7 @@
 import { countBy, groupBy } from 'lodash-es';
 import { addDays } from 'src/memories/days.js';
 import type { MemoryHistory } from 'src/memories/history.js';
+import { memoryKinds } from 'src/memories/kinds/index.js';
 import {
   MIN_PHOTOS,
   MemoryLane,
@@ -13,7 +14,7 @@ import {
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
 import { newPhotoPicker, type PhotoPicker } from 'src/memories/photo-picker.js';
-import { APART_DAYS, LANE_SIZE, selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
+import { APART_DAYS, LANE_SIZE, familyOf, selectMemories, type ActiveMemory } from 'src/memories/select-memories.js';
 import {
   countOnShow,
   daysFrom,
@@ -112,6 +113,14 @@ const picksOf = async (photos: MemoryPhoto[], minPhotos?: number, loadEmbeddings
 const countByKind = (cards: Awaited<ReturnType<typeof select>>) => countBy(cards, ({ kind }) => kind.name);
 
 const manyKeys = (count: number) => Array.from({ length: count }, (_, index) => `card ${index}`);
+
+const picksOfKind = (name: MemoryKindName, count: number) =>
+  manyKeys(count).map((key, index) => randomPick(`${name} ${key}`, index));
+
+/** a history in which a card showed the first `count` of its photos three months before the tests on variety */
+const shownFirst = (card: MemoryCandidate, count: number) => ({
+  [card.key]: { kind: 'theme', shownOn: '2025-04-01', photos: card.photos.slice(0, count).map(({ id }) => id) },
+});
 
 const isDated = ({ lane }: ShownMemory) => lane !== MemoryLane.RandomPick;
 
@@ -412,6 +421,58 @@ describe('selectMemories', () => {
       const others = manyKeys(4).map((key, index) => randomPick(`other ${key}`, index + 1));
       const cards = await select([random([], { generate: () => [...sameYear, ...others] })]);
       expect(new Set(cards.map(({ candidate }) => candidate.memoryAt.getTime())).size).toBe(LANE_SIZE);
+    });
+
+    describe('about much the same', () => {
+      const allKinds = memoryKinds.map(({ name }) => name);
+      const alike = (name: MemoryKindName) => allKinds.filter((other) => familyOf(other) === familyOf(name));
+      const [outings, people] = [alike('trip'), alike('spotlight')];
+      const day = addDays('2025-01-01', RANDOM_PICK_REST_DAYS);
+
+      it('should count trips, events and days out as one kind, and cards about people as another', () => {
+        expect(outings.toSorted()).toEqual(['back_here', 'day_in', 'event', 'looking_back', 'trip']);
+        expect(people.toSorted()).toEqual(['person_year', 'spotlight', 'through_the_years', 'you_two']);
+      });
+
+      it.each(outings)('should not add an outing beside a %s while there is something else', async (name) => {
+        const active = [filler(memoryPhotos('2001-01-01', 4), { kind: name })];
+        const kinds = [
+          random([], { name: 'looking_back', generate: () => picksOfKind('looking_back', 9) }),
+          random([], { name: 'theme', generate: () => picksOfKind('theme', 1) }),
+          random([], { name: 'best_of_month', generate: () => picksOfKind('best_of_month', 1) }),
+          random([], { name: 'spotlight', generate: () => picksOfKind('spotlight', 1) }),
+          random([], { name: 'activity', generate: () => picksOfKind('activity', 1) }),
+        ];
+
+        expect(countByKind(await select(kinds, { active }))).toEqual({
+          theme: 1,
+          best_of_month: 1,
+          spotlight: 1,
+          activity: 1,
+        });
+      });
+
+      it('should bring a card back early with other photos before showing one more alike', async () => {
+        const [theme] = picksOfKind('theme', 1);
+        const kinds = [
+          random([], { name: 'looking_back', generate: () => picksOfKind('looking_back', 9) }),
+          random([], { name: 'theme', generate: () => [theme] }),
+        ];
+
+        expect(keys(await select(kinds, { day, history: shownFirst(theme, 20) }))).toContain(theme.key);
+        expect(keys(await select(kinds, { day, history: shownFirst(theme, 40) }))).not.toContain(theme.key);
+      });
+
+      it('should show more alike before a card with the photos it had last time', async () => {
+        const [theme] = picksOfKind('theme', 1);
+        const kinds = [
+          random([], { name: 'looking_back', generate: () => picksOfKind('looking_back', 9) }),
+          random([], { name: 'theme', generate: () => [theme] }),
+        ];
+        const history = { [theme.key]: { ...shownFirst(theme, 40)[theme.key], shownOn: '2025-01-01' } };
+
+        expect(keys(await select(kinds, { day, history }))).not.toContain(theme.key);
+      });
     });
 
     it('should not show two cards about the same person at once', async () => {

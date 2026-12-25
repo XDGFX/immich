@@ -270,16 +270,21 @@ There is no setting.
 
 Ordinary days near home are in none of them. The best of a month takes at most two photos a day and eight from a trip.
 
-**Which one is next.** In this order: a card that has rested, then the kind with the fewest cards on show, then the year with the
-fewest, then the one last shown longest ago, then a shuffle by user and day that is the same on every run. Two cards about one
+**Which one is next.** In this order: the family of kinds with the fewest cards on show, then a card that has rested, then the year with the
+fewest cards on show, then the one last shown longest ago, then a shuffle by user and day that is the same on every run. Two cards about one
 person are never on show together, and two with one title, such as "Trip to New South Wales", only when nothing else is left. If a card turns out to have too little to show, the next one is tried.
+
+Trips, events, days out and looking back at them are one family, as they look much the same in the lane, and the four cards about people
+are another. Any other kind is a family of its own (`FAMILIES` in `select-memories.ts`). Dated cards count towards their family, so trips
+don't fill the lane while there is anything else. The price is that cards come back sooner: on one library, replayed over a past year,
+days with three or more of a kind went from 125 to 22, and the median time to a card's return from 188 days to 115.
 
 **A little change each day.** A random pick shows for up to seven days. It ends up to four days sooner if another card on show ends
 on its last day, so cards that started together, as on the first run, don't all leave together.
 
-**Coming back.** A card rests for six months after it was last on show. If that leaves too few, one that has enough other photos may be back
-after three months. That is settled by the photos picked: a card whose other photos are too poor or too alike to be shown rests the full
-six months. The picker takes photos that no card has shown lately first, then those that other cards have shown, and last those
+**Coming back.** A card rests for six months after it was last on show. One that has enough other photos may be back after three months, if
+its family has fewer cards on show than the rested ones' or no rested card is left. That is settled by the photos picked: a card whose
+other photos are too poor or too alike to be shown rests the full six months. The picker takes photos that no card has shown lately first, then those that other cards have shown, and last those
 this card showed last time. A card with more than half of its photos on others in the last three months, such as the trip they came from,
 also waits until no other is left. A small card with nothing else to show comes back with the same photos, but only after the six months and when
 no other card is waiting.
@@ -316,10 +321,10 @@ with a quarter of all cards dropped.
 | Library | Least | Median | Most |
 |---|---|---|---|
 | 10 years, 8 trips a year, 6 people, all themes | 5 | 5 | 6 |
-| 6 years, 5 trips a year, 4 people, 12 themes | 0 | 5 | 6 |
+| 6 years, 5 trips a year, 4 people, 12 themes | 1 | 5 | 6 |
 | 1 year with one trip and 1 person | 0 | 0 | 2 |
 
-The middle one drops below three on about one day in ten, once it has shown everything and the cards are resting.
+The middle one drops below three on about one day in eight, once it has shown everything and the cards are resting.
 
 ## People
 

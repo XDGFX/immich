@@ -13,6 +13,7 @@ import {
   type MemoryCandidate,
   type MemoryContext,
   type MemoryKind,
+  type MemoryKindName,
   type MemoryPhoto,
 } from 'src/memories/memory-kind.js';
 import { countShowable, type PickedPhotos } from 'src/memories/photo-picker.js';
@@ -197,6 +198,14 @@ const asOnShow = ({ name }: MemoryKind, candidate: MemoryCandidate, day: string)
   to: addDays(candidate.showFrom?.toISODate() ?? day, candidate.showDays - 1),
 });
 
+/** Kinds that look much the same in the lane. One in neither list is a family of its own. */
+const FAMILIES: MemoryKindName[][] = [
+  ['trip', 'event', 'day_in', 'back_here', 'looking_back'],
+  ['spotlight', 'person_year', 'through_the_years', 'you_two'],
+];
+
+export const familyOf = (kind?: string) => FAMILIES.find((names) => names.some((name) => name === kind))?.[0] ?? kind;
+
 /** A shuffle that differs by user and day but not between runs. */
 const drawOrder = ({ ownerId }: MemoryContext, day: string, key: string) =>
   createHash('sha1').update(`${ownerId}:${day}:${key}`).digest('hex');
@@ -323,8 +332,9 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
       const next = sortBy(
         cards,
         ({ candidate }) => onShow.some(({ title }) => title === candidate.title),
+        ({ turn }) => turn === Turn.Worn,
+        ({ kind }) => onShow.filter((other) => familyOf(other.kind) === familyOf(kind.name)).length,
         ({ turn }) => turn,
-        ({ kind }) => onShow.filter((other) => other.kind === kind.name).length,
         ({ candidate }) => onShow.filter(({ year }) => year === yearIn(candidate)).length,
         ({ candidate }) => history[candidate.key]?.shownOn ?? '',
         ({ draw }) => draw,
