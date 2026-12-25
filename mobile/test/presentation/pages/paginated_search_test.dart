@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/search_result.model.dart';
+import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
+import 'package:immich_mobile/domain/services/search_session.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
@@ -48,7 +50,11 @@ void main() {
     });
     when(() => repository.getStackIds(any())).thenAnswer((_) async => const {});
     when(() => service.findCutoff(any())).thenAnswer((_) async => null);
-    sut = PaginatedSearchNotifier(service, repository);
+    sut = PaginatedSearchNotifier(
+      (filter) async =>
+          (session: ServerSession(service, filter), terms: const <SearchTerm>[], unmatched: const <SearchTerm>{}),
+      repository,
+    );
     addTearDown(sut.dispose);
   });
 
@@ -109,6 +115,17 @@ void main() {
     verify(() => service.search(any(), any())).called(1);
   });
 
+  test('a filename search goes on past a page with nothing in the dates picked', () async {
+    when(
+      () => service.search(any(), null),
+    ).thenAnswer((_) async => SearchResult(assets: [photo('day after')], unwanted: {'day after'}, nextPage: '2'));
+    when(() => service.search(any(), '2')).thenAnswer((_) async => SearchResult(assets: [photo('picked')]));
+
+    await search(_filename.copyWith(date: SearchDateFilter(takenAfter: DateTime(2026))));
+
+    expect(ids(sut.state.groups.covers), ['picked']);
+  });
+
   test('a load goes on through pages of the same stack until it has a page of tiles', () async {
     const pageSize = SearchApiRepository.smartPageSize;
     servePages([
@@ -126,9 +143,7 @@ void main() {
   });
 
   test('a page that fails ends the load and keeps what came before, to try again', () async {
-    when(
-      () => service.search(any(), null),
-    ).thenAnswer((_) async => SearchResult(assets: [photo('a')], nextPage: '2'));
+    when(() => service.search(any(), null)).thenAnswer((_) async => SearchResult(assets: [photo('a')], nextPage: '2'));
     when(() => service.search(any(), '2')).thenAnswer((_) async => null);
 
     await search(_smart);

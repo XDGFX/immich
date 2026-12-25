@@ -1,4 +1,5 @@
 import 'package:immich_mobile/domain/models/search_cutoff.model.dart';
+import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
 import 'package:immich_mobile/domain/models/search_result.model.dart';
 import 'package:immich_mobile/extensions/asset_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
@@ -20,19 +21,33 @@ class SearchService {
 
   SearchService(this._searchApiRepository);
 
-  Future<SearchResult?> search(SearchFilter filter, String? page) async {
+  /// A page of results, or null if it failed. [size] is for a smart search.
+  Future<SearchResult?> search(
+    SearchFilter filter,
+    String? page, {
+    SearchNarrowing? narrowing,
+    int size = SearchApiRepository.smartPageSize,
+  }) async {
     try {
-      final response = await _searchApiRepository.search(filter, page);
+      final response = await _searchApiRepository.search(filter, page, narrowing: narrowing, size: size);
 
-      if (response == null || response.assets.items.isEmpty) {
+      if (response == null) {
         return null;
       }
 
       final cursor = response.assets.nextCursor;
+      final picked = filter.date.span;
+      final isWanted = narrowing?.isWanted;
       return SearchResult(
         assets: response.assets.items.map((e) => e.toDto()).toList(),
         nextPage: filter.isSmart ? cursor : response.assets.nextPage,
         furthest: filter.isSmart && cursor != null ? SearchApiRepository.distanceOfCursor(cursor) : null,
+        unwanted: {
+          for (final asset in response.assets.items)
+            if (!(picked?.contains(asset.localDateTime) ?? true) ||
+                !(isWanted?.call(asset.id, asset.localDateTime) ?? true))
+              asset.id,
+        },
       );
     } catch (error, stackTrace) {
       _log.severe("Failed to search for assets", error, stackTrace);
@@ -41,7 +56,7 @@ class SearchService {
   }
 
   /// Where the results of [filter] stop being strong matches, or null if that can't be told.
-  Future<SearchCutoff?> findCutoff(SearchFilter filter) async {
+  Future<SearchCutoff?> findCutoff(SearchFilter filter, {SearchNarrowing? narrowing}) async {
     if (filter.context?.isEmpty ?? true) {
       return null;
     }
@@ -49,7 +64,7 @@ class SearchService {
     try {
       final (model, past) = await (
         _searchApiRepository.getSmartSearchModel(),
-        _searchApiRepository.searchSmartBeyond(filter, cutoffDistance, size: _photosPastCutoff),
+        _searchApiRepository.searchSmartBeyond(filter, cutoffDistance, size: _photosPastCutoff, narrowing: narrowing),
       ).wait;
       return model != cutoffModel || past == null
           ? null

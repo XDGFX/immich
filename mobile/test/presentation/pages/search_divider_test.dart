@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart' show AssetType, AssetVisibility;
+import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
+import 'package:immich_mobile/domain/services/search_session.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
@@ -65,7 +67,12 @@ void main() {
     when(() => repository.watchDeletedAssetIds(any(), any())).thenAnswer((_) => Stream.value(const {}));
     when(() => repository.getStackIds(any())).thenAnswer((_) async => const {});
     serveModel(SearchService.cutoffModel);
-    sut = PaginatedSearchNotifier(SearchService(SearchApiRepository(searchApi, configApi)), repository);
+    final service = SearchService(SearchApiRepository(searchApi, configApi));
+    sut = PaginatedSearchNotifier(
+      (filter) async =>
+          (session: ServerSession(service, filter), terms: const <SearchTerm>[], unmatched: const <SearchTerm>{}),
+      repository,
+    );
     addTearDown(sut.dispose);
   });
 
