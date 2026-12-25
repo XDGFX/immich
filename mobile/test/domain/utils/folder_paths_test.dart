@@ -31,9 +31,6 @@ void main() {
 
   test('foldersNamed finds folders at any depth by their own name only', () {
     expect(foldersNamed('trip', paths).map((folder) => folder.path), ['/media/box/Trips']);
-    expect(foldersNamed('20', paths).map((folder) => folder.path), [
-      '/media/box/Trips/2023',
-      '/media/box/Trips/2024',
-    ]);
+    expect(foldersNamed('20', paths).map((folder) => folder.path), ['/media/box/Trips/2023', '/media/box/Trips/2024']);
   });
 }

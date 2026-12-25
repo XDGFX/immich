@@ -69,10 +69,14 @@ class _LockedSearchPageState extends ConsumerState<LockedSearchPage> {
     );
   }
 
-  /// The folders to pick from: the first level of them, or those named like what is typed.
-  List<Subfolder> _folders() {
-    final paths = _byName ? ref.watch(lockedFolderPathsProvider).valueOrNull ?? const <String>[] : const <String>[];
+  /// The folders to pick from: the first level of them until something is searched, then those named like it.
+  List<Subfolder> _folders(LockedSearchStatus status) {
     final text = _text.text.trim();
+    final isOffered = _byName || (text.isEmpty && status == LockedSearchStatus.idle && widget.similarTo == null);
+    if (!isOffered) {
+      return const [];
+    }
+    final paths = ref.watch(lockedFolderPathsProvider).valueOrNull ?? const <String>[];
     return text.isEmpty ? subfoldersOf(deepestSharedFolder(paths), paths) : foldersNamed(text, paths);
   }
 
@@ -87,7 +91,7 @@ class _LockedSearchPageState extends ConsumerState<LockedSearchPage> {
   Widget build(BuildContext context) {
     // Watched here so that the search lasts as long as the page
     final (:assets, :status) = ref.watch(_provider);
-    final folders = LockedSubfolders(_folders());
+    final folders = LockedSubfolders(_folders(status));
 
     return Scaffold(
       appBar: AppBar(

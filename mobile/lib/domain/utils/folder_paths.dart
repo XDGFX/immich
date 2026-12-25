@@ -37,8 +37,7 @@ List<Subfolder> subfoldersOf(String folder, Iterable<String> paths) {
   }
   final names = inside.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   return [
-    for (final name in names)
-      (path: '/${[...parent, name].join('/')}', name: name, folders: inside[name]!.length),
+    for (final name in names) (path: '/${[...parent, name].join('/')}', name: name, folders: inside[name]!.length),
   ];
 }
 

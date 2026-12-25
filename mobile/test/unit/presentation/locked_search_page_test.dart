@@ -127,6 +127,8 @@ void main() {
     await tester.pump();
   }
 
+  final nameSwitch = find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.byType(Text)).last;
+
   testWidgets('the keyboard is told not to learn or suggest what is typed', (tester) async {
     await pumpPage(tester, const LockedSearchPage());
 
@@ -145,7 +147,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'trip');
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.tap(find.byType(Text).last);
+    await tester.tap(nameSwitch);
     await tester.pump();
 
     expect(api.asked.map((call) => call.$1), [
@@ -154,20 +156,36 @@ void main() {
     ]);
   });
 
-  testWidgets('searching by name offers the folders to pick, and typing narrows them', (tester) async {
-    List<String> offered() => [
-      for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) (tile.title! as Text).data!,
-    ];
-    await pumpPage(tester, const LockedSearchPage());
-    expect(offered(), isEmpty);
+  List<String> offeredFolders(WidgetTester tester) => [
+    for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) (tile.title! as Text).data!,
+  ];
 
-    await tester.tap(find.byType(Text).last);
-    await tester.pumpAndSettle();
-    expect(offered(), ['clips', 'trip']);
+  testWidgets('folders are there to pick before anything is typed', (tester) async {
+    await pumpPage(tester, const LockedSearchPage());
+    await tester.pump();
+    expect(offeredFolders(tester), ['clips', 'trip']);
+
+    await tester.enterText(find.byType(TextField), 'long');
+    await tester.pump();
+    expect(offeredFolders(tester), isEmpty);
+  });
+
+  testWidgets('searching by name, typing narrows the folders at any depth', (tester) async {
+    await pumpPage(tester, const LockedSearchPage());
+    await tester.tap(nameSwitch);
+    await tester.pump();
 
     await tester.enterText(find.byType(TextField), 'LONG');
     await tester.pump();
-    expect(offered(), ['long']);
+    expect(offeredFolders(tester), ['long']);
     expect(api.asked, isEmpty);
+  });
+
+  testWidgets('photos like another come without folders', (tester) async {
+    await pumpPage(tester, const LockedSearchPage(similarTo: 'photo'));
+    api.answers.single.complete((assets: const <RemoteAsset>[], next: null));
+    await tester.pumpAndSettle();
+
+    expect(offeredFolders(tester), isEmpty);
   });
 }
