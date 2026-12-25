@@ -48,6 +48,10 @@ export type MemoryPhoto = {
   country: string | null;
   duplicateId: string | null;
   people: MemoryPerson[];
+  /** shows people, from about when a hidden person was there, who may be one of them without their face being found */
+  mayShowHidden: boolean;
+  /** from an outing with a hidden person, whoever or whatever it shows */
+  isWithHidden: boolean;
   look: PhotoLook | null;
   exposureSeconds: number | null;
 };
@@ -140,6 +144,16 @@ export type MemoryKindName =
   | 'trip'
   | 'year_recap'
   | 'you_two';
+
+/** The kinds with cards about one outing or day, and not a longer time. */
+export const KINDS_ABOUT_DAYS: ReadonlySet<string> = new Set<MemoryKindName>([
+  'activity',
+  'day_in',
+  'event',
+  'looking_back',
+  'on_this_day',
+  'trip',
+]);
 
 export type MemoryKind = {
   /** stored in the memory's `data.kind` */

@@ -1,6 +1,7 @@
 import { AssetType } from 'src/enum.js';
-import { buildAlbums, buildPhotos } from 'src/memories/library.js';
-import { places } from 'test/factories/memory-photo.factory.js';
+import { buildAlbums, buildPhotos, markOutings, withoutHidden } from 'src/memories/library.js';
+import { memoryContext } from 'test/factories/memory-context.factory.js';
+import { livingAt, memoryPhotos, places } from 'test/factories/memory-photo.factory.js';
 
 type Rows = Parameters<typeof buildPhotos>;
 
@@ -156,5 +157,55 @@ describe('buildAlbums', () => {
 
     expect(album.name).toBe('Lantern Fair');
     expect(album.photos.map(({ id }) => id)).toEqual(['edit']);
+  });
+});
+
+describe('withoutHidden', () => {
+  const at = (time: string) => ({ localDateTime: new Date(`2019-03-05T${time}:00.000Z`) });
+  const sighting = { assetId: 'raw', personGroupId: 'hidden', ...at('12:00') };
+  const stack = { stackId: 'stack', primaryAssetId: 'edit' };
+  const photos = buildPhotos(
+    [
+      row('raw', { ...at('12:00'), ...stack }),
+      row('edit', { ...at('12:00'), ...stack }),
+      row('face', at('13:00')),
+      row('from behind', at('14:00')),
+      row('view', at('15:00')),
+      row('later', { localDateTime: new Date('2019-03-09T12:00:00.000Z') }),
+    ],
+    [],
+  );
+  const rows = { sightings: [sighting], withFaces: [{ assetId: 'face' }, { assetId: 'later' }] };
+
+  it('should leave out a shot when any of its files shows a hidden person, and mark the photos of people near it', async () => {
+    const shown = await withoutHidden(photos, rows, (ids) =>
+      Promise.resolve(new Set(ids.filter((id) => id === 'from behind'))),
+    );
+
+    expect(shown.map(({ id, mayShowHidden }) => [id, mayShowHidden])).toEqual([
+      ['face', true],
+      ['from behind', true],
+      ['view', false],
+      ['later', false],
+    ]);
+  });
+});
+
+describe('markOutings', () => {
+  it('should mark the quiet days of a trip with a hidden person, and nothing else', () => {
+    const trip = [
+      ...memoryPhotos('2019-06-05', 14, { ...places.porto, isWithHidden: true }),
+      ...memoryPhotos('2019-06-06', 10, places.porto),
+    ];
+    const other = [...memoryPhotos('2019-09-04', 14, places.lisbon), ...memoryPhotos('2019-09-05', 10, places.lisbon)];
+    const { library } = memoryContext('2025-06-05', [
+      ...livingAt(places.oslo, '2019-01-01', '2019-12-31'),
+      ...trip,
+      ...other,
+    ]);
+
+    const marked = markOutings(library).filter(({ isWithHidden }) => isWithHidden);
+
+    expect(marked.map(({ id }) => id)).toEqual(trip.map(({ id }) => id));
   });
 });

@@ -187,6 +187,17 @@ describe('selectMemories', () => {
     });
   });
 
+  it('should drop an outing with a hidden person, but not a card about a longer time', async () => {
+    const photos = memoryPhotos('2019-03-04', 8, { isWithHidden: true });
+
+    const cards = await select([
+      kind('trip', [candidate('outing', { photos })]),
+      kind('best_of_month', [candidate('month', { photos })]),
+    ]);
+
+    expect(keys(cards)).toEqual(['month']);
+  });
+
   it('should not repeat a card until the gap has passed', async () => {
     const history = { card: { kind: 'any', shownOn: '2025-01-01' } };
     const kinds = [kind('any', [candidate('card')])];

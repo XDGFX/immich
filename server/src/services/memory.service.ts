@@ -13,15 +13,14 @@ import {
   mapMemory,
 } from 'src/dtos/memory.dto.js';
 import { DatabaseLock, JobName, MemoryType, Permission, QueueName, SystemMetadataKey } from 'src/enum.js';
-import { findAccountHolder } from 'src/memories/account-holder.js';
 import { loadAppeal, type Appeal, type SharedAppeal } from 'src/memories/appeal.js';
 import { isMemoryModel } from 'src/memories/clip-model.js';
 import { daysBetween } from 'src/memories/days.js';
-import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
+import { hideFromCards } from 'src/memories/hide-person.js';
 import { historyEntry, pruneHistory } from 'src/memories/history.js';
 import { backHere } from 'src/memories/kinds/back-here.js';
 import { memoryKinds } from 'src/memories/kinds/index.js';
-import { buildAlbums, buildPhotos } from 'src/memories/library.js';
+import { loadLibrary } from 'src/memories/library.js';
 import { MemoryLane, type MemoryContext, type MemoryKind, type MemoryPhoto } from 'src/memories/memory-kind.js';
 import { loadPaperworkCheck, type PaperworkCheck } from 'src/memories/paperwork.js';
 import { newPhotoPicker } from 'src/memories/photo-picker.js';
@@ -102,25 +101,23 @@ export class MemoryService extends BaseService {
     const today = DateTime.utc().toISODate();
     for (const ownerId of ownerIds) {
       try {
-        const [owner, assets, faces, albums] = await Promise.all([
-          this.userRepository.get(ownerId, { withDeleted: false }),
-          this.memoryRepository.getLibraryAssets(ownerId),
-          this.memoryRepository.getLibraryPeople(ownerId),
-          this.memoryRepository.getLibraryAlbums(ownerId),
-        ]);
-        const photos = buildPhotos(assets, faces);
+        const loaded = await loadLibrary({ memory: this.memoryRepository, user: this.userRepository }, ownerId, {
+          encode:
+            clipModel && isMemoryModel(clipModel)
+              ? (text) => this.machineLearningRepository.encodeText(text, { modelName: clipModel })
+              : undefined,
+          onFailure: (error) =>
+            this.logger.warn(`More covers than needed are avoided, as looking for people in photos failed: ${error}`),
+        });
+        // a face may have been recognised as a hidden person's since the cards were made
+        this.sendCardChanges(ownerId, await hideFromCards(this.memoryRepository, ownerId, loaded));
         const context = {
           ownerId,
-          library: {
-            photos,
-            albums: buildAlbums(albums, photos),
-            familiarPlaces: findFamiliarPlaces(photos),
-            accountHolderId: owner && findAccountHolder(owner.name, faces),
-          },
+          library: loaded.library,
           picker: newPhotoPicker(
             loadEmbeddings,
             loadPaperwork,
-            once(async () => this.learnTaste(await loadSharedAppeal(), photos, loadEmbeddings)),
+            once(async () => this.learnTaste(await loadSharedAppeal(), loaded.library.photos, loadEmbeddings)),
           ),
           clipModel,
           repositories: {
@@ -438,6 +435,16 @@ export class MemoryService extends BaseService {
     }
 
     return results;
+  }
+
+  private sendCardChanges(ownerId: string, { changed, deleted }: { changed: string[]; deleted: string[] }) {
+    if (changed.length > 0 || deleted.length > 0) {
+      this.resourceRepository.send({
+        userIds: [ownerId],
+        changed: changed.map((id) => Resource.memory({ id })),
+        deleted: deleted.map((id) => Resource.memory({ id })),
+      });
+    }
   }
 
   private sendMemoryChange(ownerId: string, id: string) {

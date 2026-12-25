@@ -295,28 +295,87 @@ group by
 order by
   "album"."id"
 
--- MemoryRepository.removeHiddenAssets
-delete from "memory_asset" using "memory",
-"asset"
-where
-  "memory"."id" = "memory_asset"."memoriesId"
-  and "asset"."id" = "memory_asset"."assetId"
-  and "memory"."ownerId" = $1
-  and "memory"."type" = 'collection'
-  and "memory"."isSaved" = $2
-  and exists (
+-- MemoryRepository.getHiddenSightings
+with
+  "hidden" as (
     select
+      "person"."personGroupId",
+      case
+        when count(distinct asset.id) >= $1 then avg(face_search.embedding)
+      end as "centre"
     from
-      "asset_face"
-      inner join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
-      and "person"."ownerId" = "asset"."ownerId"
+      "person"
+      inner join "asset_face" on "asset_face"."personGroupId" = "person"."personGroupId"
+      inner join "asset" on "asset"."id" = "asset_face"."assetId"
+      and "asset"."ownerId" = "person"."ownerId"
+      left join "face_search" on "face_search"."faceId" = "asset_face"."id"
     where
-      "asset_face"."assetId" = "asset"."id"
+      "person"."ownerId" = $2
+      and "person"."isHidden" = $3
       and "asset_face"."deletedAt" is null
       and "asset_face"."isVisible" is true
-      and "person"."isHidden" = $3
+    group by
+      "person"."personGroupId"
   )
-returning
+select distinct
+  "asset"."id" as "assetId",
+  "hidden"."personGroupId",
+  "asset"."localDateTime"
+from
+  "asset"
+  inner join "asset_face" on "asset_face"."assetId" = "asset"."id"
+  left join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
+  and "person"."ownerId" = "asset"."ownerId"
+  left join "face_search" on "face_search"."faceId" = "asset_face"."id"
+  inner join "hidden" on (
+    "hidden"."personGroupId" = "asset_face"."personGroupId"
+    or (
+      coalesce("person"."name", '') = $4
+      and face_search.embedding <=> hidden.centre < $5
+    )
+  )
+where
+  "asset"."ownerId" = $6
+  and "asset_face"."deletedAt" is null
+  and "asset_face"."isVisible" is true
+
+-- MemoryRepository.getWithFaces
+select distinct
+  "asset_face"."assetId"
+from
+  "asset_face"
+  inner join "asset" on "asset"."id" = "asset_face"."assetId"
+where
+  "asset"."ownerId" = $1
+  and "asset_face"."deletedAt" is null
+  and "asset_face"."isVisible" is true
+
+-- MemoryRepository.getCloserTo
+select
+  "asset"."id"
+from
+  "asset"
+  left join "smart_search" on "smart_search"."assetId" = "asset"."id"
+where
+  "asset"."id" = any ($1::uuid[])
+  and (
+    "smart_search"."assetId" is null
+    or least(smart_search.embedding <=> $2) - least(smart_search.embedding <=> $3) >= $4
+  )
+
+-- MemoryRepository.getUnsaved
+select
+  "memory"."id",
+  "memory"."data",
+  array_agg("memory_asset"."assetId") as "assetIds"
+from
+  "memory"
+  inner join "memory_asset" on "memory_asset"."memoriesId" = "memory"."id"
+where
+  "memory"."ownerId" = $1
+  and "memory"."type" = 'collection'
+  and "memory"."isSaved" = $2
+group by
   "memory"."id"
 
 -- MemoryRepository.getNaming
