@@ -63,7 +63,7 @@ class SearchParser {
     final found = <_Found>[];
     for (var i = 0; i < words.length;) {
       final next = _termAt(text, words, i, dates);
-      if (next == null || _isRuledOut(words, i) || [for (var j = i; j < next.end; j++) j].any(kept.contains)) {
+      if (next == null || isRuledOut(words, i) || [for (var j = i; j < next.end; j++) j].any(kept.contains)) {
         i++;
         continue;
       }
@@ -138,7 +138,19 @@ class SearchParser {
         : null;
   }
 
-  static bool _isRuledOut(List<TypedWord> words, int index) {
+  /// The words of [text] before the one at [end], less those that only led up to it.
+  static String leftoverBefore(String text, List<TypedWord> words, int end) {
+    var last = end;
+    while (last > 0 && _joinsBefore.contains(words[last - 1].plain)) {
+      last--;
+    }
+    return words.take(last).every((word) => _filler.contains(word.plain))
+        ? ''
+        : text.substring(0, words[last - 1].end).trim();
+  }
+
+  /// Whether the word at [index] comes after one like "not".
+  static bool isRuledOut(List<TypedWord> words, int index) {
     var before = index - 1;
     while (before >= 0 && _joinsBefore.contains(words[before].plain)) {
       before--;

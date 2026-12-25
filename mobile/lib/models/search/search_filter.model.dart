@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/exact_filter.model.dart' show ExactFilter;
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/utils/wall_dates.dart';
@@ -55,6 +56,9 @@ abstract class SearchFilter with _$SearchFilter {
 
     /// Words of [context] to leave as words, whatever they could mean.
     @Default({}) Set<String> dismissedTerms,
+
+    /// Tapped among the suggestions.
+    @Default({}) Set<ExactFilter> exactFilters,
     String? filename,
     String? description,
     String? ocr,
@@ -73,8 +77,12 @@ abstract class SearchFilter with _$SearchFilter {
   /// Whether results come ranked by what the photos show, rather than matched on their details.
   bool get isSmart => (context?.isNotEmpty ?? false) || (assetId?.isNotEmpty ?? false);
 
+  /// Whether there are words to search for, or a photo to match.
+  bool get hasWords => isSmart || [filename, description, ocr].any((text) => text?.isNotEmpty ?? false);
+
   bool get isEmpty {
-    return (context == null || (context != null && context!.isEmpty)) &&
+    return exactFilters.isEmpty &&
+        (context == null || (context != null && context!.isEmpty)) &&
         (filename == null || (filename!.isEmpty)) &&
         (description == null || (description!.isEmpty)) &&
         (assetId == null || (assetId!.isEmpty)) &&

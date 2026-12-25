@@ -148,8 +148,8 @@ class PaginatedSearchNotifier extends StateNotifier<SearchState> {
       _results = [..._results, ...assets];
       _groups = isSmart ? AssetGroups.byStack(_results) : AssetGroups.ungrouped(_results);
       _hasMore = session.hasMore;
-      // A page cut down to the dates picked may not fill the screen either.
-      final mayFallShort = isSmart || filter.date.span != null;
+      // A page cut down to the dates or filters picked may not fill the screen either.
+      final mayFallShort = isSmart || filter.date.span != null || filter.exactFilters.isNotEmpty;
       _isLoading = mayFallShort && _hasMore && _groups.covers.length < enoughTiles;
       _watchDeletedIds(visibility);
     } while (_isLoading);

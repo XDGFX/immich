@@ -20,6 +20,9 @@ abstract interface class SearchSession {
 
 /// The server's results in the server's order.
 class ServerSession implements SearchSession {
+  /// How many to ask for once most of a page has been left out, which is the most the server gives.
+  static const _sparsePageSize = 1000;
+
   final SearchService _service;
   final SearchFilter _filter;
   final SearchNarrowing? _narrowing;
@@ -30,6 +33,7 @@ class ServerSession implements SearchSession {
   String? _nextPage;
   SearchCutoff? _cutoff;
   bool _isPastCutoff = false;
+  int _pageSize = SearchService.pageSize;
 
   ServerSession(this._service, this._filter, {this._narrowing, this._divides = true});
 
@@ -43,7 +47,7 @@ class ServerSession implements SearchSession {
   Future<SearchBatch?> next() async {
     final findsCutoff = _divides && _filter.isSmart && _nextPage == null;
     final (result, cutoff) = await (
-      _service.search(_filter, _nextPage, narrowing: _narrowing),
+      _service.search(_filter, _nextPage, narrowing: _narrowing, size: _pageSize),
       findsCutoff ? _service.findCutoff(_filter, narrowing: _narrowing) : Future.value(_cutoff),
     ).wait;
     if (result == null) {
@@ -53,6 +57,9 @@ class ServerSession implements SearchSession {
     _cutoff = cutoff;
     _nextPage = result.nextPage;
     hasMore = _nextPage != null;
+    if (_filter.isSmart && result.wanted.length * 2 < result.assets.length) {
+      _pageSize = _sparsePageSize;
+    }
 
     final position = cutoff == null || _isPastCutoff ? 0 : cutoff.positionIn(result);
     _isPastCutoff = _isPastCutoff || (cutoff != null && position != null);

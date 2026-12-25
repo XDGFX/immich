@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/db/main/dao/search_library.dart';
+import 'package:immich_mobile/domain/services/exact_filter.service.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
 import 'package:immich_mobile/domain/services/typed_search.service.dart';
 import 'package:immich_mobile/domain/utils/regions.dart';
@@ -31,10 +32,15 @@ final searchRegionsProvider = FutureProvider<List<Region>>((ref) async {
   return compute(decodeRegions, data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
 });
 
+final exactFilterServiceProvider = Provider(
+  (ref) => ExactFilterService(ref.watch(searchLibraryProvider), () => ref.read(searchRegionsProvider.future)),
+);
+
 final typedSearchServiceProvider = Provider(
   (ref) => TypedSearchService(
     ref.watch(searchServiceProvider),
     ref.watch(searchLibraryProvider),
     () => ref.read(searchRegionsProvider.future),
+    ref.watch(exactFilterServiceProvider),
   ),
 );

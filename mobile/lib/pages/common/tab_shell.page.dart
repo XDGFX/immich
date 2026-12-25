@@ -123,7 +123,18 @@ class _TabShellPageState extends ConsumerState<TabShellPage> {
         final tabsRouter = AutoTabsRouter.of(context);
         return PopScope(
           canPop: tabsRouter.activeIndex == 0,
-          onPopInvokedWithResult: (didPop, _) => !didPop ? tabsRouter.setActiveIndex(0) : null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) {
+              return;
+            }
+            // Leaving the search box closes its suggestions, before another back leaves the page.
+            final searchFocus = ref.read(searchInputFocusProvider);
+            if (searchFocus.hasFocus) {
+              searchFocus.unfocus();
+            } else {
+              tabsRouter.setActiveIndex(0);
+            }
+          },
           child: Scaffold(
             resizeToAvoidBottomInset: false,
             // Pages run behind the floating bar and get its height as bottom padding.

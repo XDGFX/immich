@@ -20,6 +20,15 @@ class Region {
     _ => false,
   };
 
+  /// Whether any of the whole degree up from [latitude] and [longitude] might be in it.
+  bool mayReach(int latitude, int longitude) {
+    final (left, top, right, bottom) = _bounds;
+    return longitude * 1000 <= right &&
+        (longitude + 1) * 1000 >= left &&
+        latitude * 1000 <= bottom &&
+        (latitude + 1) * 1000 >= top;
+  }
+
   bool contains(double latitude, double longitude) {
     final (x, y) = (longitude * 1000, latitude * 1000);
     final (left, top, right, bottom) = _bounds;

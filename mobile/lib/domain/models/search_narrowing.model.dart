@@ -27,7 +27,7 @@ class SearchNarrowing {
     this.photoIds = const {},
   });
 
-  /// The same dates, for photos of [place] and [personIds] only.
+  /// The same, for photos of [place] and [personIds] only.
   SearchNarrowing to({PlaceNarrowing? place, Set<String> personIds = const {}}) =>
-      SearchNarrowing(dates: dates, isWanted: isWanted, place: place, personIds: personIds);
+      SearchNarrowing(dates: dates, isWanted: isWanted, place: place, personIds: personIds, photoIds: photoIds);
 }

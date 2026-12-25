@@ -6,9 +6,13 @@ import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/data/db/main/dao/search_library.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/exact_filter.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/photo_library.model.dart';
+import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
+import 'package:immich_mobile/domain/models/search_result.model.dart';
 import 'package:immich_mobile/domain/models/search_term.model.dart';
+import 'package:immich_mobile/domain/services/exact_filter.service.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
 import 'package:immich_mobile/domain/services/typed_search.service.dart';
 import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
@@ -18,6 +22,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart' as api;
 
 import '../../infrastructure/repository.mock.dart';
+import '../../unit/factories/remote_asset_factory.dart';
 
 class _MockSearchApi extends Mock implements api.SearchApi {}
 
@@ -28,6 +33,8 @@ class _MockConfig extends Mock implements api.AdminConfigDto {}
 class _MockMachineLearning extends Mock implements api.AdminConfigMachineLearningDto {}
 
 class _MockClip extends Mock implements api.AdminConfigClipDto {}
+
+class _MockSearchService extends Mock implements SearchService {}
 
 class _MockLibrary extends Mock implements SearchLibraryDao {}
 
@@ -166,6 +173,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(api.SmartSearchDto());
     registerFallbackValue(AssetVisibility.timeline);
+    registerFallbackValue(_empty);
   });
 
   String cursorAt(double distance) => base64Url.encode(utf8.encode(jsonEncode({'distance': distance})));
@@ -242,6 +250,7 @@ void main() {
       SearchService(SearchApiRepository(searchApi, configApi)),
       library,
       () async => const [],
+      ExactFilterService(library, () async => const []),
       now: () => DateTime.parse(testSet['now'] as String),
     );
     sut = PaginatedSearchNotifier(service.start, remoteAssets);
@@ -446,6 +455,138 @@ void main() {
 
       expect(sut.state.terms, hasLength(2));
       expect(unmatched(), isEmpty);
+    });
+  });
+
+  group('with filters tapped', () {
+    final australia = PlaceFilter.country('Australia');
+    const hearted = HeartedFilter(isHearted: true);
+    const notHearted = HeartedFilter(isHearted: false);
+    const videos = PhotoTypeFilter(PhotoType.video);
+
+    test('filters alone list their photos newest first, without the server', () async {
+      when(() => searchApi.searchSmart(any())).thenThrow(const SocketException('offline'));
+
+      await search(_empty.copyWith(exactFilters: {australia, notHearted}));
+
+      expect(shown(), ['clip', 'dog', 'midnight-2024', 'au-church', 'midnight-2023']);
+      expect(sut.state.sections, isEmpty);
+      expect(requests, isEmpty);
+    });
+
+    test('words keep to them, best first', () async {
+      await search(_empty.copyWith(context: 'church', exactFilters: {australia}));
+
+      expect(shown().first, 'au-church');
+      expect(shown().toSet(), {'au-church', 'au-beach', 'dog', 'clip', 'midnight-2023', 'midnight-2024'});
+    });
+
+    test('typed terms rank and filter within them', () async {
+      await search(_empty.copyWith(context: 'church in France', exactFilters: {australia}));
+
+      expect(shown().toSet(), {'au-church', 'au-beach', 'dog', 'clip', 'midnight-2023', 'midnight-2024'});
+
+      sut.clear();
+      await search(_empty.copyWith(context: 'videos', exactFilters: {australia}));
+
+      expect(shown(), ['clip']);
+    });
+
+    test('a term they rule out leaves the rest of the search within them', () async {
+      await search(_empty.copyWith(context: 'beach 1995', exactFilters: {videos}));
+
+      expect(shown(), ['clip']);
+    });
+
+    test('filters set by hand apply too', () async {
+      await search(
+        _empty.copyWith(
+          date: SearchDateFilter(takenAfter: DateTime(2024), takenBefore: DateTime(2024, 1, 31)),
+          exactFilters: {australia},
+        ),
+      );
+
+      expect(shown(), ['midnight-2024']);
+    });
+
+    test('nothing is asked of the server when no photo passes', () async {
+      await search(_empty.copyWith(context: 'church', exactFilters: {videos, hearted}));
+
+      expect(shown(), isEmpty);
+      expect(sut.state.hasMore, isFalse);
+      expect(requests, isEmpty);
+    });
+
+    test('whole pages from the server with none of them do not end the search', () async {
+      // Too many pass to ask for them by id, and all rank below 300 that don't.
+      final ranked = [
+        for (var i = 0; i < 1500; i++) RemoteAssetFactory.create(id: 'ranked-$i').copyWith(isFavorite: i >= 300),
+      ];
+      when(() => library.getLibrary()).thenAnswer(
+        (_) async => PhotoLibrary([
+          for (final asset in ranked)
+            LibraryPhoto(
+              id: asset.id,
+              ownerId: 'owner',
+              createdAt: asset.createdAt,
+              localTime: asset.createdAt,
+              isFavorite: asset.isFavorite,
+            ),
+        ]),
+      );
+      final server = _MockSearchService();
+      when(() => server.findCutoff(any(), narrowing: any(named: 'narrowing'))).thenAnswer((_) async => null);
+      when(
+        () => server.search(
+          any(),
+          any(),
+          narrowing: any(named: 'narrowing'),
+          size: any(named: 'size'),
+        ),
+      ).thenAnswer((call) async {
+        final narrowing = call.namedArguments[#narrowing] as SearchNarrowing;
+        expect(narrowing.photoIds, isEmpty);
+        final start = int.parse(call.positionalArguments[1] as String? ?? '0');
+        final end = start + (call.namedArguments[#size] as int);
+        final page = ranked.skip(start).take(end - start).toList();
+        return SearchResult(
+          assets: page,
+          nextPage: end < ranked.length ? '$end' : null,
+          unwanted: {
+            for (final asset in page)
+              if (!narrowing.isWanted!(asset.id, asset.createdAt)) asset.id,
+          },
+        );
+      });
+      final typed = TypedSearchService(
+        server,
+        library,
+        () async => const [],
+        ExactFilterService(library, () async => const []),
+      );
+      final remoteAssets = MockRemoteAssetRepository();
+      when(() => remoteAssets.watchDeletedAssetIds(any(), any())).thenAnswer((_) => Stream.value(const {}));
+      when(() => remoteAssets.getStackIds(any())).thenAnswer((_) async => const {});
+      sut = PaginatedSearchNotifier(typed.start, remoteAssets);
+
+      final filter = _empty.copyWith(context: 'dog', exactFilters: {hearted});
+      await sut.search(filter);
+      await pumpEventQueue();
+
+      expect(shown().first, 'ranked-300');
+      expect(shown().length, greaterThanOrEqualTo(SearchApiRepository.smartPageSize));
+
+      await search(filter);
+
+      expect(shown(), [for (var i = 300; i < 1500; i++) 'ranked-$i']);
+    });
+
+    test('nothing shows when the library cannot be read', () async {
+      when(() => library.getLibrary()).thenAnswer((_) async => throw StateError('no database'));
+
+      await search(_empty.copyWith(context: 'church', exactFilters: {australia}));
+
+      expect(shown(), isEmpty);
     });
   });
 

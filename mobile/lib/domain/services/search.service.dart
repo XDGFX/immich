@@ -7,6 +7,8 @@ import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:logging/logging.dart';
 
 class SearchService {
+  static const pageSize = SearchApiRepository.smartPageSize;
+
   /// Photos closer than this to the typed text are strong matches: docs/research/2026-12-24-search-quality.md.
   static const cutoffDistance = 0.907;
 
@@ -26,7 +28,7 @@ class SearchService {
     SearchFilter filter,
     String? page, {
     SearchNarrowing? narrowing,
-    int size = SearchApiRepository.smartPageSize,
+    int size = pageSize,
   }) async {
     try {
       final response = await _searchApiRepository.search(filter, page, narrowing: narrowing, size: size);
