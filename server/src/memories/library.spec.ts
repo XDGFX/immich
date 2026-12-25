@@ -162,7 +162,7 @@ describe('buildAlbums', () => {
 
 describe('withoutHidden', () => {
   const at = (time: string) => ({ localDateTime: new Date(`2019-03-05T${time}:00.000Z`) });
-  const sighting = { assetId: 'raw', personGroupId: 'hidden', ...at('12:00') };
+  const sighting = { assetId: 'raw', personGroupId: 'hidden', make: 'Google', ...at('12:00') };
   const stack = { stackId: 'stack', primaryAssetId: 'edit' };
   const photos = buildPhotos(
     [
@@ -176,6 +176,16 @@ describe('withoutHidden', () => {
     [],
   );
   const rows = { sightings: [sighting], withFaces: [{ assetId: 'face' }, { assetId: 'later' }] };
+
+  it("should leave out a hidden person's photo that no camera dated, but mark nothing near it", async () => {
+    const saved = { ...rows, sightings: [{ ...sighting, make: null }] };
+
+    const shown = await withoutHidden(photos, saved, (ids) => Promise.resolve(new Set(ids)));
+
+    expect(shown).toHaveLength(photos.length - 1);
+    expect(shown.some(({ assetIds }) => assetIds.includes(sighting.assetId))).toBe(false);
+    expect(shown.some(({ mayShowHidden }) => mayShowHidden)).toBe(false);
+  });
 
   it('should leave out a shot when any of its files shows a hidden person, and mark the photos of people near it', async () => {
     const shown = await withoutHidden(photos, rows, (ids) =>

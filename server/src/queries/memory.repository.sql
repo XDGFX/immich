@@ -320,10 +320,12 @@ with
 select distinct
   "asset"."id" as "assetId",
   "hidden"."personGroupId",
-  "asset"."localDateTime"
+  "asset"."localDateTime",
+  "asset_exif"."make"
 from
   "asset"
   inner join "asset_face" on "asset_face"."assetId" = "asset"."id"
+  left join "asset_exif" on "asset_exif"."assetId" = "asset"."id"
   left join "person" on "person"."personGroupId" = "asset_face"."personGroupId"
   and "person"."ownerId" = "asset"."ownerId"
   left join "face_search" on "face_search"."faceId" = "asset_face"."id"

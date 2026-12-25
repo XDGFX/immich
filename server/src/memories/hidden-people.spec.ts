@@ -11,10 +11,11 @@ import {
 import { daysFrom } from 'test/factories/memory-context.factory.js';
 import { memoryPhotos } from 'test/factories/memory-photo.factory.js';
 
-const seen = (takenAt: string, personGroupId = 'hidden') => ({
+const seen = (takenAt: string, personGroupId = 'hidden', make: string | null = 'Google') => ({
   assetId: takenAt,
   personGroupId,
   localDateTime: new Date(takenAt),
+  make,
 });
 const noon = (day: string) => `${day}T12:00:00Z`;
 const isNear = (sightings: ReturnType<typeof seen>[], takenAt: string) =>
@@ -52,6 +53,15 @@ describe('newNearbyCheck', () => {
 
     expect(isNear(sightings, noon('2019-06-02'))).toBe(false);
   });
+
+  it('should not go by the date of a picture that no camera dated', () => {
+    const days = daysFrom('2019-06-03', MIN_REGULAR_DAYS);
+    const sightings = days.map((day, index) => seen(noon(day), 'hidden', index === 0 ? null : 'Google'));
+
+    expect(isNear(sightings, noon(days[0]))).toBe(false);
+    expect(isNear(sightings, noon(days[1]))).toBe(true);
+    expect(isNear(sightings, noon(addDays(days.at(-1)!, 1)))).toBe(false);
+  });
 });
 
 describe('newCompanyCheck', () => {
@@ -64,6 +74,14 @@ describe('newCompanyCheck', () => {
 
   it('should ignore a stranger in a few photos', () => {
     expect(isWith(MIN_HIDDEN_PHOTOS - 1, noon('2019-03-05'))).toBe(false);
+  });
+
+  it('should take pictures that no camera dated as a sign of who they are, but not of when', () => {
+    const saved = Array.from({ length: MIN_HIDDEN_PHOTOS - 1 }, () => seen(noon('2021-08-09'), 'hidden', null));
+    const isWithHidden = newCompanyCheck([seen(noon('2019-03-05')), ...saved]);
+
+    expect(isWithHidden({ takenAt: new Date(noon('2021-08-09')) })).toBe(false);
+    expect(isWithHidden({ takenAt: new Date(noon('2019-03-05')) })).toBe(true);
   });
 });
 

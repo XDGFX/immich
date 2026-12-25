@@ -49,6 +49,9 @@ rules for the photos around theirs too:
   the card stays, without the photos of people from those hours. Someone hidden in fewer than ten photos is taken for a
   stranger in the background, and doesn't count.
 
+Only photos with a camera make in their EXIF tell when someone was there. Messages, screenshots and saved pictures often carry the
+date of an import instead, so nothing near them is marked, but they are still left out themselves.
+
 Best of the month, themes, recaps and annual cards leave out only the photos of hidden people, and choose a safe cover. If the texts
 can't be encoded, every photo from those days is taken to show people. A model other than `MEMORY_MODEL` goes by faces alone. Photos in the
 bin, the archive and the locked folder count as sightings, until they are deleted for good.
@@ -77,7 +80,7 @@ years, favourites first, and the best of each goes in. Best means a favourite, a
   "a blurry photo" and "dull undergrowth" against. Most photos score from 0 to 2. A very dark or blown-out one loses up to 0.5. The weights
   were fitted together, so one of them says little on its own: judge a change by where photos end up, not by the number.
 - **Taste** (`memories/taste.ts`) bends appeal towards what each user has hearted or edited, compared with other photos of the same day.
-  It is learned again on each run that has a card due, for each user, and nothing is stored. Edited means a photo app wrote one of the
+  Photos that may show a hidden person teach it nothing. It is learned again on each run that has a card due, for each user, and nothing is stored. Edited means a photo app wrote one of the
   shot's files (`memories/edit-apps.ts`, the same list as the app's `made_by.dart`). It needs 50 liked photos from days that also hold at least three
   others taken over a minute from them; with fewer, appeal is used as it is. It changes only the order within people, within pets and within
   everything else, because people and pets are seldom edited and would otherwise lose out to scenery. It counts half as much as appeal: at full

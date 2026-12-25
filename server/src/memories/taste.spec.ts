@@ -100,6 +100,16 @@ describe('taste', () => {
     ).toBe(shared);
   });
 
+  it('should never learn from a photo that may show a hidden person', async () => {
+    const { photos, load } = library(MIN_LIKED, { isFavorite: true });
+    const doubtful = photos.map((photo, index) => ({ ...photo, mayShowHidden: index % 5 === 0 }));
+
+    expect(await learnTaste(shared, doubtful, load)).not.toBe(shared);
+
+    const loaded = new Set(load.mock.calls.flatMap(([ids]) => ids));
+    expect(doubtful.filter(({ id, mayShowHidden }) => mayShowHidden && loaded.has(id))).toEqual([]);
+  });
+
   it('should not take other tries at a liked shot for photos that were passed over', async () => {
     const { photos, embeddings, load } = library(MIN_LIKED, { isFavorite: true });
     const retries = photos

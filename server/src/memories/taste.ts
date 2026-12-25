@@ -105,14 +105,15 @@ const spreadOf = (values: number[]) => {
 
 /**
 Bends the shared score towards the photos a user has hearted or edited. It changes only the order within a kind, which
-keeps its average and spread: people and pets are seldom edited, and must not lose out to scenery for that.
+keeps its average and spread: people and pets are seldom edited, and must not lose out to scenery for that. Nothing is
+learned from photos that may show a hidden person.
 */
 export const learnTaste = async (
   shared: SharedAppeal,
   photos: MemoryPhoto[],
   loadEmbeddings: (assetIds: string[]) => Promise<Embeddings>,
 ): Promise<Appeal> => {
-  const stills = stillsOf(photos);
+  const stills = stillsOf(photos).filter(({ mayShowHidden }) => !mayShowHidden);
   const kept = new Set(
     evenly(
       stills.filter((photo) => isLiked(photo)),

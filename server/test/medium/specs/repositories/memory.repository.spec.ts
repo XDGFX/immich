@@ -319,6 +319,24 @@ describe(MemoryRepository.name, () => {
     });
   });
 
+  it('should say which camera dated a sighting, and find it all the same without one', async () => {
+    const { ctx, sut } = setup();
+    const { user } = await ctx.newUser();
+    const { person } = await ctx.newPerson({ ownerId: user.id, name: 'Carol', isHidden: true });
+    const newSighting = () => newFace(ctx, { ownerId: user.id, personGroupId: person.personGroupId, distance: 0 });
+    const [taken, saved] = [await newSighting(), await newSighting()];
+    await ctx.newExif({ assetId: taken, make: 'Google' });
+
+    const rows = await sut.getHiddenSightings(user.id, { minPhotos: 10, maxDistance: MAX_HIDDEN_FACE_DISTANCE });
+
+    expect(new Map(rows.map(({ assetId, make }) => [assetId, make]))).toEqual(
+      new Map([
+        [taken, 'Google'],
+        [saved, null],
+      ]),
+    );
+  });
+
   describe('getCloserTo', () => {
     it('should find the pictures closer to some texts than to others, and those without an embedding yet', async () => {
       const { ctx, sut } = setup();

@@ -16,7 +16,13 @@ const COMPANY_MS = 12 * 60 * 60 * 1000;
 export const MIN_COMPANY_SHARE = 0.5;
 
 /** A photo with the face of a hidden person. */
-export type Sighting = { assetId: string; personGroupId: string; localDateTime: Date };
+export type Sighting = {
+  assetId: string;
+  personGroupId: string;
+  localDateTime: Date;
+  /** null for a message, screenshot or saved picture, whose date may only be when it was imported */
+  make: string | null;
+};
 
 type Taken = { takenAt: Date };
 
@@ -28,10 +34,13 @@ const occasionsOf = (sightings: Sighting[]) =>
 
 const byPerson = (sightings: Sighting[]) => Object.values(groupBy(sightings, ({ personGroupId }) => personGroupId));
 
+/** The sightings that tell when someone was there. */
+const datedByCamera = (sightings: Sighting[]) => sightings.filter(({ make }) => make);
+
 /** Tells whether a photo is from about when a hidden person was there: the same day, or weeks around it for a regular. */
 export const newNearbyCheck = (sightings: Sighting[]) => {
   const near = new Set<string>();
-  for (const seen of byPerson(sightings)) {
+  for (const seen of byPerson(datedByCamera(sightings))) {
     const reach = occasionsOf(seen).length >= MIN_REGULAR_DAYS ? NEARBY_DAYS : 0;
     for (const day of uniq(seen.flatMap(({ localDateTime }) => daysOfPhoto({ takenAt: localDateTime })))) {
       for (let away = -reach; away <= reach; away++) {
@@ -46,7 +55,7 @@ export const newNearbyCheck = (sightings: Sighting[]) => {
 export const newCompanyCheck = (sightings: Sighting[]) => {
   const times = byPerson(sightings)
     .filter((seen) => seen.length >= MIN_HIDDEN_PHOTOS)
-    .flatMap((seen) => seen.map(({ localDateTime }) => localDateTime.getTime()))
+    .flatMap((seen) => datedByCamera(seen).map(({ localDateTime }) => localDateTime.getTime()))
     .sort((a, b) => a - b);
   return ({ takenAt }: Taken) =>
     times[sortedIndex(times, takenAt.getTime() - COMPANY_MS)] <= takenAt.getTime() + COMPANY_MS;
