@@ -173,7 +173,12 @@ class ExactFilterService {
 
     final ordered = found.keys.sorted((a, b) {
       final byRank = found[a]! - found[b]!;
-      return byRank != 0 ? byRank : _kindOrder(a) - _kindOrder(b);
+      final byPhotos = a is PlaceFilter && b is PlaceFilter ? shown.photosIn(b) - shown.photosIn(a) : 0;
+      return byRank != 0
+          ? byRank
+          : byPhotos != 0
+          ? byPhotos
+          : _kindOrder(a) - _kindOrder(b);
     });
     return _inLibrary(ordered, library);
   }
@@ -276,6 +281,7 @@ class _Shown {
 
   /// The countries with a state or city of each name.
   final Map<(PlaceLevel, String), Set<String?>> countriesOf = {};
+  final Map<(PlaceLevel, String, String?), int> _photosIn = {};
 
   /// The places in each whole degree, so that a region is only compared with photos near it.
   final Map<(int, int), Map<(double, double), PhotoPlace>> _byDegree = {};
@@ -283,18 +289,28 @@ class _Shown {
 
   _Shown(this.library, List<Person> people, this.known, List<PhotoPlace> places)
     : names = SearchNames(places: places, people: people) {
+    void count(PlaceLevel level, String name, String? country) =>
+        _photosIn.update((level, name, country), (photos) => photos + 1, ifAbsent: () => 1);
     for (final place in places) {
+      if (place.country case final country?) {
+        count(PlaceLevel.country, country, null);
+      }
       if (place.state case final state?) {
         (countriesOf[(PlaceLevel.state, state)] ??= {}).add(place.country);
+        count(PlaceLevel.state, state, place.country);
       }
       if (place.city case final city?) {
         (countriesOf[(PlaceLevel.city, city)] ??= {}).add(place.country);
+        count(PlaceLevel.city, city, place.country);
       }
       if (place case PhotoPlace(:final latitude?, :final longitude?)) {
         (_byDegree[(latitude.floor(), longitude.floor())] ??= {})[(latitude, longitude)] = place;
       }
     }
   }
+
+  /// How many photos were taken in [place]. None for a region, which would take too long to count while typing.
+  int photosIn(PlaceFilter place) => _photosIn[(place.level, place.name, place.country)] ?? 0;
 
   bool isIn(Region region) => _isIn[region] ??= _byDegree.entries.any(
     (degree) => region.mayReach(degree.key.$1, degree.key.$2) && degree.value.values.any(region.containsPlace),

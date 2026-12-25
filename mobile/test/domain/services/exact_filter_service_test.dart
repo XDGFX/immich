@@ -264,7 +264,22 @@ void main() {
 
       final places = (await suggested('p')).whereType<PlaceFilter>().map((place) => place.name);
 
-      expect(places, ['Paris Basin', 'Paris', 'China']);
+      expect(places, ['Paris', 'Paris Basin', 'China']);
+    });
+
+    test('the places with most photos first, so that rare ones cannot crowd them out', () async {
+      PhotoPlace town(String name) => PhotoPlace(city: name, state: 'Dorset', country: 'United Kingdom');
+      when(() => library.getLibrary()).thenAnswer(
+        (_) async => PhotoLibrary([
+          for (final name in ['Wab', 'Wac', 'Wad', 'Wae']) photo(name, place: town(name)),
+          for (var i = 0; i < 3; i++) photo('wareham-$i', place: town('Wareham')),
+          for (var i = 0; i < 2; i++) photo('wool-$i', place: town('Wool')),
+        ]),
+      );
+
+      final places = (await suggested('w')).whereType<PlaceFilter>().map((place) => place.name);
+
+      expect(places.take(2), ['Wareham', 'Wool']);
     });
 
     test('nothing for what the text rules out', () async {
