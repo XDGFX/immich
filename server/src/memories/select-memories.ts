@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import { daysOutOfSeason } from 'src/memories/anniversary.js';
 import { addDays, daysBetween } from 'src/memories/days.js';
 import { AWAY_KM, distanceKm, type Point } from 'src/memories/familiar-places.js';
+import { withoutCompany } from 'src/memories/hidden-people.js';
 import { isAlreadyAbout, isSameDays, type MemoryHistory, type MemoryHistoryEntry } from 'src/memories/history.js';
 import {
+  KINDS_ABOUT_DAYS,
   MIN_PHOTOS,
   MemoryLane,
   RANDOM_PICK_REPEAT_DAYS,
@@ -218,6 +220,15 @@ export const meetsBar = async (kind: MemoryKind, candidate: MemoryCandidate, con
   countShowable(candidate.photos) >= minPhotosOf(kind, candidate) &&
   (!kind.passes || (await kind.passes(candidate, context)));
 
+/** Drops cards about an outing with a hidden person. */
+const withoutOutings = ({ name }: MemoryKind, candidates: MemoryCandidate[]) =>
+  KINDS_ABOUT_DAYS.has(name)
+    ? candidates.flatMap((candidate) => {
+        const photos = withoutCompany(candidate.photos);
+        return photos ? { ...candidate, photos } : [];
+      })
+    : candidates;
+
 /** The cards to start showing on `context.target`, in lane order. */
 export const selectMemories = async ({ context, kinds, history, active, onError }: SelectOptions) => {
   const day = context.target.toISODate();
@@ -226,7 +237,7 @@ export const selectMemories = async ({ context, kinds, history, active, onError 
 
   const candidatesOf = async (kind: MemoryKind) => {
     try {
-      const candidates = await kind.generate(context);
+      const candidates = withoutOutings(kind, await kind.generate(context));
       const offered = new Set(candidates.map(({ key }) => key));
       const recent = pickBy(history, ({ shownOn }) => daysBetween(shownOn, day) < kind.repeatAfterDays);
       return candidates.filter((candidate) => !isRepeat(candidate, kind, offered, recent, day));

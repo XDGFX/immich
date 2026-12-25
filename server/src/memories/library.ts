@@ -1,9 +1,24 @@
-import { groupBy, sortBy, uniq, uniqBy } from 'lodash-es';
+import { groupBy, partition, sortBy, uniq, uniqBy } from 'lodash-es';
 import { AssetType } from 'src/enum.js';
+import { findAccountHolder } from 'src/memories/account-holder.js';
+import { findAlbumEvents } from 'src/memories/album-events.js';
 import { readLook } from 'src/memories/cover.js';
-import type { MemoryAlbum, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { findFamiliarPlaces } from 'src/memories/familiar-places.js';
+import {
+  MAX_HIDDEN_FACE_DISTANCE,
+  MIN_HIDDEN_PHOTOS,
+  isOutingWithHidden,
+  newCompanyCheck,
+  newNearbyCheck,
+  type Sighting,
+} from 'src/memories/hidden-people.js';
+import { findTrips } from 'src/memories/kinds/trip.js';
+import type { MemoryAlbum, MemoryLibrary, MemoryPhoto } from 'src/memories/memory-kind.js';
+import { newPeopleFinder, type PeopleFinder } from 'src/memories/people-finder.js';
+import type { EncodeText } from 'src/memories/prompts.js';
 import { tidyName } from 'src/memories/titles.js';
 import type { MemoryRepository } from 'src/repositories/memory.repository.js';
+import type { UserRepository } from 'src/repositories/user.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 
 type AssetRow = Awaited<ReturnType<MemoryRepository['getLibraryAssets']>>[number];
@@ -75,6 +90,8 @@ export const buildPhotos = (rows: AssetRow[], faces: PersonRow[]): MemoryPhoto[]
       country: placeName(place?.country),
       duplicateId: shown.duplicateId,
       people,
+      mayShowHidden: false,
+      isWithHidden: false,
       look: readLook(shown.thumbhash),
       exposureSeconds: readSeconds(shown.exposureTime),
     });
@@ -93,4 +110,84 @@ export const buildAlbums = (rows: AlbumRow[], photos: MemoryPhoto[]): MemoryAlbu
       takenAt.getTime(),
     ),
   }));
+};
+
+type HiddenRows = {
+  sightings: Sighting[];
+  /** the files in which any face was found */
+  withFaces: { assetId: string }[];
+};
+
+/** Leaves out photos of hidden people, and marks those that may show them or are from an outing with them. */
+export const withoutHidden = async (
+  all: MemoryPhoto[],
+  { sightings, withFaces }: HiddenRows,
+  findPeople: PeopleFinder,
+): Promise<MemoryPhoto[]> => {
+  const hiddenIds = new Set(sightings.map(({ assetId }) => assetId));
+  const faceIds = new Set(withFaces.map(({ assetId }) => assetId));
+  const photos = all.filter(({ assetIds }) => assetIds.every((id) => !hiddenIds.has(id)));
+
+  const nearby = photos.filter(newNearbyCheck(sightings));
+  const [withFace, others] = partition(nearby, ({ assetIds }) => assetIds.some((id) => faceIds.has(id)));
+  const peopleIds = await findPeople(others.map(({ id }) => id));
+  const doubtful = new Set([...withFace, ...others.filter(({ id }) => peopleIds.has(id))]);
+  const isWithHidden = newCompanyCheck(sightings);
+  return photos.map((photo) => ({
+    ...photo,
+    mayShowHidden: doubtful.has(photo),
+    isWithHidden: isWithHidden(photo),
+  }));
+};
+
+/** Marks all of a trip or event with a hidden person, so that a quiet day of it isn't a card of its own. */
+export const markOutings = (library: MemoryLibrary): MemoryPhoto[] => {
+  const outings = [...findTrips(library), ...findAlbumEvents(library).editions.map(({ photos }) => photos)];
+  const marked = new Set(
+    outings
+      .filter((photos) => isOutingWithHidden(photos))
+      .flat()
+      .map(({ id }) => id),
+  );
+  return library.photos.map((photo) => (marked.has(photo.id) ? { ...photo, isWithHidden: true } : photo));
+};
+
+type Repositories = {
+  memory: Pick<
+    MemoryRepository,
+    'getLibraryAssets' | 'getLibraryPeople' | 'getLibraryAlbums' | 'getHiddenSightings' | 'getWithFaces' | 'getCloserTo'
+  >;
+  user: Pick<UserRepository, 'get'>;
+};
+
+/** What the user's cards may be made from, and the ids of photos of hidden people. */
+export const loadLibrary = async (
+  { memory, user }: Repositories,
+  ownerId: string,
+  { encode, onFailure }: { encode?: EncodeText; onFailure: (error: unknown) => void },
+): Promise<{ library: MemoryLibrary; hiddenIds: ReadonlySet<string> }> => {
+  const [owner, assets, faces, albums, sightings, withFaces] = await Promise.all([
+    user.get(ownerId, { withDeleted: false }),
+    memory.getLibraryAssets(ownerId),
+    memory.getLibraryPeople(ownerId),
+    memory.getLibraryAlbums(ownerId),
+    memory.getHiddenSightings(ownerId, { minPhotos: MIN_HIDDEN_PHOTOS, maxDistance: MAX_HIDDEN_FACE_DISTANCE }),
+    memory.getWithFaces(ownerId),
+  ]);
+  const known = await withoutHidden(
+    buildPhotos(assets, faces),
+    { sightings, withFaces },
+    newPeopleFinder(memory, encode, onFailure),
+  );
+  const familiarPlaces = findFamiliarPlaces(known);
+  const photos = markOutings({ photos: known, albums: buildAlbums(albums, known), familiarPlaces });
+  return {
+    library: {
+      photos,
+      albums: buildAlbums(albums, photos),
+      familiarPlaces,
+      accountHolderId: owner && findAccountHolder(owner.name, faces),
+    },
+    hiddenIds: new Set(sightings.map(({ assetId }) => assetId)),
+  };
 };

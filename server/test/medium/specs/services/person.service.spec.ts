@@ -135,6 +135,55 @@ describe(PersonService.name, () => {
       expect(new Set(changed)).toEqual(new Set([cards.mixed, cards.named].map((id) => Resource.memory({ id }))));
     });
 
+    it('should change a cover that may show them, or delete the card when it has no other', async () => {
+      const { ctx, sut } = setup(await getKyselyDB());
+      const { user } = await ctx.newUser();
+      const ownerId = user.id;
+      const { person } = await ctx.newPerson({ ownerId, name: 'Alice' });
+      const newPhoto = async (localDateTime: string, personGroupId?: string | null) => {
+        const { asset } = await ctx.newAsset({ ownerId, localDateTime });
+        await ctx.newExif({ assetId: asset.id, make: 'Canon' });
+        await ctx.newAssetFile({ assetId: asset.id, type: AssetFileType.Preview, path: `/${asset.id}.jpg` });
+        if (personGroupId !== undefined) {
+          await ctx.newAssetFace({ assetId: asset.id, personGroupId });
+        }
+        return asset.id;
+      };
+      await newPhoto('2019-03-05T12:00:00.000Z', person.personGroupId);
+      const sameDay = await newPhoto('2019-03-05T13:00:00.000Z', null);
+      const otherDay = await newPhoto('2019-03-08T12:00:00.000Z', null);
+      const newCard = async (kind: string, assetIds: string[], isSaved = false) => {
+        const data = { kind, title: kind, coverAssetId: sameDay };
+        const { memory } = await ctx.newMemory({ ownerId, type: MemoryType.Collection, data, isSaved });
+        for (const assetId of assetIds) {
+          await ctx.newMemoryAsset({ memoryId: memory.id, assetId });
+        }
+        return memory.id;
+      };
+      const trip = await newCard('trip', [sameDay, otherDay]);
+      const year = await newCard('person_year', [sameDay, otherDay]);
+      const saved = await newCard('trip', [sameDay], true);
+      await newCard('trip', [sameDay]);
+
+      await sut.update(factory.auth({ user }), person.personGroupId, { isHidden: true });
+
+      const cards = await ctx.database
+        .selectFrom('memory')
+        .innerJoin('memory_asset', 'memory_asset.memoriesId', 'memory.id')
+        .select(['memory.id', 'memory.data'])
+        .select((eb) => eb.fn.agg<string[]>('array_agg', ['memory_asset.assetId']).as('assetIds'))
+        .where('memory.ownerId', '=', ownerId)
+        .groupBy('memory.id')
+        .execute();
+      expect(new Map(cards.map(({ id, data, assetIds }) => [id, [data.coverAssetId, new Set(assetIds)]]))).toEqual(
+        new Map([
+          [trip, [otherDay, new Set([sameDay, otherDay])]],
+          [year, [otherDay, new Set([otherDay])]],
+          [saved, [sameDay, new Set([sameDay])]],
+        ]),
+      );
+    });
+
     it('should leave a record of each photo taken out, for the phone to sync', async () => {
       const { ctx, sut, auth, aliceId, cards } = await setupCards();
 
