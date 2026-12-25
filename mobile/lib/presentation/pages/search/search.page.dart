@@ -7,10 +7,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/exact_filter.model.dart' show ExactFilterSet;
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/domain/services/exact_filter.service.dart' show FilterSuggestion;
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/asset_groups.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
@@ -20,6 +22,7 @@ import 'package:immich_mobile/presentation/pages/search/paginated_search.provide
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/general_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/navigation/floating_tab_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/quick_date_picker.dart';
+import 'package:immich_mobile/presentation/widgets/search/search_filter_suggestions.widget.dart';
 import 'package:immich_mobile/presentation/widgets/search/search_term_chips.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/floating_surface.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/focus_edge.widget.dart';
@@ -61,6 +64,9 @@ class SearchPage extends HookConsumerWidget {
       TextSearchType.ocr => context.t.search_by_ocr_example,
     };
     final textSearchController = useTextEditingController();
+    final typed = useValueListenable(textSearchController).text;
+    final searchFocus = ref.watch(searchInputFocusProvider);
+    final isTyping = useListenableSelector(searchFocus, () => searchFocus.hasFocus);
     final filter = useState<SearchFilter>(
       SearchFilter(
         people: {},
@@ -506,7 +512,7 @@ class SearchPage extends HookConsumerWidget {
       );
     }
 
-    void handleTextSubmitted(String value) => search(switch (textSearchType) {
+    SearchFilter withText(String value) => switch (textSearchType) {
       TextSearchType.context => filter.value.copyWith(
         filename: '',
         context: value,
@@ -517,7 +523,24 @@ class SearchPage extends HookConsumerWidget {
       TextSearchType.filename => filter.value.copyWith(filename: value, context: '', description: '', ocr: ''),
       TextSearchType.description => filter.value.copyWith(filename: '', context: '', description: value, ocr: ''),
       TextSearchType.ocr => filter.value.copyWith(filename: '', context: '', description: '', ocr: value),
-    });
+    };
+
+    void handleTextSubmitted(String value) => search(withText(value));
+
+    void handleTextChanged(String value) {
+      if (value.trim().isEmpty && filter.value.hasWords && filter.value.assetId == null) {
+        search(withText(''));
+      }
+    }
+
+    void applySuggestion(FilterSuggestion suggestion) {
+      final leftover = suggestion.leftover;
+      final keepsWords = filter.value.assetId != null || leftover == filter.value.context;
+      final searched = keepsWords ? filter.value : withText(leftover);
+      textSearchController.text = leftover;
+      searchFocus.unfocus();
+      search(searched.copyWith(exact: filter.value.exact.adding(suggestion.filter)));
+    }
 
     IconData getSearchPrefixIcon() => switch (textSearchType) {
       TextSearchType.context => Icons.image_search_rounded,
@@ -598,10 +621,13 @@ class SearchPage extends HookConsumerWidget {
               ],
             ),
           ),
-          if (terms.isNotEmpty)
+          if (terms.isNotEmpty || filter.value.exact.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: SearchTermChips(
+                filters: filter.value.exact,
+                onFilterRemoved: (removed) =>
+                    search(filter.value.copyWith(exact: filter.value.exact.where((other) => other != removed).toSet())),
                 terms: terms,
                 unmatched: ref.watch(paginatedSearchProvider.select((state) => state.unmatchedTerms)),
                 onRemoved: (term) =>
@@ -613,154 +639,185 @@ class SearchPage extends HookConsumerWidget {
       ),
     );
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: true,
-        // Clear, but still the page's colour, which is what picks dark or light status bar icons.
-        backgroundColor: context.colorScheme.surface.withValues(alpha: 0),
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        titleSpacing: kFloatingSurfaceMargin,
-        title: SizedBox(
-          height: 48,
-          child: FocusEdge(
-            child: FloatingSurface(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SearchField(
-                      hintText: searchHintText,
-                      key: const Key('search_text_field'),
-                      controller: textSearchController,
-                      contentPadding: filter.value.assetId != null
-                          ? const EdgeInsets.only(left: 24)
-                          : const EdgeInsets.all(8),
-                      prefixIcon: filter.value.assetId != null
-                          ? null
-                          : Icon(getSearchPrefixIcon(), color: context.colorScheme.primary),
-                      onSubmitted: handleTextSubmitted,
-                      focusNode: ref.watch(searchInputFocusProvider),
-                      outlined: false,
-                    ),
-                  ),
-                  MenuAnchor(
-                    style: MenuStyle(
-                      elevation: const WidgetStatePropertyAll(1),
-                      shape: WidgetStateProperty.all(
-                        context.grained(
-                          const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
-                        ),
+    final showsSuggestions = isTyping && (typed.trim().isNotEmpty || !filter.value.isEmpty);
+
+    return PopScope(
+      canPop: !showsSuggestions,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          searchFocus.unfocus();
+        }
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          automaticallyImplyLeading: true,
+          // Clear, but still the page's colour, which is what picks dark or light status bar icons.
+          backgroundColor: context.colorScheme.surface.withValues(alpha: 0),
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          titleSpacing: kFloatingSurfaceMargin,
+          title: SizedBox(
+            height: 48,
+            child: FocusEdge(
+              child: FloatingSurface(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SearchField(
+                        hintText: searchHintText,
+                        key: const Key('search_text_field'),
+                        controller: textSearchController,
+                        contentPadding: filter.value.assetId != null
+                            ? const EdgeInsets.only(left: 24)
+                            : const EdgeInsets.all(8),
+                        prefixIcon: filter.value.assetId != null
+                            ? null
+                            : Icon(getSearchPrefixIcon(), color: context.colorScheme.primary),
+                        onChanged: handleTextChanged,
+                        onSubmitted: handleTextSubmitted,
+                        focusNode: searchFocus,
+                        outlined: false,
                       ),
-                      padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
                     ),
-                    builder: (BuildContext context, MenuController controller, Widget? child) {
-                      return IconButton(
-                        onPressed: () {
-                          if (controller.isOpen) {
-                            controller.close();
-                          } else {
-                            controller.open();
-                          }
-                        },
-                        icon: const Icon(Icons.more_vert_rounded),
-                        tooltip: context.t.show_text_search_menu,
-                      );
-                    },
-                    menuChildren: [
-                      FeatureCheck(
-                        feature: (features) => features.smartSearch,
-                        child: MenuItemButton(
+                    MenuAnchor(
+                      style: MenuStyle(
+                        elevation: const WidgetStatePropertyAll(1),
+                        shape: WidgetStateProperty.all(
+                          context.grained(
+                            const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
+                          ),
+                        ),
+                        padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
+                      ),
+                      builder: (BuildContext context, MenuController controller, Widget? child) {
+                        return IconButton(
+                          onPressed: () {
+                            if (controller.isOpen) {
+                              controller.close();
+                            } else {
+                              controller.open();
+                            }
+                          },
+                          icon: const Icon(Icons.more_vert_rounded),
+                          tooltip: context.t.show_text_search_menu,
+                        );
+                      },
+                      menuChildren: [
+                        FeatureCheck(
+                          feature: (features) => features.smartSearch,
+                          child: MenuItemButton(
+                            child: ListTile(
+                              leading: const Icon(Icons.image_search_rounded),
+                              title: Text(
+                                context.t.search_by_context,
+                                style: context.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: textSearchType == TextSearchType.context ? context.colorScheme.primary : null,
+                                ),
+                              ),
+                              selectedColor: context.colorScheme.primary,
+                              selected: textSearchType == TextSearchType.context,
+                            ),
+                            onPressed: () {
+                              selectedTextSearchType.value = TextSearchType.context;
+                            },
+                          ),
+                        ),
+                        MenuItemButton(
                           child: ListTile(
-                            leading: const Icon(Icons.image_search_rounded),
+                            leading: const Icon(Icons.abc_rounded),
                             title: Text(
-                              context.t.search_by_context,
+                              context.t.search_filter_filename,
                               style: context.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.w500,
-                                color: textSearchType == TextSearchType.context ? context.colorScheme.primary : null,
+                                color: textSearchType == TextSearchType.filename ? context.colorScheme.primary : null,
                               ),
                             ),
                             selectedColor: context.colorScheme.primary,
-                            selected: textSearchType == TextSearchType.context,
+                            selected: textSearchType == TextSearchType.filename,
                           ),
                           onPressed: () {
-                            selectedTextSearchType.value = TextSearchType.context;
+                            selectedTextSearchType.value = TextSearchType.filename;
                           },
                         ),
-                      ),
-                      MenuItemButton(
-                        child: ListTile(
-                          leading: const Icon(Icons.abc_rounded),
-                          title: Text(
-                            context.t.search_filter_filename,
-                            style: context.textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: textSearchType == TextSearchType.filename ? context.colorScheme.primary : null,
-                            ),
-                          ),
-                          selectedColor: context.colorScheme.primary,
-                          selected: textSearchType == TextSearchType.filename,
-                        ),
-                        onPressed: () {
-                          selectedTextSearchType.value = TextSearchType.filename;
-                        },
-                      ),
-                      MenuItemButton(
-                        child: ListTile(
-                          leading: const Icon(Icons.text_snippet_outlined),
-                          title: Text(
-                            context.t.search_by_description,
-                            style: context.textTheme.bodyLarge?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: textSearchType == TextSearchType.description ? context.colorScheme.primary : null,
-                            ),
-                          ),
-                          selectedColor: context.colorScheme.primary,
-                          selected: textSearchType == TextSearchType.description,
-                        ),
-                        onPressed: () {
-                          selectedTextSearchType.value = TextSearchType.description;
-                        },
-                      ),
-                      FeatureCheck(
-                        feature: (features) => features.ocr,
-                        child: MenuItemButton(
+                        MenuItemButton(
                           child: ListTile(
-                            leading: const Icon(Icons.document_scanner_outlined),
+                            leading: const Icon(Icons.text_snippet_outlined),
                             title: Text(
-                              context.t.search_by_ocr,
+                              context.t.search_by_description,
                               style: context.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.w500,
-                                color: textSearchType == TextSearchType.ocr ? context.colorScheme.primary : null,
+                                color: textSearchType == TextSearchType.description
+                                    ? context.colorScheme.primary
+                                    : null,
                               ),
                             ),
                             selectedColor: context.colorScheme.primary,
-                            selected: textSearchType == TextSearchType.ocr,
+                            selected: textSearchType == TextSearchType.description,
                           ),
                           onPressed: () {
-                            selectedTextSearchType.value = TextSearchType.ocr;
+                            selectedTextSearchType.value = TextSearchType.description;
                           },
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 4),
-                ],
+                        FeatureCheck(
+                          feature: (features) => features.ocr,
+                          child: MenuItemButton(
+                            child: ListTile(
+                              leading: const Icon(Icons.document_scanner_outlined),
+                              title: Text(
+                                context.t.search_by_ocr,
+                                style: context.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: textSearchType == TextSearchType.ocr ? context.colorScheme.primary : null,
+                                ),
+                              ),
+                              selectedColor: context.colorScheme.primary,
+                              selected: textSearchType == TextSearchType.ocr,
+                            ),
+                            onPressed: () {
+                              selectedTextSearchType.value = TextSearchType.ocr;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
               ),
             ),
           ),
         ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (filter.value.isEmpty)
+              CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(child: header),
+                  SliverToBoxAdapter(child: _EmptySearch(onFilterTapped: applySuggestion)),
+                  const SliverBottomPadding(),
+                ],
+              )
+            else
+              _SearchResultGrid(header: header, onScrollEnd: loadMoreSearchResults),
+            if (showsSuggestions)
+              SearchFilterSuggestions(
+                text: typed,
+                applied: filter.value.exact,
+                searchIcon: getSearchPrefixIcon(),
+                onTapped: applySuggestion,
+                onSearch: () {
+                  searchFocus.unfocus();
+                  handleTextSubmitted(typed);
+                },
+                onDismissed: searchFocus.unfocus,
+              ),
+          ],
+        ),
       ),
-      body: filter.value.isEmpty
-          ? CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(child: header),
-                const _SearchSuggestions(),
-                const SliverBottomPadding(),
-              ],
-            )
-          : _SearchResultGrid(header: header, onScrollEnd: loadMoreSearchResults),
     );
   }
 }
@@ -922,36 +979,24 @@ class _SearchNoResults extends StatelessWidget {
   }
 }
 
-class _SearchSuggestions extends StatelessWidget {
-  const _SearchSuggestions();
+class _EmptySearch extends StatelessWidget {
+  final void Function(FilterSuggestion suggestion) onFilterTapped;
+
+  const _EmptySearch({required this.onFilterTapped});
 
   @override
-  Widget build(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 40),
-          Center(
-            child: SizedBox.square(
-              dimension: 96,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: context.grained(const CircleBorder()),
-                  color: context.colorScheme.primary.withValues(alpha: 0.08),
-                ),
-                child: Icon(Icons.image_search_rounded, size: 44, color: context.colorScheme.primary),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Center(child: Text(context.t.search_page_search_photos_videos, style: context.textTheme.labelLarge)),
-          const SizedBox(height: 32),
-          const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _QuickLinkList()),
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 16),
+      NamedFilters(onTapped: onFilterTapped),
+      const SizedBox(height: 12),
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: kFloatingSurfaceMargin),
+        child: _QuickLinkList(),
       ),
-    );
-  }
+    ],
+  );
 }
 
 class _QuickLinkList extends StatelessWidget {

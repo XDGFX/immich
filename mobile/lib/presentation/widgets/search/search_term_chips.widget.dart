@@ -1,20 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:immich_mobile/domain/models/exact_filter.model.dart';
 import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/search/search_filter_suggestions.widget.dart';
 import 'package:immich_mobile/presentation/widgets/surface/grained_border.dart';
 import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:intl/intl.dart';
 
-/// What was understood in the typed text, each to be tapped away if it was meant as words.
+/// The filters tapped, then what was understood in the typed text, each to be tapped away.
 class SearchTermChips extends StatelessWidget {
+  final Set<ExactFilter> filters;
+  final void Function(ExactFilter filter)? onFilterRemoved;
   final List<SearchTerm> terms;
 
   /// Those of [terms] that no photo matches.
   final Set<SearchTerm> unmatched;
   final void Function(SearchTerm term) onRemoved;
 
-  const SearchTermChips({super.key, required this.terms, this.unmatched = const {}, required this.onRemoved});
+  const SearchTermChips({
+    super.key,
+    this.filters = const {},
+    this.onFilterRemoved,
+    required this.terms,
+    this.unmatched = const {},
+    required this.onRemoved,
+  });
 
   static IconData _iconOf(SearchTerm term) => switch (term) {
     PlaceTerm() => Icons.location_on_outlined,
@@ -32,6 +43,22 @@ class SearchTermChips extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: kFloatingSurfaceMargin),
       children: [
+        for (final filter in filters)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InputChip(
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              avatar: Icon(filter.icon, size: 18, color: context.colorScheme.onPrimary),
+              label: Text(filter.labelIn(context)),
+              labelStyle: context.textTheme.labelLarge?.copyWith(color: context.colorScheme.onPrimary),
+              backgroundColor: context.colorScheme.primary,
+              shape: context.grained(StadiumBorder(side: BorderSide(color: context.colorScheme.primary))),
+              deleteIcon: const Icon(Icons.close_rounded, size: 18),
+              deleteIconColor: context.colorScheme.onPrimary,
+              deleteButtonTooltipMessage: context.t.remove,
+              onDeleted: () => onFilterRemoved?.call(filter),
+            ),
+          ),
         for (final term in terms)
           Padding(
             padding: const EdgeInsets.only(right: 8),

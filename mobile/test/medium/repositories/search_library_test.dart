@@ -65,6 +65,21 @@ void main() {
     expect({for (final photo in library.photos) photo.id}, {shown, archived});
   });
 
+  test("what wrote a photo comes from the server, or the phone's copy until the server has read it", () async {
+    final read = await ctx.newRemoteAsset(ownerId: ownerId, checksum: 'read', software: 'Adobe Lightroom');
+    await ctx.newLocalAsset(checksum: 'read', software: 'Snapseed');
+    final unread = await ctx.newRemoteAsset(ownerId: ownerId, checksum: 'unread', name: 'IMG_1.jpg');
+    await ctx.newLocalAsset(checksum: 'unread', software: 'Snapseed');
+    final elsewhere = await ctx.newRemoteAsset(ownerId: ownerId, checksum: 'elsewhere');
+
+    final library = await sut.getLibrary();
+
+    expect(library[read.id]!.software, 'Adobe Lightroom');
+    expect(library[unread.id]!.software, 'Snapseed');
+    expect(library[unread.id]!.name, 'IMG_1.jpg');
+    expect(library[elsewhere.id]!.software, isNull);
+  });
+
   test("a photo keeps its own clock's time, and has a place if its file says anything of where it was", () async {
     final local = DateTime.utc(2026, 3, 14, 23, 30);
     final inTown = await newPhoto(local: local, city: 'Paris', country: 'France');

@@ -23,7 +23,14 @@ class SearchLibraryDao {
   /// [_userIds] are those whose photos are in the timeline.
   SearchLibraryDao(this._db, this._userIds) {
     _changes = _db
-        .tableUpdates(TableUpdateQuery.onAllTables([_db.remoteAssetEntity, _db.remoteExifEntity, _db.stackEntity]))
+        .tableUpdates(
+          TableUpdateQuery.onAllTables([
+            _db.remoteAssetEntity,
+            _db.remoteExifEntity,
+            _db.stackEntity,
+            _db.localAssetEntity,
+          ]),
+        )
         .listen((_) {
           _library = null;
           _places = null;
@@ -105,6 +112,17 @@ class SearchLibraryDao {
 
   Future<PhotoLibrary> _queryLibrary() async {
     final (asset, exif, stack) = (_db.remoteAssetEntity, _db.remoteExifEntity, _db.stackEntity);
+    // Until the server has read what wrote a file, the phone's copy says.
+    final local = _db.alias(_db.localAssetEntity, 'copy');
+    final software = coalesce([
+      asset.software,
+      subqueryExpression<String>(
+        local.selectOnly()
+          ..addColumns([local.software])
+          ..where(local.checksum.equalsExp(asset.checksum) & local.software.equals('').not())
+          ..limit(1),
+      ),
+    ]);
     final query =
         asset.selectOnly().join([
             leftOuterJoin(exif, exif.assetId.equalsExp(asset.id), useColumns: false),
@@ -113,6 +131,9 @@ class SearchLibraryDao {
           ..addColumns([
             asset.id,
             asset.ownerId,
+            asset.name,
+            asset.isEdited,
+            software,
             asset.createdAt,
             asset.localDateTime,
             asset.type,
@@ -148,6 +169,9 @@ class SearchLibraryDao {
           ownerId: row.read(asset.ownerId)!,
           createdAt: createdAt,
           localTime: (row.read(asset.localDateTime) ?? createdAt).toUtc(),
+          name: row.read(asset.name)!,
+          software: row.read(software),
+          isEdited: row.read(asset.isEdited)!,
           type: row.readWithConverter(asset.type)!,
           visibility: row.readWithConverter(asset.visibility)!,
           isFavorite: row.read(asset.isFavorite)!,

@@ -4,6 +4,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/photo_library.model.dart';
 import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
 import 'package:immich_mobile/domain/models/search_term.model.dart';
+import 'package:immich_mobile/domain/services/exact_filter.service.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
 import 'package:immich_mobile/domain/services/search_parser.dart';
 import 'package:immich_mobile/domain/services/search_session.dart';
@@ -22,49 +23,99 @@ class TypedSearchService {
   /// The most photos with no location to put in order. Any more keep the order they had.
   static const _mostOrdered = 500;
 
+  /// The most photos to ask the server for by id. For any more, it searches them all and the phone sorts them out.
+  static const _mostSent = 1000;
+
   final SearchService _searchService;
   final SearchLibraryDao _library;
   final Future<List<Region>> Function() _loadRegions;
+  final ExactFilterService _exactFilters;
   final DateTime Function() _now;
   final _log = Logger('TypedSearchService');
 
-  TypedSearchService(this._searchService, this._library, this._loadRegions, {this._now = DateTime.now});
+  TypedSearchService(
+    this._searchService,
+    this._library,
+    this._loadRegions,
+    this._exactFilters, {
+    this._now = DateTime.now,
+  });
 
   /// Starts [filter]. If nothing in its text is understood, or finding out fails, it goes to the server as it is.
+  ///
+  /// Whatever happens, no photo shows that isn't known to pass the filters tapped.
   Future<StartedSearch> start(SearchFilter filter) async {
+    if (filter.exact.isEmpty) {
+      return _start(filter, null);
+    }
+    try {
+      final passing = await _exactFilters.photosPassing(filter.exact);
+      if (passing.isNotEmpty && filter.hasWords) {
+        return await _start(filter, passing);
+      }
+      final search = _TypedSearch(
+        _searchService,
+        _library,
+        await _library.getLibrary(),
+        filter,
+        ParsedSearch.plain(''),
+        const [],
+        passing,
+      );
+      return _plain(await search.listed());
+    } catch (error, stackTrace) {
+      _log.severe('Failed to filter the library', error, stackTrace);
+      return _plain(ListedSession(_library.getAssets, const [], isDivided: false));
+    }
+  }
+
+  Future<StartedSearch> _start(SearchFilter filter, Set<String>? passing) async {
     try {
       final typed = (filter.context?.trim().isEmpty ?? true) || (filter.assetId?.isNotEmpty ?? false)
           ? null
-          : await _understand(filter);
+          : await _understand(filter, passing);
       if (typed != null) {
         return typed;
       }
     } catch (error, stackTrace) {
       _log.warning('Failed to understand the search', error, stackTrace);
     }
-    return _plain(ServerSession(_searchService, filter));
+    return _plain(ServerSession(_searchService, filter, narrowing: _narrowingTo(passing)));
   }
 
   static StartedSearch _plain(SearchSession session) => (session: session, terms: const [], unmatched: const {});
 
-  Future<StartedSearch?> _understand(SearchFilter filter) async {
+  static SearchNarrowing? _narrowingTo(Set<String>? passing) => passing == null
+      ? null
+      : SearchNarrowing(
+          photoIds: passing.length <= _mostSent ? passing : const {},
+          isWanted: (id, _) => passing.contains(id),
+        );
+
+  Future<StartedSearch?> _understand(SearchFilter filter, Set<String>? passing) async {
     final text = filter.context!;
     final parsed = SearchParser(await _namesFor(text)).parse(text, now: _now(), dismissed: filter.dismissedTerms);
     final terms = parsed.terms.where((term) => !_isSetByHand(term, filter)).toList();
     if (terms.isEmpty) {
       return parsed.leftover.isEmpty || parsed.leftover == text
           ? null
-          : _plain(ServerSession(_searchService, filter.copyWith(context: parsed.leftover)));
+          : _plain(
+              ServerSession(
+                _searchService,
+                filter.copyWith(context: parsed.leftover),
+                narrowing: _narrowingTo(passing),
+              ),
+            );
     }
 
     final library = await _library.getLibrary();
-    final typed = _TypedSearch(_searchService, _library, library, filter, parsed, terms);
+    final typed = _TypedSearch(_searchService, _library, library, filter, parsed, terms, passing);
     final unmatched = await typed.filtersWithoutPhotos();
     final applied = terms.whereNot(unmatched.contains).toList();
     if (applied.isEmpty) {
       return (session: typed.asWords, terms: terms, unmatched: unmatched);
     }
-    final search = _TypedSearch(_searchService, _library, library, filter, parsed, applied);
+    final search = _TypedSearch(_searchService, _library, library, filter, parsed, applied, passing);
     final session = await search.start();
     if (session != null) {
       return (session: session, terms: terms, unmatched: {...unmatched, ...await search.namesWithoutPhotos()});
@@ -77,7 +128,7 @@ class TypedSearchService {
     }
     final words = parsed.without((term) => !_ranks(term));
     final unranked = ParsedSearch(text: text, terms: filters, leftover: words, without: parsed.without);
-    final plain = await _TypedSearch(_searchService, _library, library, filter, unranked, filters).start();
+    final plain = await _TypedSearch(_searchService, _library, library, filter, unranked, filters, passing).start();
     return plain == null
         ? null
         : (session: plain, terms: terms.where((term) => !_ranks(term)).toList(), unmatched: unmatched);
@@ -125,6 +176,9 @@ class _TypedSearch {
   final List<PersonTerm> _people;
   final List<DateTerm> _dates;
 
+  /// The photos that pass the filters tapped, if there are any.
+  final Set<String>? _passing;
+
   /// The photos each person is in.
   late final _photosOfEach = Future.wait([
     for (final term in _people) _repository.getPhotoIdsOf(term.people.map((person) => person.id)),
@@ -134,7 +188,7 @@ class _TypedSearch {
   late final _there = _photosThere();
   late Set<String> _showing;
 
-  _TypedSearch(this._service, this._repository, this._library, this._typed, this._parsed, this._terms)
+  _TypedSearch(this._service, this._repository, this._library, this._typed, this._parsed, this._terms, this._passing)
     : _filter = _withTerms(_typed, _terms),
       _places = _terms.whereType<PlaceTerm>().toList(),
       _people = _terms.whereType<PersonTerm>().toList(),
@@ -149,13 +203,17 @@ class _TypedSearch {
   }
 
   /// The text as typed, searched for as nothing but words.
-  SearchSession get asWords => ServerSession(_service, _typed, divides: false);
+  SearchSession get asWords =>
+      ServerSession(_service, _typed, narrowing: TypedSearchService._narrowingTo(_passing), divides: false);
+
+  /// The photos that pass every filter and nothing more, newest first.
+  Future<SearchSession> listed() async => _listed(await _wantedPhotos(), isDivided: false);
 
   /// The terms that would leave every photo out: each one that does alone, or else all of them if they do together.
   Future<Set<SearchTerm>> filtersWithoutPhotos() async {
     final photos = await _photosPassing(_typed.copyWith(tags: const {}));
     bool passes(LibraryPhoto photo, SearchTerm term) => switch (term) {
-      DateTerm() => _isInDate(term, photo.localTime, photo),
+      DateTerm(:final rule) => _isInDate(rule, photo.localTime, photo),
       FavouriteTerm() => photo.isFavorite,
       MediaTerm(:final isVideo) => photo.type == (isVideo ? AssetType.video : AssetType.image),
       PlaceTerm() || PersonTerm() => true,
@@ -225,22 +283,22 @@ class _TypedSearch {
     ], fallback: fallback);
   }
 
-  SearchNarrowing get _narrowing => SearchNarrowing(
+  late final _narrowing = _narrow(TypedSearchService._narrowingTo(_passing));
+
+  SearchNarrowing _narrow(SearchNarrowing? tapped) => SearchNarrowing(
     dates: _wantedSpans,
-    isWanted: _dates.isEmpty ? null : (id, localTime) => _isInDates(localTime, _library[id]),
+    isWanted: _dates.isEmpty
+        ? tapped?.isWanted
+        : (id, localTime) => _isInDates(localTime, _library[id]) && (_passing?.contains(id) ?? true),
+    photoIds: tapped?.photoIds ?? const {},
   );
 
-  bool _isInDate(DateTerm date, DateTime localTime, LibraryPhoto? photo) => photo == null
-      ? date.rule.contains(localTime, southern: false) || date.rule.contains(localTime, southern: true)
-      : date.rule.contains(localTime, southern: _library.isSouthern(photo));
+  bool _isInDate(DateRule rule, DateTime localTime, LibraryPhoto? photo) => photo == null
+      ? rule.contains(localTime, southern: false) || rule.contains(localTime, southern: true)
+      : rule.contains(localTime, southern: _library.isSouthern(photo));
 
-  /// Dates that are one stretch of time add up, and one that comes round every year narrows them.
-  bool _isInDates(DateTime localTime, LibraryPhoto? photo) {
-    bool matches(DateTerm date) => _isInDate(date, localTime, photo);
-    final yearly = _dates.where((date) => date.rule.isEveryYear);
-    final once = _dates.where((date) => !date.rule.isEveryYear);
-    return (yearly.isEmpty || yearly.any(matches)) && (once.isEmpty || once.any(matches));
-  }
+  bool _isInDates(DateTime localTime, LibraryPhoto? photo) =>
+      DateRule.allow([for (final date in _dates) date.rule], (rule) => _isInDate(rule, localTime, photo));
 
   late final _wantedSpans = () {
     final once = _dates.where((date) => !date.rule.isEveryYear);
@@ -372,7 +430,8 @@ class _TypedSearch {
     bool isSame(String? wanted, String? own) => wanted == null || wanted == own;
     return [
       for (final photo in _library.photos)
-        if (photo.visibility == visibility &&
+        if ((_passing?.contains(photo.id) ?? true) &&
+            photo.visibility == visibility &&
             (filter.mediaType == AssetType.other || photo.type == filter.mediaType) &&
             (!filter.display.isFavorite || photo.isFavorite) &&
             isSame(filter.location.country, photo.place?.country) &&

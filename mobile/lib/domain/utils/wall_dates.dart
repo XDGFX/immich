@@ -108,6 +108,14 @@ class DateRule {
 
   bool get isEveryYear => _northernMonths.isNotEmpty;
 
+  /// Whether a photo that [matches] tells of is in [rules], if there are any. Dates that are one stretch of time add up,
+  /// and one that comes round every year narrows them.
+  static bool allow(List<DateRule> rules, bool Function(DateRule rule) matches) {
+    final yearly = rules.where((rule) => rule.isEveryYear);
+    final once = rules.where((rule) => !rule.isEveryYear);
+    return (yearly.isEmpty || yearly.any(matches)) && (once.isEmpty || once.any(matches));
+  }
+
   bool contains(DateTime local, {required bool southern}) => isEveryYear
       ? (southern ? _southernMonths : _northernMonths).contains(local.month) && (_day == null || local.day == _day)
       : (southern ? _southern : _northern).any((span) => span.contains(local));

@@ -2,6 +2,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/search_cutoff.model.dart';
 import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
+import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 
 /// The next photos of a search. The first [strong] of them are best matches.
@@ -20,6 +21,9 @@ abstract interface class SearchSession {
 
 /// The server's results in the server's order.
 class ServerSession implements SearchSession {
+  /// How many to ask for once most of a page has been left out, which is the most the server gives.
+  static const _sparsePageSize = 1000;
+
   final SearchService _service;
   final SearchFilter _filter;
   final SearchNarrowing? _narrowing;
@@ -30,6 +34,7 @@ class ServerSession implements SearchSession {
   String? _nextPage;
   SearchCutoff? _cutoff;
   bool _isPastCutoff = false;
+  int _pageSize = SearchApiRepository.smartPageSize;
 
   ServerSession(this._service, this._filter, {this._narrowing, this._divides = true});
 
@@ -43,7 +48,7 @@ class ServerSession implements SearchSession {
   Future<SearchBatch?> next() async {
     final findsCutoff = _divides && _filter.isSmart && _nextPage == null;
     final (result, cutoff) = await (
-      _service.search(_filter, _nextPage, narrowing: _narrowing),
+      _service.search(_filter, _nextPage, narrowing: _narrowing, size: _pageSize),
       findsCutoff ? _service.findCutoff(_filter, narrowing: _narrowing) : Future.value(_cutoff),
     ).wait;
     if (result == null) {
@@ -53,6 +58,9 @@ class ServerSession implements SearchSession {
     _cutoff = cutoff;
     _nextPage = result.nextPage;
     hasMore = _nextPage != null;
+    if (_filter.isSmart && result.wanted.length * 2 < result.assets.length) {
+      _pageSize = _sparsePageSize;
+    }
 
     final position = cutoff == null || _isPastCutoff ? 0 : cutoff.positionIn(result);
     _isPastCutoff = _isPastCutoff || (cutoff != null && position != null);

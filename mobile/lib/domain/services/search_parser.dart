@@ -138,6 +138,17 @@ class SearchParser {
         : null;
   }
 
+  /// The words of [text] before the one at [end], less those that only led up to it.
+  static String leftoverBefore(String text, List<TypedWord> words, int end) {
+    var last = end;
+    while (last > 0 && _joinsBefore.contains(words[last - 1].plain)) {
+      last--;
+    }
+    return words.take(last).every((word) => _filler.contains(word.plain))
+        ? ''
+        : text.substring(0, words[last - 1].end).trim();
+  }
+
   static bool _isRuledOut(List<TypedWord> words, int index) {
     var before = index - 1;
     while (before >= 0 && _joinsBefore.contains(words[before].plain)) {

@@ -93,6 +93,9 @@ class SearchNames {
   /// What [key], from [nameKey], stands for.
   NameMeanings? operator [](String key) => _meanings[key];
 
+  Iterable<(String key, NameMeanings meanings)> get entries =>
+      _meanings.entries.map((entry) => (entry.key, entry.value));
+
   void _add(Iterable<String> names, void Function(NameMeanings meanings) add) {
     final keys = names.map(nameKey).toSet();
     keys.addAll(keys.where((key) => key.startsWith('the ')).map((key) => key.substring(4)).toList());

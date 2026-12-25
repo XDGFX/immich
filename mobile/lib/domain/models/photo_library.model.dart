@@ -1,6 +1,8 @@
 import 'package:collection/collection.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/search_term.model.dart';
+import 'package:immich_mobile/domain/utils/made_by.dart';
+import 'package:immich_mobile/domain/utils/photo_name.dart';
 
 /// What the phone knows of a photo on the server, as far as a search needs it.
 class LibraryPhoto {
@@ -10,6 +12,13 @@ class LibraryPhoto {
 
   /// The time on the clock where it was taken, in UTC.
   final DateTime localTime;
+  final String name;
+
+  /// What wrote the file, if it or the phone's copy says.
+  final String? software;
+
+  /// Whether it was edited in Immich.
+  final bool isEdited;
   final AssetType type;
   final AssetVisibility visibility;
   final bool isFavorite;
@@ -28,6 +37,9 @@ class LibraryPhoto {
     required this.ownerId,
     required this.createdAt,
     required this.localTime,
+    this.name = '',
+    this.software,
+    this.isEdited = false,
     this.type = AssetType.image,
     this.visibility = AssetVisibility.timeline,
     this.isFavorite = false,
@@ -40,6 +52,11 @@ class LibraryPhoto {
 
   /// Whether a camera wrote it, rather than a messaging app or a screenshot.
   bool get isFromCamera => (make?.isNotEmpty ?? false) || (model?.isNotEmpty ?? false);
+
+  CameraMode? get cameraMode => type == AssetType.image ? classifyPhotoName(name).cameraMode : null;
+
+  /// Whether the viewer labels it as edited.
+  bool get isAnEdit => type == AssetType.image && (isEdited || isAppEdit(name: name, software: software));
 }
 
 enum Whereabouts { there, probablyThere, unknown, elsewhere }
