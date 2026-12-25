@@ -10,6 +10,7 @@ import 'package:immich_mobile/data/db/main/table/remote/asset.dart';
 import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/locked_view.model.dart';
 import 'package:immich_mobile/domain/models/map.model.dart';
 import 'package:immich_mobile/domain/models/personal_setting.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
@@ -587,12 +588,75 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
     joinLocal: true,
   );
 
-  TimelineQuery locked(String userId, GroupAssetsBy groupBy) => _remoteQueryBuilder(
-    filter: (row) =>
-        row.deletedAt.isNull() & row.visibility.equalsValue(AssetVisibility.locked) & row.ownerId.equals(userId),
-    origin: TimelineOrigin.lockedFolder,
-    groupBy: groupBy,
-  );
+  /// The locked folder as [view] shows it; [groupDatesBy] is the span of each date group.
+  TimelineQuery locked(String userId, GroupAssetsBy groupDatesBy, {LockedView view = const LockedView()}) {
+    final asset = _db.remoteAssetEntity;
+    final exif = _db.remoteExifEntity;
+    final kind = asset.lockedKind;
+    final groupBy = view.group == LockedGroup.date ? groupDatesBy : GroupAssetsBy.none;
+    final addedAt = coalesce([asset.uploadedAt, asset.createdAt]);
+
+    Expression<Object>? group;
+    if (view.group == LockedGroup.kind) {
+      group = kind;
+    } else if (groupBy != GroupAssetsBy.none) {
+      group = view.sort == LockedSort.recentlyAdded
+          ? addedAt.dateFmt(groupBy, toLocal: true)
+          : asset.effectiveCreatedAt(groupBy);
+    }
+
+    final filter =
+        asset.deletedAt.isNull() &
+        asset.visibility.equalsValue(AssetVisibility.locked) &
+        asset.ownerId.equals(userId) &
+        (view.kinds.isEmpty ? const Constant(true) : kind.isIn(view.kinds.map((kind) => kind.index))) &
+        (view.onlyFavorites ? asset.isFavorite.equals(true) : const Constant(true));
+
+    Stream<List<Bucket>> watchBuckets() {
+      final count = asset.id.count();
+      final query = asset.selectOnly()
+        ..addColumns([count, ?group])
+        ..where(filter);
+      if (group == null) {
+        return query.map((row) => _generateBuckets(row.read(count)!)).watchSingle();
+      }
+      query
+        ..groupBy([group])
+        ..orderBy([view.group == LockedGroup.kind ? OrderingTerm.asc(group) : OrderingTerm.desc(group)]);
+      return query.map((row) {
+        final assetCount = row.read(count)!;
+        final value = row.read(group!)!;
+        return value is int
+            ? LockedKindBucket(kind: LockedKind.values[value], assetCount: assetCount)
+            : TimeBucket(date: (value as String).truncateDate(groupBy), assetCount: assetCount);
+      }).watch();
+    }
+
+    Future<List<BaseAsset>> getAssets(int offset, int count) {
+      final query =
+          asset.select().join([
+              if (view.sort == LockedSort.largest)
+                leftOuterJoin(exif, exif.assetId.equalsExp(asset.id), useColumns: false),
+            ])
+            ..where(filter)
+            ..orderBy([
+              if (group != null) view.group == LockedGroup.kind ? OrderingTerm.asc(group) : OrderingTerm.desc(group),
+              switch (view.sort) {
+                LockedSort.newest => OrderingTerm.desc(asset.createdAt),
+                LockedSort.recentlyAdded => OrderingTerm.desc(addedAt),
+                LockedSort.longest => OrderingTerm.desc(asset.durationMs, nulls: NullsOrder.last),
+                LockedSort.largest => OrderingTerm.desc(exif.fileSize, nulls: NullsOrder.last),
+                LockedSort.shuffle => OrderingTerm.asc(asset.shuffled(view.seed)),
+              },
+              OrderingTerm.desc(asset.createdAt),
+              OrderingTerm.asc(asset.id),
+            ])
+            ..limit(count, offset: offset);
+      return query.map((row) => row.readTable(asset).toDto()).get();
+    }
+
+    return (bucketSource: watchBuckets, assetSource: getAssets, origin: TimelineOrigin.lockedFolder);
+  }
 
   TimelineQuery video(String userId, GroupAssetsBy groupBy) => _remoteQueryBuilder(
     filter: (row) =>
@@ -982,6 +1046,35 @@ extension on $RemoteAssetEntityTable {
     }
 
     return coalesce([localDateTime.dateFmt(groupBy), createdAt.dateFmt(groupBy, toLocal: true)]);
+  }
+}
+
+extension on $RemoteAssetEntityTable {
+  /// The index of the row's [LockedKind].
+  Expression<int> get lockedKind => CaseWhenExpression(
+    cases: [
+      CaseWhen(
+        type.equalsValue(AssetType.video) & durationMs.isBiggerOrEqualValue(LockedKind.longFrom.inMilliseconds),
+        then: Constant(LockedKind.longVideo.index),
+      ),
+      CaseWhen(type.equalsValue(AssetType.video), then: Constant(LockedKind.shortVideo.index)),
+      CaseWhen(
+        type.equalsValue(AssetType.image) & durationMs.isBiggerThanValue(0) & livePhotoVideoId.isNull(),
+        then: Constant(LockedKind.gif.index),
+      ),
+    ],
+    orElse: Constant(LockedKind.photo.index),
+  );
+
+  /// A number that puts the rows in an order decided by [seed]. SQLite's own random() differs for each page read.
+  Expression<int> shuffled(int seed) {
+    const prime = 1000003;
+    final random = Random(seed);
+    // The end of a UUID is random, whichever version it is
+    final sum = [
+      for (var i = 1; i <= 12; i++) 'unicode(substr(id, -$i, 1)) * ${random.nextInt(prime - 1) + 1}',
+    ].join(' + ');
+    return CustomExpression('(($sum) % $prime)');
   }
 }
 

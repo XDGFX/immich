@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
+import 'package:immich_mobile/domain/models/locked_view.model.dart';
 import 'package:immich_mobile/domain/models/map.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline_snapshot.service.dart';
@@ -79,7 +80,8 @@ class TimelineFactory {
 
   TimelineService archive(String userId) => TimelineService(_timelineRepository.archived(userId, groupBy));
 
-  TimelineService lockedFolder(String userId) => TimelineService(_timelineRepository.locked(userId, groupBy));
+  TimelineService lockedFolder(String userId, LockedView view) =>
+      TimelineService(_timelineRepository.locked(userId, groupBy, view: view));
 
   TimelineService video(String userId) => TimelineService(_timelineRepository.video(userId, groupBy));
 
