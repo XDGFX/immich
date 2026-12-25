@@ -59,6 +59,8 @@ class SearchField extends StatelessWidget {
       onChanged: onChanged,
       onTapOutside: onTapOutside ?? (_) => focusNode?.unfocus(),
       onSubmitted: onSubmitted,
+      // Without an outline to sit in, text goes to the top unless told otherwise.
+      textAlignVertical: TextAlignVertical.center,
       decoration: InputDecoration(
         contentPadding: contentPadding,
         filled: filled,

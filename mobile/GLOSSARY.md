@@ -16,6 +16,32 @@ _Avoid_: Cluster, burst (only grouped once it is stacked)
 The best-ranked photo of a group, which its tile shows.
 _Avoid_: Primary, top photo (a stack's own choice)
 
+**Cut-off**:
+How far a photo can be from the typed text and still be a strong match. It only holds for one search model.
+_Avoid_: Threshold, limit
+
+**Strong match**:
+A smart search result closer than the cut-off. It goes under Best matches, unless a term ranks it lower.
+_Avoid_: Good match, hit
+
+**Term**:
+Something understood in the typed text of a search: a place, a person, a date, favourites, or photos or videos. Each has
+a chip. Places and people rank results; the others filter them.
+_Avoid_: Token, entity, tag (a label on a photo)
+
+**Leftover**:
+The typed words that are in no term. What a photo shows is compared with these.
+_Avoid_: Remainder, residual query
+
+**Probable place**:
+Where a camera photo with no location was likely taken, as the nearest located photos before and after it agree. Used
+only to rank search results, and never saved or shown.
+_Avoid_: Inferred location, guessed GPS
+
+**Region**:
+A named area no photo's location mentions, such as a mountain range or a national park, known by its boundary.
+_Avoid_: State, area
+
 **Timeline order**:
 Every tile of the main timeline, newest first, held in memory as ids and thumbhashes. Other timelines have none.
 _Avoid_: Index, asset list

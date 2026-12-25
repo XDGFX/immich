@@ -146,9 +146,7 @@ enum ActionButtonType {
             context.currentAlbum != null &&
             context.currentAlbum!.isActivityEnabled &&
             context.currentAlbum!.isShared,
-      ActionButtonType.similarPhotos =>
-        !context.isInLockedView && //
-            context.asset is RemoteAsset,
+      ActionButtonType.similarPhotos => context.asset is RemoteAsset,
       ActionButtonType.setProfilePicture =>
         !context.isInLockedView && //
             context.asset is RemoteAsset && //
@@ -200,7 +198,7 @@ enum ActionButtonType {
         action: OpenInBrowserAction(remoteId: context.asset.remoteId!, origin: context.timelineOrigin),
       ),
       ActionButtonType.similarPhotos => ActionMenuItem(
-        action: SimilarPhotosAction(assetId: (context.asset as RemoteAsset).id),
+        action: SimilarPhotosAction(assetId: (context.asset as RemoteAsset).id, isLocked: context.isInLockedView),
       ),
       ActionButtonType.setProfilePicture => ActionMenuItem(action: SetProfilePictureAction(asset: context.asset)),
       ActionButtonType.openInfo => BaseActionButton(

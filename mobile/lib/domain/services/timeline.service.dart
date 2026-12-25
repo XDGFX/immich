@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/events.model.dart';
+import 'package:immich_mobile/domain/models/locked_view.model.dart';
 import 'package:immich_mobile/domain/models/map.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline_snapshot.service.dart';
@@ -79,7 +80,8 @@ class TimelineFactory {
 
   TimelineService archive(String userId) => TimelineService(_timelineRepository.archived(userId, groupBy));
 
-  TimelineService lockedFolder(String userId) => TimelineService(_timelineRepository.locked(userId, groupBy));
+  TimelineService lockedFolder(String userId, LockedView view) =>
+      TimelineService(_timelineRepository.locked(userId, groupBy, view: view));
 
   TimelineService video(String userId) => TimelineService(_timelineRepository.video(userId, groupBy));
 
@@ -91,8 +93,13 @@ class TimelineFactory {
   TimelineService fromAssets(List<BaseAsset> assets, TimelineOrigin type) =>
       TimelineService(_timelineRepository.fromAssets(assets, type));
 
-  TimelineService fromAssetStream(List<BaseAsset> Function() getAssets, Stream<int> assetCount, TimelineOrigin type) =>
-      TimelineService(_timelineRepository.fromAssetStream(getAssets, assetCount, type));
+  /// Assets held elsewhere, read again on each of [changes].
+  TimelineService fromAssetStream(
+    List<BaseAsset> Function() getAssets,
+    List<Bucket> Function() getBuckets,
+    Stream<void> changes,
+    TimelineOrigin type,
+  ) => TimelineService(_timelineRepository.fromAssetStream(getAssets, getBuckets, changes, type));
 
   TimelineService fromAssetsWithBuckets(List<BaseAsset> assets, TimelineOrigin type) =>
       TimelineService(_timelineRepository.fromAssetsWithBuckets(assets, type));

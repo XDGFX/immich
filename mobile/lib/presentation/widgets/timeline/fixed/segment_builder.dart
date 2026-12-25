@@ -1,3 +1,4 @@
+import 'package:immich_mobile/domain/models/locked_view.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/fixed/segment.model.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment.model.dart';
@@ -34,10 +35,11 @@ class FixedSegmentBuilder extends SegmentBuilder {
       final segmentLastIndex = firstIndex - 1;
 
       final timelineHeader = switch (groupBy) {
+        _ when bucket is LockedKindBucket => HeaderType.month,
         GroupAssetsBy.month => HeaderType.month,
         GroupAssetsBy.day || GroupAssetsBy.auto =>
           bucket is TimeBucket && bucket.date.month != previousDate?.month ? HeaderType.monthAndDay : HeaderType.day,
-        GroupAssetsBy.none => HeaderType.none,
+        GroupAssetsBy.none => bucket is TitledBucket ? HeaderType.title : HeaderType.none,
       };
       final headerExtent = SegmentBuilder.headerExtent(timelineHeader);
 

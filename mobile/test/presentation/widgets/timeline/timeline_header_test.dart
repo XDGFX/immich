@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/fixed/segment_builder.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/header.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/segment_builder.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
@@ -46,4 +47,30 @@ void main() {
       expect(tester.getSize(find.byType(TimelineHeader)).height, extent);
     });
   }
+
+  testWidgets('each titled bucket shows its title above its tiles', (tester) async {
+    const buckets = [TitledBucket(title: 'First', assetCount: 5), TitledBucket(title: 'Second', assetCount: 2)];
+    final segments = const FixedSegmentBuilder(
+      buckets: buckets,
+      tileHeight: 100,
+      columnCount: 4,
+      groupBy: GroupAssetsBy.none,
+    ).generate();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) =>
+                Column(children: [for (final segment in segments) segment.builder(context, segment.firstIndex)]),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('First'), findsOneWidget);
+    expect(find.text('Second'), findsOneWidget);
+    expect(segments.map((segment) => segment.firstAssetIndex), [0, 5]);
+    expect(tester.getSize(find.byType(TimelineHeader).first).height, segments.first.headerExtent);
+  });
 }

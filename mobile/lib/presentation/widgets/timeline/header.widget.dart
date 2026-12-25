@@ -6,10 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/locked_view.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/presentation/widgets/locked_folder/locked_view_bar.widget.dart';
+import 'package:immich_mobile/presentation/widgets/surface/surface_style.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/constants.dart';
 import 'package:immich_mobile/providers/haptic_feedback.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
@@ -19,6 +22,7 @@ import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 const double _kMonthFontSize = 15;
 const double _kDayFontSize = 13;
 const double _kMonthDayGap = 8;
+const double _kTitleGap = 8;
 const double _kHeaderPaddingLeft = 12;
 const double _kHeaderPaddingRight = 16;
 // No taller than kTimelineHeaderExtent, or the header overlaps the first row of the grid.
@@ -53,13 +57,33 @@ class TimelineHeader extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (bucket is! TimeBucket || header == HeaderType.none) {
+    final bucket = this.bucket;
+    if (bucket is TitledBucket) {
+      return Container(
+        height: height,
+        alignment: AlignmentDirectional.bottomStart,
+        padding: const EdgeInsets.symmetric(horizontal: kFloatingSurfaceMargin, vertical: _kTitleGap),
+        child: Text(
+          bucket.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.labelLarge?.copyWith(fontSize: _kMonthFontSize),
+        ),
+      );
+    }
+
+    final (title, day) = switch (bucket) {
+      _ when header == HeaderType.none => (null, null),
+      TimeBucket(:final date) => (_formatMonth(date), _formatDay(date)),
+      LockedKindBucket(:final kind) => (kind.label(context), null),
+      _ => (null, null),
+    };
+    if (title == null) {
       return const SizedBox.shrink();
     }
 
-    final date = (bucket as TimeBucket).date;
     final isMonthHeader = header == HeaderType.month || header == HeaderType.monthAndDay;
-    final isDayHeader = header == HeaderType.day || header == HeaderType.monthAndDay;
+    final isDayHeader = day != null && (header == HeaderType.day || header == HeaderType.monthAndDay);
 
     // The row sits at the bottom of the extent, so any extent beyond one row is space above it.
     return SizedBox(
@@ -80,7 +104,7 @@ class TimelineHeader extends HookWidget {
                       if (isMonthHeader)
                         Flexible(
                           child: Text(
-                            toBeginningOfSentenceCase(_formatMonth(date)),
+                            toBeginningOfSentenceCase(title),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.textTheme.labelLarge?.copyWith(fontSize: _kMonthFontSize),
@@ -90,7 +114,7 @@ class TimelineHeader extends HookWidget {
                       if (isDayHeader)
                         Flexible(
                           child: Text(
-                            toBeginningOfSentenceCase(_formatDay(date)),
+                            toBeginningOfSentenceCase(day),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.textTheme.labelLarge?.copyWith(

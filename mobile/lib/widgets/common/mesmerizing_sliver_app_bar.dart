@@ -10,9 +10,13 @@ import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
 
 class MesmerizingSliverAppBar extends ConsumerStatefulWidget {
-  const MesmerizingSliverAppBar({super.key, required this.title});
+  const MesmerizingSliverAppBar({super.key, required this.title, this.actions = const []});
 
   final String title;
+
+  /// Buttons at the end of the bar.
+  final List<({IconData icon, String tooltip, VoidCallback onPressed})> actions;
+
   @override
   ConsumerState<MesmerizingSliverAppBar> createState() => _MesmerizingSliverAppBarState();
 }
@@ -41,6 +45,16 @@ class _MesmerizingSliverAppBarState extends ConsumerState<MesmerizingSliverAppBa
       child: AnimatedOpacity(duration: Durations.medium1, opacity: isMultiSelectEnabled ? 0 : 1, child: child),
     );
 
+    Widget icon(IconData data) => Icon(
+      data,
+      color: Color.lerp(Colors.white, context.primaryColor, _scrollProgress),
+      shadows: [
+        _scrollProgress < 0.95
+            ? Shadow(offset: const Offset(0, 2), blurRadius: 5, color: Colors.black.withValues(alpha: 0.5))
+            : const Shadow(offset: Offset(0, 2), blurRadius: 0, color: Colors.transparent),
+      ],
+    );
+
     return SliverAppBar(
       expandedHeight: 300.0,
       floating: false,
@@ -49,20 +63,16 @@ class _MesmerizingSliverAppBarState extends ConsumerState<MesmerizingSliverAppBa
       elevation: 0,
       leading: hideWhenSelecting(
         IconButton(
-          icon: Icon(
-            Platform.isIOS ? Icons.arrow_back_ios_new_rounded : Icons.arrow_back,
-            color: Color.lerp(Colors.white, context.primaryColor, _scrollProgress),
-            shadows: [
-              _scrollProgress < 0.95
-                  ? Shadow(offset: const Offset(0, 2), blurRadius: 5, color: Colors.black.withValues(alpha: 0.5))
-                  : const Shadow(offset: Offset(0, 2), blurRadius: 0, color: Colors.transparent),
-            ],
-          ),
+          icon: icon(Platform.isIOS ? Icons.arrow_back_ios_new_rounded : Icons.arrow_back),
           onPressed: () {
             context.pop();
           },
         ),
       ),
+      actions: [
+        for (final action in widget.actions)
+          hideWhenSelecting(IconButton(icon: icon(action.icon), tooltip: action.tooltip, onPressed: action.onPressed)),
+      ],
       flexibleSpace: Builder(
         builder: (context) {
           final settings = context.dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
