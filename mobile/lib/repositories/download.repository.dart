@@ -6,6 +6,7 @@ import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/download/livephotos_medatada.model.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
@@ -91,7 +92,7 @@ class DownloadRepository {
       final isAndroidMotionPhoto = asset.name.contains(".MP");
 
       if (Platform.isAndroid || livePhotoVideoId == null || isVideo || isAndroidMotionPhoto) {
-        tasks[taskIndex++] = DownloadTask(
+        final task = DownloadTask(
           taskId: id,
           url: url,
           headers: headers,
@@ -99,6 +100,10 @@ class DownloadRepository {
           updates: Updates.statusAndProgress,
           group: isVideo ? kDownloadGroupVideo : kDownloadGroupImage,
         );
+        if (asset.isLocked) {
+          _keepNameOutOfNotification(task);
+        }
+        tasks[taskIndex++] = task;
         continue;
       }
 
@@ -129,5 +134,15 @@ class DownloadRepository {
       return Future.value(const []);
     }
     return _downloader.enqueueAll(tasks.slice(0, taskIndex));
+  }
+
+  void _keepNameOutOfNotification(DownloadTask task) {
+    final t = StaticTranslations.instance;
+    _downloader.configureNotificationForTask(
+      task,
+      running: TaskNotification(t.downloading_media, ''),
+      complete: TaskNotification(t.download_finished, ''),
+      progressBar: true,
+    );
   }
 }

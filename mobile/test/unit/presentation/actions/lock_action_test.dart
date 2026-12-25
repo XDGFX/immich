@@ -125,6 +125,38 @@ void main() {
       verifyNever(() => assetService.update(any(), visibility: any(named: 'visibility')));
     });
 
+    testWidgets('locks the rest of the stack with the selected asset', (tester) async {
+      final cover = owned();
+      final raw = owned();
+      context.lockTargets.stackMates = [raw];
+
+      await pumpLock(tester, {cover});
+
+      verify(() => assetService.update([cover.id, raw.id], visibility: const .some(.locked))).called(1);
+    });
+
+    testWidgets('unlocks only the selected asset', (tester) async {
+      final cover = owned(visibility: .locked);
+      context.lockTargets.stackMates = [owned(visibility: .locked)];
+
+      await pumpLock(tester, {cover});
+
+      verify(() => assetService.update([cover.id], visibility: const .some(.timeline))).called(1);
+    });
+
+    testWidgets('removes the phone copy of a stack member that was not selected', (tester) async {
+      when(() => assetService.getLocalAsset(any())).thenAnswer((_) async => null);
+      final server = FakeLockedFolderServer();
+      final cover = owned();
+      final raw = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'raw-on-phone');
+      context.lockTargets.stackMates = [raw];
+
+      await pumpLockFromPhone(tester, {cover}, server);
+
+      expect(server.locked, [cover.id, raw.id]);
+      verify(() => assetService.deleteLocal(['raw-on-phone'], trash: kLockedPhoneCopyToDeviceTrash)).called(1);
+    });
+
     testWidgets('keeps the phone copies when the lock fails', (tester) async {
       final merged = RemoteAssetFactory.create(ownerId: context.currentUser.id, localId: 'local-1');
 
