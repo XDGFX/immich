@@ -20,6 +20,7 @@ import 'package:immich_mobile/presentation/actions/action.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/lock_targets.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
 import 'package:immich_mobile/providers/routes.provider.dart';
 import 'package:immich_mobile/providers/timeline/multiselect.provider.dart';
@@ -35,6 +36,7 @@ import 'package:mocktail/mocktail.dart';
 import '../../infrastructure/repository.mock.dart';
 import '../../test_utils.dart';
 import '../factories/user_factory.dart';
+import '../fake_lock_targets.dart';
 import '../mocks.dart';
 
 class PresentationContext {
@@ -52,6 +54,7 @@ class PresentationContext {
   final UserDto currentUser;
   final ServiceMocks service;
   final RepositoryMocks repository;
+  final lockTargets = FakeLockTargets();
 
   List<Override> get overrides => [
     driftProvider.overrideWithValue(_mockDrift()),
@@ -67,6 +70,7 @@ class PresentationContext {
     assetMediaRepositoryProvider.overrideWithValue(repository.assetMedia.api),
     permissionRepositoryProvider.overrideWithValue(repository.permission.repo),
     tagApiRepositoryProvider.overrideWithValue(service.tag.repo),
+    lockTargetsServiceProvider.overrideWithValue(lockTargets),
   ];
 
   Drift _mockDrift() {

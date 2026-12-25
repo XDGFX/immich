@@ -15,6 +15,7 @@ import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/screen_privacy.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
 import 'package:immich_mobile/providers/locked_folder_place.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -36,11 +37,13 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
   bool _showOverlay = false;
   late double _scrollOffset = widget.returnTo?.scrollOffset ?? 0;
   TimelineService? _timelineService;
+  late final _screenPrivacy = ref.read(screenPrivacyProvider);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _screenPrivacy.hold(this);
     final viewer = widget.returnTo?.viewer;
     if (viewer != null) {
       unawaited(_reopenViewer(viewer.index));
@@ -50,6 +53,7 @@ class _LockedFolderPageState extends ConsumerState<LockedFolderPage> with Widget
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _screenPrivacy.release(this);
     super.dispose();
   }
 

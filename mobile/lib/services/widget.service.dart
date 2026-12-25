@@ -1,6 +1,9 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/constants.dart';
 import 'package:immich_mobile/repositories/widget.repository.dart';
+import 'package:logging/logging.dart';
+
+final _log = Logger('WidgetService');
 
 final widgetServiceProvider = Provider((ref) {
   return WidgetService(ref.watch(widgetRepositoryProvider));
@@ -37,6 +40,15 @@ class WidgetService {
   Future<void> refreshWidgets() async {
     for (final (iOSName, androidName) in kWidgetNames) {
       await _repository.refresh(iOSName, androidName);
+    }
+  }
+
+  /// A widget keeps showing its last photo until it is refreshed, even once that photo is locked.
+  Future<void> refreshAfterLock() async {
+    try {
+      await refreshWidgets();
+    } catch (error, stack) {
+      _log.warning('Could not refresh the widgets after a lock', error, stack);
     }
   }
 }

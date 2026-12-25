@@ -25,6 +25,7 @@ import app.alextran.immich.images.ThumbnailStoreImpl
 import app.alextran.immich.lightroom.LightroomPlugin
 import app.alextran.immich.permission.PermissionApi
 import app.alextran.immich.permission.PermissionApiImpl
+import app.alextran.immich.privacy.ScreenPrivacyPlugin
 import app.alextran.immich.sync.NativeSyncApi
 import app.alextran.immich.sync.NativeSyncApiImpl26
 import app.alextran.immich.sync.NativeSyncApiImpl30
@@ -72,6 +73,7 @@ class MainActivity : FlutterFragmentActivity() {
       flutterEngine.plugins.add(LightroomPlugin())
       flutterEngine.plugins.add(ContactsPlugin())
       flutterEngine.plugins.add(SystemGesturePlugin())
+      flutterEngine.plugins.add(ScreenPrivacyPlugin())
       flutterEngine.plugins.add(backgroundEngineLockImpl)
       flutterEngine.plugins.add(nativeSyncApiImpl)
       flutterEngine.plugins.add(permissionApiImpl)
