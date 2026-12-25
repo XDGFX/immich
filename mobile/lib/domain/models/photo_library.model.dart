@@ -55,8 +55,8 @@ class LibraryPhoto {
 
   CameraMode? get cameraMode => type == AssetType.image ? classifyPhotoName(name).cameraMode : null;
 
-  /// Whether the viewer labels it as edited.
-  bool get isAnEdit => type == AssetType.image && (isEdited || isAppEdit(name: name, software: software));
+  /// Whether it was edited, in Immich or any other app.
+  bool get isAnEdit => isEdited || isAppEdit(name: name, software: software);
 }
 
 enum Whereabouts { there, probablyThere, unknown, elsewhere }

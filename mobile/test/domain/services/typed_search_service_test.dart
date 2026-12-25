@@ -467,7 +467,7 @@ void main() {
     test('filters alone list their photos newest first, without the server', () async {
       when(() => searchApi.searchSmart(any())).thenThrow(const SocketException('offline'));
 
-      await search(_empty.copyWith(exact: {australia, notHearted}));
+      await search(_empty.copyWith(exactFilters: {australia, notHearted}));
 
       expect(shown(), ['clip', 'dog', 'midnight-2024', 'au-church', 'midnight-2023']);
       expect(sut.state.sections, isEmpty);
@@ -475,25 +475,25 @@ void main() {
     });
 
     test('words keep to them, best first', () async {
-      await search(_empty.copyWith(context: 'church', exact: {australia}));
+      await search(_empty.copyWith(context: 'church', exactFilters: {australia}));
 
       expect(shown().first, 'au-church');
       expect(shown().toSet(), {'au-church', 'au-beach', 'dog', 'clip', 'midnight-2023', 'midnight-2024'});
     });
 
     test('typed terms rank and filter within them', () async {
-      await search(_empty.copyWith(context: 'church in France', exact: {australia}));
+      await search(_empty.copyWith(context: 'church in France', exactFilters: {australia}));
 
       expect(shown().toSet(), {'au-church', 'au-beach', 'dog', 'clip', 'midnight-2023', 'midnight-2024'});
 
       sut.clear();
-      await search(_empty.copyWith(context: 'videos', exact: {australia}));
+      await search(_empty.copyWith(context: 'videos', exactFilters: {australia}));
 
       expect(shown(), ['clip']);
     });
 
     test('a term they rule out leaves the rest of the search within them', () async {
-      await search(_empty.copyWith(context: 'beach 1995', exact: {videos}));
+      await search(_empty.copyWith(context: 'beach 1995', exactFilters: {videos}));
 
       expect(shown(), ['clip']);
     });
@@ -502,7 +502,7 @@ void main() {
       await search(
         _empty.copyWith(
           date: SearchDateFilter(takenAfter: DateTime(2024), takenBefore: DateTime(2024, 1, 31)),
-          exact: {australia},
+          exactFilters: {australia},
         ),
       );
 
@@ -510,7 +510,7 @@ void main() {
     });
 
     test('nothing is asked of the server when no photo passes', () async {
-      await search(_empty.copyWith(context: 'church', exact: {videos, hearted}));
+      await search(_empty.copyWith(context: 'church', exactFilters: {videos, hearted}));
 
       expect(shown(), isEmpty);
       expect(sut.state.hasMore, isFalse);
@@ -569,7 +569,7 @@ void main() {
       when(() => remoteAssets.getStackIds(any())).thenAnswer((_) async => const {});
       sut = PaginatedSearchNotifier(typed.start, remoteAssets);
 
-      final filter = _empty.copyWith(context: 'dog', exact: {hearted});
+      final filter = _empty.copyWith(context: 'dog', exactFilters: {hearted});
       await sut.search(filter);
       await pumpEventQueue();
 
@@ -584,7 +584,7 @@ void main() {
     test('nothing shows when the library cannot be read', () async {
       when(() => library.getLibrary()).thenAnswer((_) async => throw StateError('no database'));
 
-      await search(_empty.copyWith(context: 'church', exact: {australia}));
+      await search(_empty.copyWith(context: 'church', exactFilters: {australia}));
 
       expect(shown(), isEmpty);
     });

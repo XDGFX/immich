@@ -58,7 +58,7 @@ abstract class SearchFilter with _$SearchFilter {
     @Default({}) Set<String> dismissedTerms,
 
     /// Tapped among the suggestions.
-    @Default({}) Set<ExactFilter> exact,
+    @Default({}) Set<ExactFilter> exactFilters,
     String? filename,
     String? description,
     String? ocr,
@@ -81,7 +81,7 @@ abstract class SearchFilter with _$SearchFilter {
   bool get hasWords => isSmart || [filename, description, ocr].any((text) => text?.isNotEmpty ?? false);
 
   bool get isEmpty {
-    return exact.isEmpty &&
+    return exactFilters.isEmpty &&
         (context == null || (context != null && context!.isEmpty)) &&
         (filename == null || (filename!.isEmpty)) &&
         (description == null || (description!.isEmpty)) &&

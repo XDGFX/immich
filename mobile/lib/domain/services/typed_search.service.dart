@@ -45,11 +45,11 @@ class TypedSearchService {
   ///
   /// Whatever happens, no photo shows that isn't known to pass the filters tapped.
   Future<StartedSearch> start(SearchFilter filter) async {
-    if (filter.exact.isEmpty) {
+    if (filter.exactFilters.isEmpty) {
       return _start(filter, null);
     }
     try {
-      final passing = await _exactFilters.photosPassing(filter.exact);
+      final passing = await _exactFilters.photosPassing(filter.exactFilters);
       if (passing.isNotEmpty && filter.hasWords) {
         return await _start(filter, passing);
       }

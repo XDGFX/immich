@@ -121,7 +121,10 @@ class SearchFilterSuggestions extends HookConsumerWidget {
                         ),
                         title: Text(suggestion.filter.labelIn(context)),
                         trailing: Text(
-                          suggestion.filter.kindIn(context),
+                          [
+                            suggestion.filter.kindIn(context),
+                            if (suggestion.filter case PlaceFilter(:final country?)) country,
+                          ].join(' · '),
                           style: context.textTheme.labelMedium?.copyWith(color: context.colorScheme.onSurfaceVariant),
                         ),
                         onTap: () => onTapped(suggestion),

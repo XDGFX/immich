@@ -6,6 +6,7 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/exact_filter.model.dart';
 import 'package:immich_mobile/domain/models/person.model.dart';
 import 'package:immich_mobile/domain/models/photo_library.model.dart';
+import 'package:immich_mobile/domain/models/search_term.model.dart' show PhotoPlace;
 import 'package:immich_mobile/domain/services/search_parser.dart';
 import 'package:immich_mobile/domain/utils/photo_name.dart';
 import 'package:immich_mobile/domain/utils/regions.dart';
@@ -50,15 +51,13 @@ class ExactFilterService {
   final Future<List<Region>> Function() _loadRegions;
   final DateTime Function() _now;
 
-  ({PhotoLibrary library, List<(String, String)> people, SearchNames names})? _names;
-  Future<List<({String key, Region region})>>? _regions;
+  _Shown? _shown;
+  List<({String key, Region region})>? _regions;
 
   ExactFilterService(this._library, this._loadRegions, {this._now = DateTime.now});
 
-  /// The photos that pass every one of [filters].
-  ///
-  /// A stack goes by its cover alone, whatever the filter. That is the photo its tile shows, so what is listed always
-  /// agrees with the heart and labels on it, and an unhearted camera JPG under a hearted export is not "not hearted".
+  /// The photos that pass every one of [filters]. A stack goes by its cover alone, so that what is listed agrees with
+  /// the heart and labels on its tile.
   Future<Set<String>> photosPassing(Set<ExactFilter> filters) async {
     final library = await _library.getLibrary();
     final showing = await Future.wait([
@@ -94,9 +93,12 @@ class ExactFilterService {
     }
 
     final library = await _library.getLibrary();
-    final names = await _namesIn(library);
+    final shown = await _shownOf(library);
     for (var start = 0; start < words.length; start++) {
-      final filters = await _filtersFor(words.sublist(start), text, library, names);
+      if (SearchParser.isRuledOut(words, start)) {
+        continue;
+      }
+      final filters = await _filtersFor(words.sublist(start), text, library, shown);
       if (filters.isNotEmpty) {
         final leftover = SearchParser.leftoverBefore(text, words, start);
         return [
@@ -108,12 +110,7 @@ class ExactFilterService {
     return const [];
   }
 
-  Future<List<ExactFilter>> _filtersFor(
-    List<TypedWord> words,
-    String text,
-    PhotoLibrary library,
-    SearchNames names,
-  ) async {
+  Future<List<ExactFilter>> _filtersFor(List<TypedWord> words, String text, PhotoLibrary library, _Shown shown) async {
     final typed = words.map((word) => word.plain).join(' ');
     final found = <ExactFilter, int>{};
     void add(ExactFilter filter, String key) {
@@ -124,15 +121,19 @@ class ExactFilterService {
     }
 
     final people = <String, (int, Set<String>)>{};
-    for (final (key, meanings) in names.entries) {
+    for (final (key, meanings) in shown.names.entries) {
       final rank = _rankOf(key, typed);
       if (rank == null) {
         continue;
       }
       for (final place in [
         ...meanings.countries.map(PlaceFilter.country),
-        ...meanings.states.map(PlaceFilter.state),
-        ...meanings.cities.map(PlaceFilter.city),
+        for (final state in meanings.states)
+          for (final country in shown.countriesOf[(PlaceLevel.state, state)] ?? const <String?>{})
+            PlaceFilter.state(state, country),
+        for (final city in meanings.cities)
+          for (final country in shown.countriesOf[(PlaceLevel.city, city)] ?? const <String?>{})
+            PlaceFilter.city(city, country),
       ]) {
         add(place, key);
       }
@@ -147,15 +148,17 @@ class ExactFilterService {
     for (final MapEntry(key: name, value: (rank, ids)) in people.entries) {
       found[PersonFilter(name, ids)] = rank;
     }
-    for (final (:key, :region) in await (_regions ??= _loadRegionKeys())) {
-      add(PlaceFilter.region(region), key);
+    for (final (:key, :region) in await _regionKeys()) {
+      if (_rankOf(key, typed) != null && shown.isIn(region)) {
+        add(PlaceFilter.region(region), key);
+      }
     }
     for (final MapEntry(key: filter, value: keys) in named.entries) {
       for (final key in keys) {
         add(filter, key);
       }
     }
-    _addDates(words, text, found);
+    _addDates(words, typed, text, found);
 
     final ordered = found.keys.sorted((a, b) {
       final byRank = found[a]! - found[b]!;
@@ -164,8 +167,7 @@ class ExactFilterService {
     return _inLibrary(ordered, library);
   }
 
-  void _addDates(List<TypedWord> words, String text, Map<ExactFilter, int> found) {
-    final typed = words.map((word) => word.plain).join(' ');
+  void _addDates(List<TypedWord> words, String typed, String text, Map<ExactFilter, int> found) {
     final completions = _dates.where((date) => typed.length > 1 && date.startsWith(typed)).toList();
     final whole = DateReader([for (final word in words) word.plain], _now()).read(0);
     if (whole != null && whole.length == words.length && completions.isEmpty) {
@@ -186,7 +188,7 @@ class ExactFilterService {
         continue;
       }
       final hasPhotos = switch (filter) {
-        PlaceFilter() || DateFilter() => _shownIn(library).any((photo) => _matches(library, photo, filter)),
+        DateFilter() => _shownIn(library).any((photo) => _matches(library, photo, filter)),
         PersonFilter() => await _isShown(filter, library),
         _ => true,
       };
@@ -207,19 +209,16 @@ class ExactFilterService {
   static Iterable<LibraryPhoto> _shownIn(PhotoLibrary library) =>
       library.photos.where((photo) => photo.isStackCover && photo.visibility == AssetVisibility.timeline);
 
-  Future<SearchNames> _namesIn(PhotoLibrary library) async {
+  Future<_Shown> _shownOf(PhotoLibrary library) async {
     final people = await _library.getPeople();
     final known = [for (final Person(:id, :name) in people) (id, name)];
-    final last = _names;
-    if (last != null && identical(last.library, library) && const ListEquality<Object>().equals(last.people, known)) {
-      return last.names;
-    }
-    final names = SearchNames(places: _shownIn(library).map((photo) => photo.place).nonNulls, people: people);
-    _names = (library: library, people: known, names: names);
-    return names;
+    final last = _shown;
+    return last != null && identical(last.library, library) && const ListEquality<Object>().equals(last.known, known)
+        ? last
+        : _shown = _Shown(library, people, known, [..._shownIn(library).map((photo) => photo.place).nonNulls]);
   }
 
-  Future<List<({String key, Region region})>> _loadRegionKeys() async => [
+  Future<List<({String key, Region region})>> _regionKeys() async => _regions ??= [
     for (final region in await _loadRegions())
       for (final name in region.names) (key: nameKey(name), region: region),
   ];
@@ -254,4 +253,39 @@ class ExactFilterService {
     EditedFilter(:final isEdited) => photo.isAnEdit == isEdited,
     HeartedFilter(:final isHearted) => photo.isFavorite == isHearted,
   };
+}
+
+/// The names and places of the photos in the timeline, kept until the library changes.
+class _Shown {
+  final PhotoLibrary library;
+
+  /// The id and name of each person.
+  final List<(String, String)> known;
+  final SearchNames names;
+
+  /// The countries with a state or city of each name.
+  final Map<(PlaceLevel, String), Set<String?>> countriesOf = {};
+
+  /// The places in each whole degree, so that a region is only compared with photos near it.
+  final Map<(int, int), Map<(double, double), PhotoPlace>> _byDegree = {};
+  final Map<Region, bool> _isIn = {};
+
+  _Shown(this.library, List<Person> people, this.known, List<PhotoPlace> places)
+    : names = SearchNames(places: places, people: people) {
+    for (final place in places) {
+      if (place.state case final state?) {
+        (countriesOf[(PlaceLevel.state, state)] ??= {}).add(place.country);
+      }
+      if (place.city case final city?) {
+        (countriesOf[(PlaceLevel.city, city)] ??= {}).add(place.country);
+      }
+      if (place case PhotoPlace(:final latitude?, :final longitude?)) {
+        (_byDegree[(latitude.floor(), longitude.floor())] ??= {})[(latitude, longitude)] = place;
+      }
+    }
+  }
+
+  bool isIn(Region region) => _isIn[region] ??= _byDegree.entries.any(
+    (degree) => region.mayReach(degree.key.$1, degree.key.$2) && degree.value.values.any(region.containsPlace),
+  );
 }

@@ -2,7 +2,6 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/search_cutoff.model.dart';
 import 'package:immich_mobile/domain/models/search_narrowing.model.dart';
 import 'package:immich_mobile/domain/services/search.service.dart';
-import 'package:immich_mobile/infrastructure/repositories/search_api.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 
 /// The next photos of a search. The first [strong] of them are best matches.
@@ -34,7 +33,7 @@ class ServerSession implements SearchSession {
   String? _nextPage;
   SearchCutoff? _cutoff;
   bool _isPastCutoff = false;
-  int _pageSize = SearchApiRepository.smartPageSize;
+  int _pageSize = SearchService.pageSize;
 
   ServerSession(this._service, this._filter, {this._narrowing, this._divides = true});
 

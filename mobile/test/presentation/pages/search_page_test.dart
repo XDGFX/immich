@@ -12,6 +12,7 @@ import 'package:immich_mobile/domain/models/search_term.model.dart';
 import 'package:immich_mobile/domain/services/exact_filter.service.dart';
 import 'package:immich_mobile/domain/services/timeline.service.dart';
 import 'package:immich_mobile/domain/utils/asset_groups.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
 import 'package:immich_mobile/models/search/search_filter.model.dart';
 import 'package:immich_mobile/presentation/pages/search/paginated_search.provider.dart';
@@ -157,14 +158,14 @@ void main() {
       await pumpWithSuggestions(tester);
       await tester.enterText(searchField, 'black dog unhear');
       await tester.pumpAndSettle();
-      expect(find.text('Search for "black dog unhear"'), findsOneWidget);
+      expect(find.text(StaticTranslations.instance.search_for_text(text: 'black dog unhear')), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(ListTile, 'Not hearted'));
+      await tester.tap(find.widgetWithText(ListTile, StaticTranslations.instance.search_filter_not_hearted));
       await tester.pumpAndSettle();
 
       expect(searched.single.context, 'black dog');
-      expect(searched.single.exact, {const HeartedFilter(isHearted: false)});
-      expect(find.widgetWithText(InputChip, 'Not hearted'), findsOneWidget);
+      expect(searched.single.exactFilters, {const HeartedFilter(isHearted: false)});
+      expect(find.widgetWithText(InputChip, StaticTranslations.instance.search_filter_not_hearted), findsOneWidget);
       expect(find.byType(SearchFilterSuggestions), findsNothing);
     });
 
@@ -172,18 +173,18 @@ void main() {
       await pumpWithSuggestions(tester);
       await tester.enterText(searchField, 'night');
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(ListTile, 'Night Sight'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, StaticTranslations.instance.search_filter_night_sight), findsOneWidget);
 
-      await tester.tap(find.text('Search for "night"'));
+      await tester.tap(find.text(StaticTranslations.instance.search_for_text(text: 'night')));
       await tester.pumpAndSettle();
 
       expect(searched.single.context, 'night');
-      expect(searched.single.exact, isEmpty);
+      expect(searched.single.exactFilters, isEmpty);
     });
 
     testWidgets('removing the last filter and the text returns to the empty page', (tester) async {
       await pumpWithSuggestions(tester);
-      final emptyPage = find.widgetWithText(ActionChip, 'Night Sight');
+      final emptyPage = find.widgetWithText(ActionChip, StaticTranslations.instance.search_filter_night_sight);
       await tester.tap(emptyPage);
       await tester.pumpAndSettle();
       await tester.enterText(searchField, 'dog');
@@ -192,7 +193,10 @@ void main() {
       expect(emptyPage, findsNothing);
 
       await tester.tap(
-        find.descendant(of: find.widgetWithText(InputChip, 'Night Sight'), matching: find.byIcon(Icons.close_rounded)),
+        find.descendant(
+          of: find.widgetWithText(InputChip, StaticTranslations.instance.search_filter_night_sight),
+          matching: find.byIcon(Icons.close_rounded),
+        ),
       );
       await tester.pumpAndSettle();
       expect(emptyPage, findsNothing);

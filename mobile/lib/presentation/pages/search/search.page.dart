@@ -539,7 +539,7 @@ class SearchPage extends HookConsumerWidget {
       final searched = keepsWords ? filter.value : withText(leftover);
       textSearchController.text = leftover;
       searchFocus.unfocus();
-      search(searched.copyWith(exact: filter.value.exact.adding(suggestion.filter)));
+      search(searched.copyWith(exactFilters: filter.value.exactFilters.adding(suggestion.filter)));
     }
 
     IconData getSearchPrefixIcon() => switch (textSearchType) {
@@ -621,13 +621,16 @@ class SearchPage extends HookConsumerWidget {
               ],
             ),
           ),
-          if (terms.isNotEmpty || filter.value.exact.isNotEmpty)
+          if (terms.isNotEmpty || filter.value.exactFilters.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: SearchTermChips(
-                filters: filter.value.exact,
-                onFilterRemoved: (removed) =>
-                    search(filter.value.copyWith(exact: filter.value.exact.where((other) => other != removed).toSet())),
+                filters: filter.value.exactFilters,
+                onFilterRemoved: (removed) => search(
+                  filter.value.copyWith(
+                    exactFilters: filter.value.exactFilters.where((other) => other != removed).toSet(),
+                  ),
+                ),
                 terms: terms,
                 unmatched: ref.watch(paginatedSearchProvider.select((state) => state.unmatchedTerms)),
                 onRemoved: (term) =>
@@ -641,182 +644,172 @@ class SearchPage extends HookConsumerWidget {
 
     final showsSuggestions = isTyping && (typed.trim().isNotEmpty || !filter.value.isEmpty);
 
-    return PopScope(
-      canPop: !showsSuggestions,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          searchFocus.unfocus();
-        }
-      },
-      child: Scaffold(
-        resizeToAvoidBottomInset: false,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          automaticallyImplyLeading: true,
-          // Clear, but still the page's colour, which is what picks dark or light status bar icons.
-          backgroundColor: context.colorScheme.surface.withValues(alpha: 0),
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          titleSpacing: kFloatingSurfaceMargin,
-          title: SizedBox(
-            height: 48,
-            child: FocusEdge(
-              child: FloatingSurface(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SearchField(
-                        hintText: searchHintText,
-                        key: const Key('search_text_field'),
-                        controller: textSearchController,
-                        contentPadding: filter.value.assetId != null
-                            ? const EdgeInsets.only(left: 24)
-                            : const EdgeInsets.all(8),
-                        prefixIcon: filter.value.assetId != null
-                            ? null
-                            : Icon(getSearchPrefixIcon(), color: context.colorScheme.primary),
-                        onChanged: handleTextChanged,
-                        onSubmitted: handleTextSubmitted,
-                        focusNode: searchFocus,
-                        outlined: false,
-                      ),
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        automaticallyImplyLeading: true,
+        // Clear, but still the page's colour, which is what picks dark or light status bar icons.
+        backgroundColor: context.colorScheme.surface.withValues(alpha: 0),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        titleSpacing: kFloatingSurfaceMargin,
+        title: SizedBox(
+          height: 48,
+          child: FocusEdge(
+            child: FloatingSurface(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SearchField(
+                      hintText: searchHintText,
+                      key: const Key('search_text_field'),
+                      controller: textSearchController,
+                      contentPadding: filter.value.assetId != null
+                          ? const EdgeInsets.only(left: 24)
+                          : const EdgeInsets.all(8),
+                      prefixIcon: filter.value.assetId != null
+                          ? null
+                          : Icon(getSearchPrefixIcon(), color: context.colorScheme.primary),
+                      onChanged: handleTextChanged,
+                      onSubmitted: handleTextSubmitted,
+                      focusNode: searchFocus,
+                      outlined: false,
                     ),
-                    MenuAnchor(
-                      style: MenuStyle(
-                        elevation: const WidgetStatePropertyAll(1),
-                        shape: WidgetStateProperty.all(
-                          context.grained(
-                            const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
-                          ),
+                  ),
+                  MenuAnchor(
+                    style: MenuStyle(
+                      elevation: const WidgetStatePropertyAll(1),
+                      shape: WidgetStateProperty.all(
+                        context.grained(
+                          const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
                         ),
-                        padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
                       ),
-                      builder: (BuildContext context, MenuController controller, Widget? child) {
-                        return IconButton(
-                          onPressed: () {
-                            if (controller.isOpen) {
-                              controller.close();
-                            } else {
-                              controller.open();
-                            }
-                          },
-                          icon: const Icon(Icons.more_vert_rounded),
-                          tooltip: context.t.show_text_search_menu,
-                        );
-                      },
-                      menuChildren: [
-                        FeatureCheck(
-                          feature: (features) => features.smartSearch,
-                          child: MenuItemButton(
-                            child: ListTile(
-                              leading: const Icon(Icons.image_search_rounded),
-                              title: Text(
-                                context.t.search_by_context,
-                                style: context.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                  color: textSearchType == TextSearchType.context ? context.colorScheme.primary : null,
-                                ),
-                              ),
-                              selectedColor: context.colorScheme.primary,
-                              selected: textSearchType == TextSearchType.context,
-                            ),
-                            onPressed: () {
-                              selectedTextSearchType.value = TextSearchType.context;
-                            },
-                          ),
-                        ),
-                        MenuItemButton(
+                      padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
+                    ),
+                    builder: (BuildContext context, MenuController controller, Widget? child) {
+                      return IconButton(
+                        onPressed: () {
+                          if (controller.isOpen) {
+                            controller.close();
+                          } else {
+                            controller.open();
+                          }
+                        },
+                        icon: const Icon(Icons.more_vert_rounded),
+                        tooltip: context.t.show_text_search_menu,
+                      );
+                    },
+                    menuChildren: [
+                      FeatureCheck(
+                        feature: (features) => features.smartSearch,
+                        child: MenuItemButton(
                           child: ListTile(
-                            leading: const Icon(Icons.abc_rounded),
+                            leading: const Icon(Icons.image_search_rounded),
                             title: Text(
-                              context.t.search_filter_filename,
+                              context.t.search_by_context,
                               style: context.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.w500,
-                                color: textSearchType == TextSearchType.filename ? context.colorScheme.primary : null,
+                                color: textSearchType == TextSearchType.context ? context.colorScheme.primary : null,
                               ),
                             ),
                             selectedColor: context.colorScheme.primary,
-                            selected: textSearchType == TextSearchType.filename,
+                            selected: textSearchType == TextSearchType.context,
                           ),
                           onPressed: () {
-                            selectedTextSearchType.value = TextSearchType.filename;
+                            selectedTextSearchType.value = TextSearchType.context;
                           },
                         ),
-                        MenuItemButton(
+                      ),
+                      MenuItemButton(
+                        child: ListTile(
+                          leading: const Icon(Icons.abc_rounded),
+                          title: Text(
+                            context.t.search_filter_filename,
+                            style: context.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: textSearchType == TextSearchType.filename ? context.colorScheme.primary : null,
+                            ),
+                          ),
+                          selectedColor: context.colorScheme.primary,
+                          selected: textSearchType == TextSearchType.filename,
+                        ),
+                        onPressed: () {
+                          selectedTextSearchType.value = TextSearchType.filename;
+                        },
+                      ),
+                      MenuItemButton(
+                        child: ListTile(
+                          leading: const Icon(Icons.text_snippet_outlined),
+                          title: Text(
+                            context.t.search_by_description,
+                            style: context.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: textSearchType == TextSearchType.description ? context.colorScheme.primary : null,
+                            ),
+                          ),
+                          selectedColor: context.colorScheme.primary,
+                          selected: textSearchType == TextSearchType.description,
+                        ),
+                        onPressed: () {
+                          selectedTextSearchType.value = TextSearchType.description;
+                        },
+                      ),
+                      FeatureCheck(
+                        feature: (features) => features.ocr,
+                        child: MenuItemButton(
                           child: ListTile(
-                            leading: const Icon(Icons.text_snippet_outlined),
+                            leading: const Icon(Icons.document_scanner_outlined),
                             title: Text(
-                              context.t.search_by_description,
+                              context.t.search_by_ocr,
                               style: context.textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.w500,
-                                color: textSearchType == TextSearchType.description
-                                    ? context.colorScheme.primary
-                                    : null,
+                                color: textSearchType == TextSearchType.ocr ? context.colorScheme.primary : null,
                               ),
                             ),
                             selectedColor: context.colorScheme.primary,
-                            selected: textSearchType == TextSearchType.description,
+                            selected: textSearchType == TextSearchType.ocr,
                           ),
                           onPressed: () {
-                            selectedTextSearchType.value = TextSearchType.description;
+                            selectedTextSearchType.value = TextSearchType.ocr;
                           },
                         ),
-                        FeatureCheck(
-                          feature: (features) => features.ocr,
-                          child: MenuItemButton(
-                            child: ListTile(
-                              leading: const Icon(Icons.document_scanner_outlined),
-                              title: Text(
-                                context.t.search_by_ocr,
-                                style: context.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                  color: textSearchType == TextSearchType.ocr ? context.colorScheme.primary : null,
-                                ),
-                              ),
-                              selectedColor: context.colorScheme.primary,
-                              selected: textSearchType == TextSearchType.ocr,
-                            ),
-                            onPressed: () {
-                              selectedTextSearchType.value = TextSearchType.ocr;
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                ],
               ),
             ),
           ),
         ),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (filter.value.isEmpty)
-              CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(child: header),
-                  SliverToBoxAdapter(child: _EmptySearch(onFilterTapped: applySuggestion)),
-                  const SliverBottomPadding(),
-                ],
-              )
-            else
-              _SearchResultGrid(header: header, onScrollEnd: loadMoreSearchResults),
-            if (showsSuggestions)
-              SearchFilterSuggestions(
-                text: typed,
-                applied: filter.value.exact,
-                searchIcon: getSearchPrefixIcon(),
-                onTapped: applySuggestion,
-                onSearch: () {
-                  searchFocus.unfocus();
-                  handleTextSubmitted(typed);
-                },
-                onDismissed: searchFocus.unfocus,
-              ),
-          ],
-        ),
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (filter.value.isEmpty)
+            CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: header),
+                SliverToBoxAdapter(child: _EmptySearch(onFilterTapped: applySuggestion)),
+                const SliverBottomPadding(),
+              ],
+            )
+          else
+            _SearchResultGrid(header: header, onScrollEnd: loadMoreSearchResults),
+          if (showsSuggestions)
+            SearchFilterSuggestions(
+              text: typed,
+              applied: filter.value.exactFilters,
+              searchIcon: getSearchPrefixIcon(),
+              onTapped: applySuggestion,
+              onSearch: () {
+                searchFocus.unfocus();
+                handleTextSubmitted(typed);
+              },
+              onDismissed: searchFocus.unfocus,
+            ),
+        ],
       ),
     );
   }

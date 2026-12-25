@@ -124,10 +124,10 @@ void main() {
     final hearted = {'hearted-edit', 'hearted', 'stack-export'};
     final cases = <String, (Set<ExactFilter>, Set<String>)>{
       'country': ({PlaceFilter.country('France')}, {'paris', 'paris-again'}),
-      'state': ({PlaceFilter.state('New South Wales')}, {'sydney'}),
-      'city': ({PlaceFilter.city('Sydney')}, {'sydney'}),
+      'state': ({PlaceFilter.state('New South Wales', 'Australia')}, {'sydney'}),
+      'city': ({PlaceFilter.city('Sydney', 'Australia')}, {'sydney'}),
       'either of two places': (
-        {PlaceFilter.city('Sydney'), PlaceFilter.country('France')},
+        {PlaceFilter.city('Sydney', 'Australia'), PlaceFilter.country('France')},
         {'paris', 'paris-again', 'sydney'},
       ),
       'person, whichever of the same name': (
@@ -177,12 +177,12 @@ void main() {
   });
 
   test('tapping the opposite of a filter replaces it, and another place joins the first', () {
-    final filters = {const HeartedFilter(isHearted: true), PlaceFilter.city('Paris')};
+    final filters = {const HeartedFilter(isHearted: true), PlaceFilter.city('Paris', 'France')};
 
-    expect(filters.adding(const HeartedFilter(isHearted: false)).adding(PlaceFilter.city('Sydney')), {
-      PlaceFilter.city('Paris'),
+    expect(filters.adding(const HeartedFilter(isHearted: false)).adding(PlaceFilter.city('Sydney', 'Australia')), {
+      PlaceFilter.city('Paris', 'France'),
       const HeartedFilter(isHearted: false),
-      PlaceFilter.city('Sydney'),
+      PlaceFilter.city('Sydney', 'Australia'),
     });
   });
 
@@ -194,9 +194,9 @@ void main() {
     const night = CameraModeFilter(CameraMode.night);
     final firsts = <String, ExactFilter>{
       'fra': PlaceFilter.country('France'),
-      'syd': PlaceFilter.city('Sydney'),
-      'new south': PlaceFilter.state('New South Wales'),
-      'wales': PlaceFilter.state('New South Wales'),
+      'syd': PlaceFilter.city('Sydney', 'Australia'),
+      'new south': PlaceFilter.state('New South Wales', 'Australia'),
+      'wales': PlaceFilter.state('New South Wales', 'Australia'),
       'paris b': PlaceFilter.region(Region(const ['Paris Basin'], const [])),
       'ros': const PersonFilter('Rose Field', {}),
       'field': const PersonFilter('Rose Field', {}),
@@ -225,6 +225,14 @@ void main() {
       expect(people.single.personIds, {'rose', 'rose-again'});
     });
 
+    test('dates that let through the photos taken then', () async {
+      Future<Set<String>> passing(String text) async => sut.photosPassing({(await suggested(text)).first});
+
+      expect(await passing('january 2023'), {'paris', 'unlocated', 'paris-again'});
+      expect(await passing('jan'), {'paris', 'unlocated', 'paris-again', 'sydney'});
+      expect(await passing('2024'), {'sydney'});
+    });
+
     test('no place, date or person without a photo', () async {
       expect(await suggested('nowhere'), isEmpty);
       expect(await suggested('germany'), isEmpty);
@@ -234,6 +242,22 @@ void main() {
 
     test('the filters that need no name when nothing is typed', () async {
       expect(await suggested(' '), ExactFilterService.named.keys);
+    });
+
+    test('towns of one name apart, by country', () async {
+      const texas = PhotoPlace(city: 'Paris', state: 'Texas', country: 'United States');
+      when(() => library.getLibrary()).thenAnswer((_) async => PhotoLibrary([...photos, photo('texas', place: texas)]));
+
+      final paris = (await suggested(
+        'paris',
+      )).whereType<PlaceFilter>().where((place) => place.level == PlaceLevel.city);
+
+      expect(paris, unorderedEquals([PlaceFilter.city('Paris', 'France'), PlaceFilter.city('Paris', 'United States')]));
+      expect(await sut.photosPassing({PlaceFilter.city('Paris', 'France')}), {'paris', 'paris-again'});
+    });
+
+    test('nothing for what the text rules out', () async {
+      expect(await suggested('not in fra'), isEmpty);
     });
 
     test('nothing already tapped', () async {

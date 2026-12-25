@@ -26,15 +26,20 @@ enum PlaceLevel { country, state, region, city }
 class PlaceFilter extends ExactFilter {
   final PlaceLevel level;
   final String name;
+
+  /// The country of a state or city, which another country may have one of the same name.
+  final String? country;
   final bool Function(PhotoPlace place) contains;
 
-  const PlaceFilter._(this.level, this.name, this.contains);
+  const PlaceFilter._(this.level, this.name, this.contains, {this.country});
 
   PlaceFilter.country(String name) : this._(PlaceLevel.country, name, (place) => place.country == name);
 
-  PlaceFilter.state(String name) : this._(PlaceLevel.state, name, (place) => place.state == name);
+  PlaceFilter.state(String name, String? country)
+    : this._(PlaceLevel.state, name, (place) => place.state == name && place.country == country, country: country);
 
-  PlaceFilter.city(String name) : this._(PlaceLevel.city, name, (place) => place.city == name);
+  PlaceFilter.city(String name, String? country)
+    : this._(PlaceLevel.city, name, (place) => place.city == name && place.country == country, country: country);
 
   PlaceFilter.region(Region region) : this._(PlaceLevel.region, region.names.first, region.containsPlace);
 
@@ -43,7 +48,7 @@ class PlaceFilter extends ExactFilter {
     : this._(PlaceLevel.region, name, (place) => countries.contains(place.country));
 
   @override
-  Object get _value => (level, name);
+  Object get _value => (level, name, country);
 }
 
 /// Everyone in the library with one name.
