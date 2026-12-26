@@ -1,5 +1,6 @@
 import 'package:immich_mobile/data/server/tag.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_exif.repository.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:immich_mobile/repositories/asset_api.repository.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/repositories/auth.repository.dart';
@@ -21,5 +22,7 @@ class MockAuthRepository extends Mock implements AuthRepository {}
 class MockTagApiRepository extends Mock implements TagApiRepository {}
 
 class MockDownloadRepository extends Mock implements DownloadRepository {}
+
+class MockMediaFileApi extends Mock implements MediaFileApi {}
 
 class MockRemoteExifRepository extends Mock implements RemoteExifRepository {}

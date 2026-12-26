@@ -5,6 +5,7 @@ import 'package:immich_mobile/platform/background_worker_lock_api.g.dart';
 import 'package:immich_mobile/platform/connectivity_api.g.dart';
 import 'package:immich_mobile/platform/image_clipboard_api.g.dart';
 import 'package:immich_mobile/platform/local_image_api.g.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/platform/network_api.g.dart';
 import 'package:immich_mobile/platform/permission_api.g.dart';
@@ -26,6 +27,8 @@ final connectivityApiProvider = Provider<ConnectivityApi>((_) => ConnectivityApi
 final thumbnailStoreApiProvider = Provider<ThumbnailStoreApi>((_) => ThumbnailStoreApi());
 
 final imageClipboardApiProvider = Provider<ImageClipboardApi>((_) => ImageClipboardApi());
+
+final mediaFileApiProvider = Provider<MediaFileApi>((_) => MediaFileApi());
 
 final localImageApi = LocalImageApi();
 

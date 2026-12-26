@@ -19,6 +19,7 @@ import { Chunked, ChunkedArray, DummyValue, GenerateSql } from 'src/decorators.j
 import { isMetadataHidden, type AuthDto } from 'src/dtos/auth.dto.js';
 import {
   AssetFileType,
+  AssetMetadataKey,
   AssetOrder,
   AssetOrderBy,
   AssetStatus,
@@ -703,6 +704,58 @@ export class AssetRepository {
       .execute();
   }
 
+  @GenerateSql({ params: [DummyValue.UUID, [DummyValue.BUFFER]] })
+  getByPreviousChecksums(userId: string, checksums: Buffer[]) {
+    return this.db
+      .selectFrom('asset')
+      .innerJoin('asset_metadata', 'asset_metadata.assetId', 'asset.id')
+      .innerJoin(
+        (eb) =>
+          eb
+            .fn<{ checksum: string }>('jsonb_array_elements_text', [sql`"asset_metadata"."value"->'checksums'`])
+            .as<'previous'>(sql`"previous"("checksum")`),
+        (join) => join.onTrue(),
+      )
+      .select(['asset.id', 'asset.deletedAt', 'previous.checksum'])
+      .where('asset.ownerId', '=', asUuid(userId))
+      .where('asset.libraryId', 'is', null)
+      .where('asset_metadata.key', '=', AssetMetadataKey.PreviousChecksums)
+      .where(
+        'previous.checksum',
+        'in',
+        checksums.map((checksum) => checksum.toString('hex')),
+      )
+      .execute();
+  }
+
+  /** Gives the asset the checksum of its rewritten file, and remembers the one it had. */
+  async replaceChecksum(id: string, from: Buffer, to: Buffer): Promise<void> {
+    await this.db.transaction().execute(async (tx) => {
+      await tx
+        .updateTable('asset')
+        .set({ checksum: to })
+        .where('id', '=', asUuid(id))
+        .where('checksum', '=', from)
+        .returning('id')
+        .executeTakeFirstOrThrow();
+
+      const metadata = await tx
+        .selectFrom('asset_metadata')
+        .select('value')
+        .where('assetId', '=', asUuid(id))
+        .where('key', '=', AssetMetadataKey.PreviousChecksums)
+        .executeTakeFirst();
+      const previous = new Set([...((metadata?.value.checksums as string[]) ?? []), from.toString('hex')]);
+      previous.delete(to.toString('hex'));
+      const value = { checksums: [...previous] };
+      await tx
+        .insertInto('asset_metadata')
+        .values({ assetId: id, key: AssetMetadataKey.PreviousChecksums, value })
+        .onConflict((oc) => oc.columns(['assetId', 'key']).doUpdateSet({ value }))
+        .execute();
+    });
+  }
+
   @GenerateSql({ params: [DummyValue.UUID, DummyValue.BUFFER] })
   async getUploadAssetIdByChecksum(ownerId: string, checksum: Buffer): Promise<string | undefined> {
     const asset = await this.db
@@ -714,7 +767,11 @@ export class AssetRepository {
       .limit(1)
       .executeTakeFirst();
 
-    return asset?.id;
+    if (asset) {
+      return asset.id;
+    }
+    const [previous] = await this.getByPreviousChecksums(ownerId, [checksum]);
+    return previous?.id;
   }
 
   findLivePhotoMatch(options: LivePhotoSearchOptions) {
@@ -1233,7 +1290,16 @@ export class AssetRepository {
   async getForEdit(id: string) {
     return this.db
       .selectFrom('asset')
-      .select(['asset.type', 'asset.livePhotoVideoId', 'asset.originalPath', 'asset.originalFileName'])
+      .select([
+        'asset.id',
+        'asset.type',
+        'asset.livePhotoVideoId',
+        'asset.originalPath',
+        'asset.originalFileName',
+        'asset.checksum',
+        'asset.checksumAlgorithm',
+      ])
+      .select(withFiles)
       .where('asset.id', '=', id)
       .innerJoin('asset_exif', (join) => join.onRef('asset_exif.assetId', '=', 'asset.id'))
       .select([

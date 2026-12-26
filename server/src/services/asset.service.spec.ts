@@ -8,6 +8,7 @@ import {
   AssetStatus,
   AssetType,
   AssetVisibility,
+  ChecksumAlgorithm,
   JobName,
   JobStatus,
 } from 'src/enum.js';
@@ -18,7 +19,7 @@ import { AssetFactory } from 'test/factories/asset.factory.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
 import { authStub } from 'test/fixtures/auth.stub.js';
 import { getForAsset, getForAssetDeletion } from 'test/mappers.js';
-import { factory, newUuid } from 'test/small.factory.js';
+import { factory, newSha1, newUuid } from 'test/small.factory.js';
 import { ServiceMocks, expectResourceEvents, makeStream, newTestService } from 'test/utils.js';
 
 const stats: AssetStats = {
@@ -958,6 +959,21 @@ describe(AssetService.name, () => {
   });
 
   describe('editAsset', () => {
+    const editable = {
+      id: newUuid(),
+      type: AssetType.Image,
+      livePhotoVideoId: null as string | null,
+      originalPath: '/photos/image.jpg',
+      originalFileName: 'image.jpg',
+      checksum: newSha1(),
+      checksumAlgorithm: ChecksumAlgorithm.sha1File,
+      files: [],
+      exifImageWidth: 100,
+      exifImageHeight: 100,
+      orientation: null,
+      projectionType: null,
+    };
+
     it('should enforce crop first', async () => {
       await expect(
         sut.editAsset(authStub.admin, 'asset-1', {
@@ -982,16 +998,7 @@ describe(AssetService.name, () => {
       const auth = AuthFactory.create();
       const asset = AssetFactory.from({ type: AssetType.Image }).owner(auth.user).build();
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
-      mocks.asset.getForEdit.mockResolvedValue({
-        type: AssetType.Image,
-        livePhotoVideoId: null,
-        originalPath: '/photos/image.jpg',
-        originalFileName: 'image.jpg',
-        exifImageWidth: 100,
-        exifImageHeight: 100,
-        orientation: null,
-        projectionType: null,
-      });
+      mocks.asset.getForEdit.mockResolvedValue(editable);
       mocks.assetEdit.replaceAll.mockResolvedValue([]);
 
       await sut.editAsset(auth, asset.id, { edits: [{ action: AssetEditAction.Rotate, parameters: { angle: 90 } }] });
@@ -999,16 +1006,6 @@ describe(AssetService.name, () => {
       expectResourceEvents(mocks, { userIds: [auth.user.id], changed: [Resource.asset(asset)] });
     });
 
-    const editable = {
-      type: AssetType.Image,
-      livePhotoVideoId: null as string | null,
-      originalPath: '/photos/image.jpg',
-      originalFileName: 'image.jpg',
-      exifImageWidth: 100,
-      exifImageHeight: 100,
-      orientation: null,
-      projectionType: null,
-    };
     const rotate = { action: AssetEditAction.Rotate, parameters: { angle: 90 } };
     const crop = { action: AssetEditAction.Crop, parameters: { x: 0, y: 0, width: 10, height: 10 } };
 

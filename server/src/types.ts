@@ -196,7 +196,7 @@ export interface IDelayedJob extends IBaseJob {
   delay?: number;
 }
 
-export type JobSource = 'upload' | 'sidecar-write' | 'copy' | 'edit';
+export type JobSource = 'upload' | 'sidecar-write' | 'copy' | 'edit' | 'rotate';
 export interface IOwnerJob {
   ownerId: string;
 }

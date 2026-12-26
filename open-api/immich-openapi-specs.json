@@ -5336,6 +5336,73 @@
         "x-immich-state": "Stable"
       }
     },
+    "/assets/{id}/rotate": {
+      "post": {
+        "description": "Turn a photo or video by changing the orientation in its original file, or with an edit if the file cannot hold one.",
+        "operationId": "rotateAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetRotateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRotateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Rotate an asset",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.edit.create",
+        "x-immich-state": "Beta"
+      }
+    },
     "/assets/{id}/thumbnail": {
       "get": {
         "description": "Retrieve the thumbnail image for the specified asset. Viewing the fullsize thumbnail might redirect to downloadAsset, which requires a different permission.",
@@ -23393,6 +23460,40 @@
         ],
         "type": "object"
       },
+      "AssetRotateDto": {
+        "properties": {
+          "angle": {
+            "description": "Clockwise angle to turn the asset by, in degrees",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "angle"
+        ],
+        "type": "object"
+      },
+      "AssetRotateResponseDto": {
+        "properties": {
+          "checksum": {
+            "description": "Base64 encoded SHA1 hash of the asset after the rotation",
+            "type": "string"
+          },
+          "patches": {
+            "description": "What changed in the original file. Empty if the rotation is kept as an edit instead",
+            "items": {
+              "$ref": "#/components/schemas/FilePatchDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "checksum",
+          "patches"
+        ],
+        "type": "object"
+      },
       "AssetStackResponseDto": {
         "properties": {
           "assetCount": {
@@ -24682,6 +24783,35 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "FilePatchDto": {
+        "properties": {
+          "bytes": {
+            "contentEncoding": "base64",
+            "description": "Base64 encoded bytes that replace them",
+            "format": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "type": "string"
+          },
+          "length": {
+            "description": "Number of bytes that are replaced",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "position": {
+            "description": "Where the replaced bytes start in the file before the rotation",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bytes",
+          "length",
+          "position"
         ],
         "type": "object"
       },

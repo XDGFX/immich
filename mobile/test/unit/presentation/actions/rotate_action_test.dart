@@ -38,7 +38,7 @@ void main() {
       await tester.tap(find.byType(ImmichIconButton));
       await tester.pumpAndSettle();
 
-      verify(() => context.service.asset.service.rotate(asset.id, clockwise: false)).called(1);
+      verify(() => context.service.asset.service.rotate(asset, clockwise: false)).called(1);
     });
   }
 

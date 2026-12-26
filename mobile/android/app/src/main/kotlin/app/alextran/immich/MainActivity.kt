@@ -24,6 +24,7 @@ import app.alextran.immich.images.RemoteImagesImpl
 import app.alextran.immich.images.ThumbnailStoreApi
 import app.alextran.immich.images.ThumbnailStoreImpl
 import app.alextran.immich.lightroom.LightroomPlugin
+import app.alextran.immich.media.MediaFilePlugin
 import app.alextran.immich.permission.PermissionApi
 import app.alextran.immich.permission.PermissionApiImpl
 import app.alextran.immich.privacy.ScreenPrivacyPlugin
@@ -76,6 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
       flutterEngine.plugins.add(SystemGesturePlugin())
       flutterEngine.plugins.add(ScreenPrivacyPlugin())
       flutterEngine.plugins.add(ImageClipboardPlugin())
+      flutterEngine.plugins.add(MediaFilePlugin())
       flutterEngine.plugins.add(backgroundEngineLockImpl)
       flutterEngine.plugins.add(nativeSyncApiImpl)
       flutterEngine.plugins.add(permissionApiImpl)

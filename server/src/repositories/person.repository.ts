@@ -20,9 +20,18 @@ import { AssetFaceTable } from 'src/schema/tables/asset-face.table.js';
 import { FaceSearchTable } from 'src/schema/tables/face-search.table.js';
 import { PersonGroupTable } from 'src/schema/tables/person-group.table.js';
 import { PersonTable } from 'src/schema/tables/person.table.js';
-import { anyUuid, dummy, inSharedAlbum, removeUndefinedKeys, withEdits, withFilePath } from 'src/utils/database.js';
+import {
+  anyUuid,
+  asUuid,
+  dummy,
+  inSharedAlbum,
+  removeUndefinedKeys,
+  withEdits,
+  withFilePath,
+} from 'src/utils/database.js';
 import { isLeapDayObserved } from 'src/utils/date.js';
 import { paginationHelper, type PaginationOptions } from 'src/utils/pagination.js';
+import type { RotationAngle } from 'src/utils/rotate-file.js';
 
 export interface PersonFilterOptions {
   sharedById?: string;
@@ -856,6 +865,52 @@ export class PersonRepository {
     }
 
     await query.selectFrom(dummy).execute();
+  }
+
+  /** Moves the faces of an asset to where they are once its picture is turned clockwise. */
+  @GenerateSql({ params: [DummyValue.UUID, 90] })
+  async rotateFaces(assetId: string, angle: RotationAngle): Promise<void> {
+    await this.db
+      .updateTable('asset_face')
+      .set((eb) => {
+        const left = eb.ref('boundingBoxX1');
+        const top = eb.ref('boundingBoxY1');
+        const right = eb.ref('boundingBoxX2');
+        const bottom = eb.ref('boundingBoxY2');
+        const fromRight = (x: typeof left) => eb('imageWidth', '-', x);
+        const fromBottom = (y: typeof left) => eb('imageHeight', '-', y);
+        const swapped = { imageWidth: eb.ref('imageHeight'), imageHeight: eb.ref('imageWidth') };
+        switch (angle) {
+          case 90: {
+            return {
+              ...swapped,
+              boundingBoxX1: fromBottom(bottom),
+              boundingBoxY1: left,
+              boundingBoxX2: fromBottom(top),
+              boundingBoxY2: right,
+            };
+          }
+          case 180: {
+            return {
+              boundingBoxX1: fromRight(right),
+              boundingBoxY1: fromBottom(bottom),
+              boundingBoxX2: fromRight(left),
+              boundingBoxY2: fromBottom(top),
+            };
+          }
+          case 270: {
+            return {
+              ...swapped,
+              boundingBoxX1: top,
+              boundingBoxY1: fromRight(right),
+              boundingBoxX2: bottom,
+              boundingBoxY2: fromRight(left),
+            };
+          }
+        }
+      })
+      .where('assetId', '=', asUuid(assetId))
+      .execute();
   }
 
   async update(person: Updateable<PersonTable> & PersonId) {

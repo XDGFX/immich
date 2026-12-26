@@ -8,7 +8,6 @@ import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/utils/device_copy.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
 import 'package:immich_mobile/domain/utils/made_by.dart';
-import 'package:immich_mobile/domain/utils/rotate_edits.dart';
 import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -17,14 +16,33 @@ import 'package:immich_mobile/infrastructure/repositories/personal_settings.repo
 import 'package:immich_mobile/infrastructure/repositories/remote_asset.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/remote_exif.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/trashed_local_asset.repository.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:immich_mobile/repositories/asset_api.repository.dart';
 import 'package:immich_mobile/repositories/asset_media.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
 import 'package:logging/logging.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:path/path.dart' as p;
 
 /// How long after its upload a photo is still stacked with its shot when the attempt at upload missed it.
 const stackRetryWindow = Duration(days: 7);
+
+/// Formats without an orientation the server could change, so it keeps a turn as an edit and the phone's file as it is.
+const _unturnableExtensions = {'.png', '.webp', '.jxl', '.bmp', '.mkv', '.webm', '.avi'};
+
+enum RotateResult {
+  /// The file itself was turned, everywhere it is.
+  file,
+
+  /// The server turns the picture it shows and keeps the file.
+  edit,
+
+  /// The file was turned on the server only.
+  phoneCopyUnchanged,
+
+  /// Android was not allowed to change the phone's copy, so nothing was turned.
+  refused,
+}
 
 class AssetService {
   static final _log = Logger('AssetService');
@@ -35,6 +53,7 @@ class AssetService {
   final AssetApiRepository _apiRepository;
   final AssetMediaRepository _mediaRepository;
   final TrashedLocalAssetRepository _trashedLocalRepository;
+  final MediaFileApi _mediaFileApi;
 
   const AssetService({
     required this._remoteRepository,
@@ -43,6 +62,7 @@ class AssetService {
     required this._apiRepository,
     required this._mediaRepository,
     required this._trashedLocalRepository,
+    required this._mediaFileApi,
   });
 
   Future<BaseAsset?> getAsset(BaseAsset asset) {
@@ -194,10 +214,35 @@ class AssetService {
     }
   }
 
-  /// Turns the asset itself, on top of the edits it already has. Its file on the server is kept as it was.
-  Future<void> rotate(String remoteId, {required bool clockwise}) async {
-    final edits = await _apiRepository.getEdits(remoteId);
-    await applyEdits(remoteId, rotateEdits(edits, clockwise: clockwise));
+  /// Turns the original file on the server and then, by the same bytes, the phone's copy of it.
+  Future<RotateResult> rotate(RemoteAsset asset, {required bool clockwise}) async {
+    final checksum = asset.checksum;
+    final isFileTurned = !asset.isEdited && !_unturnableExtensions.contains(p.extension(asset.name).toLowerCase());
+    final copies = CurrentPlatform.isAndroid && isFileTurned && checksum != null
+        ? (await _localRepository.getByChecksum(checksum)).nonNulls.map((copy) => copy.id).toList()
+        : const <String>[];
+    // Asked first, so that a refusal does not leave the phone and the server with different files.
+    if (copies.isNotEmpty && !await _mediaFileApi.requestWrite(copies)) {
+      return .refused;
+    }
+
+    final rotation = await _apiRepository.rotate(asset.id, clockwise ? 90 : 270);
+    if (rotation.patches.isEmpty) {
+      return .edit;
+    }
+
+    final patched = <String, PatchedMedia>{};
+    for (final id in copies) {
+      try {
+        patched[id] = await _mediaFileApi.patch(id, rotation.patches, rotation.checksum);
+      } catch (error, stack) {
+        _log.severe('Failed to turn the phone copy $id of ${asset.id}', error, stack);
+      }
+    }
+    if (patched.isNotEmpty) {
+      await _localRepository.replaceChecksum(remoteId: asset.id, checksum: rotation.checksum, copies: patched);
+    }
+    return patched.length == copies.length ? .file : .phoneCopyUnchanged;
   }
 
   Future<int> deleteLocal(List<String> localIds, {bool trash = true}) async {

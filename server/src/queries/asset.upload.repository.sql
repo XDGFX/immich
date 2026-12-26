@@ -49,19 +49,35 @@ where
 with
   "pending" as (
     select
-      "asset"."id" as "duplicateId"
+      coalesce(
+        "asset"."id",
+        (
+          select
+            "rewritten"."id"
+          from
+            "asset_metadata"
+            inner join "asset" as "rewritten" on "rewritten"."id" = "asset_metadata"."assetId"
+          where
+            "rewritten"."ownerId" = "asset_upload"."ownerId"
+            and "rewritten"."libraryId" is null
+            and "asset_metadata"."key" = 'previous-checksums'
+            and "asset_metadata"."value" -> 'checksums' ? encode("asset_upload"."checksum", 'hex')
+          limit
+            $1
+        )
+      ) as "duplicateId"
     from
       "asset_upload"
       left join "asset" on "asset"."ownerId" = "asset_upload"."ownerId"
       and "asset"."checksum" = "asset_upload"."checksum"
       and "asset"."libraryId" is null
     where
-      "asset_upload"."id" = $1
+      "asset_upload"."id" = $2
   ),
   "upload" as (
     delete from "asset_upload" using "pending"
     where
-      "asset_upload"."id" = $2
+      "asset_upload"."id" = $3
       and "pending"."duplicateId" is null
     returning
       "asset_upload".*
@@ -148,7 +164,7 @@ with
   "motion_asset" as (
     update "asset"
     set
-      "visibility" = $3
+      "visibility" = $4
     where
       "asset"."id" = (
         select
@@ -164,7 +180,7 @@ with
     insert into
       "album_asset" ("albumId", "assetId")
     select
-      $4 as "albumId",
+      $5 as "albumId",
       "id"
     from
       "new_asset"
@@ -184,7 +200,7 @@ select
       from
         "album_user"
       where
-        "album_user"."albumId" = $5
+        "album_user"."albumId" = $6
     )
   ) as "albumUserIds"
 from

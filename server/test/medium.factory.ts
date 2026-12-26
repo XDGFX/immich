@@ -48,6 +48,7 @@ import { EventRepository } from 'src/repositories/event.repository.js';
 import { IntegrityRepository } from 'src/repositories/integrity.repository.js';
 import { JobRepository } from 'src/repositories/job.repository.js';
 import { LibraryRepository } from 'src/repositories/library.repository.js';
+import { LockRepository } from 'src/repositories/lock.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { MachineLearningRepository } from 'src/repositories/machine-learning.repository.js';
 import { MapRepository } from 'src/repositories/map.repository.js';
@@ -845,6 +846,11 @@ const newMockRepository = <T>(key: ClassConstructor<T>) => {
           },
         ],
       });
+    }
+
+    case LockRepository: {
+      const args = [{ getEnv: () => ({ redis: {} }) }, { setContext: () => {} }];
+      return automock(LockRepository, { args, strict: false });
     }
 
     case LoggingRepository as unknown as ClassConstructor<T>: {

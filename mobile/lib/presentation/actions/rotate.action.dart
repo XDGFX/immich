@@ -13,7 +13,7 @@ final _stateProvider = Provider.family.autoDispose<RemoteAsset?, ActionSource>((
   return assets.where((asset) => asset.isRotatable).singleOrNull;
 }, dependencies: [ownedAssetsActionProvider]);
 
-/// Turns the photo or video itself by 90 degrees, without making a copy.
+/// Turns the photo or video by 90 degrees in its own file, without making a copy.
 class RotateAction extends AssetActionBuilder {
   final bool clockwise;
 
@@ -40,9 +40,12 @@ class RotateAction extends AssetActionBuilder {
 
     final toastService = ref.read(toastServiceProvider);
     final rotatingVideo = context.t.rotating_video;
+    final phoneCopyUnchanged = context.t.rotated_except_phone_copy;
     try {
-      await ref.read(assetServiceProvider).rotate(asset.id, clockwise: clockwise);
-      if (asset.isVideo) {
+      final result = await ref.read(assetServiceProvider).rotate(asset, clockwise: clockwise);
+      if (result == .phoneCopyUnchanged) {
+        toastService.error(phoneCopyUnchanged);
+      } else if (result == .edit && asset.isVideo) {
         toastService.success(rotatingVideo);
       }
     } catch (error, stack) {

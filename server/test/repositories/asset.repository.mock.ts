@@ -17,6 +17,8 @@ export const newAssetRepositoryMock = (): Mocked<RepositoryInterface<AssetReposi
     getById: vitest.fn(),
     getByChecksum: vitest.fn(),
     getByChecksums: vitest.fn(),
+    getByPreviousChecksums: vitest.fn().mockResolvedValue([]),
+    replaceChecksum: vitest.fn(),
     getUploadAssetIdByChecksum: vitest.fn(),
     getLivePhotoCount: vitest.fn(),
     updateAll: vitest.fn(),

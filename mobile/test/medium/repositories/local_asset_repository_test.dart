@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:immich_mobile/utils/option.dart';
 
 import '../repository_context.dart';
@@ -17,6 +18,27 @@ void main() {
 
   tearDown(() async {
     await ctx.dispose();
+  });
+
+  test('replaceChecksum keeps a turned file linked to its asset, and hashed', () async {
+    final user = await ctx.newUser();
+    await ctx.newAuthUser(id: user.id);
+    final remote = await ctx.newRemoteAsset(ownerId: user.id, checksum: 'before');
+    final local = await ctx.newLocalAsset(checksum: 'before', width: 40, height: 30);
+    final untouched = await ctx.newLocalAsset(checksum: 'before');
+
+    await sut.replaceChecksum(
+      remoteId: remote.id,
+      checksum: 'after',
+      copies: {local.id: PatchedMedia(updatedAt: 1700000000, width: 30, height: 40)},
+    );
+
+    final turned = await sut.get(local.id);
+    expect(turned?.remoteId, remote.id);
+    expect(turned?.checksum, 'after');
+    expect((turned?.width, turned?.height), (30, 40));
+    expect(turned?.updatedAt.millisecondsSinceEpoch, 1700000000 * 1000);
+    expect((await sut.get(untouched.id))?.remoteId, isNull);
   });
 
   group('get', () {

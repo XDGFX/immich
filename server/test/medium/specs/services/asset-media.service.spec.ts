@@ -1,6 +1,6 @@
 import { Kysely } from 'kysely';
 import { randomBytes } from 'node:crypto';
-import { AssetMediaStatus } from 'src/dtos/asset-media-response.dto.js';
+import { AssetMediaStatus, AssetUploadAction } from 'src/dtos/asset-media-response.dto.js';
 import { AssetMediaSize } from 'src/dtos/asset-media.dto.js';
 import { AssetFileType, SharedLinkType } from 'src/enum.js';
 import { AccessRepository } from 'src/repositories/access.repository.js';
@@ -260,6 +260,29 @@ describe(AssetService.name, () => {
       const assets = [...result];
       expect(assets).toHaveLength(1);
       expect(assets[0]).toEqual(response.id);
+    });
+  });
+
+  describe('a file Immich has rewritten', () => {
+    it('should count a copy from before as a duplicate', async () => {
+      const { sut, ctx } = setup();
+      ctx.getMock(JobRepository).queue.mockResolvedValue();
+      const { user } = await ctx.newUser();
+      const { asset } = await ctx.newAsset({ ownerId: user.id });
+      await ctx.get(AssetRepository).replaceChecksum(asset.id, asset.checksum, randomBytes(20));
+      const auth = factory.auth({ user: { id: user.id } });
+      const file = mediumFactory.uploadFile({ checksum: asset.checksum });
+      const dto = { fileCreatedAt: new Date(), fileModifiedAt: new Date(), assetData: Buffer.from('some data') };
+
+      await expect(sut.uploadAsset(auth, dto, file)).resolves.toEqual({
+        id: asset.id,
+        status: AssetMediaStatus.DUPLICATE,
+      });
+      await expect(
+        sut.bulkUploadCheck(auth, { assets: [{ id: 'phone', checksum: asset.checksum.toString('hex') }] }),
+      ).resolves.toEqual({
+        results: [expect.objectContaining({ id: 'phone', action: AssetUploadAction.REJECT, assetId: asset.id })],
+      });
     });
   });
 

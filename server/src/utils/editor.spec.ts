@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AssetFace } from 'src/database.js';
+import { AssetEditAction, MirrorAxis, type AssetEditActionItem } from 'src/dtos/editing.dto.js';
 import { AssetOcrResponseDto } from 'src/dtos/ocr.dto.js';
 import { AssetVisibility, SourceType } from 'src/enum.js';
-import { boundingBoxOverlap, checkFaceVisibility, checkOcrVisibility } from 'src/utils/editor.js';
+import { boundingBoxOverlap, checkFaceVisibility, checkOcrVisibility, rotateEdits } from 'src/utils/editor.js';
 
 describe('boundingBoxOverlap', () => {
   it('should return 1 for identical boxes', () => {
@@ -504,5 +505,26 @@ describe('checkOcrVisibility', () => {
     // 40% overlap should be hidden
     expect(result2.visible).toHaveLength(0);
     expect(result2.hidden).toHaveLength(1);
+  });
+});
+
+describe('rotateEdits', () => {
+  const crop: AssetEditActionItem = {
+    action: AssetEditAction.Crop,
+    parameters: { x: 0, y: 0, width: 10, height: 10 },
+  };
+  const mirror: AssetEditActionItem = {
+    action: AssetEditAction.Mirror,
+    parameters: { axis: MirrorAxis.Horizontal },
+  };
+  const rotate = (angle: number): AssetEditActionItem => ({ action: AssetEditAction.Rotate, parameters: { angle } });
+
+  it.each([
+    { name: 'the first turn', edits: [crop, mirror], angle: 90, expected: [crop, mirror, rotate(90)] },
+    { name: 'a further turn', edits: [crop, rotate(90)], angle: 90, expected: [crop, rotate(180)] },
+    { name: 'coming full circle', edits: [crop, rotate(270)], angle: 90, expected: [crop] },
+    { name: 'a turn before a mirror', edits: [rotate(180), mirror], angle: 90, expected: [rotate(90), mirror] },
+  ] as const)('should handle $name', ({ edits, angle, expected }) => {
+    expect(rotateEdits([...edits], angle)).toEqual(expected);
   });
 });

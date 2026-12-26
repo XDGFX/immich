@@ -1227,6 +1227,18 @@ from
       1
   ) as "dummy"
 
+-- PersonRepository.rotateFaces
+update "asset_face"
+set
+  "imageWidth" = "imageHeight",
+  "imageHeight" = "imageWidth",
+  "boundingBoxX1" = "imageHeight" - "boundingBoxY2",
+  "boundingBoxY1" = "boundingBoxX1",
+  "boundingBoxX2" = "imageHeight" - "boundingBoxY1",
+  "boundingBoxY2" = "boundingBoxX2"
+where
+  "assetId" = $1::uuid
+
 -- PersonRepository.updateForWritableOwners
 update "person"
 set

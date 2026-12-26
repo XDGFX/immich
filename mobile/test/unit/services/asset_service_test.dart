@@ -12,6 +12,7 @@ import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../infrastructure/repository.mock.dart';
@@ -54,11 +55,93 @@ void main() {
       apiRepository: apiRepository,
       mediaRepository: mocks.assetMedia.api,
       trashedLocalRepository: mocks.trashedAsset,
+      mediaFileApi: mocks.mediaFile,
     );
   });
 
   tearDown(() async {
     await Store.delete(StoreKey.manageLocalMediaAndroid);
+  });
+
+  group('AssetService.rotate', () {
+    final asset = RemoteAssetFactory.create().copyWith(name: 'photo.jpg', checksum: 'before');
+    final copy = LocalAssetFactory.create(id: '7');
+    final patches = [
+      PlatformFilePatch(position: 3, length: 1, bytes: Uint8List.fromList([6])),
+    ];
+    final patched = PatchedMedia(updatedAt: 1, width: 2, height: 3);
+
+    setUp(() {
+      when(() => mocks.localAsset.repo.getByChecksum('before')).thenAnswer((_) async => [copy]);
+      when(
+        () => mocks.localAsset.repo.replaceChecksum(
+          remoteId: any(named: 'remoteId'),
+          checksum: any(named: 'checksum'),
+          copies: any(named: 'copies'),
+        ),
+      ).thenAnswer((_) async {});
+      when(() => mocks.mediaFile.requestWrite(any())).thenAnswer((_) async => true);
+      when(() => mocks.mediaFile.patch(any(), any(), any())).thenAnswer((_) async => patched);
+      when(() => apiRepository.rotate(any(), any())).thenAnswer((_) async => (checksum: 'after', patches: patches));
+    });
+
+    test("gives the phone's copy the change the server made, once Android allows it", () async {
+      expect(await sut.rotate(asset, clockwise: false), RotateResult.file);
+
+      verifyInOrder([
+        () => mocks.mediaFile.requestWrite(['7']),
+        () => apiRepository.rotate(asset.id, 270),
+        () => mocks.mediaFile.patch('7', patches, 'after'),
+        () => mocks.localAsset.repo.replaceChecksum(remoteId: asset.id, checksum: 'after', copies: {'7': patched}),
+      ]);
+    });
+
+    test("turns nothing when Android may not change the phone's copy", () async {
+      when(() => mocks.mediaFile.requestWrite(any())).thenAnswer((_) async => false);
+
+      expect(await sut.rotate(asset, clockwise: true), RotateResult.refused);
+
+      verifyNever(() => apiRepository.rotate(any(), any()));
+    });
+
+    test("says so when the phone's copy could not be changed, and leaves its checksum", () async {
+      when(() => mocks.mediaFile.patch(any(), any(), any())).thenThrow(Exception('read only'));
+
+      expect(await sut.rotate(asset, clockwise: true), RotateResult.phoneCopyUnchanged);
+
+      verifyNever(
+        () => mocks.localAsset.repo.replaceChecksum(
+          remoteId: any(named: 'remoteId'),
+          checksum: any(named: 'checksum'),
+          copies: any(named: 'copies'),
+        ),
+      );
+    });
+
+    test('leaves the phone alone when the server keeps the turn as an edit', () async {
+      when(
+        () => apiRepository.rotate(any(), any()),
+      ).thenAnswer((_) async => (checksum: 'before', patches: const <PlatformFilePatch>[]));
+
+      expect(await sut.rotate(asset, clockwise: true), RotateResult.edit);
+
+      verifyNever(() => mocks.mediaFile.patch(any(), any(), any()));
+    });
+
+    for (final (reason, unasked) in [
+      ('a format whose file is never turned', asset.copyWith(name: 'screenshot.PNG')),
+      ('an edited photo', asset.copyWith(isEdited: true)),
+      ('a photo that is not on the phone', asset.copyWith(checksum: 'elsewhere')),
+    ]) {
+      test('does not ask Android about $reason', () async {
+        when(() => mocks.localAsset.repo.getByChecksum('elsewhere')).thenAnswer((_) async => []);
+
+        await sut.rotate(unasked, clockwise: true);
+
+        verifyNever(() => mocks.mediaFile.requestWrite(any()));
+        verify(() => apiRepository.rotate(unasked.id, 90)).called(1);
+      });
+    }
   });
 
   group('AssetService.updateDateTime', () {
