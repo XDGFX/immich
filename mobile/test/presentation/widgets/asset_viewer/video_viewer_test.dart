@@ -62,6 +62,16 @@ void main() {
     expect(source?.path, endsWith('/assets/${remote.id}/video/playback'));
   });
 
+  testWidgets("plays the server's copy of a rotated video, whose file on the phone is not", (tester) async {
+    final rotated = remote.copyWith(isEdited: true);
+    when(() => context.service.asset.service.getAsset(rotated)).thenAnswer((_) async => rotated);
+    when(() => storage.getFileForAsset(local.id)).thenAnswer((_) async => File('/videos/local-1.mp4'));
+
+    final source = await pumpViewer(tester, rotated);
+
+    expect(source?.type, VideoSourceType.network);
+  });
+
   testWidgets('gives up when a local only asset has no file', (tester) async {
     when(() => storage.getFileForAsset(local.id)).thenAnswer((_) async => null);
 

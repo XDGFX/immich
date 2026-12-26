@@ -998,5 +998,58 @@ describe(AssetService.name, () => {
 
       expectResourceEvents(mocks, { userIds: [auth.user.id], changed: [Resource.asset(asset)] });
     });
+
+    const editable = {
+      type: AssetType.Image,
+      livePhotoVideoId: null as string | null,
+      originalPath: '/photos/image.jpg',
+      originalFileName: 'image.jpg',
+      exifImageWidth: 100,
+      exifImageHeight: 100,
+      orientation: null,
+      projectionType: null,
+    };
+    const rotate = { action: AssetEditAction.Rotate, parameters: { angle: 90 } };
+    const crop = { action: AssetEditAction.Crop, parameters: { x: 0, y: 0, width: 10, height: 10 } };
+
+    it('should rotate a video', async () => {
+      const auth = AuthFactory.create();
+      const id = newUuid();
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([id]));
+      mocks.asset.getForEdit.mockResolvedValue({ ...editable, type: AssetType.Video });
+      mocks.assetEdit.replaceAll.mockResolvedValue([]);
+
+      await sut.editAsset(auth, id, { edits: [rotate] });
+
+      expect(mocks.assetEdit.replaceAll).toHaveBeenCalledExactlyOnceWith(id, [rotate]);
+      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
+    });
+
+    it('should rotate both parts of a live photo', async () => {
+      const auth = AuthFactory.create();
+      const [id, livePhotoVideoId] = [newUuid(), newUuid()];
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([id]));
+      mocks.asset.getForEdit.mockResolvedValue({ ...editable, livePhotoVideoId });
+      mocks.assetEdit.replaceAll.mockResolvedValue([]);
+
+      await sut.editAsset(auth, id, { edits: [rotate] });
+
+      expect(mocks.assetEdit.replaceAll).toHaveBeenCalledWith(livePhotoVideoId, [rotate]);
+      expect(mocks.assetEdit.replaceAll).toHaveBeenCalledWith(id, [rotate]);
+    });
+
+    it.each([
+      { name: 'a video', asset: { ...editable, type: AssetType.Video } },
+      { name: 'a live photo', asset: { ...editable, livePhotoVideoId: newUuid() } },
+    ])('should not crop $name', async ({ asset }) => {
+      const auth = AuthFactory.create();
+      const id = newUuid();
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([id]));
+      mocks.asset.getForEdit.mockResolvedValue(asset);
+
+      await expect(sut.editAsset(auth, id, { edits: [crop, rotate] })).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(mocks.assetEdit.replaceAll).not.toHaveBeenCalled();
+    });
   });
 });

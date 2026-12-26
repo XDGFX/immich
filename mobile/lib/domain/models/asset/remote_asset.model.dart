@@ -73,6 +73,8 @@ class RemoteAsset extends BaseAsset {
   @override
   bool get isEditable => isImage && !isMotionPhoto && !isAnimatedImage;
 
+  bool get isRotatable => (isImage && !isAnimatedImage) || isVideo;
+
   bool get isTrashed => deletedAt != null;
 
   bool get isStacked => stackId != null;

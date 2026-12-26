@@ -162,6 +162,13 @@
     generate GeneratedPluginRegistrant.java -->
     <meta-data android:name="flutterEmbedding" android:value="2" />
 
+    <!-- An image copied from the locked folder, which other apps can paste for one minute -->
+    <provider
+      android:name=".clipboard.CopiedImageProvider"
+      android:authorities="${applicationId}.clipboard"
+      android:exported="false"
+      android:grantUriPermissions="true" />
+
     <!-- Memory notifications: shows a scheduled one, and schedules them again after a restart or an update -->
     <receiver
       android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"

@@ -8,6 +8,7 @@ import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/utils/device_copy.dart';
 import 'package:immich_mobile/domain/utils/lightroom_target.dart';
 import 'package:immich_mobile/domain/utils/made_by.dart';
+import 'package:immich_mobile/domain/utils/rotate_edits.dart';
 import 'package:immich_mobile/domain/utils/shot_stack.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
@@ -191,6 +192,12 @@ class AssetService {
     } else {
       await _apiRepository.editAsset(remoteId, edits);
     }
+  }
+
+  /// Turns the asset itself, on top of the edits it already has. Its file on the server is kept as it was.
+  Future<void> rotate(String remoteId, {required bool clockwise}) async {
+    final edits = await _apiRepository.getEdits(remoteId);
+    await applyEdits(remoteId, rotateEdits(edits, clockwise: clockwise));
   }
 
   Future<int> deleteLocal(List<String> localIds, {bool trash = true}) async {

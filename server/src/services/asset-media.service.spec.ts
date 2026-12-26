@@ -855,6 +855,8 @@ describe(AssetMediaService.name, () => {
       mocks.asset.getForVideo.mockResolvedValue({
         originalPath: asset.originalPath,
         encodedVideoPath: asset.files[0].path,
+        editedEncodedVideoPath: null,
+        editedVideoPath: null,
       });
 
       await expect(sut.playbackVideo(authStub.admin, asset.id)).resolves.toEqual(
@@ -866,12 +868,29 @@ describe(AssetMediaService.name, () => {
       );
     });
 
+    it.each([
+      { editedEncodedVideoPath: '/edited-encoded.mp4', editedVideoPath: '/edited.mp4', path: '/edited-encoded.mp4' },
+      { editedEncodedVideoPath: null, editedVideoPath: '/edited.mp4', path: '/edited.mp4' },
+    ])('should play the turned video at $path', async ({ path, ...edited }) => {
+      const asset = AssetFactory.create({ type: AssetType.Video });
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
+      mocks.asset.getForVideo.mockResolvedValue({
+        originalPath: asset.originalPath,
+        encodedVideoPath: '/encoded.mp4',
+        ...edited,
+      });
+
+      await expect(sut.playbackVideo(authStub.admin, asset.id)).resolves.toMatchObject({ path });
+    });
+
     it('should fall back to the original path', async () => {
       const asset = AssetFactory.create({ type: AssetType.Video, originalPath: '/original/path.ext' });
       mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([asset.id]));
       mocks.asset.getForVideo.mockResolvedValue({
         originalPath: asset.originalPath,
         encodedVideoPath: null,
+        editedEncodedVideoPath: null,
+        editedVideoPath: null,
       });
 
       await expect(sut.playbackVideo(authStub.admin, asset.id)).resolves.toEqual(

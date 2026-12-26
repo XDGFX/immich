@@ -8,6 +8,7 @@ import app.alextran.immich.background.BackgroundEngineLock
 import app.alextran.immich.background.BackgroundWorkerApiImpl
 import app.alextran.immich.background.BackgroundWorkerFgHostApi
 import app.alextran.immich.background.BackgroundWorkerLockApi
+import app.alextran.immich.clipboard.ImageClipboardPlugin
 import app.alextran.immich.connectivity.ConnectivityApi
 import app.alextran.immich.connectivity.ConnectivityApiImpl
 import app.alextran.immich.contacts.ContactsPlugin
@@ -74,6 +75,7 @@ class MainActivity : FlutterFragmentActivity() {
       flutterEngine.plugins.add(ContactsPlugin())
       flutterEngine.plugins.add(SystemGesturePlugin())
       flutterEngine.plugins.add(ScreenPrivacyPlugin())
+      flutterEngine.plugins.add(ImageClipboardPlugin())
       flutterEngine.plugins.add(backgroundEngineLockImpl)
       flutterEngine.plugins.add(nativeSyncApiImpl)
       flutterEngine.plugins.add(permissionApiImpl)

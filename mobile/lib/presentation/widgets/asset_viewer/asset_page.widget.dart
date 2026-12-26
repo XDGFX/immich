@@ -431,7 +431,8 @@ class _AssetPageState extends ConsumerState<AssetPage> {
       onPageBuild: _onPageBuild,
       enablePanAlways: true,
       child: NativeVideoViewer(
-        key: _NativeVideoViewerKey(asset.heroTag),
+        // A video turned while on screen has a new file to play, and a new thumbhash with it.
+        key: _NativeVideoViewerKey('${asset.heroTag}_${asset is RemoteAsset ? asset.thumbHash : null}'),
         asset: asset,
         localFilePath: localFilePath,
         isCurrent: isCurrent,

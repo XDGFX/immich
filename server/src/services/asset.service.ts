@@ -422,6 +422,7 @@ export class AssetService extends BaseService {
       assetFiles.editedPreviewFile?.path,
       assetFiles.editedThumbnailFile?.path,
       assetFiles.encodedVideoFile?.path,
+      assetFiles.editedEncodedVideoFile?.path,
     ];
 
     if (deleteOnDisk) {
@@ -617,12 +618,13 @@ export class AssetService extends BaseService {
       throw new BadRequestException('Asset not found');
     }
 
-    if (asset.type !== AssetType.Image) {
-      throw new BadRequestException('Only images can be edited');
+    if (asset.type !== AssetType.Image && asset.type !== AssetType.Video) {
+      throw new BadRequestException('Only images and videos can be edited');
     }
 
-    if (asset.livePhotoVideoId) {
-      throw new BadRequestException('Editing live photos is not supported');
+    const isRotateOnly = dto.edits.every((edit) => edit.action === AssetEditAction.Rotate);
+    if ((asset.type === AssetType.Video || asset.livePhotoVideoId) && !isRotateOnly) {
+      throw new BadRequestException('Videos and live photos can only be rotated');
     }
 
     if (isPanorama(asset)) {
@@ -664,9 +666,11 @@ export class AssetService extends BaseService {
       }
     }
 
-    const newEdits = await this.assetEditRepository.replaceAll(id, edits);
+    if (asset.livePhotoVideoId) {
+      await this.replaceEdits(asset.livePhotoVideoId, edits);
+    }
+    const newEdits = await this.replaceEdits(id, edits);
     this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.asset({ id })] });
-    await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
     // Return the asset and its applied edits
     return {
@@ -683,8 +687,16 @@ export class AssetService extends BaseService {
       throw new BadRequestException('Asset not found');
     }
 
-    await this.assetEditRepository.replaceAll(id, []);
+    if (asset.livePhotoVideoId) {
+      await this.replaceEdits(asset.livePhotoVideoId, []);
+    }
+    await this.replaceEdits(id, []);
     this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.asset({ id })] });
+  }
+
+  private async replaceEdits(id: string, edits: AssetEditActionItem[]) {
+    const newEdits = await this.assetEditRepository.replaceAll(id, edits);
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
+    return newEdits;
   }
 }

@@ -138,6 +138,11 @@ class AssetApiRepository extends ApiRepository {
     return _api.editAsset(assetId, AssetEditsCreateDto(edits: edits.map((e) => e.toApi()).toList()));
   }
 
+  Future<List<AssetEdit>> getEdits(String assetId) async {
+    final response = await checkNull(_api.getAssetEdits(assetId));
+    return [for (final edit in response.edits) edit.toDto()];
+  }
+
   Future<void> removeEdits(String assetId) async {
     return _api.removeAssetEdits(assetId);
   }
@@ -166,6 +171,14 @@ extension on StackResponseDto {
   StackResponse toStack() {
     return StackResponse(id: id, primaryAssetId: primaryAssetId, assetIds: assets.map((asset) => asset.id).toList());
   }
+}
+
+extension on AssetEditActionItemResponseDto {
+  AssetEdit toDto() => switch (action) {
+    AssetEditAction.crop => CropEdit(CropParameters.fromJson(parameters)!),
+    AssetEditAction.rotate => RotateEdit(RotateParameters.fromJson(parameters)!),
+    AssetEditAction.mirror => MirrorEdit(MirrorParameters.fromJson(parameters)!),
+  };
 }
 
 extension on AssetEdit {

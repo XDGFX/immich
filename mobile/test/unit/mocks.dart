@@ -190,6 +190,7 @@ class ServiceMocks {
     when(asset.trash).thenAnswer((_) async {});
     when(asset.delete).thenAnswer((_) async {});
     when(asset.applyEdits).thenAnswer((_) async {});
+    when(asset.rotate).thenAnswer((_) async {});
     when(asset.deleteLocal).thenAnswer((_) async => 0);
   }
 
@@ -385,6 +386,9 @@ extension type const AssetServiceStub(MockAssetService service) implements Stub<
 
   Future<void> Function() get applyEdits =>
       () => service.applyEdits(any(), any());
+
+  Future<void> Function() get rotate =>
+      () => service.rotate(any(), clockwise: any(named: 'clockwise'));
 
   Future<int> Function() get deleteLocal =>
       () => service.deleteLocal(any(), trash: any(named: 'trash'));

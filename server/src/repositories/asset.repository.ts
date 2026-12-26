@@ -1211,6 +1211,8 @@ export class AssetRepository {
       .selectFrom('asset')
       .select(['asset.originalPath'])
       .select((eb) => withFilePath(eb, AssetFileType.EncodedVideo).as('encodedVideoPath'))
+      .select((eb) => withFilePath(eb, AssetFileType.EncodedVideo, true).as('editedEncodedVideoPath'))
+      .select((eb) => withFilePath(eb, AssetFileType.FullSize, true).as('editedVideoPath'))
       .where('asset.id', '=', id)
       .where('asset.type', '=', AssetType.Video)
       .executeTakeFirst();

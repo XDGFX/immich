@@ -129,8 +129,14 @@ export class StorageCore {
     );
   }
 
-  static getEncodedVideoPath(asset: ThumbnailPathEntity) {
-    return StorageCore.getNestedPath(StorageFolder.EncodedVideo, asset.ownerId, `${asset.id}.mp4`);
+  static getEditedVideoPath(asset: ThumbnailPathEntity, extension: string) {
+    const fileName = `${asset.id}_${AssetFileType.FullSize}_edited${extension}`;
+    return StorageCore.getNestedPath(StorageFolder.Thumbnails, asset.ownerId, fileName);
+  }
+
+  static getEncodedVideoPath(asset: ThumbnailPathEntity, { isEdited = false }: { isEdited?: boolean } = {}) {
+    const fileName = `${asset.id}${isEdited ? '_edited' : ''}.mp4`;
+    return StorageCore.getNestedPath(StorageFolder.EncodedVideo, asset.ownerId, fileName);
   }
 
   static getHlsSessionFolder({ ownerId, sessionId }: HlsSessionFolder) {

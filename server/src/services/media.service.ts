@@ -4,7 +4,7 @@ import { ImagePathOptions, StorageCore, ThumbnailPathEntity } from 'src/cores/st
 import { AssetFile } from 'src/database.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import { ConfigFFmpegDto, SystemConfig } from 'src/dtos/config.dto.js';
-import { AssetEditAction, CropParameters } from 'src/dtos/editing.dto.js';
+import { AssetEditAction, AssetEditActionItem, CropParameters } from 'src/dtos/editing.dto.js';
 import {
   AssetFileType,
   AssetType,
@@ -41,6 +41,7 @@ import type {
 import { getAssetFile, getDimensions } from 'src/utils/asset.util.js';
 import { tokenizeForSearch } from 'src/utils/database.js';
 import { checkFaceVisibility, checkOcrVisibility } from 'src/utils/editor.js';
+import { getFilenameExtension } from 'src/utils/file.js';
 import { BaseConfig, ThumbnailConfig } from 'src/utils/media.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
 import { batched, clamp } from 'src/utils/misc.js';
@@ -56,6 +57,9 @@ interface UpsertFileOptions {
 }
 
 type ThumbnailAsset = NonNullable<Awaited<ReturnType<AssetJobRepository['getForGenerateThumbnailJob']>>>;
+
+// containers that can hold a rotation; any other is rewritten as mp4
+const ROTATABLE_VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.3gp']);
 
 const EMBEDDED_IMAGE_FORMATS: Record<string, RawExtractedFormat> = {
   JpgFromRaw2: RawExtractedFormat.Jpeg,
@@ -172,7 +176,7 @@ export class MediaService extends BaseService {
       return JobStatus.Failed;
     }
 
-    const generated = await this.generateEditedThumbnails(asset, config);
+    const generated = await this.generateEditedFiles(asset, config);
     await this.syncFiles(
       asset.files.filter((file) => file.isEdited),
       generated?.files ?? [],
@@ -180,8 +184,7 @@ export class MediaService extends BaseService {
 
     let thumbhash: Buffer | undefined = generated?.thumbhash;
     if (!thumbhash) {
-      const original = await this.extractOriginalImage(asset, config.image);
-      using bitmap = original.bitmap;
+      using bitmap = await this.decodeOriginal(asset, config);
       thumbhash = await this.mediaRepository.generateThumbhash(bitmap, {});
     }
 
@@ -222,7 +225,7 @@ export class MediaService extends BaseService {
       return JobStatus.Skipped;
     }
 
-    const editedGenerated = await this.generateEditedThumbnails(asset, config);
+    const editedGenerated = await this.generateEditedFiles(asset, config);
     if (editedGenerated) {
       generated.files.push(...editedGenerated.files);
     }
@@ -511,45 +514,60 @@ export class MediaService extends BaseService {
     };
   }
 
-  private async generateVideoThumbnails(asset: ThumbnailAsset, { ffmpeg, image }: SystemConfig) {
+  private async decodeOriginal(asset: ThumbnailAsset, config: SystemConfig) {
+    if (asset.type === AssetType.Video) {
+      return this.decodeVideoFrame(asset, config);
+    }
+
+    const { bitmap } = await this.extractOriginalImage(asset, config.image);
+    return bitmap;
+  }
+
+  private async decodeVideoFrame(asset: ThumbnailAsset, { ffmpeg, image }: SystemConfig) {
     const { videoStream, format } = asset;
     if (!videoStream || !format) {
       throw new Error(`Missing video metadata for asset ${asset.id}`);
     }
 
+    const command = ThumbnailConfig.create(ffmpeg).getCommand(TranscodeTarget.Video, videoStream, undefined, format);
+    const frame = await this.mediaRepository.getVideoFrame(asset.originalPath, command);
+    return this.mediaRepository.decodeImage(frame, {
+      profile: image.colorspace,
+      strict: process.env.IMMICH_PROCESS_INVALID_IMAGES !== 'true',
+      size: image.preview.size,
+    });
+  }
+
+  private async generateVideoThumbnails(asset: ThumbnailAsset, config: SystemConfig, useEdits: boolean = false) {
+    const { image } = config;
+    const edits = useEdits ? asset.edits : [];
     const previewFile = this.getImageFile(asset, {
       fileType: AssetFileType.Preview,
       format: image.preview.format,
-      isEdited: false,
+      isEdited: useEdits,
       isProgressive: !!image.preview.progressive && image.preview.format === ImageFormat.Jpeg,
       isTransparent: false,
     });
     const thumbnailFile = this.getImageFile(asset, {
       fileType: AssetFileType.Thumbnail,
       format: image.thumbnail.format,
-      isEdited: false,
+      isEdited: useEdits,
       isProgressive: !!image.thumbnail.progressive && image.thumbnail.format === ImageFormat.Jpeg,
       isTransparent: false,
     });
     this.storageCore.ensureFolders(previewFile.path);
 
-    const command = ThumbnailConfig.create(ffmpeg).getCommand(TranscodeTarget.Video, videoStream, undefined, format);
-    const frame = await this.mediaRepository.getVideoFrame(asset.originalPath, command);
-    using bitmap = await this.mediaRepository.decodeImage(frame, {
-      profile: image.colorspace,
-      strict: process.env.IMMICH_PROCESS_INVALID_IMAGES !== 'true',
-      size: image.preview.size,
-    });
+    using bitmap = await this.decodeVideoFrame(asset, config);
 
     const thumbnailOptions = {
       ...image.thumbnail,
-      edits: [],
+      edits,
       progressive: !!image.thumbnail.progressive,
       decodingTier: THUMBNAIL_DECODING_TIER,
     };
-    const previewOptions = { ...image.preview, edits: [], progressive: !!image.preview.progressive, decodingTier: 0 };
+    const previewOptions = { ...image.preview, edits, progressive: !!image.preview.progressive, decodingTier: 0 };
     const [thumbhash] = await Promise.all([
-      this.mediaRepository.generateThumbhash(bitmap, {}),
+      this.mediaRepository.generateThumbhash(bitmap, { edits }),
       this.mediaRepository.generateThumbnail(bitmap, thumbnailOptions, thumbnailFile.path),
       this.mediaRepository.generateThumbnail(bitmap, previewOptions, previewFile.path),
     ]);
@@ -557,8 +575,97 @@ export class MediaService extends BaseService {
     return {
       files: [previewFile, thumbnailFile],
       thumbhash,
-      fullsizeDimensions: { width: videoStream.width, height: videoStream.height },
+      fullsizeDimensions: getOutputDimensions(edits, getDimensions(asset.exifInfo!)),
     };
+  }
+
+  private async generateEditedVideo(asset: ThumbnailAsset, config: SystemConfig) {
+    const isEdited = asset.edits.length > 0;
+    if (!isEdited && asset.files.every((file) => !file.isEdited)) {
+      return;
+    }
+
+    const video = await this.assetJobRepository.getForVideoConversion(asset.id);
+    const encodedFile = getAssetFile(video?.files ?? [], AssetFileType.EncodedVideo, { isEdited: false });
+    const editedEncodedFile = getAssetFile(video?.files ?? [], AssetFileType.EncodedVideo, { isEdited: true });
+
+    if (editedEncodedFile && (!isEdited || !encodedFile)) {
+      await this.assetRepository.deleteFiles([editedEncodedFile]);
+      await this.jobRepository.queue({ name: JobName.FileDelete, data: { files: [editedEncodedFile.path] } });
+    }
+
+    if (!isEdited) {
+      return;
+    }
+
+    if (encodedFile) {
+      const path = StorageCore.getEncodedVideoPath(asset, { isEdited: true });
+      await this.rotateVideo(encodedFile.path, path, asset.edits);
+      await this.assetRepository.upsertFile({
+        assetId: asset.id,
+        type: AssetFileType.EncodedVideo,
+        path,
+        isEdited: true,
+      });
+    }
+
+    const originalExtension = getFilenameExtension(asset.originalPath).toLowerCase();
+    const extension = ROTATABLE_VIDEO_EXTENSIONS.has(originalExtension) ? originalExtension : '.mp4';
+    const path = StorageCore.getEditedVideoPath(asset, extension);
+    await this.rotateVideo(asset.originalPath, path, asset.edits);
+
+    const generated = await this.generateVideoThumbnails(asset, config, true);
+    generated.files.push({
+      assetId: asset.id,
+      type: AssetFileType.FullSize,
+      path,
+      isEdited: true,
+      isProgressive: false,
+      isTransparent: false,
+    });
+    return generated;
+  }
+
+  private async rotateVideo(input: string, output: string, edits: AssetEditActionItem[]) {
+    const { videoStreams, audioStreams } = await this.mediaRepository.probe(input);
+    const [video] = videoStreams;
+    const [audio] = audioStreams;
+    if (!video) {
+      throw new Error(`No video stream found in ${input}`);
+    }
+
+    let clockwise = -video.rotation;
+    for (const edit of edits) {
+      if (edit.action === AssetEditAction.Rotate) {
+        clockwise += edit.parameters.angle;
+      }
+    }
+
+    const outputOptions = ['-map', `0:${video.index}`];
+    if (audio) {
+      outputOptions.push('-map', `0:${audio.index}`);
+    }
+    outputOptions.push('-c', 'copy', '-movflags', '+faststart');
+    if (video.codecName === 'hevc') {
+      outputOptions.push('-tag:v', 'hvc1');
+    }
+
+    // written beside the output, which may be playing
+    const extension = getFilenameExtension(output);
+    const partial = `${output.slice(0, -extension.length)}_partial${extension}`;
+    this.storageCore.ensureFolders(output);
+    try {
+      await this.mediaRepository.transcode(input, partial, {
+        inputOptions: [`-display_rotation:${video.index}`, String(-(((clockwise % 360) + 360) % 360))],
+        outputOptions,
+        twoPass: false,
+        progress: { frameCount: 0, percentInterval: 5 },
+      });
+      await this.storageRepository.rename(partial, output);
+    } catch (error) {
+      await this.storageRepository.unlink(partial);
+      throw error;
+    }
   }
 
   @OnJob({ name: JobName.AssetEncodeVideoQueueAll, queue: QueueName.VideoConversion })
@@ -657,6 +764,11 @@ export class MediaService extends BaseService {
       path: output,
       isEdited: false,
     });
+
+    const edits = await this.assetEditRepository.getAll(asset.id);
+    if (edits.length > 0) {
+      await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id: asset.id } });
+    }
 
     return JobStatus.Success;
   }
@@ -854,7 +966,11 @@ export class MediaService extends BaseService {
     }
   }
 
-  private async generateEditedThumbnails(asset: ThumbnailAsset, config: SystemConfig) {
+  private async generateEditedFiles(asset: ThumbnailAsset, config: SystemConfig) {
+    if (asset.type === AssetType.Video) {
+      return this.generateEditedVideo(asset, config);
+    }
+
     if (asset.type !== AssetType.Image || (asset.files.length === 0 && asset.edits.length === 0)) {
       return;
     }

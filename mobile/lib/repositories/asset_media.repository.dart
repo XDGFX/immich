@@ -95,8 +95,6 @@ class AssetMediaRepository {
     }
   }
 
-  @protected
-  @visibleForTesting
   Future<void> cleanupTempFiles(List<FileSystemEntity> tempFiles) async {
     await Future.wait(
       tempFiles.map((file) async {
@@ -121,6 +119,8 @@ class AssetMediaRepository {
     final directories = await Future.wait(records.map((record) async => File(await record.task.filePath()).parent));
     await cleanupTempFiles(directories);
   }
+
+  static const _pasteableExtensions = {'.jpg', '.jpeg', '.png', '.webp', '.gif'};
 
   static final RegExp _pathSeparators = RegExp(r'[\\/]');
 
@@ -277,6 +277,27 @@ class AssetMediaRepository {
     final download = await _downloadRemoteShareFile(
       taskId: taskId,
       url: getOriginalUrlForRemoteId(remoteId, edited: false),
+      displayName: _getOriginalShareFilename(asset),
+      cancelCompleter: cancelCompleter,
+      onProgress: onProgress,
+    );
+    return download?.file;
+  }
+
+  /// Fetches [asset], with its edits, in a format other apps can paste: the original if it is one, else the preview.
+  Future<File?> downloadPasteableToCache(
+    RemoteAsset asset, {
+    Completer<void>? cancelCompleter,
+    required void Function(double progress) onProgress,
+  }) async {
+    final isPasteable = asset.isEdited || _pasteableExtensions.contains(p.extension(asset.name).toLowerCase());
+    final taskId = 'copy-${asset.id}-${DateTime.now().microsecondsSinceEpoch}';
+    unawaited(cancelCompleter?.future.then((_) => FileDownloader().cancelTaskWithId(taskId)));
+    final download = await _downloadRemoteShareFile(
+      taskId: taskId,
+      url: isPasteable
+          ? getOriginalUrlForRemoteId(asset.id, edited: asset.isEdited)
+          : getThumbnailUrlForRemoteId(asset.id, type: AssetMediaSize.preview, edited: asset.isEdited),
       displayName: _getOriginalShareFilename(asset),
       cancelCompleter: cancelCompleter,
       onProgress: onProgress,

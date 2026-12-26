@@ -26,7 +26,7 @@ import type { AudioStreamInfo, Bitmap, JobCounts, VideoFormat, VideoStreamInfo }
 import { AssetFaceFactory } from 'test/factories/asset-face.factory.js';
 import { AssetFactory } from 'test/factories/asset.factory.js';
 import { PersonFactory } from 'test/factories/person.factory.js';
-import { probeStub } from 'test/fixtures/media.stub.js';
+import { probeStub, videoInfoStub } from 'test/fixtures/media.stub.js';
 import { personThumbnailStub } from 'test/fixtures/person.stub.js';
 import { systemConfigStub } from 'test/fixtures/system-config.stub.js';
 import { getForGenerateThumbnail } from 'test/mappers.js';
@@ -38,6 +38,31 @@ const stubBitmap = (properties: Partial<Bitmap>) =>
 const fullsizeBuffer = stubBitmap({ width: 200, height: 200 });
 const rawBuffer = stubBitmap({ width: 100, height: 100 });
 const extractedBuffer = Buffer.from('embedded image file');
+
+const mockVideo = (mocks: ServiceMocks, asset: ReturnType<AssetFactory['build']>) => {
+  const { videoStream, format } = probeStub.videoStreamH264;
+  const files = asset.files.filter(({ type }) => type !== AssetFileType.EncodedVideo);
+  mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue({
+    ...getForGenerateThumbnail({ ...asset, files }),
+    videoStream,
+    format,
+  });
+  mocks.assetJob.getForVideoConversion.mockResolvedValue({ ...asset, videoStream, audioStream: null, format });
+  mocks.media.generateThumbhash.mockResolvedValue(Buffer.from('thumbhash'));
+};
+
+const mockRotation = (mocks: ServiceMocks, rotation: number) => {
+  const [videoStream] = videoInfoStub.videoStreamH264.videoStreams;
+  mocks.media.probe.mockResolvedValue({
+    ...videoInfoStub.videoStreamH264,
+    videoStreams: [{ ...videoStream, rotation }],
+  });
+};
+
+const rotatedVideo = (angle: number) =>
+  AssetFactory.from({ type: AssetType.Video, originalPath: '/data/upload/video.mov' })
+    .exif({ exifImageWidth: 1920, exifImageHeight: 1080 })
+    .edit({ action: AssetEditAction.Rotate, parameters: { angle } });
 
 describe(MediaService.name, () => {
   let sut: MediaService;
@@ -542,7 +567,7 @@ describe(MediaService.name, () => {
         expect.objectContaining({ format: ImageFormat.Webp, size: 360, decodingTier: 4 }),
         expect.stringMatching(/_thumbnail\.webp$/),
       );
-      expect(mocks.media.generateThumbhash).toHaveBeenCalledWith(rawBuffer, {});
+      expect(mocks.media.generateThumbhash).toHaveBeenCalledWith(rawBuffer, { edits: [] });
       expect(mocks.asset.upsertFiles).toHaveBeenCalledWith([
         {
           assetId: asset.id,
@@ -1504,12 +1529,83 @@ describe(MediaService.name, () => {
       mocks.media.getImageMetadata.mockResolvedValue({ width: 100, height: 100 });
     });
 
-    it('should skip videos', async () => {
-      const asset = AssetFactory.from({ type: AssetType.Video }).exif().build();
-      mocks.assetJob.getForGenerateThumbnailJob.mockResolvedValue(getForGenerateThumbnail(asset));
+    describe('videos', () => {
+      const encodedPath = '/data/encoded-video/video.mp4';
+      const editedPath = '/data/encoded-video/video_edited.mp4';
 
-      await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).resolves.toBe(JobStatus.Success);
-      expect(mocks.media.generateThumbnail).not.toHaveBeenCalled();
+      // ffmpeg and ffprobe count anticlockwise; an edit counts clockwise
+      it.each([
+        { stored: 0, angle: 90, expected: '-90' },
+        { stored: -90, angle: 90, expected: '-180' },
+        { stored: 90, angle: 90, expected: '0' },
+        { stored: -90, angle: 270, expected: '0' },
+      ])('should turn a video stored at $stored by $angle', async ({ stored, angle, expected }) => {
+        const asset = rotatedVideo(angle).build();
+        mockVideo(mocks, asset);
+        mockRotation(mocks, stored);
+
+        await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+        expect(mocks.media.transcode).toHaveBeenCalledExactlyOnceWith(
+          asset.originalPath,
+          expect.stringMatching(/\.mov$/),
+          expect.objectContaining({
+            inputOptions: ['-display_rotation:0', expected],
+            outputOptions: expect.arrayContaining(['-c', 'copy']),
+          }),
+        );
+        expect(mocks.asset.upsertFiles).toHaveBeenCalledWith(
+          expect.arrayContaining([
+            expect.objectContaining({ type: AssetFileType.FullSize, isEdited: true }),
+            expect.objectContaining({ type: AssetFileType.Preview, isEdited: true }),
+            expect.objectContaining({ type: AssetFileType.Thumbnail, isEdited: true }),
+          ]),
+        );
+        expect(mocks.asset.update).toHaveBeenCalledWith({ id: asset.id, width: 1080, height: 1920 });
+      });
+
+      it('should also turn the encoded video', async () => {
+        const asset = rotatedVideo(90).file({ type: AssetFileType.EncodedVideo, path: encodedPath }).build();
+        mockVideo(mocks, asset);
+        mockRotation(mocks, 0);
+
+        await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+        expect(mocks.media.transcode).toHaveBeenCalledWith(encodedPath, expect.any(String), expect.any(Object));
+        expect(mocks.asset.upsertFile).toHaveBeenCalledWith(
+          expect.objectContaining({ type: AssetFileType.EncodedVideo, isEdited: true }),
+        );
+      });
+
+      it('should remove the turned files once the video has no edits', async () => {
+        const asset = AssetFactory.from({ type: AssetType.Video })
+          .exif({ exifImageWidth: 1920, exifImageHeight: 1080 })
+          .file({ type: AssetFileType.EncodedVideo, path: encodedPath })
+          .file({ type: AssetFileType.EncodedVideo, path: editedPath, isEdited: true })
+          .file({ type: AssetFileType.FullSize, path: 'edited.mov', isEdited: true })
+          .build();
+        mockVideo(mocks, asset);
+
+        await sut.handleAssetEditThumbnailGeneration({ id: asset.id });
+
+        expect(mocks.media.transcode).not.toHaveBeenCalled();
+        expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.FileDelete, data: { files: [editedPath] } });
+        expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.FileDelete, data: { files: ['edited.mov'] } });
+        expect(mocks.asset.update).toHaveBeenCalledWith({ id: asset.id, width: 1920, height: 1080 });
+      });
+
+      it('should leave the files alone when the video cannot be turned', async () => {
+        const asset = rotatedVideo(90).build();
+        mockVideo(mocks, asset);
+        mockRotation(mocks, 0);
+        mocks.media.transcode.mockRejectedValue(new Error('ffmpeg failed'));
+
+        await expect(sut.handleAssetEditThumbnailGeneration({ id: asset.id })).rejects.toThrow('ffmpeg failed');
+
+        expect(mocks.storage.unlink).toHaveBeenCalledWith(expect.stringContaining('_partial'));
+        expect(mocks.storage.rename).not.toHaveBeenCalled();
+        expect(mocks.asset.upsertFiles).not.toHaveBeenCalled();
+      });
     });
 
     it('should upsert 3 edited files for edit jobs', async () => {
@@ -2272,12 +2368,27 @@ describe(MediaService.name, () => {
         format: probeStub.videoStreamH264.format,
       };
       mocks.assetJob.getForVideoConversion.mockResolvedValue(asset);
+      mocks.assetEdit.getAll.mockResolvedValue([]);
       sut.videoInterfaces = { dri: ['renderD128'], mali: true };
     });
 
     it('should skip transcoding if asset not found', async () => {
       await sut.handleVideoConversion({ id: 'video-id' });
       expect(mocks.media.transcode).not.toHaveBeenCalled();
+    });
+
+    it('should turn a rotated video again once it has a new encoded file', async () => {
+      mocks.assetJob.getForVideoConversion.mockResolvedValue({ ...asset, ...probeStub.multipleVideoStreams });
+      mocks.assetEdit.getAll.mockResolvedValue([
+        { id: newUuid(), action: AssetEditAction.Rotate, parameters: { angle: 90 } },
+      ]);
+
+      await sut.handleVideoConversion({ id: asset.id });
+
+      expect(mocks.job.queue).toHaveBeenCalledWith({
+        name: JobName.AssetEditThumbnailGeneration,
+        data: { id: asset.id },
+      });
     });
 
     it('should transcode the highest bitrate video stream', async () => {

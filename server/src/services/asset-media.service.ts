@@ -266,9 +266,9 @@ export class AssetMediaService extends BaseService {
       return { targetSize: 'original' };
     }
 
-    if (dto.size === AssetMediaSize.FULLSIZE && !path) {
+    if (dto.size === AssetMediaSize.FULLSIZE && (!path || mimeTypes.isVideo(path))) {
       // downgrade to preview if fullsize is not available.
-      // e.g. disabled or not yet (re)generated
+      // e.g. disabled, not yet (re)generated, or an edited video, whose full size file is the video itself
       return { targetSize: AssetMediaSize.PREVIEW };
     }
 
@@ -296,7 +296,8 @@ export class AssetMediaService extends BaseService {
       throw new NotFoundException('Asset not found or asset is not a video');
     }
 
-    const filepath = asset.encodedVideoPath || asset.originalPath;
+    const filepath =
+      asset.editedEncodedVideoPath || asset.editedVideoPath || asset.encodedVideoPath || asset.originalPath;
 
     return new ImmichFileResponse({
       path: filepath,
