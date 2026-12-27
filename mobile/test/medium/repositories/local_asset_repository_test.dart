@@ -20,14 +20,14 @@ void main() {
     await ctx.dispose();
   });
 
-  test('replaceChecksum keeps a turned file linked to its asset, and hashed', () async {
+  test('applyQuarterTurn keeps a turned file linked to its asset, and hashed', () async {
     final user = await ctx.newUser();
     await ctx.newAuthUser(id: user.id);
-    final remote = await ctx.newRemoteAsset(ownerId: user.id, checksum: 'before');
+    final remote = await ctx.newRemoteAsset(ownerId: user.id, checksum: 'before', width: 40, height: 30);
     final local = await ctx.newLocalAsset(checksum: 'before', width: 40, height: 30);
     final untouched = await ctx.newLocalAsset(checksum: 'before');
 
-    await sut.replaceChecksum(
+    await sut.applyQuarterTurn(
       remoteId: remote.id,
       checksum: 'after',
       copies: {local.id: PatchedMedia(updatedAt: 1700000000, width: 30, height: 40)},
@@ -39,6 +39,22 @@ void main() {
     expect((turned?.width, turned?.height), (30, 40));
     expect(turned?.updatedAt.millisecondsSinceEpoch, 1700000000 * 1000);
     expect((await sut.get(untouched.id))?.remoteId, isNull);
+    final onServer = await (ctx.db.select(
+      ctx.db.remoteAssetEntity,
+    )..where((row) => row.id.equals(remote.id))).getSingle();
+    expect((onServer.width, onServer.height), (30, 40));
+  });
+
+  test("applyQuarterTurn keeps the size when the server's update came first", () async {
+    final user = await ctx.newUser();
+    final remote = await ctx.newRemoteAsset(ownerId: user.id, checksum: 'after', width: 30, height: 40);
+
+    await sut.applyQuarterTurn(remoteId: remote.id, checksum: 'after', copies: const {});
+
+    final onServer = await (ctx.db.select(
+      ctx.db.remoteAssetEntity,
+    )..where((row) => row.id.equals(remote.id))).getSingle();
+    expect((onServer.width, onServer.height), (30, 40));
   });
 
   group('get', () {

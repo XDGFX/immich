@@ -215,7 +215,8 @@ class AssetService {
   }
 
   /// Turns the original file on the server and then, by the same bytes, the phone's copy of it.
-  Future<RotateResult> rotate(RemoteAsset asset, {required bool clockwise}) async {
+  /// Calls [onStart] once nothing is left to ask.
+  Future<RotateResult> rotate(RemoteAsset asset, {required bool clockwise, void Function()? onStart}) async {
     final checksum = asset.checksum;
     final isFileTurned = !asset.isEdited && !_unturnableExtensions.contains(p.extension(asset.name).toLowerCase());
     final copies = CurrentPlatform.isAndroid && isFileTurned && checksum != null
@@ -225,6 +226,7 @@ class AssetService {
     if (copies.isNotEmpty && !await _mediaFileApi.requestWrite(copies)) {
       return .refused;
     }
+    onStart?.call();
 
     final rotation = await _apiRepository.rotate(asset.id, clockwise ? 90 : 270);
     if (rotation.patches.isEmpty) {
@@ -240,7 +242,7 @@ class AssetService {
       }
     }
     if (patched.isNotEmpty) {
-      await _localRepository.replaceChecksum(remoteId: asset.id, checksum: rotation.checksum, copies: patched);
+      await _localRepository.applyQuarterTurn(remoteId: asset.id, checksum: rotation.checksum, copies: patched);
     }
     return patched.length == copies.length ? .file : .phoneCopyUnchanged;
   }

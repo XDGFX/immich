@@ -1939,7 +1939,6 @@
   "rotate_left": "Rotate left",
   "rotate_right": "Rotate right",
   "rotated_except_phone_copy": "Rotated in Immich, but the copy on this phone could not be changed",
-  "rotating_video": "Rotating the video. It turns once the server has finished.",
   "running": "Running",
   "save": "Save",
   "save_tags": "Save tags",

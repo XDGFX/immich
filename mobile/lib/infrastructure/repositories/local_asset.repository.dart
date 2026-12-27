@@ -323,15 +323,22 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     return query.map((row) => row.read(_db.remoteAssetEntity.id)).getSingleOrNull();
   }
 
-  /// Keeps an asset and the phone files that were changed along with it linked, without waiting for a sync or a hash.
-  Future<void> replaceChecksum({
+  /// Keeps an asset turned by 90 degrees linked to the phone files turned with it, without waiting for a sync or a hash.
+  Future<void> applyQuarterTurn({
     required String remoteId,
     required String checksum,
     required Map<String, PatchedMedia> copies,
   }) => transaction(() async {
-    await (_db.remoteAssetEntity.update()..where((row) => row.id.equals(remoteId))).write(
-      RemoteAssetEntityCompanion(checksum: Value(checksum)),
-    );
+    // Unless the server's own update came first, which has them the right way round.
+    await (_db.remoteAssetEntity.update()
+          ..where((row) => row.id.equals(remoteId) & row.checksum.equals(checksum).not()))
+        .write(
+          RemoteAssetEntityCompanion.custom(
+            checksum: Variable(checksum),
+            width: _db.remoteAssetEntity.height,
+            height: _db.remoteAssetEntity.width,
+          ),
+        );
     for (final MapEntry(key: id, value: file) in copies.entries) {
       await (_db.localAssetEntity.update()..where((row) => row.id.equals(id))).write(
         LocalAssetEntityCompanion(

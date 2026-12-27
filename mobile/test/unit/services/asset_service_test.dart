@@ -74,7 +74,7 @@ void main() {
     setUp(() {
       when(() => mocks.localAsset.repo.getByChecksum('before')).thenAnswer((_) async => [copy]);
       when(
-        () => mocks.localAsset.repo.replaceChecksum(
+        () => mocks.localAsset.repo.applyQuarterTurn(
           remoteId: any(named: 'remoteId'),
           checksum: any(named: 'checksum'),
           copies: any(named: 'copies'),
@@ -92,7 +92,7 @@ void main() {
         () => mocks.mediaFile.requestWrite(['7']),
         () => apiRepository.rotate(asset.id, 270),
         () => mocks.mediaFile.patch('7', patches, 'after'),
-        () => mocks.localAsset.repo.replaceChecksum(remoteId: asset.id, checksum: 'after', copies: {'7': patched}),
+        () => mocks.localAsset.repo.applyQuarterTurn(remoteId: asset.id, checksum: 'after', copies: {'7': patched}),
       ]);
     });
 
@@ -110,7 +110,7 @@ void main() {
       expect(await sut.rotate(asset, clockwise: true), RotateResult.phoneCopyUnchanged);
 
       verifyNever(
-        () => mocks.localAsset.repo.replaceChecksum(
+        () => mocks.localAsset.repo.applyQuarterTurn(
           remoteId: any(named: 'remoteId'),
           checksum: any(named: 'checksum'),
           copies: any(named: 'copies'),

@@ -393,7 +393,11 @@ extension type const AssetServiceStub(MockAssetService service) implements Stub<
       () => service.applyEdits(any(), any());
 
   Future<RotateResult> Function() get rotate =>
-      () => service.rotate(any(), clockwise: any(named: 'clockwise'));
+      () => service.rotate(
+        any(),
+        clockwise: any(named: 'clockwise'),
+        onStart: any(named: 'onStart'),
+      );
 
   Future<int> Function() get deleteLocal =>
       () => service.deleteLocal(any(), trash: any(named: 'trash'));

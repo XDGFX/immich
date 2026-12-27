@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/actions/action.dart';
+import 'package:immich_mobile/providers/asset_viewer/asset_turn.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/utils/error_handler.dart';
@@ -34,21 +37,30 @@ class RotateAction extends AssetActionBuilder {
 
   Future<void> _rotate(BuildContext context, WidgetRef ref) async {
     final asset = ref.read(_stateProvider(source));
-    if (asset == null) {
+    final turns = ref.read(assetTurnsProvider.notifier);
+    if (asset == null || ref.read(assetTurnsProvider).containsKey(asset.id)) {
       return;
     }
 
     final toastService = ref.read(toastServiceProvider);
-    final rotatingVideo = context.t.rotating_video;
     final phoneCopyUnchanged = context.t.rotated_except_phone_copy;
+    final isSaved = Completer<bool>();
     try {
-      final result = await ref.read(assetServiceProvider).rotate(asset, clockwise: clockwise);
+      final result = await ref
+          .read(assetServiceProvider)
+          .rotate(
+            asset,
+            clockwise: clockwise,
+            onStart: () => turns.start(asset.id, (clockwise: clockwise, isSaved: isSaved.future)),
+          );
+      isSaved.complete(result != .refused);
       if (result == .phoneCopyUnchanged) {
         toastService.error(phoneCopyUnchanged);
-      } else if (result == .edit && asset.isVideo) {
-        toastService.success(rotatingVideo);
       }
     } catch (error, stack) {
+      if (!isSaved.isCompleted) {
+        isSaved.complete(false);
+      }
       handleError(error, stack: stack, description: 'Failed to rotate the asset');
     }
   }
