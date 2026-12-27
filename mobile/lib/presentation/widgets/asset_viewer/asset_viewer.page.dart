@@ -21,6 +21,7 @@ import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.prov
 import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_bottom_app_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_top_app_bar.widget.dart';
 import 'package:immich_mobile/presentation/widgets/export_arrival/export_arrival.widget.dart';
+import 'package:immich_mobile/providers/asset_viewer/asset_turn.provider.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_viewer.provider.dart';
 import 'package:immich_mobile/providers/cast.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
@@ -284,6 +285,7 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
   Widget build(BuildContext context) {
     final showingControls = ref.watch(assetViewerProvider.select((s) => s.showingControls));
     final showingDetails = ref.watch(assetViewerProvider.select((s) => s.showingDetails));
+    final isTurning = ref.watch(assetTurnProvider.select((turn) => turn != null));
     final isZoomed = ref.watch(assetViewerProvider.select((s) => s.isZoomed));
     final backgroundColor = showingDetails
         ? context.colorScheme.surface
@@ -306,53 +308,57 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
 
     return AnnotatedRegion(
       value: _viewerOverlayStyle,
-      child: Scaffold(
-        backgroundColor: backgroundColor,
-        resizeToAvoidBottomInset: false,
-        appBar: const ViewerTopAppBar(),
-        extendBody: true,
-        extendBodyBehindAppBar: true,
-        floatingActionButton: IgnorePointer(
-          ignoring: !showingControls,
-          child: AnimatedOpacity(
-            opacity: showingControls ? 1.0 : 0.0,
-            duration: Durations.short2,
-            child: const DownloadStatusFloatingButton(),
+      child: AbsorbPointer(
+        absorbing: isTurning,
+        child: Scaffold(
+          backgroundColor: backgroundColor,
+          resizeToAvoidBottomInset: false,
+          appBar: const ViewerTopAppBar(),
+          extendBody: true,
+          extendBodyBehindAppBar: true,
+          floatingActionButton: IgnorePointer(
+            ignoring: !showingControls,
+            child: AnimatedOpacity(
+              opacity: showingControls ? 1.0 : 0.0,
+              duration: Durations.short2,
+              child: const DownloadStatusFloatingButton(),
+            ),
           ),
-        ),
-        bottomNavigationBar: const ViewerBottomAppBar(),
-        body: Stack(
-          children: [
-            NotificationListener<ScrollEndNotification>(
-              onNotification: _onScrollEnd,
-              child: PhotoViewGestureDetectorScope(
-                axis: Axis.horizontal,
-                child: PopScope(
-                  onPopInvokedWithResult: (didPop, _) => didPop ? _onClosed() : null,
-                  child: PageView.builder(
-                    controller: _pageController,
-                    physics: isZoomed
-                        ? const NeverScrollableScrollPhysics()
-                        : CurrentPlatform.isIOS
-                        ? const FastScrollPhysics()
-                        : const FastClampingScrollPhysics(),
-                    itemCount: _totalAssets,
-                    itemBuilder: (context, index) =>
-                        AssetPage(index: index, heroOffset: _heroOffset, onTapNavigate: _onTapNavigate),
+          bottomNavigationBar: const ViewerBottomAppBar(),
+          body: Stack(
+            children: [
+              NotificationListener<ScrollEndNotification>(
+                onNotification: _onScrollEnd,
+                child: PhotoViewGestureDetectorScope(
+                  axis: Axis.horizontal,
+                  child: PopScope(
+                    canPop: !isTurning,
+                    onPopInvokedWithResult: (didPop, _) => didPop ? _onClosed() : null,
+                    child: PageView.builder(
+                      controller: _pageController,
+                      physics: isZoomed
+                          ? const NeverScrollableScrollPhysics()
+                          : CurrentPlatform.isIOS
+                          ? const FastScrollPhysics()
+                          : const FastClampingScrollPhysics(),
+                      itemCount: _totalAssets,
+                      itemBuilder: (context, index) =>
+                          AssetPage(index: index, heroOffset: _heroOffset, onTapNavigate: _onTapNavigate),
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (!CurrentPlatform.isIOS)
-              IgnorePointer(
-                child: AnimatedContainer(
-                  duration: Durations.short2,
-                  color: Colors.black.withValues(alpha: showingDetails ? 0.6 : 0.0),
-                  height: context.padding.top,
+              if (!CurrentPlatform.isIOS)
+                IgnorePointer(
+                  child: AnimatedContainer(
+                    duration: Durations.short2,
+                    color: Colors.black.withValues(alpha: showingDetails ? 0.6 : 0.0),
+                    height: context.padding.top,
+                  ),
                 ),
-              ),
-            const ExportArrivalChip(),
-          ],
+              const ExportArrivalChip(),
+            ],
+          ),
         ),
       ),
     );

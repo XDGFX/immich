@@ -37,8 +37,8 @@ class RotateAction extends AssetActionBuilder {
 
   Future<void> _rotate(BuildContext context, WidgetRef ref) async {
     final asset = ref.read(_stateProvider(source));
-    final turns = ref.read(assetTurnsProvider.notifier);
-    if (asset == null || ref.read(assetTurnsProvider).containsKey(asset.id)) {
+    final turns = ref.read(assetTurnProvider.notifier);
+    if (asset == null || ref.read(assetTurnProvider) != null) {
       return;
     }
 
@@ -51,7 +51,8 @@ class RotateAction extends AssetActionBuilder {
           .rotate(
             asset,
             clockwise: clockwise,
-            onStart: () => turns.start(asset.id, (clockwise: clockwise, isSaved: isSaved.future)),
+            onStart: () =>
+                unawaited(turns.start(AssetTurn(assetId: asset.id, clockwise: clockwise, isSaved: isSaved.future))),
           );
       isSaved.complete(result != .refused);
       if (result == .phoneCopyUnchanged) {
