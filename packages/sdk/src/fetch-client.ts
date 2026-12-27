@@ -1569,6 +1569,24 @@ export type AssetOcrResponseDto = {
     /** Normalized y coordinate of box corner 4 (0-1) */
     y4: number;
 };
+export type AssetRotateDto = {
+    /** Clockwise angle to turn the asset by, in degrees */
+    angle: number;
+};
+export type FilePatchDto = {
+    /** Base64 encoded bytes that replace them */
+    bytes: string;
+    /** Number of bytes that are replaced */
+    length: number;
+    /** Where the replaced bytes start in the file before the rotation */
+    position: number;
+};
+export type AssetRotateResponseDto = {
+    /** Base64 encoded SHA1 hash of the asset after the rotation */
+    checksum: string;
+    /** What changed in the original file. Empty if the rotation is kept as an edit instead */
+    patches: FilePatchDto[];
+};
 export type SignUpDto = {
     /** User email */
     email: string;
@@ -5358,6 +5376,22 @@ export function downloadAsset({ edited, id, key, slug }: {
     }))}`, {
         ...opts
     }));
+}
+/**
+ * Rotate an asset
+ */
+export function rotateAsset({ id, assetRotateDto }: {
+    id: string;
+    assetRotateDto: AssetRotateDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: AssetRotateResponseDto;
+    }>(`/assets/${encodeURIComponent(id)}/rotate`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: assetRotateDto
+    })));
 }
 /**
  * View asset thumbnail

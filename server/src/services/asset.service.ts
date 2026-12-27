@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { isUndefined, omitBy } from 'lodash-es';
 import { DateTime, Duration } from 'luxon';
 import { ASSET_VISIBILITY_DEPENDENT_PATHS } from 'src/constants.js';
+import { StorageCore } from 'src/cores/storage.core.js';
 import type { AssetFile } from 'src/database.js';
 import { OnJob } from 'src/decorators.js';
 import { AssetResponseDto, SanitizedAssetResponseDto, mapAsset } from 'src/dtos/asset-response.dto.js';
@@ -25,6 +26,8 @@ import {
   AssetEditAction,
   AssetEditsCreateDto,
   AssetEditsResponseDto,
+  AssetRotateDto,
+  AssetRotateResponseDto,
   type AssetEditActionItem,
 } from 'src/dtos/editing.dto.js';
 import { AssetOcrResponseDto } from 'src/dtos/ocr.dto.js';
@@ -33,11 +36,13 @@ import {
   AssetStatus,
   AssetType,
   AssetVisibility,
+  ChecksumAlgorithm,
   JobName,
   JobStatus,
   Permission,
   QueueName,
 } from 'src/enum.js';
+import type { AssetRepository } from 'src/repositories/asset.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
 import type { JobItem, JobOf } from 'src/types.js';
@@ -50,10 +55,15 @@ import {
   onBeforeLink,
   onBeforeUnlink,
 } from 'src/utils/asset.util.js';
-import { updateLockedColumns } from 'src/utils/database.js';
+import { isAssetChecksumConstraint, updateLockedColumns } from 'src/utils/database.js';
 import { extractTimeZone } from 'src/utils/date.js';
+import { rotateEdits } from 'src/utils/editor.js';
 import { batched, findOrFail } from 'src/utils/misc.js';
+import { getRotationPatches, getXmpPatches, type FilePatch, type RotationAngle } from 'src/utils/rotate-file.js';
 import { transformOcrBoundingBox } from 'src/utils/transform.js';
+
+type EditableAsset = NonNullable<Awaited<ReturnType<AssetRepository['getForEdit']>>>;
+type RotatableOriginal = { asset: EditableAsset; patches: FilePatch[] };
 
 @Injectable()
 export class AssetService extends BaseService {
@@ -422,6 +432,7 @@ export class AssetService extends BaseService {
       assetFiles.editedPreviewFile?.path,
       assetFiles.editedThumbnailFile?.path,
       assetFiles.encodedVideoFile?.path,
+      assetFiles.editedEncodedVideoFile?.path,
     ];
 
     if (deleteOnDisk) {
@@ -617,12 +628,13 @@ export class AssetService extends BaseService {
       throw new BadRequestException('Asset not found');
     }
 
-    if (asset.type !== AssetType.Image) {
-      throw new BadRequestException('Only images can be edited');
+    if (asset.type !== AssetType.Image && asset.type !== AssetType.Video) {
+      throw new BadRequestException('Only images and videos can be edited');
     }
 
-    if (asset.livePhotoVideoId) {
-      throw new BadRequestException('Editing live photos is not supported');
+    const isRotateOnly = dto.edits.every((edit) => edit.action === AssetEditAction.Rotate);
+    if ((asset.type === AssetType.Video || asset.livePhotoVideoId) && !isRotateOnly) {
+      throw new BadRequestException('Videos and live photos can only be rotated');
     }
 
     if (isPanorama(asset)) {
@@ -664,9 +676,11 @@ export class AssetService extends BaseService {
       }
     }
 
-    const newEdits = await this.assetEditRepository.replaceAll(id, edits);
+    if (asset.livePhotoVideoId) {
+      await this.replaceEdits(asset.livePhotoVideoId, edits);
+    }
+    const newEdits = await this.replaceEdits(id, edits);
     this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.asset({ id })] });
-    await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
 
     // Return the asset and its applied edits
     return {
@@ -683,8 +697,133 @@ export class AssetService extends BaseService {
       throw new BadRequestException('Asset not found');
     }
 
-    await this.assetEditRepository.replaceAll(id, []);
+    if (asset.livePhotoVideoId) {
+      await this.replaceEdits(asset.livePhotoVideoId, []);
+    }
+    await this.replaceEdits(id, []);
     this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.asset({ id })] });
+  }
+
+  /** Turns the original file where its format can say which way up it is, and otherwise keeps the turn as an edit. */
+  async rotateAsset(auth: AuthDto, id: string, dto: AssetRotateDto): Promise<AssetRotateResponseDto> {
+    const angle = dto.angle as RotationAngle;
+    await this.requireAccess({ auth, permission: Permission.AssetEditCreate, ids: [id] });
+    await using _lock = await this.lockRepository.lock(`rotate:${id}`);
+
+    const asset = await this.assetRepository.getForEdit(id);
+    if (!asset) {
+      throw new BadRequestException('Asset not found');
+    }
+    if (isPanorama(asset)) {
+      throw new BadRequestException('Rotating panorama images is not supported');
+    }
+
+    const edits = await this.assetEditRepository.getAll(id);
+    const originals = edits.length === 0 ? await this.getRotatableOriginals(asset, angle) : [];
+    if (originals.length === 0) {
+      const rotated = rotateEdits(edits as AssetEditActionItem[], angle);
+      await (rotated.length === 0 ? this.removeAssetEdits(auth, id) : this.editAsset(auth, id, { edits: rotated }));
+      return { checksum: asset.checksum.toString('base64'), patches: [] };
+    }
+
+    let checksum = asset.checksum;
+    for (const original of originals) {
+      checksum = await this.rotateOriginal(original.asset, original.patches, angle);
+    }
+    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.asset({ id })] });
+
+    return {
+      checksum: checksum.toString('base64'),
+      patches: originals.at(-1)!.patches.map(({ position, length, bytes }) => ({
+        position,
+        length,
+        bytes: bytes.toString('base64'),
+      })),
+    };
+  }
+
+  /** The files to change, with the asset's own last, or none unless all of them can be. */
+  private async getRotatableOriginals(asset: EditableAsset, angle: RotationAngle): Promise<RotatableOriginal[]> {
+    const rotation = await this.getRotation(asset.originalPath, angle);
+    if (!rotation) {
+      return [];
+    }
+
+    const original = { asset, patches: rotation.patches };
+    if (!asset.livePhotoVideoId || rotation.hasClip) {
+      return [original];
+    }
+
+    const video = await this.assetRepository.getForEdit(asset.livePhotoVideoId);
+    if (!video || StorageCore.isAndroidMotionPath(video.originalPath)) {
+      return [];
+    }
+    const videoRotation = await this.getRotation(video.originalPath, angle);
+    return videoRotation ? [{ asset: video, patches: videoRotation.patches }, original] : [];
+  }
+
+  private async getRotation(path: string, angle: RotationAngle) {
+    const { size } = await this.storageRepository.stat(path);
+    const read = (position: number, length: number) =>
+      this.storageRepository.readFile(path, { buffer: Buffer.alloc(length), position, length });
+    return getRotationPatches({ size, read }, angle);
+  }
+
+  private async rotateOriginal(asset: EditableAsset, patches: FilePatch[], angle: RotationAngle): Promise<Buffer> {
+    const { id, originalPath } = asset;
+    const { atime, mtime } = await this.storageRepository.stat(originalPath);
+
+    let checksum = asset.checksum;
+    if (asset.checksumAlgorithm === ChecksumAlgorithm.sha1File) {
+      const { before, after } = await this.cryptoRepository.hashPatchedFile(originalPath, patches);
+      if (!before.equals(asset.checksum)) {
+        throw new BadRequestException('The original file is not the one that was uploaded');
+      }
+      checksum = after;
+      await this.replaceChecksum(id, before, after);
+    }
+
+    try {
+      await this.storageRepository.patchFile(originalPath, patches);
+    } catch (error) {
+      if (!checksum.equals(asset.checksum)) {
+        await this.assetRepository.replaceChecksum(id, checksum, asset.checksum);
+      }
+      throw error;
+    }
+    // Backups notice a new modified time, while the date of a photo without one of its own stays put.
+    await this.storageRepository.utimes(originalPath, atime, new Date(mtime.getTime() + 1000));
+
+    const { sidecarFile, encodedVideoFile } = getAssetFiles(asset.files);
+    if (sidecarFile) {
+      const sidecarPatches = getXmpPatches(await this.storageRepository.readFile(sidecarFile.path), angle);
+      await this.storageRepository.patchFile(sidecarFile.path, sidecarPatches);
+    }
+    if (encodedVideoFile) {
+      const encoded = await this.getRotation(encodedVideoFile.path, angle);
+      await (encoded
+        ? this.storageRepository.patchFile(encodedVideoFile.path, encoded.patches)
+        : this.jobRepository.queue({ name: JobName.AssetEncodeVideo, data: { id } }));
+    }
+    await this.personRepository.rotateFaces(id, angle);
+    await this.jobRepository.queue({ name: JobName.AssetExtractMetadata, data: { id, source: 'rotate' } });
+    return checksum;
+  }
+
+  private async replaceChecksum(id: string, from: Buffer, to: Buffer) {
+    try {
+      await this.assetRepository.replaceChecksum(id, from, to);
+    } catch (error) {
+      if (isAssetChecksumConstraint(error)) {
+        throw new BadRequestException('You already have this photo or video turned that way');
+      }
+      throw error;
+    }
+  }
+
+  private async replaceEdits(id: string, edits: AssetEditActionItem[]) {
+    const newEdits = await this.assetEditRepository.replaceAll(id, edits);
     await this.jobRepository.queue({ name: JobName.AssetEditThumbnailGeneration, data: { id } });
+    return newEdits;
   }
 }

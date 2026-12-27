@@ -7,6 +7,7 @@ import 'package:immich_mobile/presentation/actions/edit_in_lightroom.action.dart
 import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/presentation/actions/make_top_photo.action.dart';
 import 'package:immich_mobile/presentation/actions/open_darkroom.action.dart';
+import 'package:immich_mobile/presentation/actions/rotate.action.dart';
 import 'package:immich_mobile/presentation/actions/set_feature_photo.action.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/viewer_menu_extras.dart';
 
@@ -18,6 +19,8 @@ void main() {
   test("Lightroom takes the Edit slot and Immich's editor goes to the menu", () {
     expect(viewerEditSlotAction(const PersonalSettings()), isA<EditInLightroomAction>());
     expect(menu(const PersonalSettings()), [
+      RotateAction,
+      RotateAction,
       EditAssetAction,
       OpenDarkroomAction,
       MakeTopPhotoAction,

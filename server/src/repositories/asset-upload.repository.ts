@@ -75,7 +75,22 @@ export class AssetUploadRepository {
               .onRef('asset.checksum', '=', 'asset_upload.checksum')
               .on('asset.libraryId', 'is', null),
           )
-          .select('asset.id as duplicateId')
+          .select((eb) =>
+            eb.fn
+              .coalesce(
+                'asset.id',
+                eb
+                  .selectFrom('asset_metadata')
+                  .innerJoin('asset as rewritten', 'rewritten.id', 'asset_metadata.assetId')
+                  .select('rewritten.id')
+                  .whereRef('rewritten.ownerId', '=', 'asset_upload.ownerId')
+                  .where('rewritten.libraryId', 'is', null)
+                  .where('asset_metadata.key', '=', sql.lit(AssetMetadataKey.PreviousChecksums))
+                  .where(sql<boolean>`"asset_metadata"."value"->'checksums' ? encode("asset_upload"."checksum", 'hex')`)
+                  .limit(1),
+              )
+              .as('duplicateId'),
+          )
           .where('asset_upload.id', '=', id),
       )
       .with('upload', (qb) =>

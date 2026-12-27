@@ -146,6 +146,11 @@ export class AssetMediaService extends BaseService {
 
       requireQuota(auth, file.size);
 
+      const [rewritten] = await this.assetRepository.getByPreviousChecksums(auth.user.id, [file.checksum]);
+      if (rewritten) {
+        return await this.onDuplicate(auth, rewritten.id, file, sidecarFile);
+      }
+
       if (dto.livePhotoVideoId) {
         await requireLivePhotoAccess(this.accessRepository, auth, dto.livePhotoVideoId);
         await onBeforeLink(
@@ -202,27 +207,13 @@ export class AssetMediaService extends BaseService {
 
       return { id: asset.id, status: AssetMediaStatus.CREATED };
     } catch (error: any) {
-      // clean up files
-      await this.jobRepository.queue({
-        name: JobName.FileDelete,
-        data: { files: [file.originalPath, sidecarFile?.originalPath] },
-      });
-
       // handle duplicates with a success response
       if (isAssetChecksumConstraint(error)) {
         const duplicateId = await this.assetRepository.getUploadAssetIdByChecksum(auth.user.id, file.checksum);
-        if (!duplicateId) {
-          this.logger.error(`Error locating duplicate for checksum constraint`);
-          throw new InternalServerErrorException();
-        }
-
-        if (auth.sharedLink) {
-          await this.addToSharedLink(auth.sharedLink, duplicateId);
-        }
-
-        this.logger.debug(`Duplicate asset upload rejected: existing asset ${duplicateId}`);
-        return { status: AssetMediaStatus.DUPLICATE, id: duplicateId };
+        return this.onDuplicate(auth, duplicateId, file, sidecarFile);
       }
+
+      await this.deleteUpload(file, sidecarFile);
 
       // clean up the asset row if one was created
       if (asset) {
@@ -232,6 +223,28 @@ export class AssetMediaService extends BaseService {
       this.logger.error(`Error uploading file ${error}`, error?.stack);
       throw error;
     }
+  }
+
+  private async onDuplicate(auth: AuthDto, id: string | undefined, file: UploadFile, sidecarFile?: UploadFile) {
+    await this.deleteUpload(file, sidecarFile);
+    if (!id) {
+      this.logger.error(`Error locating duplicate for checksum constraint`);
+      throw new InternalServerErrorException();
+    }
+
+    if (auth.sharedLink) {
+      await this.addToSharedLink(auth.sharedLink, id);
+    }
+
+    this.logger.debug(`Duplicate asset upload rejected: existing asset ${id}`);
+    return { status: AssetMediaStatus.DUPLICATE, id };
+  }
+
+  private async deleteUpload(file: UploadFile, sidecarFile?: UploadFile) {
+    await this.jobRepository.queue({
+      name: JobName.FileDelete,
+      data: { files: [file.originalPath, sidecarFile?.originalPath] },
+    });
   }
 
   async downloadOriginal(auth: AuthDto, id: string, dto: AssetDownloadOriginalDto): Promise<ImmichFileResponse> {
@@ -266,9 +279,9 @@ export class AssetMediaService extends BaseService {
       return { targetSize: 'original' };
     }
 
-    if (dto.size === AssetMediaSize.FULLSIZE && !path) {
+    if (dto.size === AssetMediaSize.FULLSIZE && (!path || mimeTypes.isVideo(path))) {
       // downgrade to preview if fullsize is not available.
-      // e.g. disabled or not yet (re)generated
+      // e.g. disabled, not yet (re)generated, or an edited video, whose full size file is the video itself
       return { targetSize: AssetMediaSize.PREVIEW };
     }
 
@@ -296,7 +309,8 @@ export class AssetMediaService extends BaseService {
       throw new NotFoundException('Asset not found or asset is not a video');
     }
 
-    const filepath = asset.encodedVideoPath || asset.originalPath;
+    const filepath =
+      asset.editedEncodedVideoPath || asset.editedVideoPath || asset.encodedVideoPath || asset.originalPath;
 
     return new ImmichFileResponse({
       path: filepath,
@@ -307,8 +321,15 @@ export class AssetMediaService extends BaseService {
 
   async bulkUploadCheck(auth: AuthDto, dto: AssetBulkUploadCheckDto): Promise<AssetBulkUploadCheckResponseDto> {
     const checksums: Buffer[] = dto.assets.map((asset) => fromChecksum(asset.checksum));
-    const results = await this.assetRepository.getByChecksums(auth.user.id, checksums);
+    const [results, rewritten] = await Promise.all([
+      this.assetRepository.getByChecksums(auth.user.id, checksums),
+      this.assetRepository.getByPreviousChecksums(auth.user.id, checksums),
+    ]);
     const checksumMap: Record<string, { id: string; isTrashed: boolean }> = {};
+
+    for (const { id, deletedAt, checksum } of rewritten) {
+      checksumMap[checksum] = { id, isTrashed: !!deletedAt };
+    }
 
     for (const { id, deletedAt, checksum } of results) {
       checksumMap[checksum.toString('hex')] = { id, isTrashed: !!deletedAt };

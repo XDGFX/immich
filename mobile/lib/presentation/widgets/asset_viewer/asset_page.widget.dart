@@ -14,6 +14,7 @@ import 'package:immich_mobile/extensions/scroll_extensions.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_details.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.provider.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_stack.widget.dart';
+import 'package:immich_mobile/presentation/widgets/asset_viewer/asset_turner.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/ocr_overlay.widget.dart';
 import 'package:immich_mobile/presentation/widgets/asset_viewer/video_viewer.widget.dart';
 import 'package:immich_mobile/presentation/widgets/images/image_provider.dart';
@@ -431,7 +432,15 @@ class _AssetPageState extends ConsumerState<AssetPage> {
       onPageBuild: _onPageBuild,
       enablePanAlways: true,
       child: NativeVideoViewer(
-        key: _NativeVideoViewerKey(asset.heroTag),
+        // A video turned while on screen has a new file to play: the phone's has a new checksum as soon as it is turned,
+        // the server's a new thumbhash.
+        key: _NativeVideoViewerKey(
+          '${asset.heroTag}_${asset is! RemoteAsset
+              ? null
+              : asset.hasLocal && !asset.isEdited
+              ? asset.checksum
+              : asset.thumbHash}',
+        ),
         asset: asset,
         localFilePath: localFilePath,
         isCurrent: isCurrent,
@@ -504,15 +513,25 @@ class _AssetPageState extends ConsumerState<AssetPage> {
                 SizedBox(
                   width: viewportWidth,
                   height: viewportHeight,
-                  child: _buildPhotoView(
+                  child: AssetTurner(
                     asset: displayAsset,
-                    heroAttributes: isCurrent
-                        ? PhotoViewHeroAttributes(tag: '${asset.heroTag}_${widget.heroOffset}')
-                        : null,
-                    isCurrent: isCurrent,
-                    isPlayingMotionVideo: playsMotionClip,
-                    localFilePath: viewIntentFilePath,
-                    remoteThumbnailSize: thumbnailSize,
+                    viewport: Size(viewportWidth, viewportHeight),
+                    pictureOf: (shown) => getFullImageProvider(
+                      shown,
+                      size: context.sizeData,
+                      localFilePath: viewIntentFilePath,
+                      remoteThumbnailSize: thumbnailSize,
+                    ),
+                    builder: (shown) => _buildPhotoView(
+                      asset: shown,
+                      heroAttributes: isCurrent
+                          ? PhotoViewHeroAttributes(tag: '${asset.heroTag}_${widget.heroOffset}')
+                          : null,
+                      isCurrent: isCurrent,
+                      isPlayingMotionVideo: playsMotionClip,
+                      localFilePath: viewIntentFilePath,
+                      remoteThumbnailSize: thumbnailSize,
+                    ),
                   ),
                 ),
                 if (showingOcr && displayAsset.width != null && displayAsset.height != null)

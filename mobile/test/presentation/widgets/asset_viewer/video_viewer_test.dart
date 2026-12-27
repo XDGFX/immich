@@ -59,7 +59,17 @@ void main() {
     final source = await pumpViewer(tester, remote);
 
     expect(source?.type, VideoSourceType.network);
-    expect(source?.path, endsWith('/assets/${remote.id}/video/playback'));
+    expect(source?.path, contains('/assets/${remote.id}/video/playback?'));
+  });
+
+  testWidgets("plays the server's copy of a rotated video, whose file on the phone is not", (tester) async {
+    final rotated = remote.copyWith(isEdited: true);
+    when(() => context.service.asset.service.getAsset(rotated)).thenAnswer((_) async => rotated);
+    when(() => storage.getFileForAsset(local.id)).thenAnswer((_) async => File('/videos/local-1.mp4'));
+
+    final source = await pumpViewer(tester, rotated);
+
+    expect(source?.type, VideoSourceType.network);
   });
 
   testWidgets('gives up when a local only asset has no file', (tester) async {
@@ -98,7 +108,7 @@ void main() {
       final source = await pumpViewer(tester, still);
 
       expect(source?.type, VideoSourceType.network);
-      expect(source?.path, endsWith('/assets/${still.livePhotoVideoId}/video/playback'));
+      expect(source?.path, contains('/assets/${still.livePhotoVideoId}/video/playback?'));
     });
 
     testWidgets('streams the clip when the phone does not see a motion photo in that file', (tester) async {

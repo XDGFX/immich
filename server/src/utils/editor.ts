@@ -1,6 +1,8 @@
 import { AssetFace } from 'src/database.js';
+import { AssetEditAction, type AssetEditActionItem } from 'src/dtos/editing.dto.js';
 import { AssetOcrResponseDto } from 'src/dtos/ocr.dto.js';
 import type { ImageDimensions } from 'src/types.js';
+import type { RotationAngle } from 'src/utils/rotate-file.js';
 
 type BoundingBox = {
   x1: number;
@@ -104,4 +106,21 @@ export const checkOcrVisibility = (
     visible: status.filter((s) => s.isVisible).map((s) => s.ocr),
     hidden: status.filter((s) => !s.isVisible).map((s) => s.ocr),
   };
+};
+
+/** The edits with the finished picture turned further, by changing the one rotation an asset can have. */
+export const rotateEdits = (edits: AssetEditActionItem[], angle: RotationAngle): AssetEditActionItem[] => {
+  const items = edits.map(({ action, parameters }) => ({ action, parameters }) as AssetEditActionItem);
+  const index = items.findIndex(({ action }) => action === AssetEditAction.Rotate);
+  if (index === -1) {
+    return [...items, { action: AssetEditAction.Rotate, parameters: { angle } }];
+  }
+
+  // Turning a mirrored picture one way is turning it the other way before the mirror.
+  const mirrorsAfter = items.slice(index + 1).filter(({ action }) => action === AssetEditAction.Mirror).length;
+  const { angle: current } = items[index].parameters as { angle: number };
+  const total = (current + (mirrorsAfter % 2 === 1 ? 360 - angle : angle)) % 360;
+  const rotation: AssetEditActionItem[] =
+    total === 0 ? [] : [{ action: AssetEditAction.Rotate, parameters: { angle: total } }];
+  return [...items.slice(0, index), ...rotation, ...items.slice(index + 1)];
 };

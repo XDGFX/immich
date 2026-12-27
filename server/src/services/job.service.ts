@@ -107,6 +107,39 @@ export class JobService extends BaseService {
     }
   }
 
+  private async sendEditReady(id: string) {
+    const asset = await this.assetRepository.getById(id);
+    if (!asset) {
+      return;
+    }
+
+    this.websocketRepository.clientSend('AssetEditReadyV2', asset.ownerId, {
+      asset: {
+        id: asset.id,
+        ownerId: asset.ownerId,
+        originalFileName: asset.originalFileName,
+        thumbhash: asset.thumbhash ? hexOrBufferToBase64(asset.thumbhash) : null,
+        checksum: hexOrBufferToBase64(asset.checksum),
+        fileCreatedAt: asset.fileCreatedAt,
+        fileModifiedAt: asset.fileModifiedAt,
+        createdAt: asset.createdAt,
+        localDateTime: asset.localDateTime,
+        duration: asset.duration,
+        type: asset.type,
+        deletedAt: asset.deletedAt,
+        isFavorite: asset.isFavorite,
+        visibility: asset.visibility,
+        livePhotoVideoId: asset.livePhotoVideoId,
+        stackId: asset.stackId,
+        libraryId: asset.libraryId,
+        width: asset.width,
+        height: asset.height,
+        isEdited: asset.isEdited,
+      },
+      edit: await this.assetEditRepository.getWithSyncInfo(id),
+    });
+  }
+
   private async canShowReturn({ visibility, localDateTime, exifInfo }: UploadedAsset) {
     if (
       visibility !== AssetVisibility.Timeline ||
@@ -136,7 +169,7 @@ export class JobService extends BaseService {
       }
 
       case JobName.StorageTemplateMigrationSingle: {
-        if (item.data.source === 'upload' || item.data.source === 'copy') {
+        if (['upload', 'copy', 'rotate'].includes(item.data.source ?? '')) {
           await this.jobRepository.queue({ name: JobName.AssetGenerateThumbnails, data: item.data });
         }
         break;
@@ -149,41 +182,21 @@ export class JobService extends BaseService {
       }
 
       case JobName.AssetEditThumbnailGeneration: {
-        const asset = await this.assetRepository.getById(item.data.id);
-        const edits = await this.assetEditRepository.getWithSyncInfo(item.data.id);
-
-        if (asset) {
-          this.websocketRepository.clientSend('AssetEditReadyV2', asset.ownerId, {
-            asset: {
-              id: asset.id,
-              ownerId: asset.ownerId,
-              originalFileName: asset.originalFileName,
-              thumbhash: asset.thumbhash ? hexOrBufferToBase64(asset.thumbhash) : null,
-              checksum: hexOrBufferToBase64(asset.checksum),
-              fileCreatedAt: asset.fileCreatedAt,
-              fileModifiedAt: asset.fileModifiedAt,
-              createdAt: asset.createdAt,
-              localDateTime: asset.localDateTime,
-              duration: asset.duration,
-              type: asset.type,
-              deletedAt: asset.deletedAt,
-              isFavorite: asset.isFavorite,
-              visibility: asset.visibility,
-              livePhotoVideoId: asset.livePhotoVideoId,
-              stackId: asset.stackId,
-              libraryId: asset.libraryId,
-              width: asset.width,
-              height: asset.height,
-              isEdited: asset.isEdited,
-            },
-            edit: edits,
-          });
-        }
-
+        await this.sendEditReady(item.data.id);
         break;
       }
 
       case JobName.AssetGenerateThumbnails: {
+        if (item.data.source === 'rotate') {
+          await this.sendEditReady(item.data.id);
+          await this.jobRepository.queueAll([
+            { name: JobName.SmartSearch, data: item.data },
+            { name: JobName.AssetDetectFaces, data: item.data },
+            { name: JobName.Ocr, data: item.data },
+          ]);
+          break;
+        }
+
         if (!item.data.notify && item.data.source !== 'upload') {
           break;
         }

@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_edit.model.dart' hide AssetEditAction;
 import 'package:immich_mobile/domain/models/stack.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/utils/shot_stack.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/repositories/api.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -136,6 +139,18 @@ class AssetApiRepository extends ApiRepository {
 
   Future<AssetEditsResponseDto?> editAsset(String assetId, List<AssetEdit> edits) {
     return _api.editAsset(assetId, AssetEditsCreateDto(edits: edits.map((e) => e.toApi()).toList()));
+  }
+
+  /// The checksum of the turned file, and what changed in it: nothing if the server keeps the turn as an edit.
+  Future<({String checksum, List<PlatformFilePatch> patches})> rotate(String assetId, int angle) async {
+    final response = await checkNull(_api.rotateAsset(assetId, AssetRotateDto(angle: angle)));
+    return (
+      checksum: response.checksum,
+      patches: [
+        for (final patch in response.patches)
+          PlatformFilePatch(position: patch.position, length: patch.length, bytes: base64.decode(patch.bytes)),
+      ],
+    );
   }
 
   Future<void> removeEdits(String assetId) async {

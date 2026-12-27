@@ -10,6 +10,7 @@ import 'package:immich_mobile/presentation/actions/edit_in_lightroom.action.dart
 import 'package:immich_mobile/presentation/actions/lock_from_phone.action.dart';
 import 'package:immich_mobile/presentation/actions/make_top_photo.action.dart';
 import 'package:immich_mobile/presentation/actions/open_darkroom.action.dart';
+import 'package:immich_mobile/presentation/actions/rotate.action.dart';
 import 'package:immich_mobile/presentation/actions/set_feature_photo.action.dart';
 import 'package:immich_mobile/providers/infrastructure/current_person.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
@@ -21,8 +22,14 @@ import 'package:immich_ui/immich_ui.dart';
 ActionBuilder viewerEditSlotAction(PersonalSettings settings) =>
     settings[.editInLightroom] ? const EditInLightroomAction(source: .viewer) : const EditAssetAction(source: .viewer);
 
+const viewerRotateActions = <ActionBuilder>[
+  RotateAction(source: .viewer, clockwise: false),
+  RotateAction(source: .viewer, clockwise: true),
+];
+
 /// The personal build's overflow entries, listed apart from the stock ones in action_button.utils.dart.
 List<ActionBuilder> viewerMenuExtraActions(PersonalSettings settings, {Person? currentPerson}) => [
+  ...viewerRotateActions,
   if (settings[.editInLightroom]) const EditAssetAction(source: .viewer),
   if (settings[.darkroom]) const OpenDarkroomAction(source: .viewer),
   const MakeTopPhotoAction(source: .viewer),
@@ -35,14 +42,13 @@ List<ActionBuilder> viewerMenuExtraActions(PersonalSettings settings, {Person? c
 List<Widget> viewerMenuExtras(BuildContext context, WidgetRef ref) {
   final isInLockedView = ref.watch(inLockedViewProvider);
   final isInTrash = ref.watch(timelineServiceProvider).origin == TimelineOrigin.trash;
-  if (isInLockedView || isInTrash) {
+  if (isInTrash) {
     return const [];
   }
 
-  final actions = viewerMenuExtraActions(
-    ref.watch(personalSettingsProvider),
-    currentPerson: ref.watch(currentPersonProvider),
-  );
+  final actions = isInLockedView
+      ? viewerRotateActions
+      : viewerMenuExtraActions(ref.watch(personalSettingsProvider), currentPerson: ref.watch(currentPersonProvider));
   List<Widget> group(Iterable<ActionBuilder> actions) => [
     for (final item in actions.map((action) => action.create(context, ref)).nonNulls)
       ImmichMenuItem(icon: item.icon, label: item.label, onPressed: item.onAction),

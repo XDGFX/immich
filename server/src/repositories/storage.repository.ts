@@ -2,6 +2,7 @@ import { Matcher, WalkOrderedBatch, walk, walkOrdered } from '@immich/walkrs';
 import { Injectable } from '@nestjs/common';
 import { ZipArchive } from 'archiver';
 import { ChokidarOptions, watch as chokidarWatch } from 'chokidar';
+import { randomUUID } from 'node:crypto';
 import {
   Dirent,
   ReadOptionsWithBuffer,
@@ -12,13 +13,14 @@ import {
   mkdirSync,
   watch,
 } from 'node:fs';
-import fs from 'node:fs/promises';
+import fs, { type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import { createGunzip, createGzip } from 'node:zlib';
 import { CrawlOptionsDto, MatchOptionsDto, WalkOptionsDto } from 'src/dtos/library.dto.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { mimeTypes } from 'src/utils/mime-types.js';
+import { applyPatches, type FilePatch } from 'src/utils/rotate-file.js';
 
 export interface WatchEvents {
   onReady(): void;
@@ -49,6 +51,13 @@ export interface DiskUsage {
   free: number;
   total: number;
 }
+
+const writePatches = async (file: FileHandle, patches: FilePatch[]) => {
+  for (const { position, length, bytes } of patches) {
+    await file.write(bytes, 0, length, position);
+  }
+  await file.sync();
+};
 
 @Injectable()
 export class StorageRepository {
@@ -93,6 +102,41 @@ export class StorageRepository {
 
   overwriteFile(filepath: string, buffer: Buffer) {
     return fs.writeFile(filepath, buffer, { flag: 'r+' });
+  }
+
+  /** Changes only the patched bytes where it can, and otherwise swaps in a patched copy. A failure leaves the file as it was. */
+  async patchFile(filepath: string, patches: FilePatch[]) {
+    if (patches.some(({ length, bytes }) => length !== bytes.length)) {
+      const temporaryPath = `${filepath}.${randomUUID()}.tmp`;
+      try {
+        await fs.writeFile(temporaryPath, applyPatches(await fs.readFile(filepath), patches), {
+          flag: 'wx',
+          flush: true,
+        });
+        await fs.rename(temporaryPath, filepath);
+      } catch (error) {
+        await fs.rm(temporaryPath, { force: true });
+        throw error;
+      }
+      return;
+    }
+
+    const file = await fs.open(filepath, 'r+');
+    try {
+      const originals: FilePatch[] = [];
+      for (const { position, length } of patches) {
+        const { buffer } = await file.read({ buffer: Buffer.alloc(length), position, length });
+        originals.push({ position, length, bytes: buffer });
+      }
+      try {
+        await writePatches(file, patches);
+      } catch (error) {
+        await writePatches(file, originals);
+        throw error;
+      }
+    } finally {
+      await file.close();
+    }
   }
 
   rename(source: string, target: string) {

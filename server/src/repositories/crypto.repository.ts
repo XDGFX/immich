@@ -3,6 +3,7 @@ import { compareSync, hash } from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { createHash, createPublicKey, createVerify, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
+import type { FilePatch } from 'src/utils/rotate-file.js';
 
 @Injectable()
 export class CryptoRepository {
@@ -53,6 +54,35 @@ export class CryptoRepository {
       stream.on('data', (chunk) => hash.update(chunk));
       stream.on('end', () => resolve(hash.digest()));
     });
+  }
+
+  /** The SHA-1 of the file as it is, and as it would be with the patches applied. */
+  async hashPatchedFile(filepath: string, patches: FilePatch[]): Promise<{ before: Buffer; after: Buffer }> {
+    const before = createHash('sha1');
+    const after = createHash('sha1');
+    const pending = patches.toSorted((a, b) => a.position - b.position);
+    let position = 0;
+    let skipUntil = 0;
+    for await (const chunk of createReadStream(filepath, { highWaterMark: 1024 * 1024 }) as AsyncIterable<Buffer>) {
+      before.update(chunk);
+      const end = position + chunk.length;
+      let at = Math.max(position, skipUntil);
+      while (pending.length > 0 && pending[0].position < end) {
+        const patch = pending.shift()!;
+        after.update(chunk.subarray(at - position, patch.position - position));
+        after.update(patch.bytes);
+        skipUntil = patch.position + patch.length;
+        at = skipUntil;
+      }
+      if (at < end) {
+        after.update(chunk.subarray(at - position));
+      }
+      position = end;
+    }
+    for (const { bytes } of pending) {
+      after.update(bytes);
+    }
+    return { before: before.digest(), after: after.digest() };
   }
 
   randomBytesAsText(bytes: number) {

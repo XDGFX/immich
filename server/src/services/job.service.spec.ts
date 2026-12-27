@@ -149,6 +149,14 @@ describe(JobService.name, () => {
         jobs: [],
       },
       {
+        item: { name: JobName.StorageTemplateMigrationSingle, data: { id: 'asset-1', source: 'rotate' } },
+        jobs: [JobName.AssetGenerateThumbnails],
+      },
+      {
+        item: { name: JobName.AssetGenerateThumbnails, data: { id: 'asset-1', source: 'rotate' } },
+        jobs: [JobName.SmartSearch, JobName.AssetDetectFaces, JobName.Ocr],
+      },
+      {
         item: { name: JobName.PersonGenerateThumbnail, data: { ownerId: 'owner-1', personGroupId: 'person-group-1' } },
         jobs: [],
       },

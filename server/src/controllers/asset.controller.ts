@@ -18,7 +18,12 @@ import {
   UpdateAssetDto,
 } from 'src/dtos/asset.dto.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
-import { AssetEditsCreateDto, AssetEditsResponseDto } from 'src/dtos/editing.dto.js';
+import {
+  AssetEditsCreateDto,
+  AssetEditsResponseDto,
+  AssetRotateDto,
+  AssetRotateResponseDto,
+} from 'src/dtos/editing.dto.js';
 import { AssetOcrResponseDto } from 'src/dtos/ocr.dto.js';
 import { ApiTag, Permission, RouteKey } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
@@ -223,6 +228,23 @@ export class AssetController {
   })
   deleteAssetMetadata(@Auth() auth: AuthDto, @Param() { id, key }: AssetMetadataRouteParams): Promise<void> {
     return this.service.deleteMetadataByKey(auth, id, key);
+  }
+
+  @Post(':id/rotate')
+  @Authenticated({ permission: Permission.AssetEditCreate })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Rotate an asset',
+    description:
+      'Turn a photo or video by changing the orientation in its original file, or with an edit if the file cannot hold one.',
+    history: new HistoryBuilder().added('v4').beta('v4'),
+  })
+  rotateAsset(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Body() dto: AssetRotateDto,
+  ): Promise<AssetRotateResponseDto> {
+    return this.service.rotateAsset(auth, id, dto);
   }
 
   @Get(':id/edits')

@@ -430,6 +430,8 @@ export enum AssetMetadataKey {
   MobileApp = 'mobile-app',
   /** `{ name }` of the app that wrote the file, from EXIF Software or XMP CreatorTool */
   Software = 'software',
+  /** `{ checksums }` in hex that the file had before Immich rewrote it, so that an old copy counts as a duplicate */
+  PreviousChecksums = 'previous-checksums',
 }
 
 export enum UserAvatarColor {

@@ -316,6 +316,21 @@ where
   "ownerId" = $1::uuid
   and "checksum" in ($2)
 
+-- AssetRepository.getByPreviousChecksums
+select
+  "asset"."id",
+  "asset"."deletedAt",
+  "previous"."checksum"
+from
+  "asset"
+  inner join "asset_metadata" on "asset_metadata"."assetId" = "asset"."id"
+  inner join jsonb_array_elements_text("asset_metadata"."value" -> 'checksums') as "previous" ("checksum") on true
+where
+  "asset"."ownerId" = $1::uuid
+  and "asset"."libraryId" is null
+  and "asset_metadata"."key" = $2
+  and "previous"."checksum" in ($3)
+
 -- AssetRepository.getUploadAssetIdByChecksum
 select
   "id"
@@ -327,6 +342,19 @@ where
   and "libraryId" is null
 limit
   $3
+select
+  "asset"."id",
+  "asset"."deletedAt",
+  "previous"."checksum"
+from
+  "asset"
+  inner join "asset_metadata" on "asset_metadata"."assetId" = "asset"."id"
+  inner join jsonb_array_elements_text("asset_metadata"."value" -> 'checksums') as "previous" ("checksum") on true
+where
+  "asset"."ownerId" = $1::uuid
+  and "asset"."libraryId" is null
+  and "asset_metadata"."key" = $2
+  and "previous"."checksum" in ($3)
 
 -- AssetRepository.getCalendarHeatmap
 select
@@ -600,7 +628,27 @@ select
       "asset_file"."assetId" = "asset"."id"
       and "asset_file"."type" = 'encoded_video'
       and "asset_file"."isEdited" = false
-  ) as "encodedVideoPath"
+  ) as "encodedVideoPath",
+  (
+    select
+      "asset_file"."path"
+    from
+      "asset_file"
+    where
+      "asset_file"."assetId" = "asset"."id"
+      and "asset_file"."type" = 'encoded_video'
+      and "asset_file"."isEdited" = true
+  ) as "editedEncodedVideoPath",
+  (
+    select
+      "asset_file"."path"
+    from
+      "asset_file"
+    where
+      "asset_file"."assetId" = "asset"."id"
+      and "asset_file"."type" = 'fullsize'
+      and "asset_file"."isEdited" = true
+  ) as "editedVideoPath"
 from
   "asset"
 where
@@ -636,10 +684,29 @@ where
 
 -- AssetRepository.getForEdit
 select
+  "asset"."id",
   "asset"."type",
   "asset"."livePhotoVideoId",
   "asset"."originalPath",
   "asset"."originalFileName",
+  "asset"."checksum",
+  "asset"."checksumAlgorithm",
+  (
+    select
+      coalesce(json_agg(agg), '[]')
+    from
+      (
+        select
+          "asset_file"."id",
+          "asset_file"."path",
+          "asset_file"."type",
+          "asset_file"."isEdited"
+        from
+          "asset_file"
+        where
+          "asset_file"."assetId" = "asset"."id"
+      ) as agg
+  ) as "files",
   "asset_exif"."exifImageWidth",
   "asset_exif"."exifImageHeight",
   "asset_exif"."orientation",

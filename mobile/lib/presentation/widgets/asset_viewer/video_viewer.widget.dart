@@ -131,8 +131,8 @@ class NativeVideoViewerState extends ConsumerState<NativeVideoViewer> with Widge
         );
       }
 
-      // Attempt to retrieve LocalAsset, falling back to remote if it cannot be found
-      final localAsset = await _localPlaybackAsset(videoAsset);
+      // Attempt to retrieve LocalAsset, falling back to remote if it cannot be found. The phone's file has no edits.
+      final localAsset = videoAsset.isEdited ? null : await _localPlaybackAsset(videoAsset);
 
       if (localAsset != null) {
         final file = localAsset.isMotionPhoto
@@ -166,9 +166,11 @@ class NativeVideoViewerState extends ConsumerState<NativeVideoViewer> with Widge
       }
 
       final isOriginalVideo = ref.read(appConfigProvider).viewer.loadOriginalVideo;
-      final String postfixUrl = isOriginalVideo ? 'original' : 'video/playback';
+      final String postfixUrl = isOriginalVideo ? 'original?edited=true' : 'video/playback';
       final String assetId = remoteAsset.livePhotoVideoId ?? remoteAsset.id;
-      final String videoUrl = '$serverEndpoint/assets/$assetId/$postfixUrl';
+      // A turned video has the same address, and the old one stays cached for a day.
+      final version = 'c=${Uri.encodeComponent(remoteAsset.thumbHash ?? '')}';
+      final String videoUrl = '$serverEndpoint/assets/$assetId/$postfixUrl${isOriginalVideo ? '&' : '?'}$version';
 
       return await VideoSource.init(
         path: videoUrl,

@@ -9,6 +9,7 @@ import 'package:immich_mobile/domain/models/asset_edit.model.dart';
 import 'package:immich_mobile/domain/models/exif.model.dart';
 import 'package:immich_mobile/domain/models/tag.model.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
+import 'package:immich_mobile/domain/services/asset.service.dart';
 import 'package:immich_mobile/platform/native_sync_api.g.dart';
 import 'package:immich_mobile/services/foreground_upload.service.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -22,6 +23,7 @@ import '../service.mocks.dart';
 import 'factories/local_album_factory.dart';
 import 'factories/local_asset_factory.dart';
 import 'factories/remote_album_factory.dart';
+import 'factories/remote_asset_factory.dart';
 import 'factories/user_factory.dart';
 
 class RepositoryMocks {
@@ -38,6 +40,7 @@ class RepositoryMocks {
   final assetApi = AssetApiRepositoryStub(MockAssetApiRepository());
   final assetMedia = AssetMediaRepositoryStub(MockAssetMediaRepository());
   final download = DownloadRepositoryStub(MockDownloadRepository());
+  final mediaFile = MockMediaFileApi();
 
   RepositoryMocks() {
     resetAll();
@@ -56,6 +59,7 @@ class RepositoryMocks {
     assetApi.reset();
     assetMedia.reset();
     download.reset();
+    reset(mediaFile);
     permission.reset();
     _stubLocalAlbumRepository();
     _stubLocalAssetRepository();
@@ -190,6 +194,7 @@ class ServiceMocks {
     when(asset.trash).thenAnswer((_) async {});
     when(asset.delete).thenAnswer((_) async {});
     when(asset.applyEdits).thenAnswer((_) async {});
+    when(asset.rotate).thenAnswer((_) async => RotateResult.file);
     when(asset.deleteLocal).thenAnswer((_) async => 0);
   }
 
@@ -228,6 +233,7 @@ class ServiceMocks {
 void _registerFallbacks() {
   registerFallbackValue(LocalAlbumFactory.create());
   registerFallbackValue(LocalAssetFactory.create());
+  registerFallbackValue(RemoteAssetFactory.create());
   registerFallbackValue(Uint8List(0));
   registerFallbackValue(AssetVisibility.timeline);
   registerFallbackValue(const LatLng(0, 0));
@@ -385,6 +391,13 @@ extension type const AssetServiceStub(MockAssetService service) implements Stub<
 
   Future<void> Function() get applyEdits =>
       () => service.applyEdits(any(), any());
+
+  Future<RotateResult> Function() get rotate =>
+      () => service.rotate(
+        any(),
+        clockwise: any(named: 'clockwise'),
+        onStart: any(named: 'onStart'),
+      );
 
   Future<int> Function() get deleteLocal =>
       () => service.deleteLocal(any(), trash: any(named: 'trash'));

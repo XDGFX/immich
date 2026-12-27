@@ -128,4 +128,28 @@ export class AssetEditsResponseDto extends createZodDto({
   edits: z.array(AssetEditActionItemResponseSchema).describe('List of edit actions applied to the asset'),
 }) {}
 
+export class AssetRotateDto extends createZodDto({
+  angle: z
+    .int()
+    .refine((angle) => [90, 180, 270].includes(angle), {
+      error: 'Angle must be one of the following values: 90, 180, 270',
+    })
+    .describe('Clockwise angle to turn the asset by, in degrees'),
+}) {}
+
+export const FilePatchSchema = z
+  .object({
+    position: z.int().min(0).describe('Where the replaced bytes start in the file before the rotation'),
+    length: z.int().min(0).describe('Number of bytes that are replaced'),
+    bytes: z.base64().describe('Base64 encoded bytes that replace them'),
+  })
+  .meta({ id: 'FilePatchDto' });
+
+export class AssetRotateResponseDto extends createZodDto({
+  checksum: z.string().describe('Base64 encoded SHA1 hash of the asset after the rotation'),
+  patches: z
+    .array(FilePatchSchema)
+    .describe('What changed in the original file. Empty if the rotation is kept as an edit instead'),
+}) {}
+
 export type CropParameters = z.infer<typeof CropParametersSchema>;

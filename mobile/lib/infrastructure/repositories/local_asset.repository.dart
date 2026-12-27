@@ -8,10 +8,12 @@ import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/data/db/main/table/local/album.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.dart';
 import 'package:immich_mobile/data/db/main/table/local/asset.drift.dart';
+import 'package:immich_mobile/data/db/main/table/remote/asset.drift.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/utils/made_by.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.drift.dart';
+import 'package:immich_mobile/platform/media_file_api.g.dart';
 import 'package:immich_mobile/utils/datetime_helpers.dart';
 
 class RemovalCandidatesResult {
@@ -320,6 +322,35 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
 
     return query.map((row) => row.read(_db.remoteAssetEntity.id)).getSingleOrNull();
   }
+
+  /// Keeps an asset turned by 90 degrees linked to the phone files turned with it, without waiting for a sync or a hash.
+  Future<void> applyQuarterTurn({
+    required String remoteId,
+    required String checksum,
+    required Map<String, PatchedMedia> copies,
+  }) => transaction(() async {
+    // Unless the server's own update came first, which has them the right way round.
+    await (_db.remoteAssetEntity.update()
+          ..where((row) => row.id.equals(remoteId) & row.checksum.equals(checksum).not()))
+        .write(
+          RemoteAssetEntityCompanion.custom(
+            checksum: Variable(checksum),
+            width: _db.remoteAssetEntity.height,
+            height: _db.remoteAssetEntity.width,
+          ),
+        );
+    for (final MapEntry(key: id, value: file) in copies.entries) {
+      await (_db.localAssetEntity.update()..where((row) => row.id.equals(id))).write(
+        LocalAssetEntityCompanion(
+          checksum: Value(checksum),
+          previousChecksum: Value(checksum),
+          updatedAt: Value(DateTime.fromMillisecondsSinceEpoch(file.updatedAt * 1000, isUtc: true)),
+          width: Value(file.width),
+          height: Value(file.height),
+        ),
+      );
+    }
+  });
 
   Future<void> updatePreviousChecksum(String id, String checksum) async {
     final query = _db.localAssetEntity.update()..where((row) => row.id.equals(id));
