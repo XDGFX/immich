@@ -7,9 +7,6 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/providers/asset_viewer/asset_turn.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
 
-/// How long a turned picture may take to arrive before the asset is shown as it is known.
-const _arrivalLimit = Duration(minutes: 1);
-
 /// Turns what is on screen as soon as [asset] is asked to turn, and keeps it there, with a spinner, until the picture of
 /// the turned file is ready to take its place.
 class AssetTurner extends ConsumerStatefulWidget {
@@ -37,15 +34,14 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
   double _from = 0;
   double _to = 0;
 
-  bool _isTurning = false;
-  int _unsaved = 0;
+  AssetTurn? _turn;
+  bool _isSaved = false;
 
   /// What is shown in place of [AssetTurner.asset], which a timeline can bring up to date later than the database.
   BaseAsset? _shown;
   BaseAsset? _latest;
   StreamSubscription<BaseAsset?>? _updates;
   ImageProvider? _arriving;
-  Timer? _limit;
 
   double get _turns => _from + (_to - _from) * Curves.easeInOutCubic.transform(_controller.value);
 
@@ -59,7 +55,7 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
     if (_shown == null || widget.pictureOf(widget.asset) == widget.pictureOf(oldWidget.asset)) {
       return;
     }
-    if (_isTurning) {
+    if (_turn != null) {
       _latest = widget.asset;
       unawaited(_showLatest());
     } else {
@@ -69,7 +65,7 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
 
   @override
   void dispose() {
-    _limit?.cancel();
+    _turn?.settle();
     unawaited(_updates?.cancel());
     _controller.dispose();
     super.dispose();
@@ -78,37 +74,27 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
   Future<void> _start(AssetTurn turn) async {
     final asset = widget.asset;
     final quarter = turn.clockwise ? 1.0 : -1.0;
-    _limit?.cancel();
-    _arriving = null;
-    _unsaved++;
     setState(() {
       _shown ??= asset;
-      _isTurning = true;
+      _turn = turn;
     });
-    _animateTo(_to + quarter);
+    _animateTo(quarter);
 
     final isSaved = await turn.isSaved;
-    if (!mounted || !_isTurning || !widget.asset.refersToSameAsset(asset)) {
+    if (!mounted || _turn != turn) {
       return;
     }
-    _unsaved--;
     if (!isSaved) {
-      _animateTo(_to - quarter);
-    }
-    if (_unsaved > 0) {
-      return;
-    }
-    // Back where it started, so no other picture is coming.
-    if (_to % 4 == 0) {
+      _animateTo(0);
       await _controller.forward();
-      if (mounted && _isTurning && _unsaved == 0) {
+      if (mounted && _turn == turn) {
         _finish(_shown);
       }
       return;
     }
 
-    _limit = Timer(_arrivalLimit, () => _finish(null));
-    _updates ??= ref.read(assetServiceProvider).watchAsset(asset).listen((updated) {
+    _isSaved = true;
+    _updates = ref.read(assetServiceProvider).watchAsset(asset).listen((updated) {
       if (updated != null) {
         _latest = updated;
         unawaited(_showLatest());
@@ -126,7 +112,7 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
   /// Swaps in the turned picture once it is loaded and the turn is over, so that nothing on screen moves.
   Future<void> _showLatest() async {
     final latest = _latest;
-    if (!_isTurning || _unsaved > 0 || latest == null) {
+    if (!_isSaved || latest == null) {
       return;
     }
     final picture = widget.pictureOf(latest);
@@ -141,24 +127,21 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
     }
     await precacheImage(picture, context, onError: (_, _) {});
     if (mounted && _arriving == picture) {
-      _arriving = null;
-      if (_unsaved == 0) {
-        _finish(latest);
-      }
+      _finish(latest);
     }
   }
 
   void _finish(BaseAsset? shown) {
-    _limit?.cancel();
+    _turn?.settle();
     unawaited(_updates?.cancel());
     _updates = null;
     _latest = null;
     _arriving = null;
-    _unsaved = 0;
+    _isSaved = false;
     _from = _to = 0;
     _controller.value = 1;
     setState(() {
-      _isTurning = false;
+      _turn = null;
       _shown = shown;
     });
   }
@@ -177,9 +160,11 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final remoteId = widget.asset.remoteId;
-    ref.listen(assetTurnsProvider.select((turns) => turns[remoteId]), (_, turn) {
-      if (turn != null) {
+    ref.listen(assetTurnProvider, (_, turn) {
+      if (turn != null && turn.assetId == remoteId) {
         unawaited(_start(turn));
+      } else if (turn == null && _turn != null) {
+        _finish(null);
       }
     });
 
@@ -199,7 +184,7 @@ class _AssetTurnerState extends ConsumerState<AssetTurner> with SingleTickerProv
           },
           child: widget.builder(asset),
         ),
-        if (_isTurning)
+        if (_turn != null)
           const Center(
             child: DecoratedBox(
               decoration: BoxDecoration(color: Colors.black54, shape: BoxShape.circle),

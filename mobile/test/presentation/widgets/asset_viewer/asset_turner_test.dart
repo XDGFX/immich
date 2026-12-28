@@ -74,7 +74,11 @@ void main() {
       ),
     );
     final isSaved = Completer<bool>();
-    container.read(assetTurnsProvider.notifier).start(before.id, (clockwise: clockwise, isSaved: isSaved.future));
+    unawaited(
+      container
+          .read(assetTurnProvider.notifier)
+          .start(AssetTurn(assetId: before.id, clockwise: clockwise, isSaved: isSaved.future)),
+    );
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -106,6 +110,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('before'), findsOneWidget);
     expect(spinner, findsOneWidget);
+    expect(container.read(assetTurnProvider), isNotNull);
 
     final image = await tester.runAsync(() => createTestImage(width: 3, height: 4));
     arrivals['after']!.complete(ImageInfo(image: image!));
@@ -114,6 +119,7 @@ void main() {
 
     expect(placing(tester, 'after'), (0.0, 1.0));
     expect(spinner, findsNothing);
+    expect(container.read(assetTurnProvider), isNull);
   });
 
   testWidgets('turns back when the file was not turned', (tester) async {
@@ -127,5 +133,19 @@ void main() {
 
     expect(placing(tester, 'before'), (0.0, 1.0));
     expect(spinner, findsNothing);
+    expect(container.read(assetTurnProvider), isNull);
+  });
+
+  testWidgets('gives up on a picture that does not arrive', (tester) async {
+    final isSaved = await turn(tester);
+
+    isSaved.complete(true);
+    await tester.pump();
+    await tester.pump(turnArrivalLimit);
+    await tester.pump();
+
+    expect(placing(tester, 'before'), (0.0, 1.0));
+    expect(spinner, findsNothing);
+    expect(container.read(assetTurnProvider), isNull);
   });
 }
