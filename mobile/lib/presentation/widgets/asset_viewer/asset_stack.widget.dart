@@ -19,7 +19,10 @@ class AssetStackRow extends ConsumerWidget {
   final BaseAsset asset;
   final List<BaseAsset> stack;
 
-  const AssetStackRow({super.key, required this.asset, required this.stack});
+  /// The file of [stack] on screen.
+  final BaseAsset shown;
+
+  const AssetStackRow({super.key, required this.asset, required this.stack, required this.shown});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,7 +63,12 @@ class AssetStackRow extends ConsumerWidget {
                 spacing: 5.0,
                 children: List.generate(stack.length, (i) {
                   final member = stack[i];
-                  return _StackItem(key: ValueKey(member.heroTag), asset: member, index: i, label: labels[i]);
+                  return _StackItem(
+                    key: ValueKey(member.heroTag),
+                    asset: member,
+                    isSelected: member.refersToSameAsset(shown),
+                    label: labels[i],
+                  );
                 }),
               ),
             ),
@@ -73,21 +81,17 @@ class AssetStackRow extends ConsumerWidget {
 
 class _StackItem extends ConsumerStatefulWidget {
   final BaseAsset asset;
-  final int index;
+  final bool isSelected;
   final String label;
 
-  const _StackItem({super.key, required this.asset, required this.index, required this.label});
+  const _StackItem({super.key, required this.asset, required this.isSelected, required this.label});
 
   @override
   ConsumerState<_StackItem> createState() => _StackItemState();
 }
 
 class _StackItemState extends ConsumerState<_StackItem> {
-  void _onTap() {
-    final notifier = ref.read(assetViewerProvider.notifier);
-    notifier.setAsset(widget.asset);
-    notifier.setStackIndex(widget.index);
-  }
+  void _onTap() => ref.read(assetViewerProvider.notifier).setAsset(widget.asset);
 
   @override
   Widget build(BuildContext context) {
@@ -129,14 +133,13 @@ class _StackItemState extends ConsumerState<_StackItem> {
       );
     }
     thumbnail = ClipRRect(borderRadius: _kStackItemRadius, child: thumbnail);
-    final isSelected = ref.watch(assetViewerProvider.select((s) => s.stackIndex == widget.index));
     return SizedBox(
       width: _kStackItemSize,
       height: _kStackItemSize,
       child: GestureDetector(
         onTap: _onTap,
         child: DecoratedBox(
-          decoration: isSelected ? selectedDecoration : unselectedDecoration,
+          decoration: widget.isSelected ? selectedDecoration : unselectedDecoration,
           position: DecorationPosition.foreground,
           child: thumbnail,
         ),

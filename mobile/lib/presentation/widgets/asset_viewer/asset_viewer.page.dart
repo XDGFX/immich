@@ -95,6 +95,9 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
   late final _preloader = AssetPreloader(timelineService: ref.read(timelineServiceProvider), mounted: () => mounted);
 
   late int _currentPage = widget.initialIndex;
+
+  /// The timeline's asset on [_currentPage]. The photo on screen is this one, or one picked from its stack.
+  BaseAsset? _tile;
   late int _totalAssets = ref.read(timelineServiceProvider).totalAssets;
 
   StreamSubscription? _reloadSubscription;
@@ -117,10 +120,11 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
   void initState() {
     super.initState();
 
+    _tile = ref.read(timelineServiceProvider).getAssetSafe(widget.initialIndex);
     final asset = ref.read(assetViewerProvider).currentAsset;
     assert(asset != null, "Current asset should not be null when opening the AssetViewer");
     if (asset != null) {
-      _stackChildrenKeepAlive = ref.read(stackChildrenNotifier(asset).notifier).ref.keepAlive();
+      _keepStackOf(asset);
     }
 
     _reloadSubscription = EventStream.shared.listen(_onEvent);
@@ -141,6 +145,11 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
     unawaited(restoreEdgeToEdge());
 
     super.dispose();
+  }
+
+  void _keepStackOf(BaseAsset tile) {
+    _stackChildrenKeepAlive?.close();
+    _stackChildrenKeepAlive = ref.read(stackChildrenNotifier(tile).notifier).ref.keepAlive();
   }
 
   // The normal onPageChange callback listens to OnScrollUpdate events, and will
@@ -194,11 +203,34 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
       return;
     }
 
+    setState(() => _tile = asset);
     ref.read(assetViewerProvider.notifier).setAsset(asset);
     _preloader.preload(index, context.sizeData, thumbnailSize: ref.read(assetViewerProvider).thumbnailSize);
     _handleCasting();
-    _stackChildrenKeepAlive?.close();
-    _stackChildrenKeepAlive = ref.read(stackChildrenNotifier(asset).notifier).ref.keepAlive();
+    _keepStackOf(asset);
+  }
+
+  /// Keeps the photo picked from a stack on screen while it is still in the stack of the tile at [index], which may have
+  /// moved or changed. Shows the tile otherwise.
+  Future<void> _keepPickedOrShowTile(int index) async {
+    final tile = await ref.read(timelineServiceProvider).getAssetAsync(index);
+    if (tile == null || !mounted || index != _currentPage) {
+      return;
+    }
+
+    final loading = ref.refresh(stackChildrenNotifier(tile).future);
+    _keepStackOf(tile);
+    final stack = await loading;
+    if (!mounted || index != _currentPage) {
+      return;
+    }
+
+    final currentAsset = ref.read(assetViewerProvider).currentAsset;
+    if (currentAsset != null && stack.any(currentAsset.refersToSameAsset)) {
+      setState(() => _tile = tile);
+      return;
+    }
+    await _onAssetChanged(index);
   }
 
   void _handleCasting() {
@@ -247,25 +279,23 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
     }
 
     final currentAsset = ref.read(assetViewerProvider).currentAsset;
+    final tile = _tile;
     final assetIndex = currentAsset != null ? timelineService.getIndex(currentAsset.heroTag) : null;
-    final index = (assetIndex ?? _currentPage).clamp(0, totalAssets - 1);
+    final tileIndex = tile != null ? timelineService.getIndex(tile.heroTag) : null;
+    final index = (assetIndex ?? tileIndex ?? _currentPage).clamp(0, totalAssets - 1);
 
-    if (index != _currentPage) {
+    final hasMoved = index != _currentPage;
+    if (hasMoved) {
+      // Set first: the jump ends a scroll, which would otherwise show the tile of the new page.
+      _currentPage = index;
       _pageController.jumpToPage(index);
-      unawaited(_onAssetChanged(index));
-    } else if (currentAsset is RemoteAsset && currentAsset.stackId != null && assetIndex == null) {
-      final timelineAsset = timelineService.getAssetSafe(index);
-      if (timelineAsset is! RemoteAsset || currentAsset.stackId != timelineAsset.stackId) {
-        unawaited(_onAssetChanged(index));
-      }
-    } else if (currentAsset != null && assetIndex == null) {
-      unawaited(_onAssetChanged(index));
     }
-
-    // A stack lists its tile first, so the photo on screen moves there once it becomes the tile.
-    final tile = timelineService.getAssetSafe(index);
-    if (tile is RemoteAsset && tile.id == currentAsset?.remoteId) {
-      ref.read(assetViewerProvider.notifier).setStackIndex(0);
+    if (currentAsset != null && assetIndex == null) {
+      unawaited(_keepPickedOrShowTile(index));
+    } else if (hasMoved) {
+      unawaited(_onAssetChanged(index));
+    } else {
+      _tile = timelineService.getAssetSafe(index) ?? tile;
     }
 
     if (_totalAssets != totalAssets) {
@@ -337,8 +367,12 @@ class _AssetViewerState extends ConsumerState<AssetViewer> {
                         ? const FastScrollPhysics()
                         : const FastClampingScrollPhysics(),
                     itemCount: _totalAssets,
-                    itemBuilder: (context, index) =>
-                        AssetPage(index: index, heroOffset: _heroOffset, onTapNavigate: _onTapNavigate),
+                    itemBuilder: (context, index) => AssetPage(
+                      index: index,
+                      heroOffset: _heroOffset,
+                      isCurrentPage: index == _currentPage,
+                      onTapNavigate: _onTapNavigate,
+                    ),
                   ),
                 ),
               ),
