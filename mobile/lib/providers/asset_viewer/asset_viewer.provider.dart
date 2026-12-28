@@ -25,7 +25,6 @@ abstract class AssetViewerState with _$AssetViewerState {
 
     /// Physical thumbnail size retained while paging through the viewer.
     Size? thumbnailSize,
-    @Default(0) int stackIndex,
   }) = _AssetViewerState;
 }
 
@@ -49,12 +48,7 @@ class AssetViewerStateNotifier extends Notifier<AssetViewerState> {
       return;
     }
     // Swiping to a neighbor passes no size; keep the tapped tile's so neighbors reuse it.
-    state = state.copyWith(
-      currentAsset: asset,
-      thumbnailSize: thumbnailSize ?? state.thumbnailSize,
-      stackIndex: 0,
-      showingOcr: false,
-    );
+    state = state.copyWith(currentAsset: asset, thumbnailSize: thumbnailSize ?? state.thumbnailSize, showingOcr: false);
     ref
         .read(isPlayingMotionVideoProvider.notifier)
         .onShown(
@@ -109,13 +103,6 @@ class AssetViewerStateNotifier extends Notifier<AssetViewerState> {
       return;
     }
     state = state.copyWith(isZoomed: isZoomed);
-  }
-
-  void setStackIndex(int index) {
-    if (index == state.stackIndex) {
-      return;
-    }
-    state = state.copyWith(stackIndex: index);
   }
 
   void toggleOcr() {

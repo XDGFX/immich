@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/gestures.dart' show Drag, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -33,9 +34,18 @@ enum _DragIntent { none, scroll, dismiss }
 class AssetPage extends ConsumerStatefulWidget {
   final int index;
   final int heroOffset;
+
+  /// Whether this is the page the viewer is on, rather than a neighbour being swiped to.
+  final bool isCurrentPage;
   final void Function(int direction)? onTapNavigate;
 
-  const AssetPage({super.key, required this.index, required this.heroOffset, this.onTapNavigate});
+  const AssetPage({
+    super.key,
+    required this.index,
+    required this.heroOffset,
+    this.isCurrentPage = true,
+    this.onTapNavigate,
+  });
 
   @override
   ConsumerState createState() => _AssetPageState();
@@ -449,13 +459,21 @@ class _AssetPageState extends ConsumerState<AssetPage> {
     );
   }
 
+  /// What to draw for the timeline's [tile]: the file picked from its [stack], or the tile itself. While the stack loads,
+  /// as after the tile changed, the picked file stays.
+  BaseAsset _shownOf(BaseAsset tile, List<BaseAsset>? stack, BaseAsset? currentAsset) {
+    if (!widget.isCurrentPage || currentAsset == null || currentAsset.refersToSameAsset(tile)) {
+      return tile;
+    }
+    return stack == null ? currentAsset : stack.firstWhereOrNull(currentAsset.refersToSameAsset) ?? tile;
+  }
+
   @override
   Widget build(BuildContext context) {
     final (currentAsset, thumbnailSize) = ref.watch(
       assetViewerProvider.select((s) => (s.currentAsset, s.thumbnailSize)),
     );
     _showingDetails = ref.watch(assetViewerProvider.select((s) => s.showingDetails));
-    final stackIndex = ref.watch(assetViewerProvider.select((s) => s.stackIndex));
     final liveMotionPlaying = ref.watch(isPlayingMotionVideoProvider);
     // Preserve the playback status while dismissing to prevent switching views mid-animation.
     final isPlayingMotionVideo = (_dragIntent == _DragIntent.dismiss || _isDismissAnimating)
@@ -469,13 +487,9 @@ class _AssetPageState extends ConsumerState<AssetPage> {
       return const Center(child: ImmichLoadingIndicator());
     }
 
-    BaseAsset displayAsset = asset;
     final showAssetStack = ref.watch(timelineServiceProvider.select((s) => s.origin != TimelineOrigin.trash));
-    final stackChildren = showAssetStack ? ref.watch(stackChildrenNotifier(asset)).valueOrNull : null;
-    if (stackChildren != null && stackChildren.isNotEmpty) {
-      final safeStackIndex = stackIndex.clamp(0, stackChildren.length - 1);
-      displayAsset = stackChildren.elementAt(safeStackIndex);
-    }
+    final stackChildren = showAssetStack ? ref.watch(stackChildrenNotifier(asset)).valueOrNull : const <BaseAsset>[];
+    final displayAsset = _shownOf(asset, stackChildren, currentAsset);
 
     final isCurrent = currentAsset != null && currentAsset.refersToSameAsset(displayAsset);
 
@@ -573,7 +587,7 @@ class _AssetPageState extends ConsumerState<AssetPage> {
             left: 0,
             right: 0,
             bottom: context.padding.bottom,
-            child: AssetStackRow(asset: asset, stack: stackChildren),
+            child: AssetStackRow(asset: asset, stack: stackChildren, shown: displayAsset),
           ),
       ],
     );

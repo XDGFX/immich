@@ -37,7 +37,7 @@ void main() {
 
     await tester.pumpTestWidget(
       context,
-      AssetStackRow(asset: cover, stack: stack),
+      AssetStackRow(asset: cover, stack: stack, shown: cover),
       overrides: [
         timelineServiceProvider.overrideWithValue(timeline),
         lightroomExportTimesProvider(cover).overrideWith(
