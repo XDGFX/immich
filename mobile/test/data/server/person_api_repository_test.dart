@@ -12,6 +12,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(MergePersonDto(ids: const []));
     registerFallbackValue(PersonUpdateDto());
+    registerFallbackValue(PeopleUpdateDto(people: const []));
   });
 
   setUp(() {
@@ -28,6 +29,20 @@ void main() {
 
     final sent = verify(() => api.updatePerson('person', captureAny())).captured.single as PersonUpdateDto;
     expect(sent.toJson(), {'isHidden': true});
+  });
+
+  test('updateHidden returns only the people the server changed', () async {
+    when(() => api.updatePeople(any())).thenAnswer(
+      (_) async => [BulkIdResponseDto(id: 'hide', success: true), BulkIdResponseDto(id: 'refused', success: false)],
+    );
+
+    expect(await sut.updateHidden({'hide': true, 'refused': false}), ['hide']);
+
+    final sent = verify(() => api.updatePeople(captureAny())).captured.single as PeopleUpdateDto;
+    expect(sent.people.map((person) => person.toJson()), [
+      {'id': 'hide', 'isHidden': true},
+      {'id': 'refused', 'isHidden': false},
+    ]);
   });
 
   test('merge returns only the people the server merged into the first', () async {

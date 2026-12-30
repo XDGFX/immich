@@ -161,6 +161,21 @@ void main() {
     expect(await ctx.db.peopleDatabaseRepository.getAll(), hasLength(1));
   });
 
+  test('updateHiddenAll saves only the people the server changed', () async {
+    final user = await ctx.newUser();
+    final hide = await ctx.newPerson(ownerId: user.id);
+    final show = await ctx.newPerson(ownerId: user.id, isHidden: true);
+    final refused = await ctx.newPerson(ownerId: user.id);
+    final changes = {hide.id: true, show.id: false, refused.id: true};
+    when(() => api.updateHidden(changes)).thenAnswer((_) async => [hide.id, show.id]);
+
+    expect(await container.read(Store.people).updateHiddenAll(changes), 2);
+
+    expect((await byId(hide.id))?.isHidden, isTrue);
+    expect((await byId(show.id))?.isHidden, isFalse);
+    expect((await byId(refused.id))?.isHidden, isFalse);
+  });
+
   test('merge keeps the first person and removes those the server merged into them', () async {
     final user = await ctx.newUser();
     final kept = await ctx.newPerson(ownerId: user.id, name: 'Alex');

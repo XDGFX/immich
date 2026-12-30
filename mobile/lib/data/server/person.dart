@@ -31,6 +31,21 @@ class PersonApiRepository extends ApiRepository {
     return _toPerson(response);
   }
 
+  /// Hides or shows each person in [hidden], returning the ids of those the server changed
+  Future<List<String>> updateHidden(Map<String, bool> hidden) async {
+    final dto = PeopleUpdateDto(
+      people: [
+        for (final MapEntry(key: id, value: isHidden) in hidden.entries)
+          PeopleUpdateItem(id: id, isHidden: Optional.present(isHidden)),
+      ],
+    );
+    final response = await checkNull(_api.updatePeople(dto));
+    return [
+      for (final result in response)
+        if (result.success) result.id,
+    ];
+  }
+
   /// Merges [ids] into the first of them, returning the ids that were merged into it
   Future<List<String>> merge(List<String> ids) async {
     final response = await checkNull(_api.mergePeople(MergePersonDto(ids: ids)));
@@ -40,6 +55,11 @@ class PersonApiRepository extends ApiRepository {
     ];
   }
 
-  static Person _toPerson(PersonResponseDto dto) =>
-      .new(birthDate: dto.birthDate, id: dto.id, name: dto.name ?? '', updatedAt: dto.updatedAt.orElse(null));
+  static Person _toPerson(PersonResponseDto dto) => .new(
+    birthDate: dto.birthDate,
+    id: dto.id,
+    name: dto.name ?? '',
+    updatedAt: dto.updatedAt.orElse(null),
+    isHidden: dto.isHidden,
+  );
 }

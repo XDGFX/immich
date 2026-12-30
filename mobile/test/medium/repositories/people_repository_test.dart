@@ -108,4 +108,19 @@ void main() {
       expect(people.map((person) => person.id), [kept.id]);
     });
   });
+
+  test('watchAllWithHidden adds hidden people however few faces they have, and no other rarely seen ones', () async {
+    final user = await ctx.newUser();
+    final asset = await ctx.newRemoteAsset(ownerId: user.id);
+    final named = await ctx.newPerson(ownerId: user.id, name: 'Alex');
+    final hidden = await ctx.newPerson(ownerId: user.id, name: '', isHidden: true);
+    final rare = await ctx.newPerson(ownerId: user.id, name: '');
+    for (final person in [named, hidden, rare]) {
+      await ctx.newFace(assetId: asset.id, personId: person.id);
+    }
+
+    final people = await sut.watchAllWithHidden(minFaces: 3).first;
+
+    expect({for (final person in people) person.id: person.isHidden}, {named.id: false, hidden.id: true});
+  });
 }

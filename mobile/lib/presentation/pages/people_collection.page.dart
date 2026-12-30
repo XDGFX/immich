@@ -9,6 +9,7 @@ import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/string_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/images/remote_image_provider.dart';
+import 'package:immich_mobile/presentation/widgets/people/people_visibility_picker.widget.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/image_url_builder.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
@@ -55,6 +56,14 @@ class _PeopleCollectionPageState extends ConsumerState<PeopleCollectionPage> {
                   )
                 : Text(context.t.people),
             actions: [
+              if (_search == null)
+                IconButton(
+                  icon: const Icon(Icons.visibility_outlined),
+                  tooltip: context.t.show_and_hide_people,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => const PeopleVisibilityPicker()),
+                  ),
+                ),
               IconButton(
                 icon: Icon(_search != null ? Icons.close : Icons.search),
                 onPressed: () {
