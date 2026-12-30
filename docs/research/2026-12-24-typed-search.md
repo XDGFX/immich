@@ -35,11 +35,16 @@ how the rules do on something new. Six month ranges were added to the first set 
 What the unseen set turned up, now fixed: a season describing something ("winter coat"), a person's
 possessive that is also a country, "last weekend", "the day before yesterday", and "not in".
 
+Added 2026-12-30, after a search for "recent cake" ranked a cake from five days before 23rd, below years of older
+ones: "recent" is the last month up to today, and Christmas Eve, Christmas Day, Boxing Day, New Year's Eve and New
+Year's Day are dates. The scores above are from before this.
+
 What the rules still miss:
 
 - Names used as plain words: "rose garden" with a Rose in the library.
 - Parts of a period: "early 2023", "first week of June 2023".
-- Named days: "christmas day 2023". The year is still understood.
+- Named days that move, such as Easter, and "christmas" without "day", which is left as a word because of
+  searches like "christmas tree". A year typed with it is still understood.
 - A stray word left for the picture search: "sunrise over Sydney harbour" leaves "sunrise over
   harbour". This barely matters, as the place is right and the picture search copes.
 

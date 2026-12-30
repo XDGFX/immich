@@ -10,7 +10,6 @@ import 'package:immich_mobile/domain/utils/search_names.dart';
 
 /// The searches the rules are known to get wrong, so that the score is kept: docs/research/2026-12-24-typed-search.md.
 const _beyondTheRules = {
-  'christmas day 2023',
   'everything except videos',
   'rose garden',
   'early 2023',
