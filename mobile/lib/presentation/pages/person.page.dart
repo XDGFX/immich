@@ -16,9 +16,12 @@ import 'package:immich_mobile/providers/infrastructure/contact_birthday.provider
 import 'package:immich_mobile/providers/infrastructure/current_person.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/personal_settings.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/infrastructure/toast.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/services/toast.service.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
+import 'package:immich_mobile/utils/error_handler.dart';
 import 'package:immich_mobile/utils/people.utils.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 import 'package:immich_mobile/widgets/common/person_sliver_app_bar.dart';
@@ -87,6 +90,30 @@ class _PersonPageState extends ConsumerState<PersonPage> {
     }
   }
 
+  Future<void> handleHide(BuildContext context) async {
+    final people = ref.read(Store.people);
+    final toasts = ref.read(toastServiceProvider);
+    final personId = _person.id;
+
+    Future<bool> update({required bool isHidden}) async {
+      try {
+        await people.updateHidden(personId, isHidden: isHidden);
+        return true;
+      } catch (error, stack) {
+        handleError(error, stack: stack, description: 'Failed to update whether a person is hidden');
+        return false;
+      }
+    }
+
+    if (!await update(isHidden: true)) {
+      return;
+    }
+    toasts.success('Person hidden', toast: ToastOption(onUndo: () => update(isHidden: false)));
+    if (context.mounted) {
+      ContextHelper(context).pop();
+    }
+  }
+
   Future<void> handleEditBirthday(BuildContext context) async {
     final birthday = await showBirthdayEditModal(context, _person);
 
@@ -117,6 +144,10 @@ class _PersonPageState extends ConsumerState<PersonPage> {
           onMerge: () async {
             ContextHelper(context).pop();
             await handleMerge(this.context);
+          },
+          onHide: () async {
+            ContextHelper(context).pop();
+            await handleHide(this.context);
           },
           onLinkContact: canLink
               ? () async {

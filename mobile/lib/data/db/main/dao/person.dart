@@ -43,10 +43,13 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
   /// If [minFaces] is provided (defaults to 3), restrict to people having at least that many unique face entries
   Stream<List<Person>> watchAll({int minFaces = 3}) => _all(minFaces).watch();
 
+  /// As [watchAll], with every hidden person too, however few faces they have
+  Stream<List<Person>> watchAllWithHidden({int minFaces = 3}) => _all(minFaces, withHidden: true).watch();
+
   /// As [watchAll], once
   Future<List<Person>> getAll({int minFaces = 3}) => _all(minFaces).get();
 
-  Selectable<Person> _all(int minFaces) {
+  Selectable<Person> _all(int minFaces, {bool withHidden = false}) {
     final people = _db.personEntity;
     final faces = _db.assetFaceEntity;
     final assets = _db.remoteAssetEntity;
@@ -57,13 +60,15 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
             innerJoin(assets, assets.id.equalsExp(faces.assetId)),
           ])
           ..where(
-            people.isHidden.equals(false) &
+            (withHidden ? const Constant(true) : people.isHidden.equals(false)) &
                 assets.deletedAt.isNull() &
                 assets.visibility.equalsValue(AssetVisibility.timeline) &
                 faces.isVisible.equals(true) &
                 faces.deletedAt.isNull(),
           )
-          ..groupBy([people.id], having: faces.id.count().isBiggerOrEqualValue(minFaces) | people.name.equals('').not())
+          ..groupBy([
+            people.id,
+          ], having: faces.id.count().isBiggerOrEqualValue(minFaces) | people.name.equals('').not() | people.isHidden)
           ..orderBy([
             OrderingTerm(expression: people.name.equals('').not(), mode: OrderingMode.desc),
             OrderingTerm(expression: faces.id.count(), mode: OrderingMode.desc),
@@ -79,6 +84,12 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     final query = _db.update(_db.personEntity)..where((row) => row.id.equals(personId));
 
     return query.write(PersonEntityCompanion(name: Value(name), updatedAt: Value(DateTime.now())));
+  }
+
+  Future<int> updateHidden(Iterable<String> personIds, {required bool isHidden}) {
+    final query = _db.update(_db.personEntity)..where((row) => row.id.isIn(personIds));
+
+    return query.write(PersonEntityCompanion(isHidden: Value(isHidden), updatedAt: Value(DateTime.now())));
   }
 
   /// Gives [mergedIds]' faces to [keptId] and removes those people
@@ -97,5 +108,5 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
 }
 
 extension on PersonEntityData {
-  Person toDto() => Person(id: id, updatedAt: updatedAt, name: name, birthDate: birthDate);
+  Person toDto() => Person(id: id, updatedAt: updatedAt, name: name, birthDate: birthDate, isHidden: isHidden);
 }

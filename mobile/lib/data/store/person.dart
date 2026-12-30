@@ -27,6 +27,9 @@ extension type const PersonStore._(Provider<PersonMutations> _provider) implemen
   ///
   /// **NOTE:** This only hits the local DB
   AutoDisposeStreamProvider<List<Person>> all() => _allProvider;
+
+  /// As [all], with every hidden person too
+  AutoDisposeStreamProvider<List<Person>> allWithHidden() => _allWithHiddenProvider;
 }
 
 final _peopleDb = driftProvider.select((db) => db.peopleDatabaseRepository);
@@ -48,6 +51,15 @@ final _allProvider = StreamProvider.autoDispose<List<Person>>((ref) async* {
       .distinct(const ListEquality<Person>().equals);
 });
 
+final _allWithHiddenProvider = StreamProvider.autoDispose<List<Person>>((ref) async* {
+  final prefs = await ref.watch(UserMetadataStore.instance.preferences().future);
+
+  yield* ref
+      .watch(_peopleDb)
+      .watchAllWithHidden(minFaces: prefs?.minimumFaces ?? 3)
+      .distinct(const ListEquality<Person>().equals);
+});
+
 class PersonMutations extends StoreMutations {
   const PersonMutations._(super.ref);
 
@@ -55,6 +67,21 @@ class PersonMutations extends StoreMutations {
   Future<int> updateName(String personId, String name) async {
     await read(personApiRepositoryProvider).update(personId, name: name);
     return read(_peopleDb).updateName(personId, name);
+  }
+
+  /// Hide a person, or show them again
+  Future<int> updateHidden(String personId, {required bool isHidden}) async {
+    await read(personApiRepositoryProvider).update(personId, isHidden: isHidden);
+    return read(_peopleDb).updateHidden([personId], isHidden: isHidden);
+  }
+
+  /// Hide or show each person in [hidden]; returns how many the server changed
+  Future<int> updateHiddenAll(Map<String, bool> hidden) async {
+    final changed = await read(personApiRepositoryProvider).updateHidden(hidden);
+    for (final isHidden in const [true, false]) {
+      await read(_peopleDb).updateHidden(changed.where((id) => hidden[id] == isHidden), isHidden: isHidden);
+    }
+    return changed.length;
   }
 
   /// Merge [otherIds] into [keptId], whose name and birthday win; returns how many people were merged
