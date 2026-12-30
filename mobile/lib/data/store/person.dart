@@ -57,6 +57,12 @@ class PersonMutations extends StoreMutations {
     return read(_peopleDb).updateName(personId, name);
   }
 
+  /// Hide a person, or show them again
+  Future<int> updateHidden(String personId, {required bool isHidden}) async {
+    await read(personApiRepositoryProvider).update(personId, isHidden: isHidden);
+    return read(_peopleDb).updateHidden(personId, isHidden: isHidden);
+  }
+
   /// Merge [otherIds] into [keptId], whose name and birthday win; returns how many people were merged
   Future<int> merge(String keptId, List<String> otherIds) async {
     final merged = await read(personApiRepositoryProvider).merge([keptId, ...otherIds]);

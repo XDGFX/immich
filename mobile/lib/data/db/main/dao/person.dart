@@ -81,6 +81,12 @@ class PeopleDatabaseRepository extends DatabaseAccessor<Drift> with $PeopleDatab
     return query.write(PersonEntityCompanion(name: Value(name), updatedAt: Value(DateTime.now())));
   }
 
+  Future<int> updateHidden(String personId, {required bool isHidden}) {
+    final query = _db.update(_db.personEntity)..where((row) => row.id.equals(personId));
+
+    return query.write(PersonEntityCompanion(isHidden: Value(isHidden), updatedAt: Value(DateTime.now())));
+  }
+
   /// Gives [mergedIds]' faces to [keptId] and removes those people
   Future<void> merge(String keptId, List<String> mergedIds) => _db.transaction(() async {
     await (_db.update(

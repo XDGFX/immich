@@ -7,6 +7,7 @@ class PersonOptionSheet extends StatelessWidget {
     this.onEditName,
     this.onEditBirthday,
     this.onMerge,
+    this.onHide,
     this.onLinkContact,
     this.onUnlinkContact,
     this.birthdayExists = false,
@@ -16,6 +17,7 @@ class PersonOptionSheet extends StatelessWidget {
   final VoidCallback? onEditName;
   final VoidCallback? onEditBirthday;
   final VoidCallback? onMerge;
+  final VoidCallback? onHide;
 
   /// Null hides the entry.
   final VoidCallback? onLinkContact;
@@ -62,6 +64,11 @@ class PersonOptionSheet extends StatelessWidget {
               leading: const Icon(Icons.merge),
               title: Text(context.t.merge_people, style: textStyle),
               onTap: onMerge,
+            ),
+            ListTile(
+              leading: const Icon(Icons.visibility_off_outlined),
+              title: Text(context.t.hide_person, style: textStyle),
+              onTap: onHide,
             ),
           ],
         ),
