@@ -18,6 +18,20 @@ const _seasons = {
   'winter': Season.winter,
 };
 
+/// Days with a name, without the possessives that typed words lose. "Christmas" alone is left out, as it says what a
+/// photo shows: "christmas tree".
+const _namedDays = {
+  ['christmas', 'eve']: (month: 12, day: 24),
+  ['christmas', 'day']: (month: 12, day: 25),
+  ['xmas', 'eve']: (month: 12, day: 24),
+  ['xmas', 'day']: (month: 12, day: 25),
+  ['boxing', 'day']: (month: 12, day: 26),
+  ['new', 'year', 'eve']: (month: 12, day: 31),
+  ['new', 'years', 'eve']: (month: 12, day: 31),
+  ['new', 'year', 'day']: (month: 1, day: 1),
+  ['new', 'years', 'day']: (month: 1, day: 1),
+};
+
 /// Dates that are also other words, or names. They count only alone or after one of [_dateClues].
 const _ambiguous = {'may', 'march', 'mar', 'jan', 'dec', 'sep', 'nov'};
 const _dateClues = {'in', 'during', 'every', 'each', 'since', 'before', 'after', 'until', 'between', 'from'};
@@ -149,7 +163,7 @@ class DateReader {
       return start > _today.year ? null : (length: 1, span: WallSpan.months(start, 1, 120));
     }
 
-    return _ago(index) ?? _relative(index) ?? _dayOrMonth(index);
+    return _recent(index) ?? _ago(index) ?? _relative(index) ?? _dayOrMonth(index);
   }
 
   int _pastDecade(int decade) => 2000 + decade <= _today.year ? 2000 + decade : 1900 + decade;
@@ -169,6 +183,14 @@ class DateReader {
       return null;
     }
     return (length: 3, span: _unitSpan(unit, -count));
+  }
+
+  /// The last month up to today.
+  ({int length, WallSpan span})? _recent(int index) {
+    final most = _wordAt(index) == 'most' ? 1 : 0;
+    return const {'recent', 'recently'}.contains(_wordAt(index + most))
+        ? (length: most + 1, span: _trailing(_Unit.month, 1))
+        : null;
   }
 
   /// "Last week" is the one before this, and "last 2 weeks" is the last 14 days.
@@ -252,6 +274,11 @@ class DateReader {
   }
 
   ({int length, int month, int? day})? _monthAndDay(int index) {
+    for (final MapEntry(key: words, value: date) in _namedDays.entries) {
+      if (words.indexed.every((word) => _wordAt(index + word.$1) == word.$2)) {
+        return (length: words.length, month: date.month, day: date.day);
+      }
+    }
     final month = _months[_wordAt(index)];
     if (month != null) {
       final day = _dayAt(index + 1);
